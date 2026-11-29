@@ -927,8 +927,48 @@ jobs:
 
           print("\nDAILY REPORT DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Inspect Eagles Cowboys player markup
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
 
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
 
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
 
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
 
+          soup = BeautifulSoup(html, "html.parser")
 
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Arnold Ebiketie" in text
+                  and "Jonathan Jones" in text
+              ):
+                  print("MATCHING PARAGRAPH")
+                  print("TEXT:", repr(text[:500]))
+                  print("HTML:", str(p)[:2500])
+                  break
+          else:
+              print("NO MATCHING PARAGRAPH FOUND")
+
+          print("\nMARKUP DIAGNOSTIC COMPLETE")
+          PY
