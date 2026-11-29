@@ -137,6 +137,13 @@ jobs:
 
           print("PASS: Mike Evans report verified")
           PY
+          
+      - name: Collect and validate NFL injury reports
+        run: |
+          python collect_nfl_injuries.py
+
+
+          
 
 
           
