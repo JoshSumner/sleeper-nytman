@@ -2754,6 +2754,13 @@ cards.sort((a, b) => {
       "status"
     );
 
+
+card.addEventListener("toggle", () => {
+  if (card.open) {
+    trackEvent("open_league_card");
+  }
+});
+
     container.appendChild(card);
   }
 }
@@ -2882,6 +2889,11 @@ function renderPlayerList(players) {
 
     toggle.addEventListener("click",() => {
       details.hidden = !details.hidden;
+
+      if (!details.hidden) {
+  trackEvent("open_player_card");
+  trackChartView(p.id);
+}
       if (!details.hidden && !cell.querySelector(".ppr-chart")) makePprChart(cell,p);
 
       toggle.textContent =
@@ -3071,6 +3083,11 @@ append(
 
     header.addEventListener("click",() => {
       mobileDetails.hidden = !mobileDetails.hidden;
+
+      if (!mobileDetails.hidden) {
+  trackEvent("open_player_card");
+  trackChartView(p.id);
+}
       if (!mobileDetails.hidden && !mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
 
       header.setAttribute(
@@ -3370,6 +3387,38 @@ for (const id of [
   "lineupAlertsOnly",
   "startersOnly"
 ]) {
+
+
+// v7.7.10 — Anonymous Player Exposure filter tracking
+
+for (const checkbox of document.querySelectorAll(
+  ".position-filter"
+)) {
+  checkbox.addEventListener("change", () => {
+    trackEvent("filter_players", {
+      filter_type: "position",
+      position: checkbox.value,
+      enabled: checkbox.checked
+    });
+  });
+}
+
+for (const id of [
+  "lineupAlertsOnly",
+  "startersOnly"
+]) {
+  const checkbox = document.getElementById(id);
+
+  if (!checkbox) continue;
+
+  checkbox.addEventListener("change", () => {
+    trackEvent("filter_players", {
+      filter_type: id,
+      enabled: checkbox.checked
+    });
+  });
+}
+
   $(id).addEventListener(
     id === "playerSearch" ? "input" : "change",
     renderDashboard
