@@ -17,6 +17,9 @@ from injury_list_parser import extract_list_report
 from injury_daily_parser import extract_daily_report
 from injury_numbered_parser import extract_numbered_report
 
+from injury_freshness import check_freshness
+
+
 
 REGISTRY = Path("nfl_injury_sources.json")
 OUTPUT = Path("nfl_injuries_combined.json")
@@ -206,6 +209,22 @@ def main():
                 )
 
 
+            freshness = check_freshness(
+                report,
+                expected_season=season,
+                expected_week=week,
+                expected_season_type=season_type,
+            )
+
+            print(
+                "Freshness:",
+                freshness["status"],
+                "| Evidence:",
+                freshness["evidence"],
+                "| Conflicts:",
+                freshness["conflicts"],
+            )
+
 
 
             found = []
@@ -268,6 +287,9 @@ def main():
                 collected[code] = {
                     "team": code,
                     "team_name": TEAM_NAMES[code],
+                    
+                    "freshness": freshness,
+
                     "players": unique_players,
                     "source_url": url,
                     "published_at": report.get(
@@ -295,6 +317,9 @@ def main():
 
             source_results.append({
                 "url": url,
+                
+                "freshness": freshness,
+
                 "expected_teams": sorted(
                     expected_teams
                 ),
