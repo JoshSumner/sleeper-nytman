@@ -1473,6 +1473,13 @@ jobs:
           )
 
           assert player["game_status"] == "Out"
+          
+          print("\nBEN SKOWRONEK DIAGNOSTIC")
+          print("Player:", player["player"])
+          print("Game status:", repr(player["game_status"]))
+          print("Practice:", repr(player["practice"]))
+          print("Raw entries:", repr(player["raw_entries"]))
+
           print("PASS: Ben Skowronek game status")
 
           # Steelers: verify practice participation.
@@ -1492,6 +1499,13 @@ jobs:
               "Denver Broncos",
               "Tyler Badie"
           )
+          
+          print("\nTYLER BADIE DIAGNOSTIC")
+          print("Player:", player["player"])
+          print("Game status:", repr(player["game_status"]))
+          print("Practice:", repr(player["practice"]))
+          print("Raw entries:", repr(player["raw_entries"]))
+
 
           assert (
               player["game_status"].lower()
