@@ -410,6 +410,35 @@ def main():
         encoding="utf-8"
     )
 
+    freshness_counts = {
+        "CURRENT": 0,
+        "UNVERIFIED": 0,
+        "STALE": 0,
+    }
+
+    for team in collected.values():
+        freshness_info = team.get("freshness", {})
+        status = freshness_info.get(
+            "status", "UNVERIFIED"
+        )
+
+        if status in freshness_counts:
+            freshness_counts[status] += 1
+
+    print("\nFRESHNESS SUMMARY")
+    print(
+        "Current teams:",
+        freshness_counts["CURRENT"]
+    )
+    print(
+        "Unverified teams:",
+        freshness_counts["UNVERIFIED"]
+    )
+    print(
+        "Stale teams:",
+        freshness_counts["STALE"]
+    )
+
     print("\nCOLLECTION SUMMARY")
     print("Teams covered:", len(covered), "/ 32")
     print("Players:", total_players)
