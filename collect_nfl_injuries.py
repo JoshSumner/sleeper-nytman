@@ -12,6 +12,9 @@ from pathlib import Path
 
 from injury_report_extractor import extract
 
+from injury_list_parser import extract_list_report
+
+
 REGISTRY = Path("nfl_injury_sources.json")
 OUTPUT = Path("nfl_injuries_combined.json")
 
@@ -122,13 +125,34 @@ def main():
     week = registry["week"]
     season_type = registry["season_type"]
 
+    
     sources = defaultdict(set)
+    source_parsers = {}
 
     for item in configured:
-        if item["source_url"]:
-            sources[item["source_url"]].add(
-                item["team"]
+        url = item.get("source_url")
+
+        if not url:
+            continue
+
+        parser_type = item.get("parser", "table")
+
+        if parser_type not in ("table", "list"):
+            raise RuntimeError(
+                f"Unsupported parser: {parser_type}"
             )
+
+        if (
+            url in source_parsers
+            and source_parsers[url] != parser_type
+        ):
+            raise RuntimeError(
+                f"Conflicting parser settings for {url}"
+            )
+
+        sources[url].add(item["team"])
+        source_parsers[url] = parser_type
+
 
     print("NFL Injury Collector")
     print("Season:", season)
@@ -143,11 +167,24 @@ def main():
         print("\nRetrieving:", url)
 
         try:
+            
             html = download(url)
-            report = extract(
-                html,
-                source_url=url
-            )
+
+            parser_type = source_parsers[url]
+
+            print("Parser:", parser_type)
+
+            if parser_type == "list":
+                report = extract_list_report(
+                    html,
+                    source_url=url
+                )
+            else:
+                report = extract(
+                    html,
+                    source_url=url
+                )
+
 
             found = []
             source_warnings = list(
