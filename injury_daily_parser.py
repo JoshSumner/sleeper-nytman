@@ -153,12 +153,32 @@ def extract_daily_report(html, source_url=None):
             estimated[(current_team, current_day)] = True
             continue
 
-        status = STATUS_NAMES.get(lines[0].lower())
+        
+        # Recognize participation headings even when
+        # the first player appears on the same line.
+        first_line = clean(lines[0]).strip("* ")
+
+        status = None
+        first_player = None
+
+        for label, code in STATUS_NAMES.items():
+            if first_line.lower().startswith(label):
+                status = code
+                first_player = clean(
+                    first_line[len(label):]
+                ).strip("* ")
+                break
 
         if not status:
             continue
 
-        for line in lines[1:]:
+        player_lines = lines[1:]
+
+        if first_player:
+            player_lines = [first_player] + player_lines
+
+        for line in player_lines:
+
             if line.startswith("*"):
                 line = line.lstrip("*").strip()
 
