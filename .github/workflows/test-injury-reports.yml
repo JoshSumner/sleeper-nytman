@@ -12,28 +12,2528 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install beautifulsoup4
 
+
+
       - name: Check Python syntax
         run: |
           python -m py_compile injury_report_extractor.py
           python -m py_compile fetch_injury_reports.py
+          python -m py_compile injury_list_parser.py
+          python -m py_compile collect_nfl_injuries.py
+
 
       - name: Check extractor import
         run: |
           python -c "from injury_report_extractor import extract; print('Extractor import successful')"
 
-      - name: Check retrieval script help
+
+      - name: Check retrieval script
         run: |
           python fetch_injury_reports.py --help
+
+
+      - name: Download and parse Raiders injury report
+        run: |
+          python fetch_injury_reports.py \
+            --url "https://www.raiders.com/news/raiders-browns-week-12-injury-report" \
+            --output raiders_live_test.json
+
+      - name: Validate Brock Bowers
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("raiders_live_test.json") as f:
+              data = json.load(f)
+
+          players = [
+              player
+              for team in data["teams"]
+              for player in team["players"]
+          ]
+
+          print("Teams extracted:", len(data["teams"]))
+          print("Players extracted:", len(players))
+          print("Warnings:", data["warnings"])
+
+          matches = [
+              p for p in players
+              if p["player"] == "Brock Bowers"
+          ]
+
+          assert len(matches) == 1, (
+              f"Expected one Brock Bowers, found {len(matches)}"
+          )
+
+          p = matches[0]
+
+          print("Player:", p["player"])
+          print("Injury:", p["injury"])
+          print("Practice:", p["practice"])
+          print("Game status:", p["game_status"])
+
+          assert p["injury"] == "Ankle"
+          assert p["practice"]["wednesday"]["status"] == "LP"
+          assert p["practice"]["thursday"]["status"] == "LP"
+          assert p["practice"]["friday"]["status"] == "DNP"
+          assert p["game_status"].lower() == "questionable"
+
+          print("PASS: Brock Bowers report verified")
+          PY
+
+          
+      - name: Download and parse 49ers injury report
+        run: |
+          python fetch_injury_reports.py \
+            --url "https://www.49ers.com/team/injury-report/week/REG-12" \
+            --output 49ers_live_test.json
+
+      - name: Validate Mike Evans
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("49ers_live_test.json") as f:
+              data = json.load(f)
+
+          players = [
+              p
+              for team in data["teams"]
+              for p in team["players"]
+          ]
+
+          matches = [
+              p for p in players
+              if p["player"] == "Mike Evans"
+          ]
+
+          assert len(matches) == 1, (
+              f"Expected 1 Mike Evans, found {len(matches)}"
+          )
+
+          p = matches[0]
+
+          print("Teams:", len(data["teams"]))
+          print("Players:", len(players))
+          print("Warnings:", data["warnings"])
+          print("Player:", p["player"])
+          print("Injury:", p["injury"])
+          print("Practice:", p["practice"])
+          print("Game status:", p["game_status"])
+
+          assert p["injury"] == "Achilles"
+          assert p["practice"]["wednesday"]["status"] == "DNP"
+          assert p["practice"]["thursday"]["status"] == "LP"
+          assert p["practice"]["friday"]["status"] == "LP"
+          assert p["game_status"].lower() == "questionable"
+
+          print("PASS: Mike Evans report verified")
+          PY
+          
+      - name: Collect and validate NFL injury reports
+        run: |
+          python collect_nfl_injuries.py
+          
+      - name: Save combined injury report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-injury-report-test
+          path: nfl_injuries_combined.json
+          if-no-files-found: warn
+          retention-days: 7
+          
+      - name: Diagnose Vikings Falcons injury report
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.vikings.com/news/"
+              "falcons-injury-report-week-12-2026-nfl-season"
+          )
+
+          print("SOURCE:", url)
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              print("HTTP STATUS:", response.status)
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+          tables = soup.select("table")
+
+          print("HTML SIZE:", len(html))
+          print("TOTAL TABLES:", len(tables))
+
+          for index, table in enumerate(tables, 1):
+              headers = [
+                  th.get_text(" ", strip=True)
+                  for th in table.select("thead th")
+              ]
+
+              if not headers:
+                  first_row = table.find("tr")
+                  if first_row:
+                      headers = [
+                          cell.get_text(" ", strip=True)
+                          for cell in first_row.find_all(
+                              ["th", "td"], recursive=False
+                          )
+                      ]
+
+              rows = table.select("tbody tr")
+
+              print()
+              print("TABLE:", index)
+              print("HEADERS:", headers)
+              print("BODY ROWS:", len(rows))
+
+              for row in rows[:2]:
+                  cells = [
+                      td.get_text(" ", strip=True)
+                      for td in row.find_all(
+                          ["td", "th"], recursive=False
+                      )
+                  ]
+                  print("SAMPLE ROW:", cells)
+
+          print()
+          print("DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Vikings team headings
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.vikings.com/news/"
+              "falcons-injury-report-week-12-2026-nfl-season"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          for index, table in enumerate(
+              soup.select("table"), 1
+          ):
+              print()
+              print("TABLE:", index)
+
+              previous = table.find_all_previous(
+                  ["h1", "h2", "h3", "h4", "p"],
+                  limit=8
+              )
+
+              for element in previous:
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  print(
+                      element.name.upper(),
+                      repr(text[:180])
+                  )
+
+              parent = table.parent
+
+              if parent:
+                  print(
+                      "PARENT:",
+                      parent.name,
+                      parent.get("class")
+                  )
+
+          print()
+          print("HEADING DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Buccaneers Panthers report
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              print("HTTP STATUS:", response.status)
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("HTML SIZE:", len(html))
+          print("TABLES:", len(soup.select("table")))
+
+          print("\nTEAM HEADINGS:")
+          for h in soup.select("h2, h3, h4"):
+              text = h.get_text(" ", strip=True)
+              if any(x in text.lower() for x in
+                     ["buccaneers", "panthers"]):
+                  print(h.name, repr(text[:150]))
+
+          print("\nPRACTICE LIST ITEMS:")
+          matches = []
+          for li in soup.select("li"):
+              text = li.get_text(" ", strip=True)
+              if (
+                  "Thurs." in text
+                  or "(Friday)" in text
+                  or "(Sat.)" in text
+              ):
+                  matches.append(li)
+
+          print("MATCHING ITEMS:", len(matches))
+
+          for li in matches[:8]:
+              text = li.get_text(" ", strip=True)
+              print("PLAYER:", repr(text[:300]))
+              print(
+                  "PARENT:",
+                  li.parent.name,
+                  li.parent.get("class")
+              )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Buccaneers Panthers list sections
+        if: always()
+        run: |
+          python - <<'PY'
+          import re
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("TEAM SECTION DIAGNOSTIC")
+          print("Source:", url)
+
+          for heading in soup.select("h2, h3, h4"):
+              title = heading.get_text(
+                  " ", strip=True
+              )
+
+              if title.strip().lower() not in (
+                  "buccaneers",
+                  "panthers"
+              ):
+                  continue
+
+              print()
+              print("TEAM HEADING:", title)
+              print("HEADING TAG:", heading.name)
+              print("HEADING PARENT:", (
+                  heading.parent.name,
+                  heading.parent.get("class")
+              ))
+
+              node = heading.next_sibling
+              items = []
+              scanned = 0
+
+              while node is not None and scanned < 30:
+                  scanned += 1
+
+                  if getattr(node, "name", None) in (
+                      "h2", "h3", "h4"
+                  ):
+                      break
+
+                  if getattr(node, "select", None):
+                      for li in node.select("li"):
+                          text = li.get_text(
+                              " ", strip=True
+                          )
+                          if re.search(
+                              r"\b(DNP|LP|FP)\b", text
+                          ):
+                              items.append(text)
+
+                  node = node.next_sibling
+
+              print("MATCHING PLAYER ITEMS:", len(items))
+
+              for item in items[:5]:
+                  print("PLAYER:", repr(item[:250]))
+
+          print()
+          print("DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Buccaneers Panthers document order
+        if: always()
+        run: |
+          python - <<'PY'
+          import re
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          headings = [
+              h for h in soup.select("h3")
+              if h.get_text(" ", strip=True).lower()
+              in ("buccaneers", "panthers")
+          ]
+
+          for heading in headings:
+              team = heading.get_text(
+                  " ", strip=True
+              )
+
+              print("\nTEAM:", team)
+
+              count = 0
+              scanned = 0
+
+              for element in heading.next_elements:
+                  scanned += 1
+
+                  if scanned > 1000:
+                      print("SCAN LIMIT REACHED")
+                      break
+
+                  if getattr(element, "name", None) == "h3":
+                      title = element.get_text(
+                          " ", strip=True
+                      ).lower()
+
+                      if title in ("buccaneers", "panthers"):
+                          break
+
+                  if getattr(element, "name", None) != "li":
+                      continue
+
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  if re.search(
+                      r"\b(DNP|LP|FP)\b", text
+                  ):
+                      count += 1
+
+                      if count <= 8:
+                          print(
+                              "PLAYER:",
+                              repr(text[:250])
+                          )
+
+              print("MATCHING ITEMS:", count)
+
+          print("\nDOCUMENT ORDER DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test Buccaneers Panthers list parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_list_parser import extract_list_report
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_list_report(
+              html, source_url=url
+          )
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          print("WARNINGS:", report["warnings"])
+
+          players = [
+              p for team in report["teams"]
+              for p in team["players"]
+          ]
+          
+          print("\nTOMMY TREMBLE DIAGNOSTIC")
+
+          for player in players:
+              raw = player.get("raw_text", "")
+
+              if (
+                  "Tommy" in raw
+                  or "Tremble" in raw
+              ):
+                  print("Parsed name:", repr(player["player"]))
+                  print("Position:", repr(player["position"]))
+                  print("Injury:", repr(player["injury"]))
+                  print("Raw text:", repr(raw))
+
+
+          def verify(name, injury, days, status):
+              matches = [
+                  p for p in players
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected one record, "
+                  f"found {len(matches)}"
+              )
+
+              p = matches[0]
+
+              assert p["injury"].lower() == injury.lower()
+              assert (
+                  (p["game_status"] or "").lower()
+                  == status.lower()
+              )
+
+              for day, expected in days.items():
+                  assert (
+                      p["practice"][day]["status"]
+                      == expected
+                  ), f"{name}: {day} mismatch"
+
+              print("PASS:", name)
+
+          verify(
+              "Jalen McMillan",
+              "knee",
+              {
+                  "thursday": "FP",
+                  "friday": "LP",
+                  "saturday": "LP"
+              },
+              "Questionable"
+          )
+
+          verify(
+              "Jonathon Brooks",
+              "groin",
+              {
+                  "thursday": "FP",
+                  "friday": "FP",
+                  "saturday": "FP"
+              },
+              "Questionable"
+          )
+          
+          verify(
+              "Tommy Tremble",
+              "knee",
+              {
+                  "thursday": "LP",
+                  "friday": "LP",
+                  "saturday": "LP"
+              },
+              ""
+          )
+
+
+          assert len(report["teams"]) == 2
+          assert all(
+              team["players"] for team in report["teams"]
+          )
+          assert not report["warnings"], report["warnings"]
+
+          print("PASS: List parser validation")
+          PY
+          
+      - name: Diagnose Packers Rams and Bears Lions sources
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Packers": "https://www.packers.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/"
+          }
+
+          for team, url in sources.items():
+              print("\nSOURCE:", team, url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent": "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(html, "html.parser")
+
+                  print("PAGE TITLE:",
+                        soup.title.get_text(" ", strip=True)
+                        if soup.title else "Missing")
+
+                  print("TABLES:", len(soup.select("table")))
+
+                  for index, table in enumerate(
+                      soup.select("table")[:5], 1
+                  ):
+                      headers = [
+                          th.get_text(" ", strip=True)
+                          for th in table.select("thead th")
+                      ]
+
+                      print("TABLE:", index)
+                      print("HEADERS:", headers)
+                      print("ROWS:", len(
+                          table.select("tbody tr")
+                      ))
+
+              except Exception as error:
+                  print("ERROR:", type(error).__name__, error)
+
+          print("\nSOURCE DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Verify Packers and Lions report teams
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_report_extractor import extract
+
+          sources = {
+              "Packers": "https://www.packers.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              try:
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                  report = extract(
+                      html,
+                      source_url=url
+                  )
+
+                  print("TITLE:", report["title"])
+                  print("SEASON:", report["season"])
+                  print("WEEK:", report["week"])
+
+                  for team in report["teams"]:
+                      print(
+                          "TEAM:",
+                          repr(team["team"]),
+                          "PLAYERS:",
+                          len(team["players"])
+                      )
+
+                      if team["players"]:
+                          player = team["players"][0]
+                          print(
+                              "SAMPLE:",
+                              player["player"],
+                              player["practice"]
+                          )
+
+                  print("WARNINGS:", report["warnings"])
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nTEAM VERIFICATION COMPLETE")
+          PY
+          
+      - name: Diagnose Eagles Cowboys and Chiefs Bills
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Eagles Cowboys":
+                  "https://www.philadelphiaeagles.com/news/eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving",
+              "Chiefs Bills":
+                  "https://www.buffalobills.com/news/buffalo-bills-injury-report-vs-chiefs-week-12-thanksgiving"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  req = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      req, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  print("TABLES:", len(soup.select("table")))
+
+                  for table in soup.select("table")[:4]:
+                      print(
+                          "HEADERS:",
+                          [h.get_text(" ", strip=True)
+                           for h in table.select("th")]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tr"))
+                      )
+
+                  print("POSSIBLE REPORT HEADINGS:")
+                  for h in soup.select(
+                      "h2, h3, h4, h5"
+                  ):
+                      title = h.get_text(" ", strip=True)
+                      if any(word in title.lower() for word in (
+                          "injury", "practice",
+                          "participation", "monday",
+                          "tuesday", "wednesday"
+                      )):
+                          print(repr(title[:120]))
+
+                  print("POSSIBLE REPORT IMAGES:")
+                  images = []
+                  for img in soup.select("img"):
+                      description = " ".join([
+                          img.get("alt", ""),
+                          img.get("src", "")
+                      ])
+                      if "injury" in description.lower():
+                          images.append(description[:180])
+
+                  for item in images[:5]:
+                      print(repr(item))
+
+                  print("MATCHING IMAGES:", len(images))
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Eagles Cowboys daily report structure
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          headings = [
+              h for h in soup.select("h2, h3, h4")
+              if "injury report" in
+              h.get_text(" ", strip=True).lower()
+          ]
+
+          for heading in headings:
+              title = heading.get_text(" ", strip=True)
+              print("\nHEADING:", title)
+
+              count = 0
+
+              for element in heading.next_elements:
+                  if element is not heading and (
+                      getattr(element, "name", None)
+                      in ("h2", "h3", "h4")
+                  ):
+                      break
+
+                  if getattr(element, "name", None) not in (
+                      "p", "li"
+                  ):
+                      continue
+
+                  text = element.get_text(" ", strip=True)
+
+                  if text:
+                      count += 1
+                      if count <= 8:
+                          print(
+                              element.name.upper(),
+                              repr(text[:250])
+                          )
+
+              print("TEXT ELEMENTS:", count)
+
+          print("\nDAILY REPORT DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Inspect Eagles Cowboys player markup
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Arnold Ebiketie" in text
+                  and "Jonathan Jones" in text
+                  and "Did Not Participate" in text
+              ):
+                  print("MATCHING PARAGRAPH")
+                  print("TEXT:", repr(text[:500]))
+                  print("HTML:", str(p)[:2500])
+                  break
+          else:
+              print("NO MATCHING PARAGRAPH FOUND")
+
+          print("\nMARKUP DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test Eagles Cowboys daily parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_daily_parser import extract_daily_report
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_daily_report(
+              html, source_url=url
+          )
+
+          print("REPORT DAYS:", report["report_days"])
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          teams = {
+              team["team"]: team["players"]
+              for team in report["teams"]
+          }
+
+          assert "Philadelphia Eagles" in teams
+          assert "Dallas Cowboys" in teams
+
+          def verify(team, name, day, status):
+              matches = [
+                  p for p in teams[team]
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected 1 player, "
+                  f"found {len(matches)}"
+              )
+
+              player = matches[0]
+              actual = player["practice"][day]["status"]
+
+              assert actual == status, (
+                  f"{name}: {day} expected {status}, "
+                  f"found {actual}"
+              )
+
+              print(
+                  "PASS:", name,
+                  day, status
+              )
+
+          verify(
+              "Philadelphia Eagles",
+              "Arnold Ebiketie",
+              "monday", "DNP"
+          )
+
+          verify(
+              "Philadelphia Eagles",
+              "Jonathan Jones",
+              "tuesday", "DNP"
+          )
+
+          verify(
+              "Philadelphia Eagles",
+              "Saquon Barkley",
+              "tuesday", "FP"
+          )
+
+          
+          print("\nTYLER BOOKER DIAGNOSTIC")
+
+          for player in teams["Dallas Cowboys"]:
+              if "Booker" in player["player"]:
+                  print("Name:", repr(player["player"]))
+                  print("Position:", repr(player["position"]))
+                  print("Injury:", repr(player["injury"]))
+                  print("Practice:", repr(player["practice"]))
+                  print("Raw injuries:", repr(
+                      player.get("raw_injuries")
+                  ))
+
+
+          verify(
+              "Dallas Cowboys",
+              "Tyler Booker",
+              "tuesday", "DNP"
+          )
+
+          assert not report["warnings"], (
+              report["warnings"]
+          )
+
+          print("PASS: Daily parser validation")
+          PY
+          
+      - name: Inspect Tyler Booker Tuesday markup
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("TYLER BOOKER HTML DIAGNOSTIC")
+
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Tyler Booker" in text
+                  and "Did Not Participate" in text
+              ):
+                  print("\nTEXT:", repr(text[:500]))
+                  print("HTML:", str(p)[:2500])
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Chiefs Bills Broncos Steelers
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Chiefs Bills":
+                  "https://www.chiefs.com/news/week-12-injury-report-chiefs-vs-bills-2026",
+              "Broncos Steelers":
+                  "https://www.steelers.com/news/week-12-injury-report-broncos-x3630"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  print(
+                      "TITLE:",
+                      soup.title.get_text(" ", strip=True)
+                      if soup.title else "Missing"
+                  )
+
+                  tables = soup.select("table")
+                  print("TABLES:", len(tables))
+
+                  for index, table in enumerate(
+                      tables[:4], 1
+                  ):
+                      print("TABLE:", index)
+                      print(
+                          "HEADERS:",
+                          [
+                              th.get_text(" ", strip=True)
+                              for th in table.select("th")
+                          ]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tr"))
+                      )
+
+                  print("\nREPORT HEADINGS:")
+                  for heading in soup.select(
+                      "h2, h3, h4, h5"
+                  ):
+                      text = heading.get_text(
+                          " ", strip=True
+                      )
+                      lower = text.lower()
+
+                      if any(word in lower for word in (
+                          "kansas city chiefs",
+                          "buffalo bills",
+                          "pittsburgh steelers",
+                          "denver broncos",
+                          "game status",
+                          "monday",
+                          "tuesday",
+                          "wednesday",
+                          "thursday"
+                      )):
+                          print(
+                              heading.name,
+                              repr(text[:140])
+                          )
+
+                  print("\nSAMPLE PLAYER LISTS:")
+                  matches = []
+
+                  for li in soup.select("li"):
+                      text = li.get_text(
+                          " ", strip=True
+                      )
+
+                      if (
+                          "Game Status:" in text
+                          or " - DNP" in text
+                          or " - LP" in text
+                          or " - FP" in text
+                      ):
+                          matches.append(text)
+
+                  print(
+                      "MATCHING ITEMS:",
+                      len(matches)
+                  )
+
+                  for item in matches[:6]:
+                      print("PLAYER:", repr(item[:200]))
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Inspect Steelers Broncos report content
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("PAGE TITLE:",
+                soup.title.get_text(" ", strip=True)
+                if soup.title else "Missing")
+
+          print("HTML SIZE:", len(html))
+
+          print("\nARTICLE CONTAINERS:")
+          for selector in (
+              "article",
+              ".nfl-c-article",
+              ".nfl-c-body-part",
+              "main"
+          ):
+              matches = soup.select(selector)
+              print(selector, len(matches))
+
+          print("\nPOSSIBLE INJURY CONTENT:")
+          terms = (
+              "Did Not Participate",
+              "Limited Participation",
+              "Full Participation",
+              "DNP",
+              "Questionable",
+              "Broncos",
+              "Steelers"
+          )
+
+          count = 0
+
+          for element in soup.select(
+              "p, div, span, li"
+          ):
+              if element.find(
+                  ["p", "div", "span", "li"]
+              ):
+                  continue
+
+              text = element.get_text(
+                  " ", strip=True
+              )
+
+              if any(
+                  term.lower() in text.lower()
+                  for term in terms
+              ):
+                  count += 1
+
+                  if count <= 25:
+                      print(
+                          element.name,
+                          repr(text[:250])
+                      )
+
+          print("MATCHING ELEMENTS:", count)
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose Steelers Broncos practice day labels
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("STEELERS BRONCOS DAY DIAGNOSTIC")
+
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Participation/Injury Report" in text
+                  or "No. 15 WR Ben Skowronek" in text
+                  or "No. 28 RB Tyler Badie" in text
+              ):
+                  print("\nPARAGRAPH:", repr(text[:200]))
+                  print("HTML:", str(p)[:1800])
+
+                  previous = p.find_previous(
+                      ["h2", "h3", "h4", "p"]
+                  )
+
+                  if previous:
+                      print(
+                          "PREVIOUS:",
+                          previous.name,
+                          repr(
+                              previous.get_text(
+                                  " ", strip=True
+                              )[:200]
+                          )
+                      )
+
+          print("\nDAY DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test Steelers Broncos numbered parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_numbered_parser import (
+              extract_numbered_report
+          )
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_numbered_report(
+              html, source_url=url
+          )
+
+          print("REPORT DAYS:", report["report_days"])
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          teams = {
+              team["team"]: team["players"]
+              for team in report["teams"]
+          }
+
+          
+          print("\nNUMBERED PARSER DIAGNOSTIC", flush=True)
+
+          for team_name, players in teams.items():
+              for player in players:
+                  if player["player"] in (
+                      "Ben Skowronek",
+                      "Michael Pittman Jr.",
+                      "Tyler Badie",
+                      "Pat Bryant"
+                  ):
+                      print(
+                          "TEAM:", team_name,
+                          "PLAYER:", player["player"],
+                          "GAME STATUS:",
+                          repr(player["game_status"]),
+                          "PRACTICE:",
+                          repr(player["practice"]),
+                          "RAW ENTRIES:",
+                          repr(player["raw_entries"]),
+                          flush=True
+                      )
+
+
+          assert "Pittsburgh Steelers" in teams
+          assert "Denver Broncos" in teams
+
+          def find_player(team, name):
+              matches = [
+                  p for p in teams[team]
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected one record, "
+                  f"found {len(matches)}"
+              )
+
+              return matches[0]
+
+          # Steelers: verify game designation.
+          player = find_player(
+              "Pittsburgh Steelers",
+              "Ben Skowronek"
+          )
+
+          assert player["game_status"] == "Out"
+          
+          print("\nBEN SKOWRONEK DIAGNOSTIC")
+          print("Player:", player["player"])
+          print("Game status:", repr(player["game_status"]))
+          print("Practice:", repr(player["practice"]))
+          print("Raw entries:", repr(player["raw_entries"]))
+
+          print("PASS: Ben Skowronek game status")
+
+          # Steelers: verify practice participation.
+          player = find_player(
+              "Pittsburgh Steelers",
+              "Michael Pittman Jr."
+          )
+
+          assert (
+              player["practice"]["thursday"]["status"]
+              == "FP"
+          )
+          print("PASS: Michael Pittman Jr. Thursday")
+
+          # Broncos: verify game designation.
+          player = find_player(
+              "Denver Broncos",
+              "Tyler Badie"
+          )
+          
+          print("\nTYLER BADIE DIAGNOSTIC")
+          print("Player:", player["player"])
+          print("Game status:", repr(player["game_status"]))
+          print("Practice:", repr(player["practice"]))
+          print("Raw entries:", repr(player["raw_entries"]))
+
+
+          assert (
+              player["game_status"].lower()
+              == "questionable"
+          )
+          print("PASS: Tyler Badie game status")
+
+          # Broncos: verify estimated Thursday practice.
+          player = find_player(
+              "Denver Broncos",
+              "Pat Bryant"
+          )
+
+          print(
+              "PAT BRYANT PRACTICE:",
+              player["practice"]
+          )
+
+          assert (
+              player["practice"]["thursday"]["estimated"]
+              is True
+          )
+          print("PASS: Broncos estimated Thursday")
+
+          assert not report["warnings"], (
+              report["warnings"]
+          )
+
+          print("PASS: Numbered parser validation")
+          PY
+          
+      - name: Diagnose Broncos Thursday paragraph splitting
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_numbered_parser import paragraph_lines
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("BRONCOS THURSDAY DIAGNOSTIC")
+
+          for p in soup.select(
+              "article p, .nfl-c-article p"
+          ):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Thursday, November 26" in text
+                  and "Pat Bryant" in text
+              ):
+                  print("\nMATCHING PARAGRAPH")
+                  print("RAW HTML:", str(p)[:2500])
+
+                  lines = paragraph_lines(p)
+
+                  print("SPLIT LINE COUNT:", len(lines))
+
+                  for index, line in enumerate(
+                      lines[:12], 1
+                  ):
+                      print(
+                          "LINE", index,
+                          repr(line[:250])
+                      )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test resilient NFL parsing utilities
+        if: always()
+        run: |
+          python -m py_compile injury_parsing_utils.py
+          python -m py_compile test_injury_parsing_utils.py
+          python -m unittest test_injury_parsing_utils -v
+
+
+          
+      - name: Baseline numbered parser records
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          from injury_numbered_parser import (
+              extract_numbered_report
+          )
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_numbered_report(
+              html, source_url=url
+          )
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+              for player in team["players"]:
+                  print(json.dumps({
+                      "player": player["player"],
+                      "position": player["position"],
+                      "injury": player["injury"],
+                      "game_status": player["game_status"],
+                      "practice": player["practice"]
+                  }, sort_keys=True))
+
+          print("WARNINGS:", report["warnings"])
+          print("BASELINE COMPLETE")
+          PY
+          
+      - name: Audit skipped numbered injury entries
+        if: always()
+        run: |
+          python - <<'PY'
+          import re
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_numbered_parser import (
+              extract_numbered_report,
+              paragraph_lines
+          )
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+          report = extract_numbered_report(
+              html, source_url=url
+          )
+
+          parsed = {
+              (team["team"], p["player"].casefold())
+              for team in report["teams"]
+              for p in team["players"]
+          }
+
+          current_team = None
+          candidates = set()
+
+          for p in soup.select(
+              "article p, .nfl-c-article p"
+          ):
+              lines = paragraph_lines(p)
+              text = " ".join(lines).lower()
+
+              if text.startswith(
+                  "pittsburgh steelers participation/"
+              ):
+                  current_team = "Pittsburgh Steelers"
+                  continue
+
+              if text.startswith(
+                  "denver broncos participation/"
+              ):
+                  current_team = "Denver Broncos"
+                  continue
+
+              if current_team is None:
+                  continue
+
+              for line in lines:
+                  matches = re.finditer(
+                      r"No\.\s*\d{1,3}\s+"
+                      r"([A-Z]{1,5})\s+"
+                      r"(.+?)\s+\([^()]*\)\s*"
+                      r"[-–—]\s*"
+                      r"(?:DNP|LP|FP|Out|"
+                      r"Questionable|Doubtful)\b",
+                      line,
+                      re.IGNORECASE
+                  )
+
+                  for match in matches:
+                      name = match.group(2).strip()
+                      candidates.add(
+                          (current_team, name.casefold())
+                      )
+
+          missing = sorted(candidates - parsed)
+
+          print("SOURCE CANDIDATES:", len(candidates))
+          print("PARSED PLAYERS:", len(parsed))
+          print("POSSIBLY SKIPPED:", len(missing))
+
+          for team, name in missing:
+              print("REVIEW:", team, name)
+
+          print("PARSER WARNINGS:", report["warnings"])
+          print("AUDIT COMPLETE")
+          PY
+          
+      - name: Test Chiefs Bills table parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_report_extractor import extract
+
+          url = "https://www.chiefs.com/team/injury-report/"
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+              print("HTTP:", response.status)
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("HTML TABLES:", len(soup.select("table")))
+
+          report = extract(html, source_url=url)
+
+          print("TITLE:", report.get("title"))
+          print("SEASON:", report.get("season"))
+          print("WEEK:", report.get("week"))
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", repr(team["team"]),
+                  "PLAYERS:", len(team["players"])
+              )
+
+              for player in team["players"][:3]:
+                  print(
+                      "PLAYER:", player["player"],
+                      "INJURY:", player["injury"],
+                      "PRACTICE:", player["practice"],
+                      "GAME:", player["game_status"]
+                  )
+
+          print("CHIEFS BILLS DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test final four NFL teams
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_report_extractor import extract
+
+          sources = {
+              "Saints Bengals":
+                  "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals",
+              "Commanders Cardinals":
+                  "https://www.commanders.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\n" + "=" * 50)
+              print("SOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(html, "html.parser")
+                  print("HTML TABLES:", len(
+                      soup.select("table")
+                  ))
+
+                  for index, table in enumerate(
+                      soup.select("table")[:4], 1
+                  ):
+                      print("TABLE:", index)
+                      print(
+                          "HEADERS:",
+                          [
+                              th.get_text(" ", strip=True)
+                              for th in table.select("th")
+                          ]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tbody tr"))
+                      )
+
+                  report = extract(
+                      html, source_url=url
+                  )
+
+                  print("TITLE:", report.get("title"))
+                  print("SEASON:", report.get("season"))
+                  print("WEEK:", report.get("week"))
+                  print("WARNINGS:", report["warnings"])
+
+                  for team in report["teams"]:
+                      print(
+                          "TEAM:", repr(team["team"]),
+                          "PLAYERS:", len(team["players"])
+                      )
+
+                      for player in team["players"][:3]:
+                          print(
+                              "PLAYER:", player["player"],
+                              "INJURY:", player["injury"],
+                              "PRACTICE:", player["practice"],
+                              "GAME:", player["game_status"]
+                          )
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nFINAL FOUR DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Inspect Bengals Saints player cells
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.bengals.com/news/"
+              "week-12-2026-injury-report-saints-bengals"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          for index, table in enumerate(
+              soup.select("table"), 1
+          ):
+              print("\nTABLE:", index)
+
+              headers = [
+                  th.get_text(" ", strip=True)
+                  for th in table.select("th")
+              ]
+              print("HEADERS:", headers)
+
+              for row in table.select("tbody tr")[:4]:
+                  cells = [
+                      td.get_text(" ", strip=True)
+                      for td in row.select("td")
+                  ]
+
+                  print("CELLS:", repr(cells))
+                  print("ROW HTML:", str(row)[:1200])
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Validate flexible injury table parsing
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_report_extractor import extract
+
+          sources = {
+              "Bengals Saints":
+                  "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals",
+              "Commanders Cardinals":
+                  "https://www.commanders.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent":
+                      "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              with urllib.request.urlopen(
+                  req, timeout=25
+              ) as response:
+                  html = response.read().decode(
+                      "utf-8", errors="replace"
+                  )
+
+              report = extract(
+                  html, source_url=url
+              )
+
+              for team in report["teams"]:
+                  print(
+                      "TEAM:", repr(team["team"]),
+                      "PLAYERS:", len(team["players"])
+                  )
+
+                  for player in team["players"][:3]:
+                      print(
+                          "PLAYER:", player["player"],
+                          "POSITION:", player["position"],
+                          "PRACTICE:", player["practice"]
+                      )
+
+              print("WARNINGS:", report["warnings"])
+
+              assert not report["warnings"], (
+                  report["warnings"]
+              )
+
+          print("PASS: Flexible table parser")
+          PY
+          
+      - name: Diagnose practice status normalization
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          from injury_parsing_utils import (
+              normalize_status,
+              fuzzy_practice_status
+          )
+
+          samples = [
+              "Did Not Participate",
+              "Full Participation",
+              "Limited Participation",
+              "--",
+              "Full Participaton"
+          ]
+
+          print("NORMALIZATION DIAGNOSTIC")
+
+          print(
+              "NORMALIZER SOURCE:",
+              inspect.getsourcefile(normalize_status)
+          )
+
+          for raw in samples:
+              print("\nRAW:", repr(raw))
+              print(
+                  "EXACT:",
+                  repr(normalize_status(raw))
+              )
+              print(
+                  "FUZZY:",
+                  fuzzy_practice_status(raw)
+              )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Diagnose table parser status handling
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          import injury_report_extractor
+          from injury_parsing_utils import normalize_status
+
+          print("TABLE PARSER DIAGNOSTIC")
+
+          print(
+              "EXTRACTOR SOURCE:",
+              inspect.getsourcefile(
+                  injury_report_extractor.extract
+              )
+          )
+
+          source = inspect.getsource(
+              injury_report_extractor.extract
+          )
+
+          for line in source.splitlines():
+              if any(term in line for term in (
+                  "normalize_status",
+                  "full_status_map",
+                  "Unknown practice status",
+                  "status not in"
+              )):
+                  print("CODE:", line.strip())
+
+          for raw in (
+              "Did Not Participate",
+              "Full Participation"
+          ):
+              print(
+                  "VALUE:", repr(raw),
+                  "NORMALIZED:",
+                  repr(normalize_status(raw))
+              )
+
+          print("DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Inspect remaining practice status warnings
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_parsing_utils import normalize_status
+
+          registry = json.loads(
+              Path("nfl_injury_sources.json").read_text()
+          )
+
+          targets = {
+              "Terrell Burgess",
+              "B.J. Green"
+          }
+
+          
+          print("REGISTRY TYPE:", type(registry).__name__)
+
+          if isinstance(registry, dict):
+              print("REGISTRY KEYS:", list(registry.keys()))
+              items = registry.get("teams", [])
+          elif isinstance(registry, list):
+              items = registry
+          else:
+              raise ValueError("Unexpected registry format")
+
+          if not isinstance(items, list):
+              raise ValueError(
+                  "Expected a list of team entries"
+              )
+
+          urls = sorted({
+              item["source_url"]
+              for item in items
+              if isinstance(item, dict)
+              and item.get("source_url")
+          })
+
+          print("SOURCE URL COUNT:", len(urls))
+
+
+          for url in urls:
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  for row in soup.select("tr"):
+                      text = row.get_text(
+                          " ", strip=True
+                      )
+
+                      if not any(
+                          name in text for name in targets
+                      ):
+                          continue
+
+                      cells = [
+                          td.get_text(" ", strip=True)
+                          for td in row.select("td")
+                      ]
+
+                      print("\nSOURCE:", url)
+                      print("PLAYER ROW:", repr(text))
+                      print("CELLS:", repr(cells))
+
+                      for cell in cells:
+                          if "Participat" in cell:
+                              print(
+                                  "RAW VALUE:", repr(cell)
+                              )
+                              print(
+                                  "UNICODE:",
+                                  [hex(ord(c)) for c in cell]
+                              )
+                              print(
+                                  "NORMALIZED:",
+                                  repr(normalize_status(cell))
+                              )
+
+              except Exception as error:
+                  print(
+                      "SOURCE ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nWARNING DIAGNOSTIC COMPLETE")
+          PY
+          
+      
+          
+      - name: Inspect NFL status dictionary
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          import injury_parsing_utils as utils
+
+          key = "DID NOT PARTICIPATE"
+
+          print("STATUS DICTIONARY DIAGNOSTIC")
+          print(
+              "FUNCTION SOURCE:",
+              inspect.getsource(utils.normalize_status)
+          )
+          print(
+              "KEY PRESENT:",
+              key in utils.STATUS_VALUES
+          )
+          print(
+              "DICTIONARY VALUE:",
+              repr(utils.STATUS_VALUES.get(key))
+          )
+          print(
+              "DIRECT RESULT:",
+              repr(
+                  utils.normalize_status(
+                      "Did Not Participate"
+                  )
+              )
+          )
+
+          print("DIAGNOSTIC COMPLETE")
+          PY
+          
+      - name: Test NFL report freshness validation
+        if: always()
+        run: |
+          python -m py_compile injury_freshness.py
+          python -m py_compile test_injury_freshness.py
+          python -m unittest test_injury_freshness -v
+
+
+      - name: Audit NFL injury report freshness evidence
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import urllib.request
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+
+          from injury_report_extractor import extract
+
+          registry = json.loads(
+              Path("nfl_injury_sources.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          season = registry["season"]
+          week = registry["week"]
+
+          sources = {}
+
+          for item in registry["teams"]:
+              url = item.get("source_url")
+
+              if url:
+                  sources.setdefault(url, []).append(
+                      item["team"]
+                  )
+
+          print("NFL FRESHNESS EVIDENCE AUDIT")
+          print("EXPECTED SEASON:", season)
+          print("EXPECTED WEEK:", week)
+          print("UNIQUE SOURCES:", len(sources))
+
+          for number, (url, teams) in enumerate(
+              sorted(sources.items()), 1
+          ):
+              print("\n" + "=" * 60)
+              print("SOURCE NUMBER:", number)
+              print("TEAMS:", ", ".join(sorted(teams)))
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  report = extract(
+                      html, source_url=url
+                  )
+
+                  print("TITLE:", report.get("title"))
+                  print("SEASON:", report.get("season"))
+                  print("WEEK:", report.get("week"))
+                  print(
+                      "PUBLISHED:",
+                      report.get("published_at")
+                  )
+                  print(
+                      "MODIFIED:",
+                      report.get("modified_at")
+                  )
+
+                  print("\nPOSSIBLE REPORT HEADINGS:")
+
+                  headings = []
+
+                  for tag in soup.find_all(
+                      ["h1", "h2", "h3", "h4"]
+                  ):
+                      text = tag.get_text(
+                          " ", strip=True
+                      )
+
+                      if re.search(
+                          r"injur|week\s*\d+|"
+                          r"practice|participation",
+                          text,
+                          re.IGNORECASE
+                      ):
+                          if text not in headings:
+                              headings.append(text)
+
+                  for heading in headings[:12]:
+                      print("HEADING:", heading[:180])
+
+                  print("\nPOSSIBLE DATE REFERENCES:")
+
+                  page_text = soup.get_text(
+                      " ", strip=True
+                  )
+
+                  date_patterns = [
+                      r"\b(?:Monday|Tuesday|Wednesday|"
+                      r"Thursday|Friday|Saturday|Sunday)"
+                      r",?\s+[A-Za-z]+\s+\d{1,2}"
+                      r"(?:,?\s+20\d{2})?",
+
+                      r"\b(?:January|February|March|"
+                      r"April|May|June|July|August|"
+                      r"September|October|November|December)"
+                      r"\s+\d{1,2},?\s+20\d{2}",
+
+                      r"\bWeek\s+\d{1,2}\b"
+                  ]
+
+                  dates = []
+
+                  for pattern in date_patterns:
+                      for match in re.finditer(
+                          pattern,
+                          page_text,
+                          re.IGNORECASE
+                      ):
+                          value = match.group(0)
+
+                          if value not in dates:
+                              dates.append(value)
+
+                  for value in dates[:15]:
+                      print("DATE:", value)
+
+                  print("DATE MATCH COUNT:", len(dates))
+                  print("HTML TABLES:", len(
+                      soup.select("table")
+                  ))
+                  print("SOURCE AUDIT COMPLETE")
+
+              except Exception as error:
+                  print(
+                      "SOURCE ERROR:",
+                      type(error).__name__,
+                      str(error)[:200]
+                  )
+
+          print("\nALL SOURCES AUDITED")
+          PY
+          
+      - name: Inspect active NFL injury report selectors
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Chiefs": "https://www.chiefs.com/team/injury-report/",
+              "Commanders": "https://www.commanders.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/",
+          }
+
+          for name, url in sources.items():
+              print("\n" + "=" * 50)
+              print("SOURCE:", name)
+
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent":
+                      "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              with urllib.request.urlopen(
+                  req, timeout=25
+              ) as response:
+                  html = response.read().decode(
+                      "utf-8", errors="replace"
+                  )
+
+              soup = BeautifulSoup(html, "html.parser")
+
+              print("\nSELECT ELEMENTS:")
+
+              for select in soup.select("select")[:10]:
+                  print(
+                      "SELECT:",
+                      str(select)[:1200]
+                  )
+
+              print("\nSELECTED OPTIONS:")
+
+              for option in soup.select(
+                  "option[selected]"
+              ):
+                  print(
+                      "SELECTED:",
+                      option.get_text(" ", strip=True),
+                      "VALUE:",
+                      option.get("value")
+                  )
+
+              print("\nACTIVE WEEK ELEMENTS:")
+
+              matches = soup.select(
+                  "[aria-selected='true'], "
+                  "[aria-current], "
+                  "[data-selected='true'], "
+                  ".active"
+              )
+
+              for element in matches[:25]:
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  if "week" in text.lower():
+                      print(
+                          "ACTIVE:",
+                          element.name,
+                          repr(text[:150]),
+                          str(element)[:500]
+                      )
+
+              print("\nTABLE CONTEXT:")
+
+              for table in soup.select("table")[:2]:
+                  parent = table.parent
+
+                  print(
+                      "PARENT:",
+                      parent.name if parent else None
+                  )
+                  print(
+                      "PARENT CLASSES:",
+                      parent.get("class")
+                      if parent else None
+                  )
+
+              print("SOURCE COMPLETE")
+
+          print("\nSELECTOR DIAGNOSTIC COMPLETE")
+          PY
+
+
+
+
+
+
+
+
+
