@@ -114,7 +114,6 @@ def parse_player(text):
 
         if injury.lower() not in KNOWN_INJURIES:
             return None
-``
 
     practice_matches = list(
         PRACTICE_RE.finditer(details)
