@@ -938,6 +938,127 @@ th{color:var(--muted)}
 }
 
 
+/* =========================================
+   v7.7.9 — Position-colored PPR charts
+   ========================================= */
+
+/* Fix the inherited color override */
+.ppr-chart {
+  --chart-color: #9b91f6;
+}
+
+.position-qb .ppr-chart {
+  --chart-color: #d68fb0;
+}
+
+.position-rb .ppr-chart {
+  --chart-color: #70bea1;
+}
+
+.position-wr .ppr-chart {
+  --chart-color: #79b7dc;
+}
+
+.position-te .ppr-chart {
+  --chart-color: #d9a665;
+}
+
+.position-k .ppr-chart {
+  --chart-color: #a99ad9;
+}
+
+.position-def .ppr-chart,
+.position-dst .ppr-chart {
+  --chart-color: #aab4c2;
+}
+
+/* Actual scoring */
+.ppr-line {
+  fill: none;
+  stroke: var(--chart-color);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Future projections and transition */
+.ppr-projection-line {
+  fill: none;
+  stroke: var(--chart-color);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .85;
+}
+
+/* Only actual scores receive shading */
+.ppr-fill {
+  fill: var(--chart-color);
+  opacity: .09;
+}
+
+.ppr-dot {
+  fill: var(--chart-color);
+}
+
+.ppr-high-dot {
+  fill: var(--chart-color);
+  stroke: #f5f6fa;
+  stroke-width: 1.5;
+}
+
+.ppr-low-dot {
+  fill: #f08080;
+  stroke: #f5f6fa;
+  stroke-width: 1.5;
+}
+
+.ppr-projection-dot {
+  fill: #1b2029;
+  stroke: var(--chart-color);
+  stroke-width: 1.4;
+}
+
+.ppr-projection-label {
+  fill: var(--chart-color);
+  font-size: 9px;
+}
+
+.ppr-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 5px 0 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ppr-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ppr-chart-legend i {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid var(--chart-color);
+}
+
+.ppr-chart-legend .projected i {
+  border-top-style: dashed;
+}
+
+.ppr-high {
+  color: var(--chart-color);
+}
+
+.week-score-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 </style>
 </head>
 <body>
