@@ -1924,5 +1924,58 @@ jobs:
 
           print("\nFINAL FOUR DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Inspect Bengals Saints player cells
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.bengals.com/news/"
+              "week-12-2026-injury-report-saints-bengals"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              req, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          for index, table in enumerate(
+              soup.select("table"), 1
+          ):
+              print("\nTABLE:", index)
+
+              headers = [
+                  th.get_text(" ", strip=True)
+                  for th in table.select("th")
+              ]
+              print("HEADERS:", headers)
+
+              for row in table.select("tbody tr")[:4]:
+                  cells = [
+                      td.get_text(" ", strip=True)
+                      for td in row.select("td")
+                  ]
+
+                  print("CELLS:", repr(cells))
+                  print("ROW HTML:", str(row)[:1200])
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
