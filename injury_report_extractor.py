@@ -203,6 +203,21 @@ def extract(html, source_url=None):
                 else:
                     # Exact normalization first.
                     status = normalize_status(raw)
+                    
+                    if identity['player'] in (
+                        'Terrell Burgess',
+                        'B.J. Green'
+                    ):
+                        print(
+                            "STATUS DEBUG:",
+                            identity['player'],
+                            "RAW:", repr(raw),
+                            "EXACT:", repr(status),
+                            "CHARACTERS:",
+                            [hex(ord(c)) for c in raw],
+                            flush=True
+                        )
+
 
                     # Fuzzy matching only if exact fails.
                     if status not in ('DNP', 'LP', 'FP'):
