@@ -84,3 +84,45 @@ test("wrong team cannot match real record", () => {
 
   assert.equal(result, null);
 });
+
+test("Mike Evans injury record contains practice data", () => {
+  const result = matchInjuryPlayer({
+    name: "Mike Evans",
+    team: "SF",
+    position: "WR"
+  }, data.teams);
+
+  assert.ok(result, "Mike Evans should match");
+  assert.equal(result.player.injury, "Achilles");
+
+  const practice = result.player.practice;
+
+  assert.ok(
+    practice && typeof practice === "object"
+  );
+
+  for (const [day, entry] of Object.entries(practice)) {
+    assert.ok(
+      ["monday", "tuesday", "wednesday",
+       "thursday", "friday", "saturday"]
+        .includes(day),
+      `Unexpected practice day: ${day}`
+    );
+
+    assert.ok(
+      ["DNP", "LP", "FP", "UNK", null]
+        .includes(entry.status),
+      `Unexpected practice status: ${entry.status}`
+    );
+
+    assert.equal(
+      typeof entry.estimated,
+      "boolean"
+    );
+  }
+
+  console.log(
+    "MIKE EVANS PRACTICE:",
+    JSON.stringify(practice)
+  );
+});
