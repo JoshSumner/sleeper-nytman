@@ -128,27 +128,38 @@ def extract_numbered_report(html, source_url=None):
 
         # Identify practice days.
         
+        
         day_match = DAY_RE.match(text)
 
         if day_match:
-            current_section = (
-                day_match.group(1).lower()
-            )
+            current_section = day_match.group(1).lower()
             report_days.add(current_section)
 
-            # A practice-day heading may share a
-            # paragraph with player records.
-            # Continue processing only if player
-            # entries are also present.
-            if not any(
-                re.match(
-                    r"^\*?\s*No\.\s*\d+",
-                    clean(line),
-                    re.IGNORECASE
-                )
-                for line in lines
-            ):
+            # Separate a day heading from player entries
+            # when both occur in the same paragraph.
+            remaining = []
+
+            for line in lines:
+                line = clean(line)
+
+                # Remove a leading date heading.
+                line = re.sub(
+                    r"^(Monday|Tuesday|Wednesday|Thursday|"
+                    r"Friday|Saturday|Sunday)"
+                    r",?\s+[A-Za-z]+\s+\d{1,2}\s*\*?",
+                    "",
+                    line,
+                    flags=re.IGNORECASE
+                ).strip()
+
+                if line:
+                    remaining.append(line)
+
+            lines = remaining
+
+            if not lines:
                 continue
+
 
 
         # Identify estimated-practice footnotes.
