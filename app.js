@@ -10,6 +10,37 @@ const ESPN_API =
 const MIN_GAIN = 2.5;
 const USERNAME_KEY = "sleeper_command_center_username";
 
+
+// =========================================
+// v7.7.10 — Google Analytics Feature Tracking
+// =========================================
+
+// Send anonymous feature usage events to GA4.
+// Analytics failures must never interrupt the app.
+function trackEvent(eventName, parameters = {}) {
+  try {
+    if (typeof window.gtag === "function") {
+      window.gtag("event", eventName, parameters);
+    }
+  } catch (error) {
+    console.warn("Analytics tracking unavailable:", error);
+  }
+}
+
+// Prevent duplicate PPR chart-view events
+// for the same player during one page visit.
+const trackedChartViews = new Set();
+
+function trackChartView(playerId) {
+  const id = String(playerId);
+
+  if (trackedChartViews.has(id)) return;
+
+  trackedChartViews.add(id);
+  trackEvent("view_ppr_chart");
+}
+
+
 // Bye-week configuration supplied for 2026.
 // Other weeks remain unverified.
 const VERIFIED_BYES = {
@@ -49,6 +80,65 @@ let playerDatabase = null;
 let seasonPprRanks = new Map();
 let seasonRanksStatus = "Not loaded";
 const weeklyPprCache = new Map();
+
+// v7.7.9 — Future PPR projection cache
+const futurePprCache = new Map();
+
+async function getFuturePpr(week) {
+  const key = `${SEASON}:${week}`;
+
+  if (!futurePprCache.has(key)) {
+    const url =
+      `${PROJ_API}/${SEASON}/${week}` +
+      "?season_type=regular";
+
+    const promise = getData(url)
+      .then(rows => {
+        if (!Array.isArray(rows)) {
+          throw new Error(
+            `Invalid Week ${week} projections`
+          );
+        }
+
+        const points = new Map();
+
+        for (const row of rows) {
+          if (
+            row.category !== "proj" ||
+            String(row.season) !== SEASON ||
+            Number(row.week) !== week
+          ) {
+            continue;
+          }
+
+          const value = row.stats?.pts_ppr;
+
+          if (
+            row.player_id != null &&
+            typeof value === "number" &&
+            Number.isFinite(value) &&
+            value >= 0
+          ) {
+            points.set(
+              String(row.player_id),
+              value
+            );
+          }
+        }
+
+        return points;
+      })
+      .catch(error => {
+        futurePprCache.delete(key);
+        throw error;
+      });
+
+    futurePprCache.set(key, promise);
+  }
+
+  return futurePprCache.get(key);
+}
+
 let weeklyPprGeneration = 0;
 let loadedUsername = "";
 let rosterMode = "current";
@@ -341,86 +431,430 @@ async function getWeeklyPpr(week) {
   return weeklyPprCache.get(key);
 }
 
+// =========================================
+// v7.7.9 — Actual + Projected PPR Graph
+// =========================================
+
 function makePprChart(host, player) {
-  const wrap = append(host,"section","","ppr-chart");
-  const title = append(wrap,"div","","ppr-chart-heading");
-  append(title,"strong","Full-PPR points per game");
-  append(title,"span","2026 regular season","ppr-chart-subtitle");
-  const plot = append(wrap,"div","Loading weekly scoring…","ppr-chart-plot");
+  const wrap = append(
+    host, "section", "", "ppr-chart"
+  );
+
+  const heading = append(
+    wrap, "div", "", "ppr-chart-heading"
+  );
+
+  append(
+    heading,
+    "strong",
+    "Full-PPR points per game"
+  );
+
+  append(
+    heading,
+    "span",
+    `${SEASON} regular season`,
+    "ppr-chart-subtitle"
+  );
+
+  const plot = append(
+    wrap,
+    "div",
+    "Loading scoring and projections...",
+    "ppr-chart-plot"
+  );
+
   const generation = weeklyPprGeneration;
-  const lastWeek = lastCompletedNFLWeek();
-  if (!lastWeek) {
-    plot.textContent = "Completed-week scoring is not available yet.";
+  const lastCompleted = lastCompletedNFLWeek();
+  const currentWeek = currentNFLWeek;
+
+  if (!Number.isInteger(currentWeek)) {
+    plot.textContent =
+      "Current NFL week is unavailable.";
     return;
   }
-  Promise.allSettled(Array.from({length:lastWeek},(_,i)=>getWeeklyPpr(i+1)))
-    .then(results => {
-      if (generation !== weeklyPprGeneration || !wrap.isConnected) return;
-      const values = results.map(result => result.status === "fulfilled"
-        ? extractWeeklyPpr(result.value,player.id) : null);
-      drawPprChart(plot,values,player.position);
+
+  const actualWeeks = Array.from(
+    { length: lastCompleted },
+    (_, i) => i + 1
+  );
+
+  const futureWeeks = Array.from(
+    { length: Math.max(0, 18 - currentWeek) },
+    (_, i) => currentWeek + i
+  ).filter(week => week <= 17);
+
+  const requests = [
+    ...actualWeeks.map(week =>
+      getWeeklyPpr(week)
+    ),
+    ...futureWeeks.map(week =>
+      getFuturePpr(week)
+    )
+  ];
+
+  Promise.allSettled(requests).then(results => {
+    if (
+      generation !== weeklyPprGeneration ||
+      !wrap.isConnected
+    ) {
+      return;
+    }
+
+    const actual = Array(17).fill(null);
+    const projected = Array(17).fill(null);
+
+    actualWeeks.forEach((week, index) => {
+      const result = results[index];
+
+      if (result.status === "fulfilled") {
+        actual[week - 1] = extractWeeklyPpr(
+          result.value,
+          player.id
+        );
+      }
     });
+
+    futureWeeks.forEach((week, index) => {
+      const result = results[
+        actualWeeks.length + index
+      ];
+
+      if (result.status === "fulfilled") {
+        projected[week - 1] =
+          result.value.get(String(player.id)) ?? null;
+      }
+    });
+
+    drawPprChart(
+      plot,
+      actual,
+      projected
+    );
+  });
 }
 
-function drawPprChart(host, values, position) {
+function drawPprChart(host, actual, projected) {
   host.replaceChildren();
-  const valid = values.map((points,i) => ({points,week:i+1}))
+
+  const actualGames = actual
+    .map((points, i) => ({
+      points,
+      week: i + 1
+    }))
     .filter(item => item.points !== null);
-  if (!valid.length) {
-    host.textContent = "No completed full-PPR game scores available.";
+
+  const projectedGames = projected
+    .map((points, i) => ({
+      points,
+      week: i + 1
+    }))
+    .filter(item => item.points !== null);
+
+  if (!actualGames.length &&
+      !projectedGames.length) {
+    host.textContent =
+      "No PPR scoring data available.";
     return;
   }
-  const min = valid.reduce((a,b) => b.points < a.points ? b : a);
-  const max = valid.reduce((a,b) => b.points > a.points ? b : a);
-  const average = valid.reduce((sum,x) => sum+x.points,0)/valid.length;
-  const top = Math.max(5,Math.ceil(max.points/5)*5+5);
-  const W=360,H=172,L=27,R=9,T=14,B=27;
-  const x = i => L+(values.length===1 ? (W-L-R)/2 : i*(W-L-R)/(values.length-1));
-  const y = value => T+(top-value)*(H-T-B)/top;
+
+  const W = 360;
+  const H = 174;
+  const L = 27;
+  const R = 9;
+  const T = 18;
+  const B = 27;
+
+  const allPoints = [
+    ...actualGames,
+    ...projectedGames
+  ].map(item => item.points);
+
+  const top = Math.max(
+    5,
+    Math.ceil(Math.max(...allPoints) / 5) * 5 + 5
+  );
+
+  const x = week =>
+    L + (week - 1) * (W - L - R) / 16;
+
+  const y = value =>
+    T + (top - value) * (H - T - B) / top;
+
   const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns,"svg");
-  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
-  svg.setAttribute("role","img");
-  svg.setAttribute("aria-label",`Weekly PPR points. High ${max.points.toFixed(1)} in week ${max.week}; low ${min.points.toFixed(1)} in week ${min.week}.`);
+
+  const svg = document.createElementNS(
+    ns, "svg"
+  );
+
+  svg.setAttribute(
+    "viewBox",
+    `0 0 ${W} ${H}`
+  );
+
+  svg.setAttribute("role", "img");
   svg.classList.add("ppr-chart-svg");
-  const node = (tag,attrs,content) => {
-    const el=document.createElementNS(ns,tag);
-    for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
-    if (content != null) el.textContent=String(content);
-    svg.appendChild(el);return el;
-  };
-  for (const tick of [0,top/2,top]) {
-    node("line",{x1:L,x2:W-R,y1:y(tick),y2:y(tick),class:"ppr-grid"});
-    node("text",{x:L-5,y:y(tick)+3,"text-anchor":"end",class:"ppr-axis"},Math.round(tick));
-  }
-  node("line",{x1:L,x2:W-R,y1:y(average),y2:y(average),class:"ppr-average"});
-  let run=[];
-  function flush() {
-    if (!run.length) return;
-    const coords=run.map(i=>`${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`);
-    if (run.length>1) {
-      node("polygon",{points:`${x(run[0])},${y(0)} ${coords.join(" ")} ${x(run[run.length-1])},${y(0)}`,class:"ppr-fill"});
-      node("polyline",{points:coords.join(" "),class:"ppr-line"});
+
+  const node = (tag, attrs, content) => {
+    const element = document.createElementNS(
+      ns, tag
+    );
+
+    for (const [key, value] of Object.entries(attrs)) {
+      element.setAttribute(key, String(value));
     }
-    run=[];
+
+    if (content != null) {
+      element.textContent = String(content);
+    }
+
+    svg.appendChild(element);
+    return element;
+  };
+
+  // Horizontal gridlines
+  for (const tick of [0, top / 2, top]) {
+    node("line", {
+      x1: L,
+      x2: W - R,
+      y1: y(tick),
+      y2: y(tick),
+      class: "ppr-grid"
+    });
+
+    node("text", {
+      x: L - 5,
+      y: y(tick) + 3,
+      "text-anchor": "end",
+      class: "ppr-axis"
+    }, Math.round(tick));
   }
-  values.forEach((v,i)=> {if(v===null)flush();else run.push(i);});flush();
-  valid.forEach(({points,week}) => node("circle",{cx:x(week-1),cy:y(points),r:2.6,class:"ppr-dot"}));
-  for(let i=0;i<values.length;i++) {
-    if(values.length<=12 || i===0 || i===values.length-1 || i%2===0)
-      node("text",{x:x(i),y:H-7,"text-anchor":"middle",class:"ppr-axis"},`W${i+1}`);
+
+  // Average based only on actual games
+  let average = null;
+  let low = null;
+  let high = null;
+
+  if (actualGames.length) {
+    average = actualGames.reduce(
+      (sum, item) => sum + item.points,
+      0
+    ) / actualGames.length;
+
+    low = actualGames.reduce(
+      (a, b) => b.points < a.points ? b : a
+    );
+
+    high = actualGames.reduce(
+      (a, b) => b.points > a.points ? b : a
+    );
+
+    node("line", {
+      x1: L,
+      x2: W - R,
+      y1: y(average),
+      y2: y(average),
+      class: "ppr-average"
+    });
   }
-  function mark(item,kind) {
-    node("circle",{cx:x(item.week-1),cy:y(item.points),r:5,class:`ppr-${kind}-dot`});
+
+  // Draw solid actual segments.
+  // Missing scores create gaps.
+  let run = [];
+
+  function drawActualRun() {
+    if (!run.length) return;
+
+    const coords = run.map(item =>
+      `${x(item.week)},${y(item.points)}`
+    );
+
+    if (run.length > 1) {
+      node("polygon", {
+        points:
+          `${x(run[0].week)},${y(0)} ` +
+          coords.join(" ") + " " +
+          `${x(run[run.length - 1].week)},${y(0)}`,
+        class: "ppr-fill"
+      });
+
+      node("polyline", {
+        points: coords.join(" "),
+        class: "ppr-line"
+      });
+    }
+
+    run = [];
   }
-  mark(min,"low"); if(max.week!==min.week)mark(max,"high");
+
+  actual.forEach((points, index) => {
+    if (points === null) {
+      drawActualRun();
+    } else {
+      run.push({
+        week: index + 1,
+        points
+      });
+    }
+  });
+
+  drawActualRun();
+
+  // Actual dots
+  for (const item of actualGames) {
+    node("circle", {
+      cx: x(item.week),
+      cy: y(item.points),
+      r: 2.6,
+      class: "ppr-dot"
+    });
+  }
+
+  // Dashed transition and projected segments.
+  // Only connect consecutive available weeks.
+  const lastActual = actualGames.length
+    ? actualGames[actualGames.length - 1]
+    : null;
+
+  const projectedByWeek = new Map(
+    projectedGames.map(item => [
+      item.week, item
+    ])
+  );
+
+  if (lastActual) {
+    const next = projectedByWeek.get(
+      lastActual.week + 1
+    );
+
+    if (next) {
+      node("line", {
+        x1: x(lastActual.week),
+        y1: y(lastActual.points),
+        x2: x(next.week),
+        y2: y(next.points),
+        class: "ppr-projection-line"
+      });
+    }
+  }
+
+  for (let week = 1; week < 17; week++) {
+    const first = projectedByWeek.get(week);
+    const second = projectedByWeek.get(week + 1);
+
+    if (!first || !second) continue;
+
+    node("line", {
+      x1: x(first.week),
+      y1: y(first.points),
+      x2: x(second.week),
+      y2: y(second.points),
+      class: "ppr-projection-line"
+    });
+  }
+
+  for (const item of projectedGames) {
+    node("circle", {
+      cx: x(item.week),
+      cy: y(item.points),
+      r: 2.5,
+      class: "ppr-projection-dot"
+    });
+  }
+
+  // Highlight actual high and low
+  if (low) {
+    node("circle", {
+      cx: x(low.week),
+      cy: y(low.points),
+      r: 5,
+      class: "ppr-low-dot"
+    });
+  }
+
+  if (high && high.week !== low.week) {
+    node("circle", {
+      cx: x(high.week),
+      cy: y(high.points),
+      r: 5,
+      class: "ppr-high-dot"
+    });
+  }
+
+  // Week labels
+  for (let week = 1; week <= 17; week++) {
+    if (
+      week !== 1 &&
+      week !== 17 &&
+      week % 2 === 0
+    ) {
+      continue;
+    }
+
+    node("text", {
+      x: x(week),
+      y: H - 7,
+      "text-anchor": "middle",
+      class: "ppr-axis"
+    }, `W${week}`);
+  }
+
   host.appendChild(svg);
-  const footer=append(host,"div","","ppr-chart-footer");
-  append(footer,"span",`Low ${min.points.toFixed(1)} · W${min.week}`,"ppr-low");
-  append(footer,"span",`Avg ${average.toFixed(1)}`,"ppr-avg");
-  append(footer,"span",`High ${max.points.toFixed(1)} · W${max.week}`,"ppr-high");
-  append(host,"div","Dashed line = average · Gaps = no recorded score","ppr-chart-subtitle");
+
+  // Legend
+  const legend = append(
+    host, "div", "", "ppr-chart-legend"
+  );
+
+  for (const [label, className] of [
+    ["Actual", "actual"],
+    ["Projected", "projected"]
+  ]) {
+    const item = append(
+      legend, "span", "", className
+    );
+
+    append(item, "i");
+    append(item, "span", label);
+  }
+
+  // Actual-only statistics
+  if (actualGames.length) {
+    const footer = append(
+      host, "div", "", "ppr-chart-footer"
+    );
+
+    append(
+      footer,
+      "span",
+      `Low ${low.points.toFixed(1)} · W${low.week}`,
+      "ppr-low"
+    );
+
+    append(
+      footer,
+      "span",
+      `Avg ${average.toFixed(1)}`,
+      "ppr-avg"
+    );
+
+    append(
+      footer,
+      "span",
+      `High ${high.points.toFixed(1)} · W${high.week}`,
+      "ppr-high"
+    );
+  }
+
+  append(
+    host,
+    "div",
+    "Dashed = projections · Statistics use actual games only",
+    "ppr-chart-subtitle"
+  );
 }
+
+
 
 function positionRank(id,position) {
   const rank = seasonPprRanks.get(String(id));
@@ -1654,6 +2088,15 @@ async function loadLeagues() {
     loadedUsername = username;
     saveUsername(username);
 
+
+
+// v7.7.10 — Track successful league loads
+trackEvent("load_leagues", {
+  league_count: leagueData.filter(
+    item => !item.failed
+  ).length
+});
+
     portfolioLastLoaded = new Date();
     updatePortfolioLoadedTime();
 
@@ -2581,10 +3024,42 @@ append(
     append(gameArea,"div",game.text);
     append(gameArea,"div",game.state,"card-sub");
 
-    const scoreArea = append(score,"div","");
+    
+// v7.7.9 — Selected-week scoring
+const scoreArea = append(score, "div", "");
 
-    append(scoreArea,"div","Avg Pts","card-sub");
-    append(scoreArea,"strong",formatPoints(avg));
+const selectedWeek = Number(
+  $("gameWeek").value
+);
+
+append(
+  scoreArea,
+  "div",
+  `Week ${selectedWeek}`,
+  "week-score-label"
+);
+
+// Use actual scoring for the selected week.
+// Missing or future scores remain blank.
+const weeklyScores = p.leagues
+  .map(league =>
+    scoreForPlayer(league.id, p.id)
+  )
+  .filter(value => value !== null);
+
+const weeklyScore = weeklyScores.length
+  ? weeklyScores.reduce(
+      (sum, value) => sum + value,
+      0
+    ) / weeklyScores.length
+  : null;
+
+append(
+  scoreArea,
+  "strong",
+  formatPoints(weeklyScore)
+);
+
 
     const mobileDetails = append(
       card,"div","","card-details"
@@ -2909,6 +3384,31 @@ for (const checkbox of document.querySelectorAll(
     "change",
     renderDashboard
   );
+}
+
+// =========================================
+// v7.7.10 — Dashboard Section Tracking
+// =========================================
+
+const trackedSections = {
+  portfolioSection: "open_portfolio",
+  suggestionsSection: "open_suggestions",
+  exposureSection: "open_exposure"
+};
+
+for (const [id, eventName] of Object.entries(
+  trackedSections
+)) {
+  const section = document.getElementById(id);
+
+  if (!section) continue;
+
+  section.addEventListener("toggle", () => {
+    // Only track opening, not closing
+    if (section.open) {
+      trackEvent(eventName);
+    }
+  });
 }
 
 restoreUsername();
