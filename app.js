@@ -2441,35 +2441,55 @@ function collectLineupAlerts(items) {
   return groups;
 }
 
+
+
+/* NFL practice snapshot — independent of league loading. */
+
+let practiceSnapshotPromise = null;
+
+function getPracticeSnapshot() {
+  if (!practiceSnapshotPromise) {
+    practiceSnapshotPromise = fetch(
+      "./nfl_injuries_combined.json",
+      { cache: "no-store" }
+    ).then(async response => {
+      if (!response.ok) {
+        throw new Error(
+          `Injury JSON HTTP ${response.status}`
+        );
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data.teams)) {
+        throw new Error("Invalid injury JSON");
+      }
+
+      return data;
+    }).catch(error => {
+      practiceSnapshotPromise = null;
+      throw error;
+    });
+  }
+
+  return practiceSnapshotPromise;
+}
+
 /* =========================================
    Practice Participation Card — Preview
    ========================================= */
 
 const PRACTICE_CARD_PREVIEW = true;
 
+
 function renderPracticeCard(container, player, leagues) {
-  
-const sample = {
-  injury: player.injury || "Not specified",
-  days: [
-    { day: "Wed", status: "NR" },
-    { day: "Thu", status: "NR" },
-    { day: "Fri", status: "NR" }
-  ],
-  trend: "Practice participation unavailable",
-  explanation:
-    "Practice participation has not yet been " +
-    "connected to a verified NFL injury report."
-};
-
-
   const card = append(
     container, "article", "", "practice-card"
   );
 
-  append(
+  const notice = append(
     card, "div",
-    "SAMPLE PRACTICE DATA — NOT LIVE",
+    "LOADING OFFICIAL PRACTICE SNAPSHOT",
     "practice-sample-label"
   );
 
@@ -2492,15 +2512,16 @@ const sample = {
 
   const right = append(header, "div");
 
+  // Preserve the existing Sleeper alert designation.
   append(
     right, "span",
     "QUESTIONABLE",
     "practice-game-badge"
   );
 
-  append(
+  const injuryElement = append(
     right, "div",
-    sample.injury,
+    player.injury || "Not specified",
     "practice-injury"
   );
 
@@ -2520,7 +2541,7 @@ const sample = {
       ? "lineup" : "lineups"} · ${player.gameTime}`
   );
 
-  const days = append(
+  const daysContainer = append(
     card, "div", "", "practice-days"
   );
 
@@ -2529,49 +2550,53 @@ const sample = {
     LP: ["practice-lp", "Limited"],
     FP: ["practice-fp", "Full"],
     UNK: ["practice-unknown", "Unknown"],
-    NR: ["practice-unknown", "No Report"]
+    NR: ["practice-unknown", "Not Available"],
+    PENDING: ["practice-unknown", "Pending"]
   };
 
-  for (const entry of sample.days) {
-    const [style, label] =
-      statusStyles[entry.status] ||
-      statusStyles.UNK;
+  const dayElements = [];
 
+  for (const day of ["Wed", "Thu", "Fri"]) {
     const tile = append(
-      days, "div", "",
-      `practice-day ${style}`
+      daysContainer, "div", "",
+      "practice-day practice-unknown"
     );
 
     append(
-      tile, "span", entry.day,
+      tile, "span", day,
       "practice-day-label"
     );
 
-    append(
-      tile, "strong", label,
+    const value = append(
+      tile, "strong", "Not Available",
       "practice-day-value"
     );
+
+    const estimated = append(
+      tile, "small", "", ""
+    );
+
+    dayElements.push({
+      tile, value, estimated
+    });
   }
 
-  
-const trend = append(
-  card, "div", sample.trend,
-  "practice-trend"
-);
+  const trendElement = append(
+    card, "div",
+    "Practice participation unavailable",
+    "practice-trend"
+  );
 
-if (sample.days.every(d => d.status === "NR")) {
-  trend.style.color = "#a0a7b5";
-}
+  trendElement.style.color = "#a0a7b5";
 
-
-  append(
-    card, "p", sample.explanation,
+  const explanationElement = append(
+    card, "p",
+    "Checking the official injury snapshot.",
     "practice-explanation"
   );
 
   append(
-    card, "hr", "",
-    "practice-divider"
+    card, "hr", "", "practice-divider"
   );
 
   const list = append(
@@ -2592,16 +2617,117 @@ if (sample.days.every(d => d.status === "NR")) {
   }
 
   append(
-    card, "hr", "",
-    "practice-divider"
+    card, "hr", "", "practice-divider"
   );
 
-  append(
+  const footer = append(
     card, "div",
-    "Illustrative practice report · Preview only",
+    "Practice report unavailable",
     "practice-footer"
   );
+
+  // Update only this card when snapshot data arrives.
+  // Never interrupt the dashboard loading process.
+  getPracticeSnapshot().then(data => {
+    if (
+      !globalThis.NFLPracticeAdapter ||
+      !globalThis.NFLInjuryMatching
+    ) {
+      throw new Error(
+        "NFL injury modules are unavailable"
+      );
+    }
+
+    const result =
+      NFLPracticeAdapter.buildPracticeCard({
+        name: player.name,
+        team: player.team,
+        position: player.position
+      }, data);
+
+    if (!result) {
+      notice.textContent =
+        "NO MATCHED OFFICIAL INJURY RECORD";
+
+      explanationElement.textContent =
+        "No unambiguous player match was found " +
+        "in this injury snapshot.";
+
+      footer.textContent =
+        `${data.season} Week ${data.week} · ` +
+        "Historical snapshot · No player match";
+
+      return;
+    }
+
+    notice.textContent =
+      "OFFICIAL NFL PRACTICE DATA · SNAPSHOT";
+
+    injuryElement.textContent = result.injury;
+
+    result.days.forEach((day, index) => {
+      const elements = dayElements[index];
+      if (!elements) return;
+
+      const [style, label] =
+        statusStyles[day.status] ||
+        statusStyles.UNK;
+
+      elements.tile.className =
+        `practice-day ${style}`;
+
+      elements.value.textContent = label;
+
+      elements.estimated.textContent =
+        day.estimated ? "Estimated" : "";
+
+      elements.estimated.style.display =
+        day.estimated ? "block" : "none";
+    });
+
+    trendElement.textContent = result.trend;
+
+    const trendColors = {
+      improving: "#7fc9a4",
+      declining: "#f08087",
+      steady: "#a0a7b5",
+      neutral: "#a0a7b5"
+    };
+
+    trendElement.style.color =
+      trendColors[result.trendType] ||
+      "#a0a7b5";
+
+    explanationElement.textContent =
+      result.explanation;
+
+    const freshness =
+      typeof result.freshness === "string"
+        ? result.freshness
+        : result.freshness?.status || "UNVERIFIED";
+
+    footer.textContent =
+      `${result.season} Week ${result.week} · ` +
+      `Freshness: ${freshness} · ` +
+      "Historical snapshot — not live";
+
+  }).catch(error => {
+    console.warn(
+      "Practice card data unavailable:",
+      error
+    );
+
+    notice.textContent =
+      "PRACTICE DATA UNAVAILABLE";
+
+    explanationElement.textContent =
+      "The injury snapshot could not be loaded.";
+
+    footer.textContent =
+      "Official injury data unavailable";
+  });
 }
+
 
 // Shared renderer for red, orange, and locked alerts.
 // Each player lists every affected starting league.
