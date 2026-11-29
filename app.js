@@ -2669,6 +2669,70 @@ function renderPracticeCard(container, player, leagues) {
       return;
     }
 
+    // Reject practice data from a different NFL
+    // reporting period before updating the card.
+    if (!globalThis.NFLReportPeriod) {
+      throw new Error(
+        "NFL reporting period module unavailable"
+      );
+    }
+
+    const periodCheck =
+      NFLReportPeriod.checkReportPeriod(
+        data,
+        currentNFLReportingPeriod
+      );
+
+    if (!periodCheck.allowed) {
+      const outdated =
+        periodCheck.reason === "OUTDATED";
+
+      const label = outdated
+        ? "Outdated"
+        : "Unverified";
+
+      notice.textContent = outdated
+        ? "OUTDATED NFL PRACTICE REPORT"
+        : "PRACTICE REPORT PERIOD UNVERIFIED";
+
+      // Keep Sleeper's existing game designation.
+      // Do not display an old injury description.
+      injuryElement.textContent =
+        "Current injury details unavailable";
+
+      for (const elements of dayElements) {
+        elements.tile.className =
+          "practice-day practice-unknown";
+
+        elements.value.textContent = label;
+        elements.estimated.textContent = "";
+        elements.estimated.style.display = "none";
+      }
+
+      trendElement.textContent =
+        "Current practice participation unavailable";
+
+      trendElement.style.color = "#a0a7b5";
+
+      const expected = periodCheck.expected;
+
+      explanationElement.textContent = outdated
+        ? "This injury report belongs to a different " +
+          "NFL reporting period. Historical practice " +
+          "statuses are hidden."
+        : "The current NFL reporting period could " +
+          "not be verified. Practice statuses are hidden.";
+
+      footer.textContent =
+        `Report: ${data.season} Week ${data.week} · ` +
+        (expected
+          ? `Current: ${expected.season} Week ${expected.week}`
+          : "Current period unavailable") +
+        " · Not current practice data";
+
+      return;
+    }
+
     notice.textContent =
       "OFFICIAL NFL PRACTICE DATA · SNAPSHOT";
 
