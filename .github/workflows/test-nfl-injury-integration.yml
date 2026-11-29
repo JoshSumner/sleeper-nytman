@@ -50,6 +50,13 @@ jobs:
         run: |
           node --check test_nfl_browser_modules.js
           node --test test_nfl_browser_modules.js
+          
+      - name: Test NFL reporting period guard
+        run: |
+          node --check nfl_report_period.js
+          node --check test_nfl_report_period.js
+          node --test test_nfl_report_period.js
+
 
 
 
