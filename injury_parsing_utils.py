@@ -3,6 +3,7 @@
 """Shared, conservative NFL injury text parsing utilities."""
 
 import re
+from difflib import SequenceMatcher
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -105,6 +106,73 @@ def normalize_status(value):
     text = normalize_text(value).upper()
     text = text.strip("* ").strip()
     return STATUS_VALUES.get(text)
+
+
+def fuzzy_practice_status(value, threshold=0.95):
+    """Recognize practice-status typos conservatively."""
+    raw = normalize_text(value)
+    text = raw.upper().strip("*^ ")
+
+    # Exact matches always take priority.
+    exact = normalize_status(text)
+
+    if exact in ("DNP", "LP", "FP"):
+        return {
+            "status": exact,
+            "confidence": 1.0,
+            "method": "exact",
+            "raw": raw,
+        }
+
+    candidates = {
+        "DID NOT PARTICIPATE": "DNP",
+        "LIMITED PARTICIPATION": "LP",
+        "FULL PARTICIPATION": "FP",
+        "DID NOT PARTICIPATE IN PRACTICE": "DNP",
+        "LIMITED PARTICIPATION IN PRACTICE": "LP",
+        "FULL PARTICIPATION IN PRACTICE": "FP",
+    }
+
+    scores = []
+
+    for phrase, status in candidates.items():
+        score = SequenceMatcher(
+            None, text, phrase
+        ).ratio()
+
+        scores.append((score, status, phrase))
+
+    scores.sort(reverse=True)
+
+    best_score, best_status, best_phrase = scores[0]
+
+    # Reject ambiguous matches between statuses.
+    competing = [
+        score for score, status, _ in scores
+        if status != best_status
+    ]
+
+    next_score = max(competing, default=0.0)
+
+    if (
+        best_score >= threshold
+        and best_score - next_score >= 0.08
+    ):
+        return {
+            "status": best_status,
+            "confidence": round(best_score, 3),
+            "method": "fuzzy",
+            "matched_phrase": best_phrase,
+            "raw": raw,
+        }
+
+    return {
+        "status": None,
+        "confidence": round(best_score, 3),
+        "method": "unrecognized",
+        "suggested_status": best_status,
+        "raw": raw,
+    }
 
 
 def split_day_and_player(value):
