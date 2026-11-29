@@ -1450,6 +1450,30 @@ jobs:
               for team in report["teams"]
           }
 
+          
+          print("\nNUMBERED PARSER DIAGNOSTIC", flush=True)
+
+          for team_name, players in teams.items():
+              for player in players:
+                  if player["player"] in (
+                      "Ben Skowronek",
+                      "Michael Pittman Jr.",
+                      "Tyler Badie",
+                      "Pat Bryant"
+                  ):
+                      print(
+                          "TEAM:", team_name,
+                          "PLAYER:", player["player"],
+                          "GAME STATUS:",
+                          repr(player["game_status"]),
+                          "PRACTICE:",
+                          repr(player["practice"]),
+                          "RAW ENTRIES:",
+                          repr(player["raw_entries"]),
+                          flush=True
+                      )
+
+
           assert "Pittsburgh Steelers" in teams
           assert "Denver Broncos" in teams
 
