@@ -1,0 +1,163 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>NFL Injury Integration Preview</title>
+  <style>
+    body {
+      background: #15191f;
+      color: #f0f0f2;
+      font-family: -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .card {
+      background: #24211f;
+      border: 1px solid #4b3c30;
+      border-radius: 16px;
+      padding: 20px;
+      max-width: 650px;
+    }
+    .muted { color: #a0a7b5; }
+    .days {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin: 20px 0;
+    }
+    .day {
+      padding: 14px 6px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .DNP { background: #38272b; color: #f08087; }
+    .LP { background: #342d25; color: #f0c568; }
+    .FP { background: #24382e; color: #7fc9a4; }
+    .UNK, .NR, .PENDING {
+      background: #303238;
+      color: #b9bdc6;
+    }
+    .trend { color: #7fc9a4; }
+    .notice { color: #f0ad65; }
+  </style>
+</head>
+<body>
+  <h1>NFL Injury Integration Preview</h1>
+  <p class="notice">
+    Development preview — historical snapshot, not live data.
+  </p>
+  <div id="status">Loading official NFL injury JSON...</div>
+  <div id="preview"></div>
+
+  <script src="nfl_injury_matching.js"></script>
+  <script src="nfl_practice_adapter.js"></script>
+
+  <script>
+    async function runPreview() {
+      const status = document.getElementById("status");
+      const preview = document.getElementById("preview");
+
+      try {
+        const response = await fetch(
+          "./nfl_injuries_combined.json",
+          { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.teams)) {
+          throw new Error("Invalid injury JSON");
+        }
+
+        const card =
+          NFLPracticeAdapter.buildPracticeCard({
+            name: "Mike Evans",
+            team: "SF",
+            position: "WR"
+          }, data);
+
+        if (!card) {
+          throw new Error("Mike Evans match not found");
+        }
+
+        status.textContent =
+          `${data.season} Week ${data.week} — ` +
+          `${data.coverage.total_players} records loaded`;
+
+        const article = document.createElement("article");
+        article.className = "card";
+
+        const title = document.createElement("h2");
+        title.textContent = card.player;
+        article.appendChild(title);
+
+        const injury = document.createElement("p");
+        injury.textContent =
+          `Injury: ${card.injury}`;
+        article.appendChild(injury);
+
+        const days = document.createElement("div");
+        days.className = "days";
+
+        for (const day of card.days) {
+          const tile = document.createElement("div");
+          tile.className = `day ${day.status}`;
+
+          const label = document.createElement("div");
+          label.textContent = day.day;
+
+          const value = document.createElement("strong");
+          value.textContent = day.label;
+
+          tile.append(label, value);
+
+          if (day.estimated) {
+            const estimated =
+              document.createElement("small");
+            estimated.textContent = " Estimated";
+            tile.appendChild(estimated);
+          }
+
+          days.appendChild(tile);
+        }
+
+        article.appendChild(days);
+
+        const trend = document.createElement("p");
+        trend.className =
+          card.trendType === "improving"
+            ? "trend"
+            : "muted";
+        trend.textContent = card.trend;
+        article.appendChild(trend);
+
+        const footer = document.createElement("p");
+        footer.className = "muted";
+        footer.textContent =
+          `${card.season} Week ${card.week} · ` +
+          `Freshness: ${
+            card.freshness?.status || "UNVERIFIED"
+          }`;
+        article.appendChild(footer);
+
+        preview.replaceChildren(article);
+
+      } catch (error) {
+        status.textContent =
+          `Preview failed: ${error.message}`;
+        console.error(error);
+      }
+    }
+
+    runPreview();
+  </script>
+</body>
+</html>
