@@ -2268,8 +2268,8 @@ trackEvent("load_leagues", {
     renderDashboard();
 
     try {
+await loadPlayerDatabase();
 await loadNFLInjuryData();
-diagnoseNFLInjuryMatching();
 
 
 
