@@ -293,10 +293,13 @@ def extract(html, source_url=None):
                             )
 
 
+                
                 practice[day] = {
                     'status': status,
-                    'estimated': estimated
+                    'estimated': estimated,
+                    'raw_status': raw
                 }
+
 
             raw_designation = clean(
                 by_col.get('game status')
