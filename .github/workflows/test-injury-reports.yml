@@ -956,13 +956,14 @@ jobs:
 
           soup = BeautifulSoup(html, "html.parser")
 
-          
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
               if (
                   "Arnold Ebiketie" in text
                   and "Jonathan Jones" in text
                   and "Did Not Participate" in text
               ):
-
                   print("MATCHING PARAGRAPH")
                   print("TEXT:", repr(text[:500]))
                   print("HTML:", str(p)[:2500])
@@ -972,3 +973,6 @@ jobs:
 
           print("\nMARKUP DIAGNOSTIC COMPLETE")
           PY
+
+          
+      
