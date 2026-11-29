@@ -130,6 +130,55 @@ class InjuryParsingTests(unittest.TestCase):
                     expected
                 )
 
+    def test_identical_practice_statuses(self):
+        from injury_report_extractor import extract
+
+        html = """
+        <html>
+          <head><title>Test Injury Report</title></head>
+          <body>
+            <h3>Tennessee Titans</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th>Position</th>
+                  <th>Injury</th>
+                  <th>Wednesday</th>
+                  <th>Thursday</th>
+                  <th>Friday</th>
+                  <th>Game Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Terrell Burgess</td>
+                  <td>S</td>
+                  <td>Knee</td>
+                  <td>Did Not Participate</td>
+                  <td>Did Not Participate</td>
+                  <td>Did Not Participate</td>
+                  <td>Out</td>
+                </tr>
+              </tbody>
+            </table>
+          </body>
+        </html>
+        """
+
+        report = extract(html)
+
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(len(report["teams"]), 1)
+
+        player = report["teams"][0]["players"][0]
+
+        for day in ("wednesday", "thursday", "friday"):
+            self.assertEqual(
+                player["practice"][day]["status"],
+                "DNP"
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
