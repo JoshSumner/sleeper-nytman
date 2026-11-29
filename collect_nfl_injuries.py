@@ -55,17 +55,27 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
+
 def identify_team(name):
     if not name:
         return None
 
     value = normalize(name)
 
+    # Remove common report-title suffixes.
+    for suffix in (
+        "injuryreport",
+        "practicereport",
+    ):
+        if value.endswith(suffix):
+            value = value[:-len(suffix)]
+
     for code, full_name in TEAM_NAMES.items():
         if value == normalize(full_name):
             return code
 
     return None
+
 
 
 def download(url):
