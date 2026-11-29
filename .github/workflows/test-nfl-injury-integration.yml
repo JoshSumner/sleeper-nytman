@@ -1,0 +1,62 @@
+
+name: Test NFL Injury Integration
+
+on:
+  push:
+    branches:
+      - nfl-injury-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-matching:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check JavaScript syntax
+        run: node --check test_nfl_injury_matching.js
+
+      - name: Test NFL player matching
+        run: node --test test_nfl_injury_matching.js
+        
+      - name: Validate real NFL injury JSON
+        run: |
+          node --check test_nfl_injury_data.js
+          node --test test_nfl_injury_data.js
+
+          
+      - name: Diagnose Sleeper player matching
+        run: |
+          node --check diagnose_nfl_sleeper_matching.js
+          node diagnose_nfl_sleeper_matching.js
+
+      - name: Test practice participation adapter
+        run: |
+          node --check nfl_practice_adapter.js
+          node --check test_nfl_practice_adapter.js
+          node --test test_nfl_practice_adapter.js
+          
+      - name: Test browser module loading
+        run: |
+          node --check test_nfl_browser_modules.js
+          node --test test_nfl_browser_modules.js
+          
+      - name: Test NFL reporting period guard
+        run: |
+          node --check nfl_report_period.js
+          node --check test_nfl_report_period.js
+          node --test test_nfl_report_period.js
+
+
+
+
