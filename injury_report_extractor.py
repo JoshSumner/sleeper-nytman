@@ -43,7 +43,13 @@ def extract(html, source_url=None):
     for table in soup.select('table'):
         headers = [clean(th.get_text(' ', strip=True)) for th in table.select('thead th')]
         normalized = [re.sub(r'\*', '', h).lower() for h in headers]
-        normalized = [DAY_ALIASES.get(h, h) for h in normalized]
+        
+        normalized = [
+            DAY_ALIASES.get(h.replace(" participation", "").strip(),
+                            h.replace(" participation", "").strip())
+            for h in normalized
+        ]
+
         if not all(k in normalized for k in ('player', 'position', 'injury', 'game status')):
             continue
         day_columns = [(i, normalized[i], '*' in headers[i]) for i in range(len(headers)) if normalized[i] in DAY_NAMES]
