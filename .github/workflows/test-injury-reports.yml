@@ -2116,6 +2116,96 @@ jobs:
 
           print("DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Inspect remaining practice status warnings
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_parsing_utils import normalize_status
+
+          registry = json.loads(
+              Path("nfl_injury_sources.json").read_text()
+          )
+
+          targets = {
+              "Terrell Burgess",
+              "B.J. Green"
+          }
+
+          urls = sorted({
+              item["source_url"]
+              for item in registry
+              if item.get("source_url")
+          })
+
+          for url in urls:
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  for row in soup.select("tr"):
+                      text = row.get_text(
+                          " ", strip=True
+                      )
+
+                      if not any(
+                          name in text for name in targets
+                      ):
+                          continue
+
+                      cells = [
+                          td.get_text(" ", strip=True)
+                          for td in row.select("td")
+                      ]
+
+                      print("\nSOURCE:", url)
+                      print("PLAYER ROW:", repr(text))
+                      print("CELLS:", repr(cells))
+
+                      for cell in cells:
+                          if "Participat" in cell:
+                              print(
+                                  "RAW VALUE:", repr(cell)
+                              )
+                              print(
+                                  "UNICODE:",
+                                  [hex(ord(c)) for c in cell]
+                              )
+                              print(
+                                  "NORMALIZED:",
+                                  repr(normalize_status(cell))
+                              )
+
+              except Exception as error:
+                  print(
+                      "SOURCE ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nWARNING DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
