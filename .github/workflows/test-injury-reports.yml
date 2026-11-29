@@ -860,6 +860,74 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose Eagles Cowboys daily report structure
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          headings = [
+              h for h in soup.select("h2, h3, h4")
+              if "injury report" in
+              h.get_text(" ", strip=True).lower()
+          ]
+
+          for heading in headings:
+              title = heading.get_text(" ", strip=True)
+              print("\nHEADING:", title)
+
+              count = 0
+
+              for element in heading.next_elements:
+                  if element is not heading and (
+                      getattr(element, "name", None)
+                      in ("h2", "h3", "h4")
+                  ):
+                      break
+
+                  if getattr(element, "name", None) not in (
+                      "p", "li"
+                  ):
+                      continue
+
+                  text = element.get_text(" ", strip=True)
+
+                  if text:
+                      count += 1
+                      if count <= 8:
+                          print(
+                              element.name.upper(),
+                              repr(text[:250])
+                          )
+
+              print("TEXT ELEMENTS:", count)
+
+          print("\nDAILY REPORT DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
