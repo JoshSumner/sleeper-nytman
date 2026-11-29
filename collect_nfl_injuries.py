@@ -17,7 +17,12 @@ from injury_list_parser import extract_list_report
 from injury_daily_parser import extract_daily_report
 from injury_numbered_parser import extract_numbered_report
 
-from injury_freshness import check_freshness
+
+from injury_freshness import (
+    check_freshness,
+    extract_selected_report_week,
+)
+
 
 
 
@@ -215,6 +220,20 @@ def main():
                 expected_week=week,
                 expected_season_type=season_type,
             )
+
+            selected_week = extract_selected_report_week(html)
+
+            freshness["selected_week_evidence"] = selected_week
+
+            if selected_week:
+                print(
+                    "Selected report week:",
+                    selected_week["week"],
+                    "| Season type:",
+                    selected_week["season_type"],
+                    "| Selector:",
+                    selected_week["selector_value"],
+                )
 
             print(
                 "Freshness:",
