@@ -1833,4 +1833,96 @@ jobs:
 
           print("CHIEFS BILLS DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test final four NFL teams
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_report_extractor import extract
+
+          sources = {
+              "Saints Bengals":
+                  "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals",
+              "Commanders Cardinals":
+                  "https://www.commanders.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\n" + "=" * 50)
+              print("SOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(html, "html.parser")
+                  print("HTML TABLES:", len(
+                      soup.select("table")
+                  ))
+
+                  for index, table in enumerate(
+                      soup.select("table")[:4], 1
+                  ):
+                      print("TABLE:", index)
+                      print(
+                          "HEADERS:",
+                          [
+                              th.get_text(" ", strip=True)
+                              for th in table.select("th")
+                          ]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tbody tr"))
+                      )
+
+                  report = extract(
+                      html, source_url=url
+                  )
+
+                  print("TITLE:", report.get("title"))
+                  print("SEASON:", report.get("season"))
+                  print("WEEK:", report.get("week"))
+                  print("WARNINGS:", report["warnings"])
+
+                  for team in report["teams"]:
+                      print(
+                          "TEAM:", repr(team["team"]),
+                          "PLAYERS:", len(team["players"])
+                      )
+
+                      for player in team["players"][:3]:
+                          print(
+                              "PLAYER:", player["player"],
+                              "INJURY:", player["injury"],
+                              "PRACTICE:", player["practice"],
+                              "GAME:", player["game_status"]
+                          )
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nFINAL FOUR DIAGNOSTIC COMPLETE")
+          PY
+
 
