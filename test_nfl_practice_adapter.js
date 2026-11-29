@@ -215,7 +215,4 @@ test("missing Friday remains unavailable", () => {
   assert.notEqual(card.days[2].status, "PENDING");
 });
 
-  }, data);
 
-  assert.equal(card, null);
-});
