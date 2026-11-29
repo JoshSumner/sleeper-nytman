@@ -1133,6 +1133,130 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose Chiefs Bills Broncos Steelers
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Chiefs Bills":
+                  "https://www.chiefs.com/news/week-12-injury-report-chiefs-vs-bills-2026",
+              "Broncos Steelers":
+                  "https://www.steelers.com/news/week-12-injury-report-broncos-x3630"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  print(
+                      "TITLE:",
+                      soup.title.get_text(" ", strip=True)
+                      if soup.title else "Missing"
+                  )
+
+                  tables = soup.select("table")
+                  print("TABLES:", len(tables))
+
+                  for index, table in enumerate(
+                      tables[:4], 1
+                  ):
+                      print("TABLE:", index)
+                      print(
+                          "HEADERS:",
+                          [
+                              th.get_text(" ", strip=True)
+                              for th in table.select("th")
+                          ]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tr"))
+                      )
+
+                  print("\nREPORT HEADINGS:")
+                  for heading in soup.select(
+                      "h2, h3, h4, h5"
+                  ):
+                      text = heading.get_text(
+                          " ", strip=True
+                      )
+                      lower = text.lower()
+
+                      if any(word in lower for word in (
+                          "kansas city chiefs",
+                          "buffalo bills",
+                          "pittsburgh steelers",
+                          "denver broncos",
+                          "game status",
+                          "monday",
+                          "tuesday",
+                          "wednesday",
+                          "thursday"
+                      )):
+                          print(
+                              heading.name,
+                              repr(text[:140])
+                          )
+
+                  print("\nSAMPLE PLAYER LISTS:")
+                  matches = []
+
+                  for li in soup.select("li"):
+                      text = li.get_text(
+                          " ", strip=True
+                      )
+
+                      if (
+                          "Game Status:" in text
+                          or " - DNP" in text
+                          or " - LP" in text
+                          or " - FP" in text
+                      ):
+                          matches.append(text)
+
+                  print(
+                      "MATCHING ITEMS:",
+                      len(matches)
+                  )
+
+                  for item in matches[:6]:
+                      print("PLAYER:", repr(item[:200]))
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
