@@ -41,14 +41,32 @@ PRACTICE_RE = re.compile(
 )
 
 
+
 PLAYER_RE = re.compile(
     r"^\s*([A-Z]{1,3})\s+"
-    r"(.+?)\s+"
-    r"\(?([^()]*)\)\s*"
+    r"(.+?)\s*"
+    r"\(([^()]*)\)\s*"
     r"[\u2013\u2014\-]\s*"
     r"(.+)$",
     re.DOTALL
 )
+
+MALFORMED_PLAYER_RE = re.compile(
+    r"^\s*([A-Z]{1,3})\s+"
+    r"(.+?)\)\s*"
+    r"[\u2013\u2014\-]\s*"
+    r"(.+)$",
+    re.DOTALL
+)
+
+KNOWN_INJURIES = {
+    "knee", "ankle", "hamstring", "shoulder",
+    "back", "foot", "hip", "groin", "calf",
+    "concussion", "illness", "wrist", "thumb",
+    "elbow", "neck", "quadriceps", "achilles",
+    "hand", "toe", "ribs", "chest", "abdomen"
+}
+
 
 
 GAME_RE = re.compile(
@@ -72,12 +90,31 @@ def normalize_day(value):
 
 def parse_player(text):
     raw = clean(text)
+    
     match = PLAYER_RE.match(raw)
 
-    if not match:
-        return None
+    if match:
+        position, name, injury, details = match.groups()
+    else:
+        malformed = MALFORMED_PLAYER_RE.match(raw)
 
-    position, name, injury, details = match.groups()
+        if not malformed:
+            return None
+
+        position, combined, details = malformed.groups()
+
+        words = combined.split()
+
+        # Identify the injury from the end of the text.
+        if len(words) < 3:
+            return None
+
+        injury = words[-1]
+        name = " ".join(words[:-1])
+
+        if injury.lower() not in KNOWN_INJURIES:
+            return None
+``
 
     practice_matches = list(
         PRACTICE_RE.finditer(details)
