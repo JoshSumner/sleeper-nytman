@@ -188,44 +188,48 @@ def extract(html, source_url=None):
                 )
                 continue
 
+            
             practice = {}
 
             for index, day, estimated in day_columns:
                 raw = cells[index].strip()
 
-                
-                normalized_raw = raw.strip().upper()
-
-                if normalized_raw in (
-                    '', '-', '--', '—', '–', '(-)',
-                    'N/A', 'NA'
+                # Explicit missing-value markers.
+                if raw.upper() in (
+                    '', '-', '--', '—', '–',
+                    '(-)', 'N/A', 'NA'
                 ):
                     status = None
                 else:
+                    # Exact normalization first.
                     status = normalize_status(raw)
 
-                    if status is None:
-                        full_status_map = {
-                            'DID NOT PARTICIPATE': 'DNP',
-                            'LIMITED PARTICIPATION': 'LP',
-                            'FULL PARTICIPATION': 'FP',
-                            'DID NOT PARTICIPATE IN PRACTICE': 'DNP',
-                            'LIMITED PARTICIPATION IN PRACTICE': 'LP',
-                            'FULL PARTICIPATION IN PRACTICE': 'FP',
-                        }
-
-                        status = full_status_map.get(
-                            normalized_raw
-                        )
-
+                    # Fuzzy matching only if exact fails.
                     if status not in ('DNP', 'LP', 'FP'):
-                        warnings.append(
-                            f"Unknown practice status for "
-                            f"{identity['player']} "
-                            f"on {day}: {raw}"
+                        from injury_parsing_utils import (
+                            fuzzy_practice_status
                         )
-                        status = None
 
+                        result = fuzzy_practice_status(raw)
+
+                        if result['status'] in (
+                            'DNP', 'LP', 'FP'
+                        ):
+                            status = result['status']
+
+                            warnings.append(
+                                f"Fuzzy practice match for "
+                                f"{identity['player']} "
+                                f"on {day}: {raw} "
+                                f"-> {status}"
+                            )
+                        else:
+                            warnings.append(
+                                f"Unknown practice status for "
+                                f"{identity['player']} "
+                                f"on {day}: {raw}"
+                            )
+                            status = None
 
                 practice[day] = {
                     'status': status,
