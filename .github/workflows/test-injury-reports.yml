@@ -771,6 +771,96 @@ jobs:
 
           print("\nTEAM VERIFICATION COMPLETE")
           PY
+          
+      - name: Diagnose Eagles Cowboys and Chiefs Bills
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Eagles Cowboys":
+                  "https://www.philadelphiaeagles.com/news/eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving",
+              "Chiefs Bills":
+                  "https://www.buffalobills.com/news/buffalo-bills-injury-report-vs-chiefs-week-12-thanksgiving"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+              print("URL:", url)
+
+              try:
+                  req = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      req, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  print("TABLES:", len(soup.select("table")))
+
+                  for table in soup.select("table")[:4]:
+                      print(
+                          "HEADERS:",
+                          [h.get_text(" ", strip=True)
+                           for h in table.select("th")]
+                      )
+                      print(
+                          "ROWS:",
+                          len(table.select("tr"))
+                      )
+
+                  print("POSSIBLE REPORT HEADINGS:")
+                  for h in soup.select(
+                      "h2, h3, h4, h5"
+                  ):
+                      title = h.get_text(" ", strip=True)
+                      if any(word in title.lower() for word in (
+                          "injury", "practice",
+                          "participation", "monday",
+                          "tuesday", "wednesday"
+                      )):
+                          print(repr(title[:120]))
+
+                  print("POSSIBLE REPORT IMAGES:")
+                  images = []
+                  for img in soup.select("img"):
+                      description = " ".join([
+                          img.get("alt", ""),
+                          img.get("src", "")
+                      ])
+                      if "injury" in description.lower():
+                          images.append(description[:180])
+
+                  for item in images[:5]:
+                      print(repr(item))
+
+                  print("MATCHING IMAGES:", len(images))
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
