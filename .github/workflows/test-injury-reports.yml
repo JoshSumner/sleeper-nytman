@@ -1522,6 +1522,66 @@ jobs:
 
           print("PASS: Numbered parser validation")
           PY
+          
+      - name: Diagnose Broncos Thursday paragraph splitting
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_numbered_parser import paragraph_lines
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("BRONCOS THURSDAY DIAGNOSTIC")
+
+          for p in soup.select(
+              "article p, .nfl-c-article p"
+          ):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Thursday, November 26" in text
+                  and "Pat Bryant" in text
+              ):
+                  print("\nMATCHING PARAGRAPH")
+                  print("RAW HTML:", str(p)[:2500])
+
+                  lines = paragraph_lines(p)
+
+                  print("SPLIT LINE COUNT:", len(lines))
+
+                  for index, line in enumerate(
+                      lines[:12], 1
+                  ):
+                      print(
+                          "LINE", index,
+                          repr(line[:250])
+                      )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
