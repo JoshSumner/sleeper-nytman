@@ -4,12 +4,15 @@
 
 import unittest
 
+
 from injury_parsing_utils import (
     normalize_text,
     normalize_status,
     parse_player_entry,
     split_day_and_player,
+    fuzzy_practice_status,
 )
+
 
 
 class InjuryParsingTests(unittest.TestCase):
@@ -85,6 +88,33 @@ class InjuryParsingTests(unittest.TestCase):
             "Knee - Ankle"
         )
 
+
+    def test_fuzzy_practice_typos(self):
+        examples = {
+            "Full Participaton": "FP",
+            "Limited Particiption": "LP",
+            "Did Not Particpate": "DNP",
+        }
+
+        for raw, expected in examples.items():
+            with self.subTest(raw=raw):
+                result = fuzzy_practice_status(raw)
+                self.assertEqual(
+                    result["status"], expected
+                )
+
+    def test_fuzzy_rejects_unknown(self):
+        result = fuzzy_practice_status(
+            "Player did some drills"
+        )
+        self.assertIsNone(result["status"])
+
+    def test_fuzzy_exact_match(self):
+        result = fuzzy_practice_status(
+            "Full Participation"
+        )
+        self.assertEqual(result["status"], "FP")
+        self.assertEqual(result["method"], "exact")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
