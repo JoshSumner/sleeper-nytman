@@ -176,6 +176,24 @@ def extract(html, source_url=None):
                 continue
             
             by_col = dict(zip(normalized, cells))
+            
+            if 'Terrell Burgess' in by_col.get('player', ''):
+                wed = by_col.get('wednesday', '')
+                thu = by_col.get('thursday', '')
+                fri = by_col.get('friday', '')
+
+                print("\nSTATUS EQUALITY DIAGNOSTIC")
+                print("WED:", ascii(wed))
+                print("THU:", ascii(thu))
+                print("FRI:", ascii(fri))
+                print("WED == THU:", wed == thu)
+                print("THU == FRI:", thu == fri)
+                print("WED LENGTH:", len(wed))
+                print("THU LENGTH:", len(thu))
+                print("WED NORMALIZED:", repr(normalize_status(wed)))
+                print("THU NORMALIZED:", repr(normalize_status(thu)))
+                print("FRI NORMALIZED:", repr(normalize_status(fri)))
+
 
             identity = parse_player_cell(
                 by_col.get('player', ''),
