@@ -31,6 +31,9 @@ jobs:
         run: |
           python -m py_compile injury_report_extractor.py
           python -m py_compile fetch_injury_reports.py
+          python -m py_compile injury_list_parser.py
+          python -m py_compile collect_nfl_injuries.py
+
 
       - name: Check extractor import
         run: |
