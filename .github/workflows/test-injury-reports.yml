@@ -1,0 +1,39 @@
+
+name: Test NFL Injury Reports
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-injury-reports:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install beautifulsoup4
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile injury_report_extractor.py
+          python -m py_compile fetch_injury_reports.py
+
+      - name: Check extractor import
+        run: |
+          python -c "from injury_report_extractor import extract; print('Extractor import successful')"
+
+      - name: Check retrieval script help
+        run: |
+          python fetch_injury_reports.py --help
