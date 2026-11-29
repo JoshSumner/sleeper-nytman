@@ -115,8 +115,13 @@ test("unmatched player returns null", () => {
     name: "Different Player",
     team: "DAL",
     position: "WR"
+  }, data);
 
-    
+  assert.equal(card, null);
+});
+
+
+// New tests begin here.
 test("estimated practice is preserved", () => {
   const fixture = {
     season: 2026,
