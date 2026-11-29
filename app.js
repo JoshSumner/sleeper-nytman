@@ -2387,19 +2387,20 @@ function collectLineupAlerts(items) {
 const PRACTICE_CARD_PREVIEW = true;
 
 function renderPracticeCard(container, player, leagues) {
-  const sample = {
-    injury: "Achilles",
-    days: [
-      { day: "Wed", status: "DNP" },
-      { day: "Thu", status: "LP" },
-      { day: "Fri", status: "LP" }
-    ],
-    trend: "↗ Improving participation",
-    explanation:
-      "Returned to limited practice Thursday " +
-      "and maintained that level Friday. " +
-      "Game availability still needs confirmation."
-  };
+  
+const sample = {
+  injury: player.injury || "Not specified",
+  days: [
+    { day: "Wed", status: "NR" },
+    { day: "Thu", status: "NR" },
+    { day: "Fri", status: "NR" }
+  ],
+  trend: "Practice participation unavailable",
+  explanation:
+    "Practice participation has not yet been " +
+    "connected to a verified NFL injury report."
+};
+
 
   const card = append(
     container, "article", "", "practice-card"
@@ -2491,10 +2492,16 @@ function renderPracticeCard(container, player, leagues) {
     );
   }
 
-  append(
-    card, "div", sample.trend,
-    "practice-trend"
-  );
+  
+const trend = append(
+  card, "div", sample.trend,
+  "practice-trend"
+);
+
+if (sample.days.every(d => d.status === "NR")) {
+  trend.style.color = "#a0a7b5";
+}
+
 
   append(
     card, "p", sample.explanation,
@@ -2555,14 +2562,15 @@ function renderAlertRows(container,players) {
 
     // Preview the new card for Mike Evans only.
     // Other players retain their existing alert rows.
-    if (
-      PRACTICE_CARD_PREVIEW &&
-      container.id === "questionableList" &&
-      p.name === "Mike Evans"
-    ) {
-      renderPracticeCard(container, p, leagues);
-      continue;
-    }
+    
+if (
+  PRACTICE_CARD_PREVIEW &&
+  container.id === "questionableList"
+) {
+  renderPracticeCard(container, p, leagues);
+  continue;
+}
+
 
     const row = append(
       container,"div","","alert-item"
