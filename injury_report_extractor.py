@@ -181,10 +181,30 @@ def extract(html, source_url=None):
             for index, day, estimated in day_columns:
                 raw = cells[index].strip()
 
-                if raw in ('', '-', '—', '–', '(-)'):
+                
+                normalized_raw = raw.strip().upper()
+
+                if normalized_raw in (
+                    '', '-', '--', '—', '–', '(-)',
+                    'N/A', 'NA'
+                ):
                     status = None
                 else:
                     status = normalize_status(raw)
+
+                    if status is None:
+                        full_status_map = {
+                            'DID NOT PARTICIPATE': 'DNP',
+                            'LIMITED PARTICIPATION': 'LP',
+                            'FULL PARTICIPATION': 'FP',
+                            'DID NOT PARTICIPATE IN PRACTICE': 'DNP',
+                            'LIMITED PARTICIPATION IN PRACTICE': 'LP',
+                            'FULL PARTICIPATION IN PRACTICE': 'FP',
+                        }
+
+                        status = full_status_map.get(
+                            normalized_raw
+                        )
 
                     if status not in ('DNP', 'LP', 'FP'):
                         warnings.append(
@@ -193,6 +213,7 @@ def extract(html, source_url=None):
                             f"on {day}: {raw}"
                         )
                         status = None
+
 
                 practice[day] = {
                     'status': status,
