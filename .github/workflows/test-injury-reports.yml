@@ -1402,6 +1402,127 @@ jobs:
 
           print("\nDAY DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test Steelers Broncos numbered parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_numbered_parser import (
+              extract_numbered_report
+          )
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_numbered_report(
+              html, source_url=url
+          )
+
+          print("REPORT DAYS:", report["report_days"])
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          teams = {
+              team["team"]: team["players"]
+              for team in report["teams"]
+          }
+
+          assert "Pittsburgh Steelers" in teams
+          assert "Denver Broncos" in teams
+
+          def find_player(team, name):
+              matches = [
+                  p for p in teams[team]
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected one record, "
+                  f"found {len(matches)}"
+              )
+
+              return matches[0]
+
+          # Steelers: verify game designation.
+          player = find_player(
+              "Pittsburgh Steelers",
+              "Ben Skowronek"
+          )
+
+          assert player["game_status"] == "Out"
+          print("PASS: Ben Skowronek game status")
+
+          # Steelers: verify practice participation.
+          player = find_player(
+              "Pittsburgh Steelers",
+              "Michael Pittman Jr."
+          )
+
+          assert (
+              player["practice"]["thursday"]["status"]
+              == "FP"
+          )
+          print("PASS: Michael Pittman Jr. Thursday")
+
+          # Broncos: verify game designation.
+          player = find_player(
+              "Denver Broncos",
+              "Tyler Badie"
+          )
+
+          assert (
+              player["game_status"].lower()
+              == "questionable"
+          )
+          print("PASS: Tyler Badie game status")
+
+          # Broncos: verify estimated Thursday practice.
+          player = find_player(
+              "Denver Broncos",
+              "Pat Bryant"
+          )
+
+          print(
+              "PAT BRYANT PRACTICE:",
+              player["practice"]
+          )
+
+          assert (
+              player["practice"]["thursday"]["estimated"]
+              is True
+          )
+          print("PASS: Broncos estimated Thursday")
+
+          assert not report["warnings"], (
+              report["warnings"]
+          )
+
+          print("PASS: Numbered parser validation")
+          PY
+
 
 
 
