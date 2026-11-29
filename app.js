@@ -155,6 +155,23 @@ function diagnoseNFLInjuryMatching() {
   }
 }
 
+
+console.log(
+  "Matching function:",
+  typeof findNFLInjuryRecord
+);
+
+console.log(
+  "NFL data loaded:",
+  nflInjuryData?.coverage?.total_players
+);
+
+console.log(
+  "Sleeper database loaded:",
+  !!playerDatabase
+);
+
+
 "use strict";
 
 const SEASON = "2026";
