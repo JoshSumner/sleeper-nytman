@@ -2261,6 +2261,14 @@ jobs:
 
           print("DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test NFL report freshness validation
+        if: always()
+        run: |
+          python -m py_compile injury_freshness.py
+          python -m py_compile test_injury_freshness.py
+          python -m unittest test_injury_freshness -v
+
 
 
 
