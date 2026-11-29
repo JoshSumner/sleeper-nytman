@@ -150,6 +150,78 @@ jobs:
           path: nfl_injuries_combined.json
           if-no-files-found: warn
           retention-days: 7
+          
+      - name: Diagnose Vikings Falcons injury report
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.vikings.com/news/"
+              "falcons-injury-report-week-12-2026-nfl-season"
+          )
+
+          print("SOURCE:", url)
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              print("HTTP STATUS:", response.status)
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+          tables = soup.select("table")
+
+          print("HTML SIZE:", len(html))
+          print("TOTAL TABLES:", len(tables))
+
+          for index, table in enumerate(tables, 1):
+              headers = [
+                  th.get_text(" ", strip=True)
+                  for th in table.select("thead th")
+              ]
+
+              if not headers:
+                  first_row = table.find("tr")
+                  if first_row:
+                      headers = [
+                          cell.get_text(" ", strip=True)
+                          for cell in first_row.find_all(
+                              ["th", "td"], recursive=False
+                          )
+                      ]
+
+              rows = table.select("tbody tr")
+
+              print()
+              print("TABLE:", index)
+              print("HEADERS:", headers)
+              print("BODY ROWS:", len(rows))
+
+              for row in rows[:2]:
+                  cells = [
+                      td.get_text(" ", strip=True)
+                      for td in row.find_all(
+                          ["td", "th"], recursive=False
+                      )
+                  ]
+                  print("SAMPLE ROW:", cells)
+
+          print()
+          print("DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
