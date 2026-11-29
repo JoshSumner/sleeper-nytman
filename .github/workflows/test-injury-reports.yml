@@ -2270,6 +2270,162 @@ jobs:
           python -m unittest test_injury_freshness -v
 
 
+      - name: Audit NFL injury report freshness evidence
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import urllib.request
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+
+          from injury_report_extractor import extract
+
+          registry = json.loads(
+              Path("nfl_injury_sources.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          season = registry["season"]
+          week = registry["week"]
+
+          sources = {}
+
+          for item in registry["teams"]:
+              url = item.get("source_url")
+
+              if url:
+                  sources.setdefault(url, []).append(
+                      item["team"]
+                  )
+
+          print("NFL FRESHNESS EVIDENCE AUDIT")
+          print("EXPECTED SEASON:", season)
+          print("EXPECTED WEEK:", week)
+          print("UNIQUE SOURCES:", len(sources))
+
+          for number, (url, teams) in enumerate(
+              sorted(sources.items()), 1
+          ):
+              print("\n" + "=" * 60)
+              print("SOURCE NUMBER:", number)
+              print("TEAMS:", ", ".join(sorted(teams)))
+              print("URL:", url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent":
+                          "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(
+                      html, "html.parser"
+                  )
+
+                  report = extract(
+                      html, source_url=url
+                  )
+
+                  print("TITLE:", report.get("title"))
+                  print("SEASON:", report.get("season"))
+                  print("WEEK:", report.get("week"))
+                  print(
+                      "PUBLISHED:",
+                      report.get("published_at")
+                  )
+                  print(
+                      "MODIFIED:",
+                      report.get("modified_at")
+                  )
+
+                  print("\nPOSSIBLE REPORT HEADINGS:")
+
+                  headings = []
+
+                  for tag in soup.find_all(
+                      ["h1", "h2", "h3", "h4"]
+                  ):
+                      text = tag.get_text(
+                          " ", strip=True
+                      )
+
+                      if re.search(
+                          r"injur|week\s*\d+|"
+                          r"practice|participation",
+                          text,
+                          re.IGNORECASE
+                      ):
+                          if text not in headings:
+                              headings.append(text)
+
+                  for heading in headings[:12]:
+                      print("HEADING:", heading[:180])
+
+                  print("\nPOSSIBLE DATE REFERENCES:")
+
+                  page_text = soup.get_text(
+                      " ", strip=True
+                  )
+
+                  date_patterns = [
+                      r"\b(?:Monday|Tuesday|Wednesday|"
+                      r"Thursday|Friday|Saturday|Sunday)"
+                      r",?\s+[A-Za-z]+\s+\d{1,2}"
+                      r"(?:,?\s+20\d{2})?",
+
+                      r"\b(?:January|February|March|"
+                      r"April|May|June|July|August|"
+                      r"September|October|November|December)"
+                      r"\s+\d{1,2},?\s+20\d{2}",
+
+                      r"\bWeek\s+\d{1,2}\b"
+                  ]
+
+                  dates = []
+
+                  for pattern in date_patterns:
+                      for match in re.finditer(
+                          pattern,
+                          page_text,
+                          re.IGNORECASE
+                      ):
+                          value = match.group(0)
+
+                          if value not in dates:
+                              dates.append(value)
+
+                  for value in dates[:15]:
+                      print("DATE:", value)
+
+                  print("DATE MATCH COUNT:", len(dates))
+                  print("HTML TABLES:", len(
+                      soup.select("table")
+                  ))
+                  print("SOURCE AUDIT COMPLETE")
+
+              except Exception as error:
+                  print(
+                      "SOURCE ERROR:",
+                      type(error).__name__,
+                      str(error)[:200]
+                  )
+
+          print("\nALL SOURCES AUDITED")
+          PY
+
 
 
 
