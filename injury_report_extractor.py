@@ -280,13 +280,18 @@ def extract(html, source_url=None):
                                 f"on {day}: {raw} "
                                 f"-> {status}"
                             )
+                        
                         else:
+                            # Preserve uncertain data without
+                            # treating it as a verified status.
+                            status = "UNK"
+
                             warnings.append(
-                                f"Unknown practice status for "
-                                f"{identity['player']} "
-                                f"on {day}: {raw}"
+                                f"RECOVERABLE: Unknown practice "
+                                f"status for {identity['player']} "
+                                f"on {day}: {raw!r}"
                             )
-                            status = None
+
 
                 practice[day] = {
                     'status': status,
