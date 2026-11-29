@@ -28,3 +28,9 @@ jobs:
 
       - name: Test NFL player matching
         run: node --test test_nfl_injury_matching.js
+        
+      - name: Validate real NFL injury JSON
+        run: |
+          node --check test_nfl_injury_data.js
+          node --test test_nfl_injury_data.js
+
