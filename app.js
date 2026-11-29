@@ -59,6 +59,45 @@ function findNFLInjuryRecord(player) {
         === position
   );
 
+function diagnoseNFLInjuryMatching() {
+  if (!nflInjuryData || !playerDatabase) {
+    console.log("NFL matching: data not loaded");
+    return;
+  }
+
+  let matched = 0;
+  let unmatched = 0;
+
+  const examples = [];
+
+  for (const [id, sleeper] of Object.entries(
+    playerDatabase
+  )) {
+    if (!sleeper || !sleeper.team) continue;
+
+    const info = playerInfo(id);
+    const result = findNFLInjuryRecord(info);
+
+    if (result) {
+      matched++;
+      if (examples.length < 10) {
+        examples.push({
+          name: info.name,
+          team: info.team,
+          injury: result.player.injury
+        });
+      }
+    } else {
+      unmatched++;
+    }
+  }
+
+  console.log("NFL INJURY MATCH DIAGNOSTIC");
+  console.log("Matched Sleeper players:", matched);
+  console.log("Unmatched Sleeper players:", unmatched);
+  console.table(examples);
+}
+
   // Never guess when records are ambiguous.
   if (matches.length !== 1) {
     return null;
@@ -2230,6 +2269,9 @@ trackEvent("load_leagues", {
 
     try {
       await loadPlayerDatabase();
+
+await loadNFLInjuryData();
+diagnoseNFLInjuryMatching();
 
       if (request !== accountVersion) return;
 
