@@ -1256,6 +1256,93 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Inspect Steelers Broncos report content
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("PAGE TITLE:",
+                soup.title.get_text(" ", strip=True)
+                if soup.title else "Missing")
+
+          print("HTML SIZE:", len(html))
+
+          print("\nARTICLE CONTAINERS:")
+          for selector in (
+              "article",
+              ".nfl-c-article",
+              ".nfl-c-body-part",
+              "main"
+          ):
+              matches = soup.select(selector)
+              print(selector, len(matches))
+
+          print("\nPOSSIBLE INJURY CONTENT:")
+          terms = (
+              "Did Not Participate",
+              "Limited Participation",
+              "Full Participation",
+              "DNP",
+              "Questionable",
+              "Broncos",
+              "Steelers"
+          )
+
+          count = 0
+
+          for element in soup.select(
+              "p, div, span, li"
+          ):
+              if element.find(
+                  ["p", "div", "span", "li"]
+              ):
+                  continue
+
+              text = element.get_text(
+                  " ", strip=True
+              )
+
+              if any(
+                  term.lower() in text.lower()
+                  for term in terms
+              ):
+                  count += 1
+
+                  if count <= 25:
+                      print(
+                          element.name,
+                          repr(text[:250])
+                      )
+
+          print("MATCHING ELEMENTS:", count)
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
