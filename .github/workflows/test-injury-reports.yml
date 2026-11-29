@@ -88,3 +88,55 @@ jobs:
 
           print("PASS: Brock Bowers report verified")
           PY
+
+          
+      - name: Download and parse 49ers injury report
+        run: |
+          python fetch_injury_reports.py \
+            --url "https://www.49ers.com/team/injury-report/week/REG-12" \
+            --output 49ers_live_test.json
+
+      - name: Validate Mike Evans
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("49ers_live_test.json") as f:
+              data = json.load(f)
+
+          players = [
+              p
+              for team in data["teams"]
+              for p in team["players"]
+          ]
+
+          matches = [
+              p for p in players
+              if p["player"] == "Mike Evans"
+          ]
+
+          assert len(matches) == 1, (
+              f"Expected 1 Mike Evans, found {len(matches)}"
+          )
+
+          p = matches[0]
+
+          print("Teams:", len(data["teams"]))
+          print("Players:", len(players))
+          print("Warnings:", data["warnings"])
+          print("Player:", p["player"])
+          print("Injury:", p["injury"])
+          print("Practice:", p["practice"])
+          print("Game status:", p["game_status"])
+
+          assert p["injury"] == "Achilles"
+          assert p["practice"]["wednesday"]["status"] == "DNP"
+          assert p["practice"]["thursday"]["status"] == "LP"
+          assert p["practice"]["friday"]["status"] == "LP"
+          assert p["game_status"].lower() == "questionable"
+
+          print("PASS: Mike Evans report verified")
+          PY
+
+
+          
