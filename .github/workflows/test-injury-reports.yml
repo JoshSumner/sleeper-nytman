@@ -2283,6 +2283,41 @@ jobs:
 
           print("PASS: Live status normalization")
           PY
+          
+      - name: Inspect NFL status dictionary
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          import injury_parsing_utils as utils
+
+          key = "DID NOT PARTICIPATE"
+
+          print("STATUS DICTIONARY DIAGNOSTIC")
+          print(
+              "FUNCTION SOURCE:",
+              inspect.getsource(utils.normalize_status)
+          )
+          print(
+              "KEY PRESENT:",
+              key in utils.STATUS_VALUES
+          )
+          print(
+              "DICTIONARY VALUE:",
+              repr(utils.STATUS_VALUES.get(key))
+          )
+          print(
+              "DIRECT RESULT:",
+              repr(
+                  utils.normalize_status(
+                      "Did Not Participate"
+                  )
+              )
+          )
+
+          print("DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
