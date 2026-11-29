@@ -5,6 +5,8 @@
 import re
 from datetime import datetime, timezone
 
+from bs4 import BeautifulSoup
+
 
 def parse_date(value):
     """Parse an ISO date or timestamp."""
@@ -85,3 +87,47 @@ def check_freshness(
         "evidence": evidence,
         "conflicts": conflicts,
     }
+
+def extract_selected_report_week(html):
+    """Extract explicitly selected NFL injury-report week."""
+    soup = BeautifulSoup(html, "html.parser")
+
+    matches = []
+
+    for option in soup.select("option[selected]"):
+        label = option.get_text(" ", strip=True)
+        value = option.get("value", "")
+
+        week_match = re.search(
+            r"\bWeek\s+(\d{1,2})\b",
+            label,
+            re.IGNORECASE
+        )
+
+        path_match = re.search(
+            r"/injury-report/week/"
+            r"(REG|PRE|POST)-(\d{1,2})",
+            value,
+            re.IGNORECASE
+        )
+
+        if not week_match or not path_match:
+            continue
+
+        label_week = int(week_match.group(1))
+        path_week = int(path_match.group(2))
+
+        if label_week != path_week:
+            continue
+
+        matches.append({
+            "week": label_week,
+            "season_type": path_match.group(1).upper(),
+            "source": "selected_week_option",
+            "selector_value": value,
+        })
+
+    if len(matches) != 1:
+        return None
+
+    return matches[0]
