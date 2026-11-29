@@ -4,7 +4,12 @@
 
 import unittest
 
-from injury_freshness import check_freshness
+
+from injury_freshness import (
+    check_freshness,
+    extract_selected_report_week,
+)
+
 
 
 class FreshnessTests(unittest.TestCase):
@@ -94,6 +99,41 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(
             result["status"], "STALE"
         )
+
+    def test_selected_week(self):
+        html = """
+        <select>
+          <option value="/team/injury-report/week/REG-11">
+            WEEK 11
+          </option>
+          <option
+            selected
+            value="/team/injury-report/week/REG-12">
+            WEEK 12
+          </option>
+        </select>
+        """
+
+        result = extract_selected_report_week(html)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result["week"], 12)
+        self.assertEqual(result["season_type"], "REG")
+
+    def test_mismatched_selected_week(self):
+        html = """
+        <select>
+          <option
+            selected
+            value="/team/injury-report/week/REG-11">
+            WEEK 12
+          </option>
+        </select>
+        """
+
+        result = extract_selected_report_week(html)
+
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":
