@@ -1064,6 +1064,20 @@ jobs:
               "tuesday", "FP"
           )
 
+          
+          print("\nTYLER BOOKER DIAGNOSTIC")
+
+          for player in teams["Dallas Cowboys"]:
+              if "Booker" in player["player"]:
+                  print("Name:", repr(player["player"]))
+                  print("Position:", repr(player["position"]))
+                  print("Injury:", repr(player["injury"]))
+                  print("Practice:", repr(player["practice"]))
+                  print("Raw injuries:", repr(
+                      player.get("raw_injuries")
+                  ))
+
+
           verify(
               "Dallas Cowboys",
               "Tyler Booker",
