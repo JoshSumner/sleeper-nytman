@@ -102,10 +102,30 @@ def remove_leading_markers(value):
     return text, markers
 
 
+
 def normalize_status(value):
+    """Normalize recognized NFL injury statuses."""
     text = normalize_text(value).upper()
-    text = text.strip("* ").strip()
-    return STATUS_VALUES.get(text)
+    text = text.strip("*^ ").strip()
+    text = re.sub(r"\s+", " ", text)
+
+    exact_statuses = {
+        "DNP": "DNP",
+        "LP": "LP",
+        "FP": "FP",
+        "DID NOT PARTICIPATE": "DNP",
+        "LIMITED PARTICIPATION": "LP",
+        "FULL PARTICIPATION": "FP",
+        "DID NOT PARTICIPATE IN PRACTICE": "DNP",
+        "LIMITED PARTICIPATION IN PRACTICE": "LP",
+        "FULL PARTICIPATION IN PRACTICE": "FP",
+        "OUT": "Out",
+        "DOUBTFUL": "Doubtful",
+        "QUESTIONABLE": "Questionable",
+    }
+
+    return exact_statuses.get(text)
+
 
 
 def fuzzy_practice_status(value, threshold=0.95):
