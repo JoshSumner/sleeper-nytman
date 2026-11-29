@@ -1976,6 +1976,65 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Validate flexible injury table parsing
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_report_extractor import extract
+
+          sources = {
+              "Bengals Saints":
+                  "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals",
+              "Commanders Cardinals":
+                  "https://www.commanders.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent":
+                      "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              with urllib.request.urlopen(
+                  req, timeout=25
+              ) as response:
+                  html = response.read().decode(
+                      "utf-8", errors="replace"
+                  )
+
+              report = extract(
+                  html, source_url=url
+              )
+
+              for team in report["teams"]:
+                  print(
+                      "TEAM:", repr(team["team"]),
+                      "PLAYERS:", len(team["players"])
+                  )
+
+                  for player in team["players"][:3]:
+                      print(
+                          "PLAYER:", player["player"],
+                          "POSITION:", player["position"],
+                          "PRACTICE:", player["practice"]
+                      )
+
+              print("WARNINGS:", report["warnings"])
+
+              assert not report["warnings"], (
+                  report["warnings"]
+              )
+
+          print("PASS: Flexible table parser")
+          PY
+
 
 
 
