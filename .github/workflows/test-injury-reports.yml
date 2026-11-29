@@ -1779,3 +1779,58 @@ jobs:
           print("PARSER WARNINGS:", report["warnings"])
           print("AUDIT COMPLETE")
           PY
+          
+      - name: Test Chiefs Bills table parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+          from injury_report_extractor import extract
+
+          url = "https://www.chiefs.com/team/injury-report/"
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+              print("HTTP:", response.status)
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("HTML TABLES:", len(soup.select("table")))
+
+          report = extract(html, source_url=url)
+
+          print("TITLE:", report.get("title"))
+          print("SEASON:", report.get("season"))
+          print("WEEK:", report.get("week"))
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", repr(team["team"]),
+                  "PLAYERS:", len(team["players"])
+              )
+
+              for player in team["players"][:3]:
+                  print(
+                      "PLAYER:", player["player"],
+                      "INJURY:", player["injury"],
+                      "PRACTICE:", player["practice"],
+                      "GAME:", player["game_status"]
+                  )
+
+          print("CHIEFS BILLS DIAGNOSTIC COMPLETE")
+          PY
+
