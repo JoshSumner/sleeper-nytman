@@ -57,6 +57,9 @@ def extract(html, source_url=None):
             continue
         # On Raiders articles the team heading immediately precedes the table container.
         
+        
+        # First, use the NFL injury-report component's
+        # own team label when one is available.
         container = table.find_parent(
             class_='nfl-o-injury-report__container'
         )
@@ -70,13 +73,17 @@ def extract(html, source_url=None):
 
         if not team_label and container:
             team_label = container.find(
-                ['h2', 'h3', 'h4']
+                ['h2', 'h3', 'h4', 'h5']
             )
 
-        # Prefer heading elements over ordinary paragraphs.
+        # Otherwise, use the closest preceding heading.
         heading = table.find_previous(
             ['h2', 'h3', 'h4', 'h5']
         )
+
+        # Some article layouts identify the team in
+        # a paragraph immediately preceding the table.
+        paragraph = table.find_previous('p')
 
         if team_label:
             team = clean(
@@ -86,8 +93,13 @@ def extract(html, source_url=None):
             team = clean(
                 heading.get_text(' ', strip=True)
             ).rstrip(':')
+        elif paragraph:
+            team = clean(
+                paragraph.get_text(' ', strip=True)
+            ).rstrip(':')
         else:
             team = None
+
 
         if not team or len(team) > 90:
             warnings.append('Could not confidently identify team heading')
