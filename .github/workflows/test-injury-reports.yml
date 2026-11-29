@@ -514,3 +514,105 @@ jobs:
 
           print("\nDOCUMENT ORDER DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test Buccaneers Panthers list parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_list_parser import extract_list_report
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_list_report(
+              html, source_url=url
+          )
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          print("WARNINGS:", report["warnings"])
+
+          players = [
+              p for team in report["teams"]
+              for p in team["players"]
+          ]
+
+          def verify(name, injury, days, status):
+              matches = [
+                  p for p in players
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected one record, "
+                  f"found {len(matches)}"
+              )
+
+              p = matches[0]
+
+              assert p["injury"].lower() == injury.lower()
+              assert (
+                  (p["game_status"] or "").lower()
+                  == status.lower()
+              )
+
+              for day, expected in days.items():
+                  assert (
+                      p["practice"][day]["status"]
+                      == expected
+                  ), f"{name}: {day} mismatch"
+
+              print("PASS:", name)
+
+          verify(
+              "Jalen McMillan",
+              "knee",
+              {
+                  "thursday": "FP",
+                  "friday": "LP",
+                  "saturday": "LP"
+              },
+              "Questionable"
+          )
+
+          verify(
+              "Jonathon Brooks",
+              "groin",
+              {
+                  "thursday": "FP",
+                  "friday": "FP",
+                  "saturday": "FP"
+              },
+              "Questionable"
+          )
+
+          assert len(report["teams"]) == 2
+          assert all(
+              team["players"] for team in report["teams"]
+          )
+          assert not report["warnings"], report["warnings"]
+
+          print("PASS: List parser validation")
+          PY
+
