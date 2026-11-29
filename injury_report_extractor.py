@@ -56,12 +56,39 @@ def extract(html, source_url=None):
         if not day_columns:
             continue
         # On Raiders articles the team heading immediately precedes the table container.
-        container = table.find_parent(class_='nfl-o-injury-report__container')
-        team_label = container.select_one('.nfl-o-injury-report__title') if container else None
+        
+        container = table.find_parent(
+            class_='nfl-o-injury-report__container'
+        )
+
+        team_label = (
+            container.select_one(
+                '.nfl-o-injury-report__title'
+            )
+            if container else None
+        )
+
         if not team_label and container:
-            team_label = container.find(['h2', 'h3', 'h4'])
-        heading = table.find_previous(['p', 'h2', 'h3'])
-        team = clean(team_label.get_text(' ', strip=True)).rstrip(':') if team_label else (clean(heading.get_text(' ', strip=True)).rstrip(':') if heading else None)
+            team_label = container.find(
+                ['h2', 'h3', 'h4']
+            )
+
+        # Prefer heading elements over ordinary paragraphs.
+        heading = table.find_previous(
+            ['h2', 'h3', 'h4', 'h5']
+        )
+
+        if team_label:
+            team = clean(
+                team_label.get_text(' ', strip=True)
+            ).rstrip(':')
+        elif heading:
+            team = clean(
+                heading.get_text(' ', strip=True)
+            ).rstrip(':')
+        else:
+            team = None
+
         if not team or len(team) > 90:
             warnings.append('Could not confidently identify team heading')
             team = None
