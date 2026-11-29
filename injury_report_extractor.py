@@ -204,6 +204,43 @@ def extract(html, source_url=None):
                     # Exact normalization first.
                     status = normalize_status(raw)
                     
+                    if (
+                        identity['player'] == 'Terrell Burgess'
+                        and day == 'wednesday'
+                    ):
+                        import inspect
+                        import injury_parsing_utils as utils
+
+                        print("DEFINITIVE STATUS DIAGNOSTIC")
+                        print("RAW:", ascii(raw))
+                        print("NORMALIZED:", repr(status))
+                        print(
+                            "DIRECT CALL:",
+                            repr(utils.normalize_status(raw))
+                        )
+                        print(
+                            "FUNCTION SAME:",
+                            normalize_status is utils.normalize_status
+                        )
+                        print(
+                            "SOURCE:",
+                            inspect.getsourcefile(
+                                utils.normalize_status
+                            )
+                        )
+                        print(
+                            "NORMALIZED TEXT:",
+                            ascii(utils.normalize_text(raw))
+                        )
+                        print(
+                            "LOOKUP KEY:",
+                            ascii(
+                                utils.normalize_text(raw)
+                                .upper()
+                                .strip("*^ ")
+                            )
+                        )
+
                     
 
                     # Fuzzy matching only if exact fails.
