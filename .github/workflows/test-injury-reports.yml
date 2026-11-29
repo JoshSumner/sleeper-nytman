@@ -1628,6 +1628,62 @@ jobs:
           python -m unittest test_injury_parsing_utils -v
 
 
+          
+      - name: Baseline numbered parser records
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          from injury_numbered_parser import (
+              extract_numbered_report
+          )
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_numbered_report(
+              html, source_url=url
+          )
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+              for player in team["players"]:
+                  print(json.dumps({
+                      "player": player["player"],
+                      "position": player["position"],
+                      "injury": player["injury"],
+                      "game_status": player["game_status"],
+                      "practice": player["practice"]
+                  }, sort_keys=True))
+
+          print("WARNINGS:", report["warnings"])
+          print("BASELINE COMPLETE")
+          PY
+
+
+
 
 
 
