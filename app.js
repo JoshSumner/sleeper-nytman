@@ -19,6 +19,62 @@ async function loadNFLInjuryData() {
       );
     }
 
+/* Match official NFL injury records to Sleeper players. */
+
+function injuryMatchName(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[.\-']/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findNFLInjuryRecord(player) {
+  if (!nflInjuryData?.teams || !player) {
+    return null;
+  }
+
+  const team = normalizeTeam(player.team);
+  const name = injuryMatchName(player.name);
+  const position = String(
+    player.position || ""
+  ).toUpperCase();
+
+  if (!team || !name || !position) {
+    return null;
+  }
+
+  const teamRecord = nflInjuryData.teams.find(
+    entry => entry.team === team
+  );
+
+  if (!teamRecord) return null;
+
+  const matches = (teamRecord.players || []).filter(
+    entry =>
+      injuryMatchName(entry.player) === name &&
+      String(entry.position || "").toUpperCase()
+        === position
+  );
+
+  // Never guess when records are ambiguous.
+  if (matches.length !== 1) {
+    return null;
+  }
+
+  return {
+    player: matches[0],
+    team: teamRecord.team,
+    freshness: teamRecord.freshness,
+    source_url: teamRecord.source_url,
+    season: nflInjuryData.season,
+    week: nflInjuryData.week,
+    season_type: nflInjuryData.season_type
+  };
+}
+
     const data = await response.json();
 
     if (
