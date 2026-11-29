@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from bs4 import BeautifulSoup
 
+from injury_parsing_utils import (
+    normalize_status,
+    remove_leading_markers,
+)
+
 DAY_ALIASES = {"mon": "monday", "tue": "tuesday", "tues": "tuesday", "wed": "wednesday", "thu": "thursday", "thur": "thursday", "thurs": "thursday", "fri": "friday", "sat": "saturday", "sun": "sunday"}
 DAY_NAMES = set(DAY_ALIASES.values())
 STATUS_MAP = {"DNP": "DNP", "LP": "LP", "FP": "FP", "-": None, "": None}
@@ -15,6 +20,48 @@ STATUS_MAP = {"DNP": "DNP", "LP": "LP", "FP": "FP", "-": None, "": None}
 
 def clean(value):
     return re.sub(r"\s+", " ", value or "").strip()
+
+def parse_player_cell(raw_name, separate_position=None):
+    """Extract a position when it is embedded in the player cell."""
+    raw_name = clean(raw_name)
+    name, markers = remove_leading_markers(raw_name)
+
+    # Preserve trailing footnote markers.
+    while name.endswith(("*", "^")):
+        markers += name[-1]
+        name = name[:-1].rstrip()
+
+    position = clean(separate_position)
+
+    if not position:
+        match = re.match(
+            r"^([A-Z]{1,5})\s+(.+)$",
+            name
+        )
+
+        if match:
+            candidate = match.group(1).upper()
+
+            known_positions = {
+                "QB", "RB", "FB", "WR", "TE",
+                "OL", "OT", "LT", "RT", "G",
+                "LG", "RG", "C", "T", "OG",
+                "DT", "DE", "DL", "NT", "LB",
+                "ILB", "OLB", "MLB", "EDGE",
+                "CB", "DB", "S", "FS", "SS",
+                "K", "P", "LS"
+            }
+
+            if candidate in known_positions:
+                position = candidate
+                name = match.group(2).strip()
+
+    return {
+        "player": name,
+        "position": position or None,
+        "footnote_markers": markers,
+        "raw_player": raw_name,
+    }
 
 
 def extract(html, source_url=None):
@@ -50,7 +97,12 @@ def extract(html, source_url=None):
             for h in normalized
         ]
 
-        if not all(k in normalized for k in ('player', 'position', 'injury', 'game status')):
+        
+        if not all(
+            k in normalized
+            for k in ('player', 'injury', 'game status')
+        ):
+
             continue
         day_columns = [(i, normalized[i], '*' in headers[i]) for i in range(len(headers)) if normalized[i] in DAY_NAMES]
         if not day_columns:
@@ -110,19 +162,74 @@ def extract(html, source_url=None):
             if len(cells) != len(headers):
                 warnings.append(f'Skipped row with {len(cells)} cells, expected {len(headers)}')
                 continue
+            
             by_col = dict(zip(normalized, cells))
+
+            identity = parse_player_cell(
+                by_col.get('player', ''),
+                by_col.get('position')
+            )
+
+            if not identity['player']:
+                warnings.append(
+                    'Missing player name in injury table'
+                )
+                continue
+
             practice = {}
+
             for index, day, estimated in day_columns:
-                raw = cells[index].upper()
-                status = STATUS_MAP.get(raw, raw or None)
-                practice[day] = {'status': status, 'estimated': estimated}
-            designation = by_col.get('game status')
+                raw = cells[index].strip()
+
+                if raw in ('', '-', '—', '–', '(-)'):
+                    status = None
+                else:
+                    status = normalize_status(raw)
+
+                    if status not in ('DNP', 'LP', 'FP'):
+                        warnings.append(
+                            f"Unknown practice status for "
+                            f"{identity['player']} "
+                            f"on {day}: {raw}"
+                        )
+                        status = None
+
+                practice[day] = {
+                    'status': status,
+                    'estimated': estimated
+                }
+
+            raw_designation = clean(
+                by_col.get('game status')
+            )
+
+            if raw_designation in (
+                '', '-', '—', '–', '(-)'
+            ):
+                designation = None
+            else:
+                designation = normalize_status(
+                    raw_designation
+                )
+
+                if designation not in (
+                    'Out', 'Doubtful', 'Questionable'
+                ):
+                    # Preserve other source values,
+                    # including Unspecified.
+                    designation = raw_designation
+
             rows.append({
-                'player': by_col['player'], 'position': by_col['position'],
+                'player': identity['player'],
+                'position': identity['position'],
                 'injury': by_col['injury'] or None,
                 'practice': practice,
-                'game_status': None if designation in ('', '-') else designation,
+                'game_status': designation,
+                'raw_player': identity['raw_player'],
+                'footnote_markers':
+                    identity['footnote_markers'],
             })
+
         teams.append({'team': team, 'players': rows})
     if not teams:
         warnings.append('No matching injury report tables found')
