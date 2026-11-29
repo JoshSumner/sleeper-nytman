@@ -12,20 +12,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out testing branch
+
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: injury-report-testing
           persist-credentials: false
+
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
+
       - name: Install dependencies
         run: |
+          python -m pip install --upgrade pip
           python -m pip install beautifulsoup4
+
+
 
       - name: Check Python syntax
         run: |
@@ -39,9 +44,11 @@ jobs:
         run: |
           python -c "from injury_report_extractor import extract; print('Extractor import successful')"
 
+
       - name: Check retrieval script
         run: |
           python fetch_injury_reports.py --help
+
 
       - name: Download and parse Raiders injury report
         run: |
@@ -2521,7 +2528,6 @@ jobs:
 
           print("\nSELECTOR DIAGNOSTIC COMPLETE")
           PY
-
 
 
 

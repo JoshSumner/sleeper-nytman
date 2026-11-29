@@ -1059,6 +1059,194 @@ th{color:var(--muted)}
   color: var(--muted);
 }
 
+
+/* Practice participation cards — preview v1 */
+
+.practice-card {
+  --practice-bg: #24211f;
+  --practice-border: #4b3c30;
+  --practice-text: #f0f0f2;
+  --practice-muted: #a0a7b5;
+  --practice-gold: #f0ad65;
+  --practice-limited: #f0c568;
+  --practice-red: #f08087;
+  --practice-green: #7fc9a4;
+
+  background: var(--practice-bg);
+  border: 1px solid var(--practice-border);
+  border-radius: 16px;
+  padding: 20px;
+  color: var(--practice-text);
+}
+
+.practice-card .practice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.practice-card .practice-player-name {
+  font-size: clamp(20px, 2.5vw, 30px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.practice-card .practice-player-meta {
+  color: var(--practice-muted);
+  font-size: 14px;
+  margin-top: 6px;
+}
+
+.practice-card .practice-injury {
+  color: var(--practice-limited);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  margin-top: 10px;
+}
+
+.practice-card .practice-game-badge {
+  display: inline-block;
+  border: 1px solid var(--practice-gold);
+  border-radius: 10px;
+  color: var(--practice-gold);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 9px;
+}
+
+.practice-card .practice-lineups {
+  color: var(--practice-muted);
+  font-size: 14px;
+  margin: 20px 0;
+}
+
+.practice-card .practice-lineup-number {
+  color: var(--practice-gold);
+  font-size: 25px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.practice-card .practice-days {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.practice-card .practice-day {
+  min-width: 0;
+  padding: 14px 5px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.practice-card .practice-day-label {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.practice-card .practice-day-value {
+  display: block;
+  font-size: clamp(13px, 2vw, 22px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-dnp {
+  background: #38272b;
+  color: var(--practice-red);
+}
+
+.practice-card .practice-lp {
+  background: #342d25;
+  color: var(--practice-limited);
+}
+
+.practice-card .practice-fp {
+  background: #24382e;
+  color: var(--practice-green);
+}
+
+.practice-card .practice-unknown {
+  background: #303238;
+  color: #b9bdc6;
+}
+
+.practice-card .practice-trend {
+  margin-top: 20px;
+  color: var(--practice-green);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.practice-card .practice-explanation {
+  color: #d4d6da;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px 0 20px;
+}
+
+.practice-card .practice-divider {
+  border: 0;
+  border-top: 1px solid #584638;
+  margin: 20px 0;
+}
+
+.practice-card .practice-footer {
+  color: var(--practice-muted);
+  font-size: 12px;
+  margin-top: 18px;
+}
+
+.practice-card .practice-sample-label {
+  color: var(--practice-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  margin-bottom: 12px;
+}
+
+.practice-card .alert-league-list {
+  margin-top: 14px;
+}
+
+.practice-card .alert-league-item {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.practice-card .alert-league-bullet {
+  color: var(--practice-gold);
+}
+
+@media (max-width: 480px) {
+  .practice-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 20px;
+  }
+
+  .practice-card .practice-day {
+    padding: 12px 3px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-explanation {
+    font-size: 13px;
+  }
+}
+
+  
 </style>
 </head>
 <body>
