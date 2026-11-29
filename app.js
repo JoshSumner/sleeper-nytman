@@ -1155,24 +1155,19 @@ function gameInfo(team) {
 // CURRENT NFL WEEK AND PROJECTIONS
 // ----------------------------------
 
+
 async function refreshCurrentWeek() {
   const request = ++currentVersion;
 
   currentDataReady = false;
   currentNFLWeek = null;
-   
-currentNFLReportingPeriod = {
-  season: Number(state.season),
-  week,
-  season_type: state.season_type
-};
-
   currentNFLReportingPeriod = null;
   currentSchedule = new Map();
   currentProjections = new Map();
   currentDataError = "";
 
-  text("currentWeekStatus",
+  text(
+    "currentWeekStatus",
     "Checking current NFL week..."
   );
 
@@ -1198,6 +1193,12 @@ currentNFLReportingPeriod = {
     }
 
     currentNFLWeek = week;
+
+currentNFLReportingPeriod = {
+  season: Number(state.season),
+  week,
+  season_type: state.season_type
+};
 
     const results = await Promise.allSettled([
       fetchSchedule(week),
