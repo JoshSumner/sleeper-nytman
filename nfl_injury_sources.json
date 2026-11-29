@@ -8,7 +8,7 @@
     {"team":"ATL","source_url":"https://www.vikings.com/news/falcons-injury-report-week-12-2026-nfl-season"},
     {"team":"BAL","source_url":"https://www.houstontexans.com/news/week-12-injury-report-texans-vs-ravens"},
     {"team": "BUF", "source_url": null},
-    {"team": "CAR", "source_url": null},
+    {"team": "CAR", "source_url": "https://www.buccaneers.com/news/buccaneers-panthers-injury-report-nov-28-week-12", "parser": "list"},
     {"team": "CHI", "source_url": null},
     {"team": "CIN", "source_url": null},
     {"team": "CLE", "source_url": "https://www.raiders.com/news/raiders-browns-week-12-injury-report"},
@@ -33,7 +33,7 @@
     {"team": "PIT", "source_url": null},
     {"team": "SEA", "source_url": "https://www.49ers.com/team/injury-report/week/REG-12"},
     {"team": "SF", "source_url": "https://www.49ers.com/team/injury-report/week/REG-12"},
-    {"team": "TB", "source_url": null},
+    {"team": "TB", "source_url": "https://www.buccaneers.com/news/buccaneers-panthers-injury-report-nov-28-week-12", "parser": "list"},
     {"team":"TEN","source_url":"https://www.tennesseetitans.com/news/week-12-injury-report-titans-at-jaguars"},
     {"team": "WAS", "source_url": null}
   ]
