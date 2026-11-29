@@ -4,13 +4,13 @@
   "season_type": "REG",
   "week": 12,
   "teams": [
-    {"team": "ARI", "source_url": null},
+    {"team": "ARI", "source_url": "https://www.commanders.com/team/injury-report/", "parser": "table"},
     {"team":"ATL","source_url":"https://www.vikings.com/news/falcons-injury-report-week-12-2026-nfl-season"},
     {"team":"BAL","source_url":"https://www.houstontexans.com/news/week-12-injury-report-texans-vs-ravens"},
     {"team": "BUF", "source_url": "https://www.chiefs.com/team/injury-report/"},
     {"team": "CAR", "source_url": "https://www.buccaneers.com/news/buccaneers-panthers-injury-report-nov-28-week-12", "parser": "list"},
     {"team": "CHI", "source_url": "https://www.detroitlions.com/team/injury-report/"},
-    {"team": "CIN", "source_url": null},
+    {"team": "CIN", "source_url": "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals", "parser": "table"},
     {"team": "CLE", "source_url": "https://www.raiders.com/news/raiders-browns-week-12-injury-report"},
     {"team": "DAL", "source_url": "https://www.philadelphiaeagles.com/news/eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving", "parser": "daily"},
     {"team": "DEN", "source_url": "https://www.steelers.com/news/week-12-injury-report-broncos-x3630", "parser": "numbered"},
@@ -26,7 +26,7 @@
     {"team":"MIA","source_url":"https://www.newyorkjets.com/news/jets-injury-report-week-12-vs-dolphins-friday-11-27-2026"},
     {"team":"MIN","source_url":"https://www.vikings.com/news/falcons-injury-report-week-12-2026-nfl-season"},
     {"team": "NE", "source_url": "https://www.chargers.com/team/injury-report/"},
-    {"team": "NO", "source_url": null},
+    {"team": "NO", "source_url": "https://www.bengals.com/news/week-12-2026-injury-report-saints-bengals", "parser": "table"},
     {"team": "NYG", "source_url": "https://www.colts.com/team/injury-report/"},
     {"team":"NYJ","source_url":"https://www.newyorkjets.com/news/jets-injury-report-week-12-vs-dolphins-friday-11-27-2026"},
     {"team": "PHI", "source_url": "https://www.philadelphiaeagles.com/news/eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving", "parser": "daily"},
@@ -35,6 +35,6 @@
     {"team": "SF", "source_url": "https://www.49ers.com/team/injury-report/week/REG-12"},
     {"team": "TB", "source_url": "https://www.buccaneers.com/news/buccaneers-panthers-injury-report-nov-28-week-12", "parser": "list"},
     {"team":"TEN","source_url":"https://www.tennesseetitans.com/news/week-12-injury-report-titans-at-jaguars"},
-    {"team": "WAS", "source_url": null}
+    {"team": "WAS", "source_url": "https://www.commanders.com/team/injury-report/", "parser": "table"}
   ]
 }
