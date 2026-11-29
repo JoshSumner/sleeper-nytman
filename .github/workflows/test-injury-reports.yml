@@ -1342,6 +1342,67 @@ jobs:
           print("MATCHING ELEMENTS:", count)
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose Steelers Broncos practice day labels
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.steelers.com/news/"
+              "week-12-injury-report-broncos-x3630"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("STEELERS BRONCOS DAY DIAGNOSTIC")
+
+          for p in soup.select("p"):
+              text = p.get_text(" ", strip=True)
+
+              if (
+                  "Participation/Injury Report" in text
+                  or "No. 15 WR Ben Skowronek" in text
+                  or "No. 28 RB Tyler Badie" in text
+              ):
+                  print("\nPARAGRAPH:", repr(text[:200]))
+                  print("HTML:", str(p)[:1800])
+
+                  previous = p.find_previous(
+                      ["h2", "h3", "h4", "p"]
+                  )
+
+                  if previous:
+                      print(
+                          "PREVIOUS:",
+                          previous.name,
+                          repr(
+                              previous.get_text(
+                                  " ", strip=True
+                              )[:200]
+                          )
+                      )
+
+          print("\nDAY DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
