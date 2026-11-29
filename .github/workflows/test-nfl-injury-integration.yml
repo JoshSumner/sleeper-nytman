@@ -40,4 +40,10 @@ jobs:
           node --check diagnose_nfl_sleeper_matching.js
           node diagnose_nfl_sleeper_matching.js
 
+      - name: Test practice participation adapter
+        run: |
+          node --check nfl_practice_adapter.js
+          node --check test_nfl_practice_adapter.js
+          node --test test_nfl_practice_adapter.js
+
 
