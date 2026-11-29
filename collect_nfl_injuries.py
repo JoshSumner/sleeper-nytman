@@ -14,6 +14,9 @@ from injury_report_extractor import extract
 
 from injury_list_parser import extract_list_report
 
+from injury_daily_parser import extract_daily_report
+
+
 
 REGISTRY = Path("nfl_injury_sources.json")
 OUTPUT = Path("nfl_injuries_combined.json")
@@ -137,7 +140,9 @@ def main():
 
         parser_type = item.get("parser", "table")
 
-        if parser_type not in ("table", "list"):
+        
+        if parser_type not in ("table", "list", "daily"):
+
             raise RuntimeError(
                 f"Unsupported parser: {parser_type}"
             )
@@ -174,8 +179,14 @@ def main():
 
             print("Parser:", parser_type)
 
+            
             if parser_type == "list":
                 report = extract_list_report(
+                    html,
+                    source_url=url
+                )
+            elif parser_type == "daily":
+                report = extract_daily_report(
                     html,
                     source_url=url
                 )
@@ -184,6 +195,7 @@ def main():
                     html,
                     source_url=url
                 )
+
 
 
             found = []
