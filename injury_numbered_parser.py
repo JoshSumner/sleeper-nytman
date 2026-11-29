@@ -127,6 +127,7 @@ def extract_numbered_report(html, source_url=None):
             continue
 
         # Identify practice days.
+        
         day_match = DAY_RE.match(text)
 
         if day_match:
@@ -134,7 +135,21 @@ def extract_numbered_report(html, source_url=None):
                 day_match.group(1).lower()
             )
             report_days.add(current_section)
-            continue
+
+            # A practice-day heading may share a
+            # paragraph with player records.
+            # Continue processing only if player
+            # entries are also present.
+            if not any(
+                re.match(
+                    r"^\*?\s*No\.\s*\d+",
+                    clean(line),
+                    re.IGNORECASE
+                )
+                for line in lines
+            ):
+                continue
+
 
         # Identify estimated-practice footnotes.
         if (
