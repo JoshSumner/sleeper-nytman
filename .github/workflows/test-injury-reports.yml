@@ -606,6 +606,18 @@ jobs:
               },
               "Questionable"
           )
+          
+          verify(
+              "Tommy Tremble",
+              "knee",
+              {
+                  "thursday": "LP",
+                  "friday": "LP",
+                  "saturday": "LP"
+              },
+              ""
+          )
+
 
           assert len(report["teams"]) == 2
           assert all(
