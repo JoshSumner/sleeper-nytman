@@ -2073,6 +2073,50 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose table parser status handling
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          import injury_report_extractor
+          from injury_parsing_utils import normalize_status
+
+          print("TABLE PARSER DIAGNOSTIC")
+
+          print(
+              "EXTRACTOR SOURCE:",
+              inspect.getsourcefile(
+                  injury_report_extractor.extract
+              )
+          )
+
+          source = inspect.getsource(
+              injury_report_extractor.extract
+          )
+
+          for line in source.splitlines():
+              if any(term in line for term in (
+                  "normalize_status",
+                  "full_status_map",
+                  "Unknown practice status",
+                  "status not in"
+              )):
+                  print("CODE:", line.strip())
+
+          for raw in (
+              "Did Not Participate",
+              "Full Participation"
+          ):
+              print(
+                  "VALUE:", repr(raw),
+                  "NORMALIZED:",
+                  repr(normalize_status(raw))
+              )
+
+          print("DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
