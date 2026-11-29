@@ -2034,6 +2034,46 @@ jobs:
 
           print("PASS: Flexible table parser")
           PY
+          
+      - name: Diagnose practice status normalization
+        if: always()
+        run: |
+          python - <<'PY'
+          import inspect
+          from injury_parsing_utils import (
+              normalize_status,
+              fuzzy_practice_status
+          )
+
+          samples = [
+              "Did Not Participate",
+              "Full Participation",
+              "Limited Participation",
+              "--",
+              "Full Participaton"
+          ]
+
+          print("NORMALIZATION DIAGNOSTIC")
+
+          print(
+              "NORMALIZER SOURCE:",
+              inspect.getsourcefile(normalize_status)
+          )
+
+          for raw in samples:
+              print("\nRAW:", repr(raw))
+              print(
+                  "EXACT:",
+                  repr(normalize_status(raw))
+              )
+              print(
+                  "FUZZY:",
+                  fuzzy_practice_status(raw)
+              )
+
+          print("\nDIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
