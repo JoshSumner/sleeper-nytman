@@ -645,4 +645,64 @@ jobs:
 
           print("PASS: List parser validation")
           PY
+          
+      - name: Diagnose Packers Rams and Bears Lions sources
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Packers": "https://www.packers.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/"
+          }
+
+          for team, url in sources.items():
+              print("\nSOURCE:", team, url)
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent": "SleeperCommandCenterResearch/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+                      print("HTTP:", response.status)
+
+                  soup = BeautifulSoup(html, "html.parser")
+
+                  print("PAGE TITLE:",
+                        soup.title.get_text(" ", strip=True)
+                        if soup.title else "Missing")
+
+                  print("TABLES:", len(soup.select("table")))
+
+                  for index, table in enumerate(
+                      soup.select("table")[:5], 1
+                  ):
+                      headers = [
+                          th.get_text(" ", strip=True)
+                          for th in table.select("thead th")
+                      ]
+
+                      print("TABLE:", index)
+                      print("HEADERS:", headers)
+                      print("ROWS:", len(
+                          table.select("tbody tr")
+                      ))
+
+              except Exception as error:
+                  print("ERROR:", type(error).__name__, error)
+
+          print("\nSOURCE DIAGNOSTIC COMPLETE")
+          PY
+
 
