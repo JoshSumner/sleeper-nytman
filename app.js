@@ -215,6 +215,7 @@ let selectedSchedule = new Map();
 let selectedScheduleWeek = null;
 
 let currentNFLWeek = null;
+let currentNFLReportingPeriod = null;
 let currentSchedule = new Map();
 let currentProjections = new Map();
 let currentDataReady = false;
@@ -1159,6 +1160,14 @@ async function refreshCurrentWeek() {
 
   currentDataReady = false;
   currentNFLWeek = null;
+   
+currentNFLReportingPeriod = {
+  season: Number(state.season),
+  week,
+  season_type: state.season_type
+};
+
+  currentNFLReportingPeriod = null;
   currentSchedule = new Map();
   currentProjections = new Map();
   currentDataError = "";
