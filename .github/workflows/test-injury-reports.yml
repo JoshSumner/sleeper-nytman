@@ -557,6 +557,21 @@ jobs:
               p for team in report["teams"]
               for p in team["players"]
           ]
+          
+          print("\nTOMMY TREMBLE DIAGNOSTIC")
+
+          for player in players:
+              raw = player.get("raw_text", "")
+
+              if (
+                  "Tommy" in raw
+                  or "Tremble" in raw
+              ):
+                  print("Parsed name:", repr(player["player"]))
+                  print("Position:", repr(player["position"]))
+                  print("Injury:", repr(player["injury"]))
+                  print("Raw text:", repr(raw))
+
 
           def verify(name, injury, days, status):
               matches = [
