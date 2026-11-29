@@ -115,6 +115,101 @@ test("unmatched player returns null", () => {
     name: "Different Player",
     team: "DAL",
     position: "WR"
+
+    
+test("estimated practice is preserved", () => {
+  const fixture = {
+    season: 2026,
+    week: 12,
+    teams: [{
+      team: "SF",
+      players: [{
+        player: "Example Receiver",
+        position: "WR",
+        practice: {
+          wednesday: {
+            status: "LP",
+            estimated: true
+          }
+        }
+      }]
+    }]
+  };
+
+  const card = buildPracticeCard({
+    name: "Example Receiver",
+    team: "SF",
+    position: "WR"
+  }, fixture);
+
+  assert.equal(card.days[0].status, "LP");
+  assert.equal(card.days[0].estimated, true);
+});
+
+test("freshness classification is preserved", () => {
+  const fixture = {
+    season: 2026,
+    week: 12,
+    season_type: "regular",
+    teams: [{
+      team: "SF",
+      freshness: {
+        status: "UNVERIFIED"
+      },
+      players: [{
+        player: "Example Receiver",
+        position: "WR",
+        practice: {}
+      }]
+    }]
+  };
+
+  const card = buildPracticeCard({
+    name: "Example Receiver",
+    team: "SF",
+    position: "WR"
+  }, fixture);
+
+  assert.equal(card.season, 2026);
+  assert.equal(card.week, 12);
+  assert.equal(
+    card.freshness.status,
+    "UNVERIFIED"
+  );
+});
+
+test("missing Friday remains unavailable", () => {
+  const fixture = {
+    teams: [{
+      team: "SF",
+      players: [{
+        player: "Example Receiver",
+        position: "WR",
+        practice: {
+          wednesday: {
+            status: "DNP",
+            estimated: false
+          },
+          thursday: {
+            status: "LP",
+            estimated: false
+          }
+        }
+      }]
+    }]
+  };
+
+  const card = buildPracticeCard({
+    name: "Example Receiver",
+    team: "SF",
+    position: "WR"
+  }, fixture);
+
+  assert.equal(card.days[2].status, "NR");
+  assert.notEqual(card.days[2].status, "DNP");
+  assert.notEqual(card.days[2].status, "PENDING");
+});
+
   }, data);
 
   assert.equal(card, null);
