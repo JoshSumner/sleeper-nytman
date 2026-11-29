@@ -1,0 +1,30 @@
+
+name: Test NFL Injury Integration
+
+on:
+  push:
+    branches:
+      - nfl-injury-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-matching:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check JavaScript syntax
+        run: node --check test_nfl_injury_matching.js
+
+      - name: Test NFL player matching
+        run: node --test test_nfl_injury_matching.js
