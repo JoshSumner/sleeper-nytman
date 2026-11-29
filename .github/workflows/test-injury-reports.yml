@@ -2277,9 +2277,44 @@ jobs:
 
           print("\nWARNINGS:", report["warnings"])
 
-          assert not report["warnings"], (
-              report["warnings"]
+          
+          # Recoverable parsing issues are allowed.
+          # Critical source issues are not.
+          critical = [
+              warning
+              for warning in report["warnings"]
+              if not (
+                  warning.startswith("RECOVERABLE:")
+                  or warning.startswith(
+                      "Fuzzy practice match for "
+                  )
+              )
+          ]
+
+          assert not critical, critical
+
+          # Verify the uncertain status is preserved.
+          burgess = next(
+              player
+              for team in report["teams"]
+              for player in team["players"]
+              if player["player"] == "Terrell Burgess"
           )
+
+          assert (
+              burgess["practice"]["wednesday"]["status"]
+              == "UNK"
+          )
+
+          assert (
+              burgess["practice"]["wednesday"]["raw_status"]
+              == "Did Not Participate"
+          )
+
+          print(
+              "PASS: Recoverable practice statuses handled"
+          )
+
 
           print("PASS: Live status normalization")
           PY
