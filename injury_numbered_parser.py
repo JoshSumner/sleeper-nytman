@@ -25,7 +25,7 @@ DAY_RE = re.compile(
 
 
 PLAYER_RE = re.compile(
-    r"^\*?\s*No\.\s*(\d{1,2})\s+"
+    r"^[\*\^]?\s*No\.\s*(\d{1,2})\s+"
     r"([A-Z]{1,4})\s+"
     r"(.+?)\s+\(([^()]*)\)\s*"
     r"[\u2013\u2014-]\s*"
@@ -195,7 +195,7 @@ def extract_numbered_report(html, source_url=None):
             raw = clean(line)
 
             if not re.match(
-                r"^\*?\s*No\.\s*\d+",
+                r"^[\*\^]?\s*No\.\s*\d+",
                 raw,
                 re.IGNORECASE
             ):
