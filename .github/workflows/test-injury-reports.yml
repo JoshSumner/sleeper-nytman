@@ -141,6 +141,16 @@ jobs:
       - name: Collect and validate NFL injury reports
         run: |
           python collect_nfl_injuries.py
+          
+      - name: Save combined injury report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-injury-report-test
+          path: nfl_injuries_combined.json
+          if-no-files-found: warn
+          retention-days: 7
+
 
 
           
