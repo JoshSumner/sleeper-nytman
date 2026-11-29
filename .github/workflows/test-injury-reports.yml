@@ -704,5 +704,73 @@ jobs:
 
           print("\nSOURCE DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Verify Packers and Lions report teams
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_report_extractor import extract
+
+          sources = {
+              "Packers": "https://www.packers.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/"
+          }
+
+          for label, url in sources.items():
+              print("\nSOURCE:", label)
+
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              try:
+                  with urllib.request.urlopen(
+                      request, timeout=25
+                  ) as response:
+                      html = response.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                  report = extract(
+                      html,
+                      source_url=url
+                  )
+
+                  print("TITLE:", report["title"])
+                  print("SEASON:", report["season"])
+                  print("WEEK:", report["week"])
+
+                  for team in report["teams"]:
+                      print(
+                          "TEAM:",
+                          repr(team["team"]),
+                          "PLAYERS:",
+                          len(team["players"])
+                      )
+
+                      if team["players"]:
+                          player = team["players"][0]
+                          print(
+                              "SAMPLE:",
+                              player["player"],
+                              player["practice"]
+                          )
+
+                  print("WARNINGS:", report["warnings"])
+
+              except Exception as error:
+                  print(
+                      "ERROR:",
+                      type(error).__name__,
+                      str(error)
+                  )
+
+          print("\nTEAM VERIFICATION COMPLETE")
+          PY
+
 
 
