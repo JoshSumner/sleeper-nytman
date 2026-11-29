@@ -1619,6 +1619,14 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test resilient NFL parsing utilities
+        if: always()
+        run: |
+          python -m py_compile injury_parsing_utils.py
+          python -m py_compile test_injury_parsing_utils.py
+          python -m unittest test_injury_parsing_utils -v
+
 
 
 
