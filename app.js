@@ -19,101 +19,6 @@ async function loadNFLInjuryData() {
       );
     }
 
-/* Match official NFL injury records to Sleeper players. */
-
-function injuryMatchName(value) {
-  return String(value || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/[.\-']/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function findNFLInjuryRecord(player) {
-  if (!nflInjuryData?.teams || !player) {
-    return null;
-  }
-
-  const team = normalizeTeam(player.team);
-  const name = injuryMatchName(player.name);
-  const position = String(
-    player.position || ""
-  ).toUpperCase();
-
-  if (!team || !name || !position) {
-    return null;
-  }
-
-  const teamRecord = nflInjuryData.teams.find(
-    entry => entry.team === team
-  );
-
-  if (!teamRecord) return null;
-
-  const matches = (teamRecord.players || []).filter(
-    entry =>
-      injuryMatchName(entry.player) === name &&
-      String(entry.position || "").toUpperCase()
-        === position
-  );
-
-function diagnoseNFLInjuryMatching() {
-  if (!nflInjuryData || !playerDatabase) {
-    console.log("NFL matching: data not loaded");
-    return;
-  }
-
-  let matched = 0;
-  let unmatched = 0;
-
-  const examples = [];
-
-  for (const [id, sleeper] of Object.entries(
-    playerDatabase
-  )) {
-    if (!sleeper || !sleeper.team) continue;
-
-    const info = playerInfo(id);
-    const result = findNFLInjuryRecord(info);
-
-    if (result) {
-      matched++;
-      if (examples.length < 10) {
-        examples.push({
-          name: info.name,
-          team: info.team,
-          injury: result.player.injury
-        });
-      }
-    } else {
-      unmatched++;
-    }
-  }
-
-  console.log("NFL INJURY MATCH DIAGNOSTIC");
-  console.log("Matched Sleeper players:", matched);
-  console.log("Unmatched Sleeper players:", unmatched);
-  console.table(examples);
-}
-
-  // Never guess when records are ambiguous.
-  if (matches.length !== 1) {
-    return null;
-  }
-
-  return {
-    player: matches[0],
-    team: teamRecord.team,
-    freshness: teamRecord.freshness,
-    source_url: teamRecord.source_url,
-    season: nflInjuryData.season,
-    week: nflInjuryData.week,
-    season_type: nflInjuryData.season_type
-  };
-}
-
     const data = await response.json();
 
     if (
@@ -154,23 +59,6 @@ function diagnoseNFLInjuryMatching() {
     return null;
   }
 }
-
-
-console.log(
-  "Matching function:",
-  typeof findNFLInjuryRecord
-);
-
-console.log(
-  "NFL data loaded:",
-  nflInjuryData?.coverage?.total_players
-);
-
-console.log(
-  "Sleeper database loaded:",
-  !!playerDatabase
-);
-
 
 "use strict";
 
@@ -2285,10 +2173,7 @@ trackEvent("load_leagues", {
     renderDashboard();
 
     try {
-await loadPlayerDatabase();
-await loadNFLInjuryData();
-
-
+      await loadPlayerDatabase();
 
       if (request !== accountVersion) return;
 
