@@ -1,4 +1,65 @@
 
+/* =========================================
+   NFL Injury Report Data Loader
+   ========================================= */
+
+let nflInjuryData = null;
+let nflInjuryLoadError = null;
+
+async function loadNFLInjuryData() {
+  try {
+    const response = await fetch(
+      "./nfl_injuries_combined.json",
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `HTTP ${response.status}`
+      );
+    }
+
+    const data = await response.json();
+
+    if (
+      !data ||
+      !Array.isArray(data.teams) ||
+      !data.coverage ||
+      !Number.isInteger(data.season) ||
+      !Number.isInteger(data.week)
+    ) {
+      throw new Error(
+        "Invalid NFL injury report structure"
+      );
+    }
+
+    nflInjuryData = data;
+    nflInjuryLoadError = null;
+
+    console.log(
+      "NFL injury data loaded:",
+      data.season,
+      "Week",
+      data.week,
+      data.coverage.total_players,
+      "players"
+    );
+
+    return data;
+
+  } catch (error) {
+    nflInjuryData = null;
+    nflInjuryLoadError = error.message;
+
+    console.warn(
+      "NFL injury data unavailable:",
+      error.message
+    );
+
+    return null;
+  }
+}
+
 "use strict";
 
 const SEASON = "2026";
