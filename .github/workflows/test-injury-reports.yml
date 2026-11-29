@@ -221,6 +221,69 @@ jobs:
           print()
           print("DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose Vikings team headings
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.vikings.com/news/"
+              "falcons-injury-report-week-12-2026-nfl-season"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          for index, table in enumerate(
+              soup.select("table"), 1
+          ):
+              print()
+              print("TABLE:", index)
+
+              previous = table.find_all_previous(
+                  ["h1", "h2", "h3", "h4", "p"],
+                  limit=8
+              )
+
+              for element in previous:
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  print(
+                      element.name.upper(),
+                      repr(text[:180])
+                  )
+
+              parent = table.parent
+
+              if parent:
+                  print(
+                      "PARENT:",
+                      parent.name,
+                      parent.get("class")
+                  )
+
+          print()
+          print("HEADING DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
