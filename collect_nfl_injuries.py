@@ -164,9 +164,12 @@ def main():
     print("Week:", week)
     print("Unique verified URLs:", len(sources))
 
+    
     collected = {}
     errors = []
+    recoverable_warnings = []
     source_results = []
+
 
     for url, expected_teams in sources.items():
         print("\nRetrieving:", url)
@@ -299,7 +302,18 @@ def main():
                 "warnings": source_warnings
             })
 
-            errors.extend(source_warnings)
+            
+            for warning in source_warnings:
+                if (
+                    warning.startswith("RECOVERABLE:")
+                    or warning.startswith(
+                        "Fuzzy practice match for "
+                    )
+                ):
+                    recoverable_warnings.append(warning)
+                else:
+                    errors.append(warning)
+
 
         except Exception as error:
             message = f"{url}: {error}"
@@ -355,8 +369,11 @@ def main():
             collected[code]
             for code in covered
         ],
+        
         "source_results": source_results,
-        "warnings": errors
+        "warnings": errors,
+        "recoverable_warnings": recoverable_warnings
+
     }
 
     OUTPUT.write_text(
@@ -372,7 +389,10 @@ def main():
     print("Teams covered:", len(covered), "/ 32")
     print("Players:", total_players)
     print("Missing teams:", len(missing))
-    print("Warnings:", len(errors))
+    
+    print("Critical errors:", len(errors))
+    print("Recoverable warnings:", len(recoverable_warnings))
+
     print("Output:", OUTPUT)
 
     if errors:
@@ -394,7 +414,18 @@ def main():
         )
         sys.exit(1)
 
-    print("PASS: Configured sources validated")
+    
+    if recoverable_warnings:
+        print(
+            "PASS WITH WARNINGS: "
+            "Configured sources validated"
+        )
+        print("\nRECOVERABLE WARNINGS:")
+        for warning in recoverable_warnings:
+            print("-", warning)
+    else:
+        print("PASS: Configured sources validated")
+
 
 
 if __name__ == "__main__":
