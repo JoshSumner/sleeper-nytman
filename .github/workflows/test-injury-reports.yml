@@ -347,6 +347,90 @@ jobs:
 
           print("\nDIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Diagnose Buccaneers Panthers list sections
+        if: always()
+        run: |
+          python - <<'PY'
+          import re
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          print("TEAM SECTION DIAGNOSTIC")
+          print("Source:", url)
+
+          for heading in soup.select("h2, h3, h4"):
+              title = heading.get_text(
+                  " ", strip=True
+              )
+
+              if title.strip().lower() not in (
+                  "buccaneers",
+                  "panthers"
+              ):
+                  continue
+
+              print()
+              print("TEAM HEADING:", title)
+              print("HEADING TAG:", heading.name)
+              print("HEADING PARENT:", (
+                  heading.parent.name,
+                  heading.parent.get("class")
+              ))
+
+              node = heading.next_sibling
+              items = []
+              scanned = 0
+
+              while node is not None and scanned < 30:
+                  scanned += 1
+
+                  if getattr(node, "name", None) in (
+                      "h2", "h3", "h4"
+                  ):
+                      break
+
+                  if getattr(node, "select", None):
+                      for li in node.select("li"):
+                          text = li.get_text(
+                              " ", strip=True
+                          )
+                          if re.search(
+                              r"\b(DNP|LP|FP)\b", text
+                          ):
+                              items.append(text)
+
+                  node = node.next_sibling
+
+              print("MATCHING PLAYER ITEMS:", len(items))
+
+              for item in items[:5]:
+                  print("PLAYER:", repr(item[:250]))
+
+          print()
+          print("DIAGNOSTIC COMPLETE")
+          PY
 
 
 
