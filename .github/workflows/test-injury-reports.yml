@@ -2136,11 +2136,31 @@ jobs:
               "B.J. Green"
           }
 
+          
+          print("REGISTRY TYPE:", type(registry).__name__)
+
+          if isinstance(registry, dict):
+              print("REGISTRY KEYS:", list(registry.keys()))
+              items = registry.get("teams", [])
+          elif isinstance(registry, list):
+              items = registry
+          else:
+              raise ValueError("Unexpected registry format")
+
+          if not isinstance(items, list):
+              raise ValueError(
+                  "Expected a list of team entries"
+              )
+
           urls = sorted({
               item["source_url"]
-              for item in registry
-              if item.get("source_url")
+              for item in items
+              if isinstance(item, dict)
+              and item.get("source_url")
           })
+
+          print("SOURCE URL COUNT:", len(urls))
+
 
           for url in urls:
               try:
