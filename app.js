@@ -2380,6 +2380,161 @@ function collectLineupAlerts(items) {
   return groups;
 }
 
+/* =========================================
+   Practice Participation Card — Preview
+   ========================================= */
+
+const PRACTICE_CARD_PREVIEW = true;
+
+function renderPracticeCard(container, player, leagues) {
+  const sample = {
+    injury: "Achilles",
+    days: [
+      { day: "Wed", status: "DNP" },
+      { day: "Thu", status: "LP" },
+      { day: "Fri", status: "LP" }
+    ],
+    trend: "↗ Improving participation",
+    explanation:
+      "Returned to limited practice Thursday " +
+      "and maintained that level Friday. " +
+      "Game availability still needs confirmation."
+  };
+
+  const card = append(
+    container, "article", "", "practice-card"
+  );
+
+  append(
+    card, "div",
+    "SAMPLE PRACTICE DATA — NOT LIVE",
+    "practice-sample-label"
+  );
+
+  const header = append(
+    card, "div", "", "practice-header"
+  );
+
+  const left = append(header, "div");
+
+  append(
+    left, "div", player.name,
+    "practice-player-name"
+  );
+
+  append(
+    left, "div",
+    `${player.position} · ${player.team}`,
+    "practice-player-meta"
+  );
+
+  const right = append(header, "div");
+
+  append(
+    right, "span",
+    "QUESTIONABLE",
+    "practice-game-badge"
+  );
+
+  append(
+    right, "div",
+    sample.injury,
+    "practice-injury"
+  );
+
+  const lineupInfo = append(
+    card, "div", "", "practice-lineups"
+  );
+
+  append(
+    lineupInfo, "span",
+    leagues.length,
+    "practice-lineup-number"
+  );
+
+  append(
+    lineupInfo, "span",
+    `starting ${leagues.length === 1
+      ? "lineup" : "lineups"} · ${player.gameTime}`
+  );
+
+  const days = append(
+    card, "div", "", "practice-days"
+  );
+
+  const statusStyles = {
+    DNP: ["practice-dnp", "DNP"],
+    LP: ["practice-lp", "Limited"],
+    FP: ["practice-fp", "Full"],
+    UNK: ["practice-unknown", "Unknown"],
+    NR: ["practice-unknown", "No Report"]
+  };
+
+  for (const entry of sample.days) {
+    const [style, label] =
+      statusStyles[entry.status] ||
+      statusStyles.UNK;
+
+    const tile = append(
+      days, "div", "",
+      `practice-day ${style}`
+    );
+
+    append(
+      tile, "span", entry.day,
+      "practice-day-label"
+    );
+
+    append(
+      tile, "strong", label,
+      "practice-day-value"
+    );
+  }
+
+  append(
+    card, "div", sample.trend,
+    "practice-trend"
+  );
+
+  append(
+    card, "p", sample.explanation,
+    "practice-explanation"
+  );
+
+  append(
+    card, "hr", "",
+    "practice-divider"
+  );
+
+  const list = append(
+    card, "div", "", "alert-league-list"
+  );
+
+  for (const league of leagues) {
+    const line = append(
+      list, "div", "", "alert-league-item"
+    );
+
+    append(
+      line, "span", "•",
+      "alert-league-bullet"
+    );
+
+    append(line, "span", league.name);
+  }
+
+  append(
+    card, "hr", "",
+    "practice-divider"
+  );
+
+  append(
+    card, "div",
+    "Illustrative practice report · Preview only",
+    "practice-footer"
+  );
+}
+
 // Shared renderer for red, orange, and locked alerts.
 // Each player lists every affected starting league.
 function renderAlertRows(container,players) {
@@ -2397,6 +2552,17 @@ function renderAlertRows(container,players) {
     const leagues = [...p.leagues].sort(
       (a,b) => a.name.localeCompare(b.name)
     );
+
+    // Preview the new card for Mike Evans only.
+    // Other players retain their existing alert rows.
+    if (
+      PRACTICE_CARD_PREVIEW &&
+      container.id === "questionableList" &&
+      p.name === "Mike Evans"
+    ) {
+      renderPracticeCard(container, p, leagues);
+      continue;
+    }
 
     const row = append(
       container,"div","","alert-item"
