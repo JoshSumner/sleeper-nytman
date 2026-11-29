@@ -431,12 +431,86 @@ jobs:
           print()
           print("DIAGNOSTIC COMPLETE")
           PY
-
-
-
-
-
           
+      - name: Diagnose Buccaneers Panthers document order
+        if: always()
+        run: |
+          python - <<'PY'
+          import re
+          import urllib.request
+          from bs4 import BeautifulSoup
 
+          url = (
+              "https://www.buccaneers.com/news/"
+              "buccaneers-panthers-injury-report-nov-28-week-12"
+          )
 
-          
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          soup = BeautifulSoup(html, "html.parser")
+
+          headings = [
+              h for h in soup.select("h3")
+              if h.get_text(" ", strip=True).lower()
+              in ("buccaneers", "panthers")
+          ]
+
+          for heading in headings:
+              team = heading.get_text(
+                  " ", strip=True
+              )
+
+              print("\nTEAM:", team)
+
+              count = 0
+              scanned = 0
+
+              for element in heading.next_elements:
+                  scanned += 1
+
+                  if scanned > 1000:
+                      print("SCAN LIMIT REACHED")
+                      break
+
+                  if getattr(element, "name", None) == "h3":
+                      title = element.get_text(
+                          " ", strip=True
+                      ).lower()
+
+                      if title in ("buccaneers", "panthers"):
+                          break
+
+                  if getattr(element, "name", None) != "li":
+                      continue
+
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  if re.search(
+                      r"\b(DNP|LP|FP)\b", text
+                  ):
+                      count += 1
+
+                      if count <= 8:
+                          print(
+                              "PLAYER:",
+                              repr(text[:250])
+                          )
+
+              print("MATCHING ITEMS:", count)
+
+          print("\nDOCUMENT ORDER DIAGNOSTIC COMPLETE")
+          PY
