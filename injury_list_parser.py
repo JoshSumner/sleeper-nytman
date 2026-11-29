@@ -40,14 +40,16 @@ PRACTICE_RE = re.compile(
     re.IGNORECASE
 )
 
+
 PLAYER_RE = re.compile(
     r"^\s*([A-Z]{1,3})\s+"
-    r"(.+?)\s*"
-    r"\(([^()]*)\)\s*"
+    r"(.+?)\s+"
+    r"\(?([^()]*)\)\s*"
     r"[\u2013\u2014\-]\s*"
     r"(.+)$",
     re.DOTALL
 )
+
 
 GAME_RE = re.compile(
     r"\bGame\s+Status\s*:\s*"
