@@ -2425,6 +2425,103 @@ jobs:
 
           print("\nALL SOURCES AUDITED")
           PY
+          
+      - name: Inspect active NFL injury report selectors
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from bs4 import BeautifulSoup
+
+          sources = {
+              "Chiefs": "https://www.chiefs.com/team/injury-report/",
+              "Commanders": "https://www.commanders.com/team/injury-report/",
+              "Lions": "https://www.detroitlions.com/team/injury-report/",
+          }
+
+          for name, url in sources.items():
+              print("\n" + "=" * 50)
+              print("SOURCE:", name)
+
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent":
+                      "SleeperCommandCenterResearch/1.0"
+                  }
+              )
+
+              with urllib.request.urlopen(
+                  req, timeout=25
+              ) as response:
+                  html = response.read().decode(
+                      "utf-8", errors="replace"
+                  )
+
+              soup = BeautifulSoup(html, "html.parser")
+
+              print("\nSELECT ELEMENTS:")
+
+              for select in soup.select("select")[:10]:
+                  print(
+                      "SELECT:",
+                      str(select)[:1200]
+                  )
+
+              print("\nSELECTED OPTIONS:")
+
+              for option in soup.select(
+                  "option[selected]"
+              ):
+                  print(
+                      "SELECTED:",
+                      option.get_text(" ", strip=True),
+                      "VALUE:",
+                      option.get("value")
+                  )
+
+              print("\nACTIVE WEEK ELEMENTS:")
+
+              matches = soup.select(
+                  "[aria-selected='true'], "
+                  "[aria-current], "
+                  "[data-selected='true'], "
+                  ".active"
+              )
+
+              for element in matches[:25]:
+                  text = element.get_text(
+                      " ", strip=True
+                  )
+
+                  if "week" in text.lower():
+                      print(
+                          "ACTIVE:",
+                          element.name,
+                          repr(text[:150]),
+                          str(element)[:500]
+                      )
+
+              print("\nTABLE CONTEXT:")
+
+              for table in soup.select("table")[:2]:
+                  parent = table.parent
+
+                  print(
+                      "PARENT:",
+                      parent.name if parent else None
+                  )
+                  print(
+                      "PARENT CLASSES:",
+                      parent.get("class")
+                      if parent else None
+                  )
+
+              print("SOURCE COMPLETE")
+
+          print("\nSELECTOR DIAGNOSTIC COMPLETE")
+          PY
+
 
 
 
