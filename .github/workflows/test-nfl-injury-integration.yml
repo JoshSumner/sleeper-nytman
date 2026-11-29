@@ -45,5 +45,11 @@ jobs:
           node --check nfl_practice_adapter.js
           node --check test_nfl_practice_adapter.js
           node --test test_nfl_practice_adapter.js
+          
+      - name: Test browser module loading
+        run: |
+          node --check test_nfl_browser_modules.js
+          node --test test_nfl_browser_modules.js
+
 
 
