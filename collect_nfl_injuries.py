@@ -1,0 +1,335 @@
+
+#!/usr/bin/env python3
+"""Collect and validate NFL injury reports from verified sources."""
+
+import json
+import re
+import sys
+import urllib.request
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+from injury_report_extractor import extract
+
+REGISTRY = Path("nfl_injury_sources.json")
+OUTPUT = Path("nfl_injuries_combined.json")
+
+TEAM_NAMES = {
+    "ARI": "Arizona Cardinals",
+    "ATL": "Atlanta Falcons",
+    "BAL": "Baltimore Ravens",
+    "BUF": "Buffalo Bills",
+    "CAR": "Carolina Panthers",
+    "CHI": "Chicago Bears",
+    "CIN": "Cincinnati Bengals",
+    "CLE": "Cleveland Browns",
+    "DAL": "Dallas Cowboys",
+    "DEN": "Denver Broncos",
+    "DET": "Detroit Lions",
+    "GB": "Green Bay Packers",
+    "HOU": "Houston Texans",
+    "IND": "Indianapolis Colts",
+    "JAX": "Jacksonville Jaguars",
+    "KC": "Kansas City Chiefs",
+    "LAC": "Los Angeles Chargers",
+    "LAR": "Los Angeles Rams",
+    "LV": "Las Vegas Raiders",
+    "MIA": "Miami Dolphins",
+    "MIN": "Minnesota Vikings",
+    "NE": "New England Patriots",
+    "NO": "New Orleans Saints",
+    "NYG": "New York Giants",
+    "NYJ": "New York Jets",
+    "PHI": "Philadelphia Eagles",
+    "PIT": "Pittsburgh Steelers",
+    "SEA": "Seattle Seahawks",
+    "SF": "San Francisco 49ers",
+    "TB": "Tampa Bay Buccaneers",
+    "TEN": "Tennessee Titans",
+    "WAS": "Washington Commanders",
+}
+
+
+def normalize(value):
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+def identify_team(name):
+    if not name:
+        return None
+
+    value = normalize(name)
+
+    for code, full_name in TEAM_NAMES.items():
+        if value == normalize(full_name):
+            return code
+
+    return None
+
+
+def download(url):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "SleeperCommandCenterResearch/1.0"
+        }
+    )
+
+    with urllib.request.urlopen(
+        request, timeout=25
+    ) as response:
+        if response.status != 200:
+            raise RuntimeError(
+                f"HTTP {response.status}"
+            )
+
+        return response.read().decode(
+            "utf-8",
+            errors="replace"
+        )
+
+
+def main():
+    registry = json.loads(
+        REGISTRY.read_text(encoding="utf-8")
+    )
+
+    configured = registry["teams"]
+    expected_codes = set(TEAM_NAMES)
+
+    codes = [item["team"] for item in configured]
+
+    if len(codes) != 32 or set(codes) != expected_codes:
+        raise RuntimeError(
+            "Registry must contain all 32 unique NFL teams"
+        )
+
+    if len(set(codes)) != len(codes):
+        raise RuntimeError("Duplicate team in registry")
+
+    season = registry["season"]
+    week = registry["week"]
+    season_type = registry["season_type"]
+
+    sources = defaultdict(set)
+
+    for item in configured:
+        if item["source_url"]:
+            sources[item["source_url"]].add(
+                item["team"]
+            )
+
+    print("NFL Injury Collector")
+    print("Season:", season)
+    print("Week:", week)
+    print("Unique verified URLs:", len(sources))
+
+    collected = {}
+    errors = []
+    source_results = []
+
+    for url, expected_teams in sources.items():
+        print("\nRetrieving:", url)
+
+        try:
+            html = download(url)
+            report = extract(
+                html,
+                source_url=url
+            )
+
+            found = []
+            source_warnings = list(
+                report.get("warnings", [])
+            )
+
+            for team_data in report["teams"]:
+                code = identify_team(
+                    team_data.get("team")
+                )
+
+                if not code:
+                    source_warnings.append(
+                        "Unrecognized team: "
+                        + str(team_data.get("team"))
+                    )
+                    continue
+
+                if code not in expected_teams:
+                    source_warnings.append(
+                        f"Unexpected team {code}"
+                    )
+                    continue
+
+                players = team_data["players"]
+
+                if not players:
+                    source_warnings.append(
+                        f"No players for {code}"
+                    )
+                    continue
+
+                if code in collected:
+                    source_warnings.append(
+                        f"Duplicate report for {code}"
+                    )
+                    continue
+
+                unique_players = []
+                seen = set()
+
+                for player in players:
+                    key = (
+                        normalize(player["player"]),
+                        normalize(player["position"])
+                    )
+
+                    if key in seen:
+                        source_warnings.append(
+                            "Duplicate player in "
+                            + code + ": "
+                            + player["player"]
+                        )
+                        continue
+
+                    seen.add(key)
+                    unique_players.append(player)
+
+                collected[code] = {
+                    "team": code,
+                    "team_name": TEAM_NAMES[code],
+                    "players": unique_players,
+                    "source_url": url,
+                    "published_at": report.get(
+                        "published_at"
+                    ),
+                    "modified_at": report.get(
+                        "modified_at"
+                    )
+                }
+
+                found.append(code)
+
+                print(
+                    code,
+                    len(unique_players),
+                    "players"
+                )
+
+            missing = expected_teams - set(found)
+
+            for code in sorted(missing):
+                source_warnings.append(
+                    f"Expected team {code} not found"
+                )
+
+            source_results.append({
+                "url": url,
+                "expected_teams": sorted(
+                    expected_teams
+                ),
+                "found_teams": sorted(found),
+                "warnings": source_warnings
+            })
+
+            errors.extend(source_warnings)
+
+        except Exception as error:
+            message = f"{url}: {error}"
+            errors.append(message)
+
+            source_results.append({
+                "url": url,
+                "expected_teams": sorted(
+                    expected_teams
+                ),
+                "found_teams": [],
+                "error": str(error)
+            })
+
+            print("ERROR:", message)
+
+    covered = sorted(collected)
+
+    missing = sorted(
+        expected_codes - set(covered)
+    )
+
+    unconfigured = sorted(
+        item["team"]
+        for item in configured
+        if not item["source_url"]
+    )
+
+    total_players = sum(
+        len(team["players"])
+        for team in collected.values()
+    )
+
+    result = {
+        "season": season,
+        "season_type": season_type,
+        "week": week,
+        "generated_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+        "coverage": {
+            "total_nfl_teams": 32,
+            "teams_with_data": len(covered),
+            "teams_missing_data": len(missing),
+            "teams_covered": covered,
+            "teams_missing": missing,
+            "sources_not_configured": unconfigured,
+            "unique_urls_tested": len(sources),
+            "total_players": total_players,
+            "complete": len(covered) == 32
+        },
+        "teams": [
+            collected[code]
+            for code in covered
+        ],
+        "source_results": source_results,
+        "warnings": errors
+    }
+
+    OUTPUT.write_text(
+        json.dumps(
+            result,
+            indent=2,
+            ensure_ascii=False
+        ) + "\n",
+        encoding="utf-8"
+    )
+
+    print("\nCOLLECTION SUMMARY")
+    print("Teams covered:", len(covered), "/ 32")
+    print("Players:", total_players)
+    print("Missing teams:", len(missing))
+    print("Warnings:", len(errors))
+    print("Output:", OUTPUT)
+
+    if errors:
+        print("\nWARNINGS:")
+        for error in errors:
+            print("-", error)
+
+    if len(covered) < 4:
+        print(
+            "FAIL: Fewer than four expected "
+            "teams were collected"
+        )
+        sys.exit(1)
+
+    if errors:
+        print(
+            "FAIL: Source validation warnings "
+            "require review"
+        )
+        sys.exit(1)
+
+    print("PASS: Configured sources validated")
+
+
+if __name__ == "__main__":
+    main()
