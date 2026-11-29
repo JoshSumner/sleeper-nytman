@@ -153,6 +153,18 @@ def extract(html, source_url=None):
             team = None
 
 
+        
+        # Normalize report subsection headings to team names.
+        if team:
+            normalized_team = team.lower().strip()
+
+            if normalized_team == 'bengals game status':
+                team = 'Cincinnati Bengals'
+            elif normalized_team == 'saints game status':
+                team = 'New Orleans Saints'
+
+
+
         if not team or len(team) > 90:
             warnings.append('Could not confidently identify team heading')
             team = None
