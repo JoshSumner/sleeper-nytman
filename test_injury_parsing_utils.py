@@ -115,6 +115,21 @@ class InjuryParsingTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "FP")
         self.assertEqual(result["method"], "exact")
+        
+    def test_repeated_exact_statuses(self):
+        samples = [
+            ("Did Not Participate", "DNP"),
+            ("Full Participation", "FP"),
+            ("Limited Participation", "LP"),
+        ]
+
+        for raw, expected in samples:
+            for _ in range(10):
+                self.assertEqual(
+                    normalize_status(raw),
+                    expected
+                )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
