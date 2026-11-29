@@ -39,3 +39,52 @@ jobs:
       - name: Check retrieval script
         run: |
           python fetch_injury_reports.py --help
+
+      - name: Download and parse Raiders injury report
+        run: |
+          python fetch_injury_reports.py \
+            --url "https://www.raiders.com/news/raiders-browns-week-12-injury-report" \
+            --output raiders_live_test.json
+
+      - name: Validate Brock Bowers
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("raiders_live_test.json") as f:
+              data = json.load(f)
+
+          players = [
+              player
+              for team in data["teams"]
+              for player in team["players"]
+          ]
+
+          print("Teams extracted:", len(data["teams"]))
+          print("Players extracted:", len(players))
+          print("Warnings:", data["warnings"])
+
+          matches = [
+              p for p in players
+              if p["player"] == "Brock Bowers"
+          ]
+
+          assert len(matches) == 1, (
+              f"Expected one Brock Bowers, found {len(matches)}"
+          )
+
+          p = matches[0]
+
+          print("Player:", p["player"])
+          print("Injury:", p["injury"])
+          print("Practice:", p["practice"])
+          print("Game status:", p["game_status"])
+
+          assert p["injury"] == "Ankle"
+          assert p["practice"]["wednesday"]["status"] == "LP"
+          assert p["practice"]["thursday"]["status"] == "LP"
+          assert p["practice"]["friday"]["status"] == "DNP"
+          assert p["game_status"].lower() == "questionable"
+
+          print("PASS: Brock Bowers report verified")
+          PY
