@@ -973,6 +973,110 @@ jobs:
 
           print("\nMARKUP DIAGNOSTIC COMPLETE")
           PY
+          
+      - name: Test Eagles Cowboys daily parser
+        if: always()
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from injury_daily_parser import extract_daily_report
+
+          url = (
+              "https://www.philadelphiaeagles.com/news/"
+              "eagles-at-cowboys-injury-report-2026-nfl-week-12-thanksgiving"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent":
+                  "SleeperCommandCenterResearch/1.0"
+              }
+          )
+
+          with urllib.request.urlopen(
+              request, timeout=25
+          ) as response:
+              html = response.read().decode(
+                  "utf-8", errors="replace"
+              )
+
+          report = extract_daily_report(
+              html, source_url=url
+          )
+
+          print("REPORT DAYS:", report["report_days"])
+          print("WARNINGS:", report["warnings"])
+
+          for team in report["teams"]:
+              print(
+                  "TEAM:", team["team"],
+                  "PLAYERS:", len(team["players"])
+              )
+
+          teams = {
+              team["team"]: team["players"]
+              for team in report["teams"]
+          }
+
+          assert "Philadelphia Eagles" in teams
+          assert "Dallas Cowboys" in teams
+
+          def verify(team, name, day, status):
+              matches = [
+                  p for p in teams[team]
+                  if p["player"] == name
+              ]
+
+              assert len(matches) == 1, (
+                  f"{name}: expected 1 player, "
+                  f"found {len(matches)}"
+              )
+
+              player = matches[0]
+              actual = player["practice"][day]["status"]
+
+              assert actual == status, (
+                  f"{name}: {day} expected {status}, "
+                  f"found {actual}"
+              )
+
+              print(
+                  "PASS:", name,
+                  day, status
+              )
+
+          verify(
+              "Philadelphia Eagles",
+              "Arnold Ebiketie",
+              "monday", "DNP"
+          )
+
+          verify(
+              "Philadelphia Eagles",
+              "Jonathan Jones",
+              "tuesday", "DNP"
+          )
+
+          verify(
+              "Philadelphia Eagles",
+              "Saquon Barkley",
+              "tuesday", "FP"
+          )
+
+          verify(
+              "Dallas Cowboys",
+              "Tyler Booker",
+              "tuesday", "DNP"
+          )
+
+          assert not report["warnings"], (
+              report["warnings"]
+          )
+
+          print("PASS: Daily parser validation")
+          PY
+
 
           
       
