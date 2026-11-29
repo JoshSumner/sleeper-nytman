@@ -5,6 +5,11 @@
 import re
 from bs4 import BeautifulSoup
 
+from injury_parsing_utils import (
+    normalize_text,
+    parse_player_entry,
+)
+
 TEAM_NAMES = {
     "pittsburgh steelers": "Pittsburgh Steelers",
     "denver broncos": "Denver Broncos",
@@ -63,25 +68,28 @@ def paragraph_lines(paragraph):
 
 
 def parse_player_line(line):
-    raw = clean(line)
-    match = PLAYER_RE.fullmatch(raw)
+    raw = str(line)
 
-    if not match:
+    result = parse_player_entry(raw)
+
+    if not result.ok:
         return None
 
-    number, position, name, injury, status = (
-        match.groups()
-    )
+    record = result.record
 
     return {
-        "number": number,
-        "position": position.upper(),
-        "player": clean(name),
-        "injury": clean(injury),
-        "status": clean(status),
-        "raw_text": raw,
-        "status_changed_marker": raw.startswith("*")
+        "number": record["number"],
+        "position": record["position"],
+        "player": record["player"],
+        "injury": record["injury"],
+        "status": record["status"],
+        "raw_text": record["raw_text"],
+        "status_changed_marker": (
+            "*" in record["footnote_markers"]
+        ),
+        "footnote_markers": record["footnote_markers"],
     }
+
 
 
 def extract_numbered_report(html, source_url=None):
