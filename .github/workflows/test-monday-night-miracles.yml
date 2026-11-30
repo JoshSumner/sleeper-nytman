@@ -27,3 +27,9 @@ jobs:
 
       - name: Test Monday Night Miracles
         run: node --test test_monday_night_miracles.js
+
+      - name: Test Thread the Needle
+        run: |
+          node --check monday_night_needle.js
+          node --check test_monday_night_needle.js
+          node --test test_monday_night_needle.js
