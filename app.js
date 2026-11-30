@@ -2156,6 +2156,38 @@ async function loadLeagues() {
           }
     );
 
+    // AUTO-SUB DIAGNOSTIC — DEVELOPMENT ONLY
+    // Runs after all league requests have completed.
+    if (globalThis.NFLAutoSubs) {
+      const autoSubSummary =
+        NFLAutoSubs.detectAutoSubLeagues(leagueData);
+
+      console.log("AUTO-SUB LEAGUE DIAGNOSTIC");
+
+      console.log({
+        totalLeagues: autoSubSummary.totalLeagues,
+        enabledLeagues: autoSubSummary.enabledLeagues,
+        totalAllowedPairs:
+          autoSubSummary.totalAllowedPairs,
+        unknownLeagues: autoSubSummary.unknownLeagues
+      });
+
+      console.table(
+        autoSubSummary.leagues
+          .filter(league => league.enabled)
+          .map(league => ({
+            league: league.leagueName,
+            maxSubs: league.maxSubs,
+            startTimeRule: league.startTimeRule,
+            starterActiveRule: league.starterActiveRule
+          }))
+      );
+    } else {
+      console.warn(
+        "Auto-Sub detection module not loaded"
+      );
+    }
+
     loadedUsername = username;
     saveUsername(username);
 
