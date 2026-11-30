@@ -54,3 +54,10 @@ jobs:
           node --check nfl_auto_sub_period.js
           node --check test_nfl_auto_sub_period.js
           node --test test_nfl_auto_sub_period.js
+          
+      - name: Test Auto-Sub optimizer
+        run: |
+          node --check nfl_auto_sub_optimizer.js
+          node --check test_nfl_auto_sub_optimizer.js
+          node --test test_nfl_auto_sub_optimizer.js
+
