@@ -133,3 +133,240 @@ test("missing projections are rejected", () => {
 
   assert.deepEqual(result, []);
 });
+
+const {
+  evaluateTiming
+} = require("./nfl_auto_sub_timing.js");
+
+const {
+  evaluatePlayerPair
+} = require("./nfl_auto_sub_schedule.js");
+
+globalThis.NFLAutoSubTiming = {
+  evaluateTiming
+};
+
+const thursday = "2026-12-03T20:15:00Z";
+const sunday = "2026-12-06T18:00:00Z";
+const monday = "2026-12-08T01:15:00Z";
+
+const simulatedNow =
+  Date.parse("2026-12-03T18:00:00Z");
+
+const futureSchedule = new Map([
+  ["SF", { date: monday, state: "Scheduled" }],
+  ["DAL", { date: thursday, state: "Scheduled" }],
+  ["KC", { date: sunday, state: "Scheduled" }]
+]);
+
+const futureStarters = [{
+  id: "starter-qb",
+  slot: "QB",
+  player: {
+    name: "Questionable Monday QB",
+    team: "SF",
+    position: "QB",
+    injury: "Questionable"
+  }
+}];
+
+const futureBench = [
+  {
+    id: "thursday-qb",
+    player: {
+      name: "Thursday QB",
+      team: "DAL",
+      position: "QB",
+      injury: "-"
+    }
+  },
+  {
+    id: "sunday-qb",
+    player: {
+      name: "Sunday QB",
+      team: "KC",
+      position: "QB",
+      injury: "-"
+    }
+  }
+];
+
+const futureProjections = {
+  "thursday-qb": 18,
+  "sunday-qb": 12
+};
+
+function futureRun(settings, overrides = {}) {
+  return optimizePairings({
+    starters: futureStarters,
+    bench: futureBench,
+    maxSubs: settings.max_subs,
+    getProjection: id => futureProjections[id],
+    isEligible: (starter, sub) =>
+      starter.slot === sub.player.position,
+    evaluateTiming: (starter, sub) =>
+      evaluatePlayerPair({
+        starter: starter.player,
+        substitute: sub.player,
+        schedule: futureSchedule,
+        settings,
+        now: simulatedNow
+      }),
+    ...overrides
+  });
+}
+
+const strict = {
+  max_subs: 1,
+  sub_start_time_eligibility: 1,
+  sub_lock_if_starter_active: 1
+};
+
+const flexible = {
+  max_subs: 2,
+  sub_start_time_eligibility: 0,
+  sub_lock_if_starter_active: 0
+};
+
+test("strict league rejects earlier substitutes", () => {
+  assert.deepEqual(futureRun(strict), []);
+});
+
+test("flexible league chooses Thursday QB", () => {
+  const result = futureRun(flexible);
+
+  assert.equal(result.length, 1);
+  assert.equal(
+    result[0].substituteId,
+    "thursday-qb"
+  );
+  assert.equal(
+    result[0].deadline,
+    Date.parse(thursday)
+  );
+});
+
+test("Thursday pairing locks at Thursday kickoff", () => {
+  const result = futureRun(flexible, {
+    evaluateTiming: (starter, sub) =>
+      evaluatePlayerPair({
+        starter: starter.player,
+        substitute: sub.player,
+        schedule: futureSchedule,
+        settings: flexible,
+        now: Date.parse(thursday)
+      })
+  });
+
+  assert.equal(result.length, 1);
+  assert.equal(
+    result[0].substituteId,
+    "sunday-qb"
+  );
+});
+
+test("missing projections are not zero", () => {
+  const result = futureRun(flexible, {
+    getProjection: () => null
+  });
+
+  assert.deepEqual(result, []);
+});
+
+test("zero projection remains valid", () => {
+  const result = futureRun(flexible, {
+    getProjection: () => 0
+  });
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].projectedPPR, 0);
+});
+
+test("uncertain bench players are excluded", () => {
+  const bench = futureBench.map(sub => ({
+    ...sub,
+    player: {
+      ...sub.player,
+      injury: "Questionable"
+    }
+  }));
+
+  assert.deepEqual(
+    futureRun(flexible, { bench }),
+    []
+  );
+});
+
+test("missing bench status is rejected", () => {
+  const bench = futureBench.map(sub => ({
+    ...sub,
+    player: {
+      ...sub.player,
+      injury: undefined
+    }
+  }));
+
+  assert.deepEqual(
+    futureRun(flexible, { bench }),
+    []
+  );
+});
+
+test("duplicate substitute IDs are not reused", () => {
+  const result = futureRun(flexible, {
+    bench: [
+      futureBench[0],
+      futureBench[0]
+    ]
+  });
+
+  assert.equal(result.length, 1);
+});
+
+test("three pairing limit is enforced", () => {
+  const starters = Array.from(
+    { length: 5 },
+    (_, i) => ({
+      id: `s${i}`,
+      slot: "QB",
+      player: {
+        name: `Starter ${i}`,
+        injury: "Questionable"
+      }
+    })
+  );
+
+  const bench = Array.from(
+    { length: 5 },
+    (_, i) => ({
+      id: `b${i}`,
+      player: {
+        name: `Backup ${i}`,
+        injury: "-",
+        position: "QB"
+      }
+    })
+  );
+
+  const result = optimizePairings({
+    starters,
+    bench,
+    maxSubs: 3,
+    getProjection: () => 10,
+    isEligible: () => true,
+    evaluateTiming: () => ({
+      eligible: true,
+      deadline: 9999999999999
+    })
+  });
+
+  assert.equal(result.length, 3);
+  assert.equal(
+    new Set(result.map(p => p.starterId)).size,
+    3
+  );
+  assert.equal(
+    new Set(result.map(p => p.substituteId)).size,
+    3
+  );
+});
