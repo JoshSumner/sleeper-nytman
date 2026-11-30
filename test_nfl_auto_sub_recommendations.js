@@ -103,3 +103,64 @@ test("finds eligible bench replacements", () => {
     ["rb"]
   );
 });
+
+test("WRT accepts RB WR and TE", () => {
+  for (const position of ["RB", "WR", "TE"]) {
+    assert.equal(
+      eligibleForSlot(position, "WRT"),
+      true
+    );
+  }
+});
+
+test("SUPERFLEX accepts quarterbacks", () => {
+  assert.equal(
+    eligibleForSlot("QB", "SUPERFLEX"),
+    true
+  );
+});
+
+test("WRTQ accepts quarterbacks", () => {
+  assert.equal(
+    eligibleForSlot("QB", "WRTQ"),
+    true
+  );
+});
+
+test("multiple eligible positions are supported", () => {
+  assert.equal(
+    eligibleForSlot(
+      ["WR", "RB"],
+      "RB"
+    ),
+    true
+  );
+});
+
+test("REC_FLEX rejects running backs", () => {
+  assert.equal(
+    eligibleForSlot("RB", "REC_FLEX"),
+    false
+  );
+});
+
+test("replacement matching uses eligible array", () => {
+  const starter = {
+    id: "starter",
+    slot: "RB"
+  };
+
+  const bench = [{
+    id: "replacement",
+    player: {
+      position: "WR",
+      eligible: ["WR", "RB"]
+    }
+  }];
+
+  const matches =
+    findEligibleReplacements(starter, bench);
+
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].id, "replacement");
+});
