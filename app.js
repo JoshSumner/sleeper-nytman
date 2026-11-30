@@ -2252,6 +2252,82 @@ trackEvent("load_leagues", {
   }
 }
 
+
+function renderAutoSubs() {
+  const list = $("autoSubsList");
+  const status = $("autoSubsStatus");
+  const summary = $("autoSubsSectionSummary");
+
+  if (!list || !status || !summary) return;
+
+  list.replaceChildren();
+
+  if (
+    !globalThis.NFLAutoSubs ||
+    typeof NFLAutoSubs.detectAutoSubLeagues
+      !== "function"
+  ) {
+    status.textContent =
+      "Auto-Sub detection module unavailable.";
+
+    summary.textContent =
+      "Auto-Sub information unavailable.";
+
+    return;
+  }
+
+  const result =
+    NFLAutoSubs.detectAutoSubLeagues(
+      leagueData.filter(item => !item.failed)
+    );
+
+  const enabled = result.leagues.filter(
+    league => league.enabled && league.verified
+  );
+
+  summary.textContent =
+    `${enabled.length} enabled leagues · ` +
+    `${result.totalAllowedPairs} maximum pairings`;
+
+  if (!enabled.length) {
+    status.textContent =
+      "No Auto-Sub-enabled leagues detected.";
+    return;
+  }
+
+  status.textContent =
+    "Auto-Sub league settings loaded.";
+
+  for (const league of enabled) {
+    const row = append(
+      list, "div", "", "auto-sub-league"
+    );
+
+    append(
+      row,
+      "strong",
+      league.leagueName
+    );
+
+    append(
+      row,
+      "div",
+      `${league.maxSubs} Auto-Sub ` +
+      `${league.maxSubs === 1
+        ? "pairing" : "pairings"} allowed`,
+      "status"
+    );
+
+    append(
+      row,
+      "div",
+      "Starter-to-bench recommendations coming next.",
+      "status"
+    );
+  }
+}
+
+
 // ----------------------------------
 // PLAYER EXPOSURE
 // ----------------------------------
@@ -3678,6 +3754,9 @@ function renderDashboard() {
   );
 
   renderSuggestions(items);
+
+// Update Auto-Subs section
+  renderAutoSubs();
 
   const query = $("playerSearch").value
     .trim().toLowerCase();
