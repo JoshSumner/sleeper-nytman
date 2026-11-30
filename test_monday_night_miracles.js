@@ -158,3 +158,75 @@ test("excludes matchups without Monday players", () => {
 
   assert.equal(result, null);
 });
+
+test("counts my Monday starters", () => {
+  const result = M.playersToWatch([{
+    leagueId: "1",
+    leagueName: "League One",
+    myMonday: [
+      { id: "100", name: "Example QB" }
+    ],
+    opponentMonday: []
+  }]);
+
+  assert.equal(result[0].mine, 1);
+  assert.equal(result[0].opponents, 0);
+  assert.equal(result[0].net, 1);
+});
+
+test("counts opponent Monday starters", () => {
+  const result = M.playersToWatch([{
+    leagueId: "1",
+    leagueName: "League One",
+    myMonday: [],
+    opponentMonday: [
+      { id: "100", name: "Example QB" }
+    ]
+  }]);
+
+  assert.equal(result[0].mine, 0);
+  assert.equal(result[0].opponents, 1);
+  assert.equal(result[0].net, -1);
+});
+
+test("detects mixed player exposure", () => {
+  const result = M.playersToWatch([
+    {
+      leagueId: "1",
+      leagueName: "League One",
+      myMonday: [
+        { id: "100", name: "Example QB" }
+      ],
+      opponentMonday: []
+    },
+    {
+      leagueId: "2",
+      leagueName: "League Two",
+      myMonday: [],
+      opponentMonday: [
+        { id: "100", name: "Example QB" }
+      ]
+    }
+  ]);
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].mine, 1);
+  assert.equal(result[0].opponents, 1);
+  assert.equal(result[0].net, 0);
+  assert.equal(result[0].mixed, true);
+  assert.equal(result[0].appearances.length, 2);
+});
+
+test("does not double-count duplicate starters", () => {
+  const result = M.playersToWatch([{
+    leagueId: "1",
+    leagueName: "League One",
+    myMonday: [
+      { id: "100", name: "Example QB" },
+      { id: "100", name: "Example QB" }
+    ],
+    opponentMonday: []
+  }]);
+
+  assert.equal(result[0].mine, 1);
+});
