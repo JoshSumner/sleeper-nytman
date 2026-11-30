@@ -1319,6 +1319,40 @@ th{color:var(--muted)}
 }
 
   
+/* Monday Night Miracles */
+
+#mondayMiraclesSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#mondayMiraclesSection > summary > .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#mondayMiraclesSection[open]
+  > summary > .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
+#mondayMiraclesPlayers,
+#mondayMiraclesNeedle,
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+  
 </style>
 </head>
 <body>
@@ -1568,6 +1602,83 @@ th{color:var(--muted)}
   </div>
 </details>
 
+
+<!-- Monday Night Miracles -->
+<details
+  id="mondayMiraclesSection"
+  class="dashboard-section"
+>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">
+        Monday Night Miracles
+      </span>
+
+      <span
+        id="mondayMiraclesSectionSummary"
+        class="section-description"
+      >
+        Load leagues to check Monday matchups.
+      </span>
+    </div>
+
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+
+    <p
+      id="mondayMiraclesStatus"
+      class="status"
+    >
+      Monday Night Miracles is not loaded.
+    </p>
+
+    <!-- Players to Watch -->
+    <div id="mondayMiraclesPlayers"></div>
+
+    <!-- Thread the Needle -->
+    <div id="mondayMiraclesNeedle"></div>
+
+    <!-- Matchups sorted by win likelihood -->
+    <div id="mondayMiraclesMatchups"></div>
+
+    <!-- Long shots -->
+    <details
+      id="mondayMiraclesLongShots"
+      class="dashboard-section"
+    >
+      <summary class="section-toggle">
+        <div>
+          <span class="section-title">
+            Long Shots
+          </span>
+          <span
+            id="mondayMiraclesLongShotsSummary"
+            class="section-description"
+          >
+            No long shots identified.
+          </span>
+        </div>
+        <span
+          class="section-chevron"
+          aria-hidden="true"
+        ></span>
+      </summary>
+
+      <div
+        id="mondayMiraclesLongShotsList"
+        class="section-content"
+      ></div>
+    </details>
+
+  </div>
+</details>
+
+  
 <!-- Auto-Subs -->
 <details id="autoSubsSection" class="dashboard-section">
   <summary class="section-toggle">
