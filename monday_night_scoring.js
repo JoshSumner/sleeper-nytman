@@ -1,0 +1,141 @@
+
+/*
+ * Monday Night Miracles
+ * Conservative offensive scoring calculator.
+ *
+ * Does not claim completeness when unsupported
+ * scoring rules are configured.
+ */
+
+(function (root) {
+  "use strict";
+
+  const STAT_RULES = {
+    rec: "rec",
+    rec_yd: "rec_yd",
+    rec_td: "rec_td",
+    rec_fd: "rec_fd",
+    rec_2pt: "rec_2pt",
+    rush_yd: "rush_yd",
+    rush_td: "rush_td",
+    rush_2pt: "rush_2pt",
+    pass_yd: "pass_yd",
+    pass_td: "pass_td",
+    pass_int: "pass_int",
+    pass_2pt: "pass_2pt",
+    fum_lost: "fum_lost",
+    fum_rec: "fum_rec",
+    fum_rec_td: "fum_rec_td"
+  };
+
+  const BONUS_RULES = {
+    bonus_rec_yd_100: ["rec_yd", 100],
+    bonus_rec_yd_200: ["rec_yd", 200],
+    bonus_rush_yd_100: ["rush_yd", 100],
+    bonus_rush_yd_200: ["rush_yd", 200],
+    bonus_pass_yd_300: ["pass_yd", 300],
+    bonus_pass_yd_400: ["pass_yd", 400]
+  };
+
+  function scorePlayer(stats, settings) {
+    if (
+      !stats ||
+      typeof stats !== "object" ||
+      !settings ||
+      typeof settings !== "object"
+    ) {
+      return {
+        complete: false,
+        points: null,
+        missing: ["Invalid scoring inputs"]
+      };
+    }
+
+    let points = 0;
+    const missing = [];
+
+    for (const [rule, stat] of
+      Object.entries(STAT_RULES)) {
+
+      const weight = Number(settings[rule] ?? 0);
+
+      if (!Number.isFinite(weight)) {
+        missing.push(rule);
+        continue;
+      }
+
+      if (weight === 0) continue;
+
+      const value = Number(stats[stat]);
+
+      if (!Number.isFinite(value)) {
+        missing.push(stat);
+        continue;
+      }
+
+      points += value * weight;
+    }
+
+    for (const [rule, [stat, threshold]] of
+      Object.entries(BONUS_RULES)) {
+
+      const bonus = Number(settings[rule] ?? 0);
+
+      if (!Number.isFinite(bonus)) {
+        missing.push(rule);
+        continue;
+      }
+
+      if (bonus === 0) continue;
+
+      const value = Number(stats[stat]);
+
+      if (!Number.isFinite(value)) {
+        missing.push(stat);
+        continue;
+      }
+
+      if (value >= threshold) {
+        points += bonus;
+      }
+    }
+
+    // Detect other configured rules.
+    const supported = new Set([
+      ...Object.keys(STAT_RULES),
+      ...Object.keys(BONUS_RULES)
+    ]);
+
+    for (const [rule, value] of
+      Object.entries(settings)) {
+
+      if (
+        !supported.has(rule) &&
+        Number(value) !== 0
+      ) {
+        missing.push(`Unsupported: ${rule}`);
+      }
+    }
+
+    return {
+      complete: missing.length === 0,
+      points: missing.length === 0
+        ? Number(points.toFixed(4))
+        : null,
+      missing: [...new Set(missing)]
+    };
+  }
+
+  const api = { scorePlayer };
+
+  if (
+    typeof module !== "undefined" &&
+    module.exports
+  ) {
+    module.exports = api;
+  }
+
+  root.MondayNightScoring = api;
+
+})(typeof globalThis !== "undefined"
+  ? globalThis : null);
