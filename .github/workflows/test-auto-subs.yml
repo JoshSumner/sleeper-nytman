@@ -36,3 +36,9 @@ jobs:
           node --check nfl_auto_sub_recommendations.js
           node --check test_nfl_auto_sub_recommendations.js
           node --test test_nfl_auto_sub_recommendations.js
+
+      - name: Test Auto-Sub kickoff timing
+        run: |
+          node --check nfl_auto_sub_timing.js
+          node --check test_nfl_auto_sub_timing.js
+          node --test test_nfl_auto_sub_timing.js
