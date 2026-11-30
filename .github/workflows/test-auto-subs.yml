@@ -42,3 +42,9 @@ jobs:
           node --check nfl_auto_sub_timing.js
           node --check test_nfl_auto_sub_timing.js
           node --test test_nfl_auto_sub_timing.js
+
+      - name: Test Auto-Sub schedule integration
+        run: |
+          node --check nfl_auto_sub_schedule.js
+          node --check test_nfl_auto_sub_schedule.js
+          node --test test_nfl_auto_sub_schedule.js
