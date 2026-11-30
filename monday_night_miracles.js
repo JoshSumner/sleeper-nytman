@@ -195,14 +195,89 @@
     };
   }
 
+  function playersToWatch(matchups) {
+    if (!Array.isArray(matchups)) return [];
+
+    const players = new Map();
+
+    for (const matchup of matchups) {
+      if (!matchup) continue;
+
+      const sides = [
+        ["mine", matchup.myMonday],
+        ["opponent", matchup.opponentMonday]
+      ];
+
+      for (const [side, starters] of sides) {
+        if (!Array.isArray(starters)) continue;
+
+        // Prevent duplicate IDs within one lineup.
+        const seen = new Set();
+
+        for (const player of starters) {
+          if (player?.id == null) continue;
+
+          const id = String(player.id);
+          if (seen.has(id)) continue;
+          seen.add(id);
+
+          if (!players.has(id)) {
+            players.set(id, {
+              id,
+              name: player.name || id,
+              team: player.team || "",
+              position: player.position || "",
+              mine: 0,
+              opponents: 0,
+              appearances: []
+            });
+          }
+
+          const entry = players.get(id);
+
+          if (side === "mine") {
+            entry.mine++;
+          } else {
+            entry.opponents++;
+          }
+
+          entry.appearances.push({
+            leagueId: matchup.leagueId,
+            leagueName: matchup.leagueName,
+            side,
+            matchup
+          });
+        }
+      }
+    }
+
+    return [...players.values()]
+      .map(player => ({
+        ...player,
+        net: player.mine - player.opponents,
+        total: player.mine + player.opponents,
+        mixed:
+          player.mine > 0 &&
+          player.opponents > 0
+      }))
+      .sort((a, b) =>
+        b.total - a.total ||
+        Math.abs(b.net) - Math.abs(a.net) ||
+        a.name.localeCompare(b.name)
+      );
+  }
+
+  
   const api = {
     isChopped,
     findOpponent,
     getRecord,
     pointsToWin,
     mondayStarters,
-    buildMatchup
+    buildMatchup,
+    playersToWatch
   };
+
 
   if (
     typeof module !== "undefined" &&
