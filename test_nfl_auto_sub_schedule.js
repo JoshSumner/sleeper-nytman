@@ -14,11 +14,11 @@ const {
 const schedule = new Map([
   ["SF", {
     date: "2026-12-08T01:15:00Z",
-    state: "pre"
+    state: "Scheduled"
   }],
   ["DAL", {
     date: "2026-12-03T20:15:00Z",
-    state: "pre"
+    state: "Scheduled"
   }]
 ]);
 
@@ -102,3 +102,79 @@ test("past kickoff is rejected", () => {
   assert.equal(result.eligible, false);
   assert.equal(result.reason, "PAIRING_LOCKED");
 });
+
+test("live starter game is rejected", () => {
+  const games = new Map(schedule);
+  games.set("SF", {
+    date: "2026-12-08T01:15:00Z",
+    state: "Live"
+  });
+
+  const result = evaluatePlayerPair({
+    starter: { team: "SF" },
+    substitute: { team: "DAL" },
+    schedule: games,
+    settings: flexibleSettings,
+    now
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "GAME_NOT_SCHEDULED");
+});
+
+test("final substitute game is rejected", () => {
+  const games = new Map(schedule);
+  games.set("DAL", {
+    date: "2026-12-03T20:15:00Z",
+    state: "Final"
+  });
+
+  const result = evaluatePlayerPair({
+    starter: { team: "SF" },
+    substitute: { team: "DAL" },
+    schedule: games,
+    settings: flexibleSettings,
+    now
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "GAME_NOT_SCHEDULED");
+});
+
+test("unknown game state is rejected", () => {
+  const games = new Map(schedule);
+  games.set("SF", {
+    date: "2026-12-08T01:15:00Z",
+    state: "Unknown"
+  });
+
+  const result = evaluatePlayerPair({
+    starter: { team: "SF" },
+    substitute: { team: "DAL" },
+    schedule: games,
+    settings: flexibleSettings,
+    now
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "GAME_NOT_SCHEDULED");
+});
+
+test("missing game state is rejected", () => {
+  const games = new Map(schedule);
+  games.set("SF", {
+    date: "2026-12-08T01:15:00Z"
+  });
+
+  const result = evaluatePlayerPair({
+    starter: { team: "SF" },
+    substitute: { team: "DAL" },
+    schedule: games,
+    settings: flexibleSettings,
+    now
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "GAME_NOT_SCHEDULED");
+});
+
