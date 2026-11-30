@@ -1246,6 +1246,78 @@ th{color:var(--muted)}
   }
 }
 
+/* ========================================
+   AUTO-SUBS SECTION STYLING
+   ======================================== */
+
+#autoSubsSection[open] {
+  overflow: hidden;
+}
+
+#autoSubsSection .section-content {
+  padding: 16px;
+  border-top: 1px solid #343b4a;
+}
+
+#autoSubsList {
+  display: grid;
+  gap: 12px;
+}
+
+#autoSubsList .auto-sub-league {
+  padding: 14px;
+  border: 1px solid #343b4a;
+  border-radius: 12px;
+  background: #242936;
+}
+
+#autoSubsList .auto-sub-league strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+#autoSubsList .auto-sub-suggestion {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #45415d;
+  border-radius: 10px;
+  background: #1b202b;
+}
+
+#autoSubsList .auto-sub-suggestion > div {
+  margin-bottom: 6px;
+}
+
+#autoSubsList .auto-sub-suggestion > div:last-child {
+  margin-bottom: 0;
+}
+
+
+
+/* Auto-Subs expand/collapse chevron */
+
+#autoSubsSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#autoSubsSection .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#autoSubsSection[open] .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
   
 </style>
 </head>
@@ -1496,6 +1568,40 @@ th{color:var(--muted)}
   </div>
 </details>
 
+<!-- Auto-Subs -->
+<details id="autoSubsSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Auto-Subs</span>
+      <span
+        id="autoSubsSectionSummary"
+        class="section-description"
+      >
+        Load leagues to check Auto-Sub availability.
+      </span>
+    </div>
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+    <p class="status" id="autoSubsStatus">
+      Auto-Sub recommendations are not loaded.
+    </p>
+
+    <div id="autoSubsList"></div>
+
+    <p class="status">
+      Recommendations only. Configure Auto-Subs
+      in the Sleeper mobile app.
+      Existing assignments are not verified.
+    </p>
+  </div>
+</details>
+
+  
 <!-- Player Exposure -->
 <details id="exposureSection" class="dashboard-section">
   <summary class="section-toggle">
@@ -1609,6 +1715,16 @@ th{color:var(--muted)}
 <script src="nfl_injury_matching.js"></script>
 <script src="nfl_practice_adapter.js"></script>
 <script src="nfl_report_period.js"></script>
+<script src="nfl_auto_subs.js"></script>
+<script src="nfl_auto_sub_recommendations.js"></script>
+<script src="nfl_auto_sub_timing.js"></script>
+<script src="nfl_auto_sub_schedule.js"></script>
+<script src="nfl_auto_sub_period.js"></script> 
+  
+<script src="nfl_auto_sub_optimizer.js"></script>
+
+<script src="nfl_auto_sub_preview.js"></script>
+
 <script src="app.js"></script>
 </body>
 </html>

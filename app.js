@@ -2156,6 +2156,38 @@ async function loadLeagues() {
           }
     );
 
+    // AUTO-SUB DIAGNOSTIC — DEVELOPMENT ONLY
+    // Runs after all league requests have completed.
+    if (globalThis.NFLAutoSubs) {
+      const autoSubSummary =
+        NFLAutoSubs.detectAutoSubLeagues(leagueData);
+
+      console.log("AUTO-SUB LEAGUE DIAGNOSTIC");
+
+      console.log({
+        totalLeagues: autoSubSummary.totalLeagues,
+        enabledLeagues: autoSubSummary.enabledLeagues,
+        totalAllowedPairs:
+          autoSubSummary.totalAllowedPairs,
+        unknownLeagues: autoSubSummary.unknownLeagues
+      });
+
+      console.table(
+        autoSubSummary.leagues
+          .filter(league => league.enabled)
+          .map(league => ({
+            league: league.leagueName,
+            maxSubs: league.maxSubs,
+            startTimeRule: league.startTimeRule,
+            starterActiveRule: league.starterActiveRule
+          }))
+      );
+    } else {
+      console.warn(
+        "Auto-Sub detection module not loaded"
+      );
+    }
+
     loadedUsername = username;
     saveUsername(username);
 
@@ -2219,6 +2251,233 @@ trackEvent("load_leagues", {
     }
   }
 }
+
+
+
+function renderAutoSubs() {
+  const list = $("autoSubsList");
+  const status = $("autoSubsStatus");
+  const summary = $("autoSubsSectionSummary");
+
+  if (!list || !status || !summary) return;
+
+  list.replaceChildren();
+
+  const detector = globalThis.NFLAutoSubs;
+  const rosterModule =
+    globalThis.NFLAutoSubRecommendations;
+  const scheduleModule =
+    globalThis.NFLAutoSubSchedule;
+  const optimizer =
+    globalThis.NFLAutoSubOptimizer;
+
+  if (
+    typeof detector?.detectAutoSubLeagues !== "function"
+  ) {
+    status.textContent =
+      "Auto-Sub detection module unavailable.";
+    summary.textContent =
+      "Auto-Sub information unavailable.";
+    return;
+  }
+
+  const items = selectedLeagues().filter(
+    item => !item.failed
+  );
+
+  const detected =
+    detector.detectAutoSubLeagues(items);
+
+  const enabled = detected.leagues.filter(
+    league => league.enabled && league.verified
+  );
+
+  summary.textContent =
+    `${enabled.length} enabled leagues · ` +
+    `${detected.totalAllowedPairs} maximum pairings`;
+
+  if (!enabled.length) {
+    status.textContent =
+      "No Auto-Sub-enabled leagues in selected leagues.";
+    return;
+  }
+
+  const modulesReady =
+    typeof rosterModule?.getRosterCandidates ===
+      "function" &&
+    typeof rosterModule?.eligibleForSlot ===
+      "function" &&
+    typeof scheduleModule?.evaluatePlayerPair ===
+      "function" &&
+    typeof optimizer?.optimizePairings ===
+      "function";
+
+  const period =
+    typeof currentNFLReportingPeriod !== "undefined"
+      ? currentNFLReportingPeriod
+      : null;
+
+  const periodMatches =
+    period &&
+    Number(period.week) === Number(currentNFLWeek) &&
+    Number(period.season) === Number(SEASON) &&
+    String(period.season_type).toLowerCase() ===
+      "regular";
+
+  const dataReady =
+    modulesReady &&
+    currentDataReady &&
+    periodMatches &&
+    currentSchedule instanceof Map &&
+    currentSchedule.size === 32 &&
+    currentProjections instanceof Map;
+
+  status.textContent = dataReady
+    ? "Provisional Auto-Sub suggestions · Generic PPR projections."
+    : "Recommendations unavailable until current NFL data is verified.";
+
+  for (const league of enabled) {
+    const row = append(
+      list, "div", "", "auto-sub-league"
+    );
+
+    append(row, "strong", league.leagueName);
+
+    append(
+      row, "div",
+      `${league.maxSubs} maximum Auto-Sub ` +
+      `${league.maxSubs === 1
+        ? "pairing" : "pairings"}`,
+      "status"
+    );
+
+    if (!dataReady) {
+      append(
+        row, "div",
+        "Current-week recommendation data unavailable.",
+        "status"
+      );
+      continue;
+    }
+
+    const item = items.find(entry =>
+      String(entry.league?.league_id) ===
+        league.leagueId
+    );
+
+    if (!item?.myRoster) {
+      append(
+        row, "div",
+        "Your roster is unavailable.",
+        "status"
+      );
+      continue;
+    }
+
+    try {
+      const roster =
+        rosterModule.getRosterCandidates(
+          item.myRoster,
+          item.league.roster_positions,
+          playerInfo
+        );
+
+      if (!roster) {
+        append(
+          row, "div",
+          "Unable to evaluate roster eligibility.",
+          "status"
+        );
+        continue;
+      }
+
+      const pairings = optimizer.optimizePairings({
+        starters: roster.starters,
+        bench: roster.bench,
+        maxSubs: league.maxSubs,
+
+        getProjection: id =>
+          currentProjections.get(String(id)),
+
+        isEligible: (starter, sub) =>
+          rosterModule.eligibleForSlot(
+            sub.player?.eligible?.length
+              ? sub.player.eligible
+              : sub.player?.position,
+            starter.slot
+          ),
+
+        evaluateTiming: (starter, sub) =>
+          scheduleModule.evaluatePlayerPair({
+            starter: starter.player,
+            substitute: sub.player,
+            schedule: currentSchedule,
+            settings: item.league.settings,
+            now: Date.now()
+          })
+      });
+
+      if (!pairings.length) {
+        append(
+          row, "div",
+          "No eligible upcoming pairings identified.",
+          "status"
+        );
+        continue;
+      }
+
+      for (const pairing of pairings) {
+        const detail = append(
+          row, "div", "", "auto-sub-suggestion"
+        );
+
+        append(
+          detail, "div",
+          `Protect: ${pairing.starterName} ` +
+          `(${pairing.starterStatus})`
+        );
+
+        append(
+          detail, "div",
+          `Substitute: ${pairing.substituteName}`
+        );
+
+        append(
+          detail, "div",
+          `Projected PPR: ` +
+          `${pairing.projectedPPR.toFixed(2)}`,
+          "status"
+        );
+
+        append(
+          detail, "div",
+          `Pairing deadline: ` +
+          new Date(pairing.deadline).toLocaleString(),
+          "status"
+        );
+
+        append(
+          detail, "div",
+          "Provisional suggestion — confirm in Sleeper.",
+          "status"
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "Auto-Sub recommendation failed:",
+        league.leagueName,
+        error
+      );
+
+      append(
+        row, "div",
+        "Recommendations unavailable for this league.",
+        "status"
+      );
+    }
+  }
+}
+
 
 // ----------------------------------
 // PLAYER EXPOSURE
@@ -3646,6 +3905,9 @@ function renderDashboard() {
   );
 
   renderSuggestions(items);
+
+// Update Auto-Subs section
+  renderAutoSubs();
 
   const query = $("playerSearch").value
     .trim().toLowerCase();

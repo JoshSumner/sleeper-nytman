@@ -1,0 +1,238 @@
+
+/*
+ * Sleeper Auto-Sub optimizer
+ * Read-only recommendations, not assignments.
+ *
+ * Uses generic PPR projections.
+ * Risk weights are priorities, not probabilities.
+ */
+
+(function (root) {
+  "use strict";
+
+  const RISK_WEIGHTS = {
+    questionable: 1,
+    doubtful: 2
+  };
+
+  function status(value) {
+    return String(value ?? "").trim().toLowerCase();
+  }
+
+  function optimizePairings({
+    starters,
+    bench,
+    maxSubs,
+    getProjection,
+    isEligible,
+    evaluateTiming
+  }) {
+    if (
+      !Array.isArray(starters) ||
+      !Array.isArray(bench) ||
+      !Number.isInteger(maxSubs) ||
+      maxSubs < 1 ||
+      maxSubs > 3 ||
+      typeof getProjection !== "function" ||
+      typeof isEligible !== "function" ||
+      typeof evaluateTiming !== "function"
+    ) {
+      return [];
+    }
+
+    // Group legal pairings by starter.
+    const groups = [];
+
+    const seenStarters = new Set();
+    const seenBench = new Set();
+
+    const uniqueBench = bench.filter(sub => {
+      if (sub?.id == null) return false;
+      const id = String(sub.id);
+      if (seenBench.has(id)) return false;
+      seenBench.add(id);
+      return true;
+    });
+
+    for (const starter of starters) {
+      if (starter?.id == null || !starter.player) {
+        continue;
+      }
+
+      const starterId = String(starter.id);
+
+      if (seenStarters.has(starterId)) continue;
+      seenStarters.add(starterId);
+
+      const starterStatus = status(starter.player.injury);
+      const weight = RISK_WEIGHTS[starterStatus];
+
+      if (!weight) continue;
+
+      const options = [];
+
+      for (const sub of uniqueBench) {
+        if (!sub.player) continue;
+
+        const subId = String(sub.id);
+
+        if (subId === starterId) continue;
+
+        const subStatus = status(sub.player.injury);
+
+        // Conservative: missing or uncertain status
+        // does not count as a cleared substitute.
+        if (
+          subStatus !== "-" &&
+          subStatus !== "healthy"
+        ) {
+          continue;
+        }
+
+        if (!isEligible(starter, sub)) continue;
+
+        const timing = evaluateTiming(starter, sub);
+
+        if (
+          !timing?.eligible ||
+          !Number.isFinite(timing.deadline)
+        ) {
+          continue;
+        }
+
+        const rawProjection = getProjection(sub.id);
+
+        if (
+          rawProjection === null ||
+          rawProjection === undefined ||
+          rawProjection === ""
+        ) {
+          continue;
+        }
+
+        const projection = Number(rawProjection);
+
+        if (
+          !Number.isFinite(projection) ||
+          projection < 0
+        ) {
+          continue;
+        }
+
+        options.push({
+          starterId,
+          starterName: starter.player.name,
+          starterStatus,
+          starterSlot: starter.slot,
+          substituteId: subId,
+          substituteName: sub.player.name,
+          projectedPPR: projection,
+          deadline: timing.deadline,
+          score: weight * projection
+        });
+      }
+
+      options.sort((a, b) =>
+        b.score - a.score ||
+        String(a.substituteId)
+          .localeCompare(String(b.substituteId))
+      );
+
+      if (options.length) {
+        groups.push({ starterId, options });
+      }
+    }
+
+    // Choose up to three pairings.
+    // Starter groups are visited in ascending order,
+    // so the same starter cannot be chosen twice.
+    // Complexity is bounded by combinations of
+    // at most three starter/substitute pairings.
+    let best = [];
+    let bestScore = -Infinity;
+    let bestKey = "";
+
+    function consider(selected, score) {
+      const key = selected
+        .map(p => `${p.starterId}:${p.substituteId}`)
+        .join("|");
+
+      if (
+        score > bestScore ||
+        (
+          score === bestScore &&
+          (
+            selected.length > best.length ||
+            (
+              selected.length === best.length &&
+              key < bestKey
+            )
+          )
+        )
+      ) {
+        best = [...selected];
+        bestScore = score;
+        bestKey = key;
+      }
+    }
+
+    function search(
+      startIndex,
+      selected,
+      usedSubs,
+      score
+    ) {
+      consider(selected, score);
+
+      if (selected.length >= maxSubs) return;
+
+      for (
+        let i = startIndex;
+        i < groups.length;
+        i++
+      ) {
+        for (const option of groups[i].options) {
+          if (usedSubs.has(option.substituteId)) {
+            continue;
+          }
+
+          usedSubs.add(option.substituteId);
+          selected.push(option);
+
+          search(
+            i + 1,
+            selected,
+            usedSubs,
+            score + option.score
+          );
+
+          selected.pop();
+          usedSubs.delete(option.substituteId);
+        }
+      }
+    }
+
+    search(0, [], new Set(), 0);
+
+    return best.sort((a, b) =>
+      b.score - a.score ||
+      String(a.starterId)
+        .localeCompare(String(b.starterId))
+    );
+  }
+
+  const api = { optimizePairings };
+
+  if (
+    typeof module !== "undefined" &&
+    module.exports
+  ) {
+    module.exports = api;
+  }
+
+  if (root) {
+    root.NFLAutoSubOptimizer = api;
+  }
+
+})(typeof globalThis !== "undefined"
+  ? globalThis : null);

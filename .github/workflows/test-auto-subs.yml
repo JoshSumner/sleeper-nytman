@@ -1,0 +1,63 @@
+
+name: Test Sleeper Auto-Subs
+
+on:
+  push:
+    branches:
+      - auto-subs-integration
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test-auto-subs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check nfl_auto_subs.js
+          node --check test_nfl_auto_subs.js
+
+      - name: Test Auto-Sub league detection
+        run: node --test test_nfl_auto_subs.js
+
+      - name: Test Auto-Sub roster eligibility
+        run: |
+          node --check nfl_auto_sub_recommendations.js
+          node --check test_nfl_auto_sub_recommendations.js
+          node --test test_nfl_auto_sub_recommendations.js
+
+      - name: Test Auto-Sub kickoff timing
+        run: |
+          node --check nfl_auto_sub_timing.js
+          node --check test_nfl_auto_sub_timing.js
+          node --test test_nfl_auto_sub_timing.js
+
+      - name: Test Auto-Sub schedule integration
+        run: |
+          node --check nfl_auto_sub_schedule.js
+          node --check test_nfl_auto_sub_schedule.js
+          node --test test_nfl_auto_sub_schedule.js
+
+      - name: Test Auto-Sub reporting period
+        run: |
+          node --check nfl_auto_sub_period.js
+          node --check test_nfl_auto_sub_period.js
+          node --test test_nfl_auto_sub_period.js
+          
+      - name: Test Auto-Sub optimizer
+        run: |
+          node --check nfl_auto_sub_optimizer.js
+          node --check test_nfl_auto_sub_optimizer.js
+          node --test test_nfl_auto_sub_optimizer.js
+
