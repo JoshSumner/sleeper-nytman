@@ -1292,6 +1292,32 @@ th{color:var(--muted)}
   margin-bottom: 0;
 }
 
+
+
+/* Auto-Subs expand/collapse chevron */
+
+#autoSubsSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#autoSubsSection .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#autoSubsSection[open] .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
   
 </style>
 </head>
