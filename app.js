@@ -2253,6 +2253,53 @@ trackEvent("load_leagues", {
 }
 
 
+function renderMondayNightMiracles() {
+  const summary = $("mondayMiraclesSectionSummary");
+  const status = $("mondayMiraclesStatus");
+
+  if (!summary || !status) return;
+
+  const module = globalThis.MondayNightMiracles;
+
+  if (
+    typeof module?.buildMatchup !== "function" ||
+    typeof module?.playersToWatch !== "function"
+  ) {
+    summary.textContent =
+      "Monday Night Miracles unavailable.";
+
+    status.textContent =
+      "Monday Night Miracles module not loaded.";
+
+    return;
+  }
+
+  if (!loadedUsername) {
+    summary.textContent =
+      "Load leagues to check Monday matchups.";
+
+    status.textContent =
+      "Load your Sleeper leagues to continue.";
+
+    return;
+  }
+
+  const eligible = leagueData.filter(item =>
+    !item.failed &&
+    item.league &&
+    item.myRoster &&
+    !module.isChopped(item.league)
+  );
+
+  summary.textContent =
+    `${eligible.length} eligible leagues · ` +
+    "Monday matchup analysis pending";
+
+  status.textContent =
+    "League data ready. " +
+    "Monday matchup analysis will appear here.";
+}
+
 
 function renderAutoSubs() {
   const list = $("autoSubsList");
@@ -3905,7 +3952,7 @@ function renderDashboard() {
   );
 
   renderSuggestions(items);
-
+  renderMondayNightMiracles();
 // Update Auto-Subs section
   renderAutoSubs();
 
