@@ -48,3 +48,9 @@ jobs:
           node --check nfl_auto_sub_schedule.js
           node --check test_nfl_auto_sub_schedule.js
           node --test test_nfl_auto_sub_schedule.js
+
+      - name: Test Auto-Sub reporting period
+        run: |
+          node --check nfl_auto_sub_period.js
+          node --check test_nfl_auto_sub_period.js
+          node --test test_nfl_auto_sub_period.js
