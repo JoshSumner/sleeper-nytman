@@ -30,3 +30,9 @@ jobs:
 
       - name: Test Auto-Sub league detection
         run: node --test test_nfl_auto_subs.js
+
+      - name: Test Auto-Sub roster eligibility
+        run: |
+          node --check nfl_auto_sub_recommendations.js
+          node --check test_nfl_auto_sub_recommendations.js
+          node --test test_nfl_auto_sub_recommendations.js
