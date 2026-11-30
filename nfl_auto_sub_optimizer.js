@@ -1,9 +1,10 @@
 
 /*
- * Sleeper Auto-Sub recommendation optimizer.
+ * Sleeper Auto-Sub optimizer
+ * Read-only recommendations, not assignments.
  *
- * Read-only. Produces suggestions, not assignments.
- * Scores use generic PPR projections.
+ * Uses generic PPR projections.
+ * Risk weights are priorities, not probabilities.
  */
 
 (function (root) {
@@ -14,10 +15,8 @@
     doubtful: 2
   };
 
-  function normalizeStatus(value) {
-    return String(value || "")
-      .trim()
-      .toLowerCase();
+  function status(value) {
+    return String(value ?? "").trim().toLowerCase();
   }
 
   function optimizePairings({
@@ -33,6 +32,7 @@
       !Array.isArray(bench) ||
       !Number.isInteger(maxSubs) ||
       maxSubs < 1 ||
+      maxSubs > 3 ||
       typeof getProjection !== "function" ||
       typeof isEligible !== "function" ||
       typeof evaluateTiming !== "function"
@@ -40,23 +40,48 @@
       return [];
     }
 
-    const options = [];
+    // Group legal pairings by starter.
+    const groups = [];
+
+    const seenStarters = new Set();
+    const seenBench = new Set();
+
+    const uniqueBench = bench.filter(sub => {
+      if (sub?.id == null) return false;
+      const id = String(sub.id);
+      if (seenBench.has(id)) return false;
+      seenBench.add(id);
+      return true;
+    });
 
     for (const starter of starters) {
-      const status = normalizeStatus(
-        starter.player?.injury
-      );
+      if (starter?.id == null || !starter.player) {
+        continue;
+      }
 
-      const riskWeight = RISK_WEIGHTS[status];
+      const starterId = String(starter.id);
 
-      if (!riskWeight) continue;
+      if (seenStarters.has(starterId)) continue;
+      seenStarters.add(starterId);
 
-      for (const sub of bench) {
-        const subStatus = normalizeStatus(
-          sub.player?.injury
-        );
+      const starterStatus = status(starter.player.injury);
+      const weight = RISK_WEIGHTS[starterStatus];
 
-        // Only accept explicitly clear statuses.
+      if (!weight) continue;
+
+      const options = [];
+
+      for (const sub of uniqueBench) {
+        if (!sub.player) continue;
+
+        const subId = String(sub.id);
+
+        if (subId === starterId) continue;
+
+        const subStatus = status(sub.player.injury);
+
+        // Conservative: missing or uncertain status
+        // does not count as a cleared substitute.
         if (
           subStatus !== "-" &&
           subStatus !== "healthy"
@@ -64,21 +89,28 @@
           continue;
         }
 
-        if (!isEligible(starter, sub)) {
+        if (!isEligible(starter, sub)) continue;
+
+        const timing = evaluateTiming(starter, sub);
+
+        if (
+          !timing?.eligible ||
+          !Number.isFinite(timing.deadline)
+        ) {
           continue;
         }
 
-        const timing = evaluateTiming(
-          starter, sub
-        );
+        const rawProjection = getProjection(sub.id);
 
-        if (!timing?.eligible) {
+        if (
+          rawProjection === null ||
+          rawProjection === undefined ||
+          rawProjection === ""
+        ) {
           continue;
         }
 
-        const projection = Number(
-          getProjection(sub.id)
-        );
+        const projection = Number(rawProjection);
 
         if (
           !Number.isFinite(projection) ||
@@ -88,90 +120,104 @@
         }
 
         options.push({
-          starterId: starter.id,
+          starterId,
           starterName: starter.player.name,
-          starterStatus: status,
+          starterStatus,
           starterSlot: starter.slot,
-
-          substituteId: sub.id,
+          substituteId: subId,
           substituteName: sub.player.name,
-
           projectedPPR: projection,
           deadline: timing.deadline,
-
-          score: riskWeight * projection
+          score: weight * projection
         });
+      }
+
+      options.sort((a, b) =>
+        b.score - a.score ||
+        String(a.substituteId)
+          .localeCompare(String(b.substituteId))
+      );
+
+      if (options.length) {
+        groups.push({ starterId, options });
       }
     }
 
-    // Find the best set of non-overlapping pairings.
-    // Each starter and substitute can appear once.
+    // Choose up to three pairings.
+    // Starter groups are visited in ascending order,
+    // so the same starter cannot be chosen twice.
+    // Complexity is bounded by combinations of
+    // at most three starter/substitute pairings.
     let best = [];
     let bestScore = -Infinity;
+    let bestKey = "";
+
+    function consider(selected, score) {
+      const key = selected
+        .map(p => `${p.starterId}:${p.substituteId}`)
+        .join("|");
+
+      if (
+        score > bestScore ||
+        (
+          score === bestScore &&
+          (
+            selected.length > best.length ||
+            (
+              selected.length === best.length &&
+              key < bestKey
+            )
+          )
+        )
+      ) {
+        best = [...selected];
+        bestScore = score;
+        bestKey = key;
+      }
+    }
 
     function search(
-      index,
+      startIndex,
       selected,
-      usedStarters,
       usedSubs,
       score
     ) {
-      if (
-        index >= options.length ||
-        selected.length >= maxSubs
+      consider(selected, score);
+
+      if (selected.length >= maxSubs) return;
+
+      for (
+        let i = startIndex;
+        i < groups.length;
+        i++
       ) {
-        if (score > bestScore) {
-          bestScore = score;
-          best = [...selected];
+        for (const option of groups[i].options) {
+          if (usedSubs.has(option.substituteId)) {
+            continue;
+          }
+
+          usedSubs.add(option.substituteId);
+          selected.push(option);
+
+          search(
+            i + 1,
+            selected,
+            usedSubs,
+            score + option.score
+          );
+
+          selected.pop();
+          usedSubs.delete(option.substituteId);
         }
-        return;
       }
-
-      // Skip this option.
-      search(
-        index + 1,
-        selected,
-        usedStarters,
-        usedSubs,
-        score
-      );
-
-      const option = options[index];
-
-      if (
-        usedStarters.has(option.starterId) ||
-        usedSubs.has(option.substituteId)
-      ) {
-        return;
-      }
-
-      usedStarters.add(option.starterId);
-      usedSubs.add(option.substituteId);
-      selected.push(option);
-
-      search(
-        index + 1,
-        selected,
-        usedStarters,
-        usedSubs,
-        score + option.score
-      );
-
-      selected.pop();
-      usedStarters.delete(option.starterId);
-      usedSubs.delete(option.substituteId);
     }
 
-    search(
-      0,
-      [],
-      new Set(),
-      new Set(),
-      0
-    );
+    search(0, [], new Set(), 0);
 
-    return best.sort(
-      (a, b) => b.score - a.score
+    return best.sort((a, b) =>
+      b.score - a.score ||
+      String(a.starterId)
+        .localeCompare(String(b.starterId))
     );
   }
 
