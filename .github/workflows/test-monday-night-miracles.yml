@@ -33,3 +33,9 @@ jobs:
           node --check monday_night_needle.js
           node --check test_monday_night_needle.js
           node --test test_monday_night_needle.js
+
+      - name: Test Monday Night scoring
+        run: |
+          node --check monday_night_scoring.js
+          node --check test_monday_night_scoring.js
+          node --test test_monday_night_scoring.js
