@@ -1,0 +1,29 @@
+
+name: Test Monday Night Miracles
+
+on:
+  push:
+    branches:
+      - monday-night-miracles
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test-miracles:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check monday_night_miracles.js
+          node --check test_monday_night_miracles.js
+
+      - name: Test Monday Night Miracles
+        run: node --test test_monday_night_miracles.js
