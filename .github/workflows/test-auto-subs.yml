@@ -1,0 +1,32 @@
+
+name: Test Sleeper Auto-Subs
+
+on:
+  push:
+    branches:
+      - auto-subs-integration
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test-auto-subs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check nfl_auto_subs.js
+          node --check test_nfl_auto_subs.js
+
+      - name: Test Auto-Sub league detection
+        run: node --test test_nfl_auto_subs.js
