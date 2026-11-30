@@ -83,6 +83,37 @@
       };
     }
 
+    // Require both games to be scheduled.
+    // Live, Final, and unknown states are not
+    // eligible for new Auto-Sub assignments.
+    const starterGame = schedule.get(
+      String(starter.team).toUpperCase()
+    );
+
+    const substituteGame = schedule.get(
+      String(substitute.team).toUpperCase()
+    );
+
+    const starterState = String(
+      starterGame?.state || ""
+    ).trim().toLowerCase();
+
+    const substituteState = String(
+      substituteGame?.state || ""
+    ).trim().toLowerCase();
+
+    if (
+      starterState !== "scheduled" ||
+      substituteState !== "scheduled"
+    ) {
+      return {
+        eligible: false,
+        reason: "GAME_NOT_SCHEDULED",
+        starterState,
+        substituteState
+      };
+    }
+
     // The timing module checks the earliest kickoff.
     return root.NFLAutoSubTiming.evaluateTiming({
       starterKickoff,
