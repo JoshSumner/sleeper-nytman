@@ -2371,6 +2371,17 @@ if (!Array.isArray(records)) {
   throw new Error("Invalid matchup response");
 }
 
+const freshMine = records.find(record =>
+  String(record.roster_id) ===
+  String(item.myRoster.roster_id)
+);
+
+if (!freshMine) {
+  throw new Error(
+    "Your matchup was missing from the fresh response."
+  );
+}
+
 let users = [];
 
 if (
@@ -2395,7 +2406,7 @@ if (
 
 const matchup = M.buildMatchup({
   league,
-  mine,
+  mine: freshMine,
   records,
   myRoster: item.myRoster,
 
