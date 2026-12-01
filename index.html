@@ -1477,6 +1477,108 @@ th{color:var(--muted)}
   }
 }
 
+/* Monday Night Miracles - Matchup cards */
+
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+#mondayMiraclesMatchups h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.monday-matchup-card {
+  padding: 14px;
+  background: #242936;
+  border: 1px solid #343b4a;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.monday-matchup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.monday-matchup-heading strong {
+  font-size: 14px;
+}
+
+.monday-matchup-status {
+  color: #a6aab6;
+  font-size: 11px;
+}
+
+.monday-matchup-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.monday-matchup-team {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.monday-matchup-team:last-child {
+  text-align: right;
+}
+
+.monday-matchup-team strong {
+  font-size: 13px;
+}
+
+.monday-matchup-record {
+  color: #a6aab6;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.monday-matchup-score {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monday-matchup-detail {
+  display: grid;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid #343b4a;
+  font-size: 12px;
+}
+
+.monday-matchup-detail strong {
+  color: #63d6ac;
+}
+
+.monday-matchup-projection {
+  color: #a6aab6;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-card {
+    padding: 12px;
+  }
+
+  .monday-matchup-teams {
+    gap: 10px;
+  }
+
+  .monday-matchup-score {
+    font-size: 19px;
+  }
+}
+
   
 </style>
 </head>
