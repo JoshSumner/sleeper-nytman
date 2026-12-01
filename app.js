@@ -2629,6 +2629,43 @@ function renderMondayMiraclesPlayers(matchups) {
   }
 }
 
+function estimatedRemainingPoints({
+  projectedTotal,
+  actualPoints,
+  gameState
+}) {
+  if (gameState === "Final") {
+    return 0;
+  }
+
+  if (
+    !Number.isFinite(projectedTotal) ||
+    projectedTotal < 0
+  ) {
+    return null;
+  }
+
+  if (gameState === "Scheduled") {
+    return projectedTotal;
+  }
+
+  if (gameState === "Live") {
+    if (
+      !Number.isFinite(actualPoints) ||
+      actualPoints < 0
+    ) {
+      return null;
+    }
+
+    return Math.max(
+      0,
+      projectedTotal - actualPoints
+    );
+  }
+
+  return null;
+}
+
 
 function renderMondayMiraclesMatchups(matchups) {
   const list = $("mondayMiraclesMatchups");
