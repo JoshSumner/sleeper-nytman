@@ -183,6 +183,23 @@ if (raw == null || raw === "") {
     continue;
   }
 
+  // Tight ends may rush, but Sleeper sometimes
+  // provides no rushing projection.
+  if (
+    position === "TE" &&
+    [
+      "rush_yd",
+      "rush_td",
+      "rush_fd",
+      "rush_2pt"
+    ].includes(stat)
+  ) {
+    excludedEvents.push(
+      `${stat}: unprojected`
+    );
+    continue;
+  }
+
   // Rare scoring events not represented in projections.
   // Exclude from baseline estimates, not actual scoring.
   
