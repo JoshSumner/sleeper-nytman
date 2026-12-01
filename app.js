@@ -2770,23 +2770,45 @@ function renderMondayMiraclesMatchups(matchups) {
       card, "div", "", "monday-matchup-detail"
     );
 
-    const myNames = (m.myMonday || [])
-      .map(p => p.name)
-      .join(", ");
-
-    const opponentNames = (m.opponentMonday || [])
-      .map(p => p.name)
-      .join(", ");
-
-    append(
-      detail, "div",
-      `Yours: ${myNames || "None"}`
+    
+    // Monday players aligned with their respective teams
+    const playerColumns = append(
+      detail, "div", "", "monday-matchup-players"
     );
 
-    append(
-      detail, "div",
-      `Opp.: ${opponentNames || "None"}`
+    const myPlayers = append(
+      playerColumns,
+      "div",
+      "",
+      "monday-matchup-my-players"
     );
+
+    const opponentPlayers = append(
+      playerColumns,
+      "div",
+      "",
+      "monday-matchup-opponent-players"
+    );
+
+    function addMondayPlayers(container, players) {
+      if (!players?.length) {
+        append(container, "div", "None");
+        return;
+      }
+
+      for (const player of players) {
+        append(
+          container,
+          "div",
+          player.name,
+          "monday-matchup-player-name"
+        );
+      }
+    }
+
+    addMondayPlayers(myPlayers, m.myMonday);
+    addMondayPlayers(opponentPlayers, m.opponentMonday);
+
 
     const target = Number(m.pointsNeeded);
 
