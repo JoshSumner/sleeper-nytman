@@ -1319,6 +1319,341 @@ th{color:var(--muted)}
 }
 
   
+/* Monday Night Miracles */
+
+#mondayMiraclesSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#mondayMiraclesSection > summary > .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#mondayMiraclesSection[open]
+  > summary > .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
+#mondayMiraclesPlayers,
+#mondayMiraclesNeedle,
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+
+/* Monday Night Miracles - Players to Watch */
+
+#mondayMiraclesPlayers {
+  min-width: 0;
+}
+
+.monday-players-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.monday-players-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+
+#mondayMiraclesSection .section-content {
+  min-width: 0;
+}
+
+#mondayMiraclesPlayers {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.monday-players-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+
+.monday-players-table th,
+.monday-players-table td {
+  padding: 10px 5px;
+  border-bottom: 1px solid #343b4a;
+}
+
+.monday-players-table th {
+  color: #a6aab6;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+
+.monday-players-table th:first-child,
+.monday-players-table td:first-child {
+  width: 46%;
+  text-align: left;
+}
+
+.monday-players-table th:nth-child(2),
+.monday-players-table td:nth-child(2) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(3),
+.monday-players-table td:nth-child(3) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(4),
+.monday-players-table td:nth-child(4) {
+  width: 18%;
+}
+
+
+.monday-players-table th:not(:first-child),
+.monday-players-table td:not(:first-child) {
+  text-align: right;
+}
+
+.monday-players-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.monday-player-team {
+  color: #a6aab6;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.monday-net-positive {
+  color: #63d6ac;
+  font-weight: 700;
+}
+
+.monday-net-negative {
+  color: #f08088;
+  font-weight: 700;
+}
+
+.monday-net-neutral {
+  color: #a6aab6;
+}
+
+@media (max-width: 600px) {
+  .monday-players-table {
+    font-size: 11px;
+  }
+
+  .monday-players-table th,
+  .monday-players-table td {
+    padding: 9px 3px;
+  }
+
+  .monday-players-table td strong {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .monday-player-team {
+    font-size: 10px;
+  }
+}
+
+/* Monday Night Miracles - Matchup cards */
+
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+#mondayMiraclesMatchups h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.monday-matchup-card {
+  padding: 14px;
+  background: #242936;
+  border: 1px solid #343b4a;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.monday-matchup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.monday-matchup-heading strong {
+  font-size: 14px;
+}
+
+.monday-matchup-status {
+  color: #a6aab6;
+  font-size: 11px;
+}
+
+/* Monday Night Miracles - Projected margin colors */
+
+/* Ahead: 0 to under 8 points */
+.monday-margin-ahead-light {
+  color: #a5e9ca;
+}
+
+/* Ahead: 8 to under 15 points */
+.monday-margin-ahead-medium {
+  color: #52d9a0;
+}
+
+/* Ahead: 15+ points */
+.monday-margin-ahead-strong {
+  color: #22c55e;
+}
+
+/* Behind: 0 to under 8 points */
+.monday-margin-behind-light {
+  color: #f6b2b2;
+}
+
+/* Behind: 8 to under 15 points */
+.monday-margin-behind-medium {
+  color: #ff8585;
+}
+
+/* Behind: 15+ points */
+.monday-margin-behind-strong {
+  color: #fb4b55;
+}
+
+/* Projected tie */
+.monday-margin-even-light {
+  color: #f0c674;
+}
+
+.monday-matchup-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.monday-matchup-team {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.monday-matchup-team:last-child {
+  text-align: right;
+}
+
+.monday-matchup-team strong {
+  font-size: 13px;
+}
+
+.monday-matchup-record {
+  color: #a6aab6;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.monday-matchup-score {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monday-matchup-detail {
+  display: grid;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid #343b4a;
+  font-size: 12px;
+}
+
+.monday-matchup-detail strong {
+  color: #63d6ac;
+}
+
+/* Monday players aligned beneath their teams */
+
+.monday-matchup-players {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.monday-matchup-my-players {
+  text-align: left;
+  min-width: 0;
+}
+
+.monday-matchup-opponent-players {
+  text-align: right;
+  min-width: 0;
+}
+
+.monday-matchup-player-name {
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-players {
+    gap: 10px;
+  }
+
+  .monday-matchup-player-name {
+    font-size: 11px;
+  }
+}
+
+.monday-matchup-projection {
+  color: #a6aab6;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-card {
+    padding: 12px;
+  }
+
+  .monday-matchup-teams {
+    gap: 10px;
+  }
+
+  .monday-matchup-score {
+    font-size: 19px;
+  }
+}
+
+  
 </style>
 </head>
 <body>
@@ -1568,6 +1903,83 @@ th{color:var(--muted)}
   </div>
 </details>
 
+
+<!-- Monday Night Miracles -->
+<details
+  id="mondayMiraclesSection"
+  class="dashboard-section"
+>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">
+        Monday Night Miracles
+      </span>
+
+      <span
+        id="mondayMiraclesSectionSummary"
+        class="section-description"
+      >
+        Load leagues to check Monday matchups.
+      </span>
+    </div>
+
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+
+    <p
+      id="mondayMiraclesStatus"
+      class="status"
+    >
+      Monday Night Miracles is not loaded.
+    </p>
+
+    <!-- Players to Watch -->
+    <div id="mondayMiraclesPlayers"></div>
+
+    <!-- Thread the Needle -->
+    <div id="mondayMiraclesNeedle"></div>
+
+    <!-- Matchups sorted by win likelihood -->
+    <div id="mondayMiraclesMatchups"></div>
+
+    <!-- Long shots -->
+    <details
+      id="mondayMiraclesLongShots"
+      class="dashboard-section"
+    >
+      <summary class="section-toggle">
+        <div>
+          <span class="section-title">
+            Long Shots
+          </span>
+          <span
+            id="mondayMiraclesLongShotsSummary"
+            class="section-description"
+          >
+            No long shots identified.
+          </span>
+        </div>
+        <span
+          class="section-chevron"
+          aria-hidden="true"
+        ></span>
+      </summary>
+
+      <div
+        id="mondayMiraclesLongShotsList"
+        class="section-content"
+      ></div>
+    </details>
+
+  </div>
+</details>
+
+  
 <!-- Auto-Subs -->
 <details id="autoSubsSection" class="dashboard-section">
   <summary class="section-toggle">
@@ -1725,6 +2137,9 @@ th{color:var(--muted)}
 
 <script src="nfl_auto_sub_preview.js"></script>
 
+<script src="monday_night_miracles.js"></script>
+<script src="monday_night_scoring.js"></script>  
 <script src="app.js"></script>
+
 </body>
 </html>
