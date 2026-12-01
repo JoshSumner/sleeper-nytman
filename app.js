@@ -2555,12 +2555,39 @@ function renderMondayMiraclesPlayers(matchups) {
     return;
   }
 
+  
   const players = M.playersToWatch(matchups)
-    .sort((a, b) =>
-      Math.abs(b.net) - Math.abs(a.net) ||
-      b.net - a.net ||
-      a.name.localeCompare(b.name)
-    );
+    .sort((a, b) => {
+      const aNet = Number(a.net);
+      const bNet = Number(b.net);
+
+      // Positive first, negative second, zero last.
+      const group = net =>
+        net > 0 ? 0 : net < 0 ? 1 : 2;
+
+      const groupDifference =
+        group(aNet) - group(bNet);
+
+      if (groupDifference !== 0) {
+        return groupDifference;
+      }
+
+      // Positive: highest to lowest.
+      if (aNet > 0) {
+        return bNet - aNet ||
+          a.name.localeCompare(b.name);
+      }
+
+      // Negative: largest deficit first.
+      if (aNet < 0) {
+        return aNet - bNet ||
+          a.name.localeCompare(b.name);
+      }
+
+      // Zero: alphabetical.
+      return a.name.localeCompare(b.name);
+    });
+
 
   if (!players.length) {
     append(
