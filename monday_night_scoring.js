@@ -133,6 +133,24 @@ function isIrrelevantPositionRule(rule, position) {
     let points = 0;
     const missing = [];
 const excludedEvents = [];
+    
+    
+    // Validate projected receiving first downs.
+    // A receiving first down requires a reception.
+    const receptions = stats.rec;
+    const receivingFirstDowns = stats.rec_fd;
+
+    if (
+      Number(settings.rec_fd ?? 0) !== 0 &&
+      Number.isFinite(receptions) &&
+      Number.isFinite(receivingFirstDowns) &&
+      receivingFirstDowns > receptions + 0.001
+    ) {
+      missing.push(
+        "Inconsistent projection: rec_fd exceeds rec"
+      );
+    }
+
     for (const [rule, stat] of
       Object.entries(STAT_RULES)) {
 
