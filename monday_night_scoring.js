@@ -25,8 +25,11 @@
     pass_int: "pass_int",
     pass_2pt: "pass_2pt",
     fum_lost: "fum_lost",
-    fum_rec: "fum_rec",
-    fum_rec_td: "fum_rec_td"
+   
+fum_rec: "fum_rec",
+fum_rec_td: "fum_rec_td",
+st_td: "st_td"
+
   };
 
   const BONUS_RULES = {
@@ -143,10 +146,15 @@ if (raw == null || raw === "") {
   // Rare scoring events not represented in projections.
   // Exclude from baseline estimates, not actual scoring.
   
-if (stat === "fum_rec_td") {
+
+if (
+  stat === "fum_rec_td" ||
+  stat === "st_td"
+) {
   excludedEvents.push(stat);
   continue;
 }
+
 
 
   missing.push(stat);
