@@ -1598,6 +1598,43 @@ th{color:var(--muted)}
   color: #63d6ac;
 }
 
+/* Monday players aligned beneath their teams */
+
+.monday-matchup-players {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.monday-matchup-my-players {
+  text-align: left;
+  min-width: 0;
+}
+
+.monday-matchup-opponent-players {
+  text-align: right;
+  min-width: 0;
+}
+
+.monday-matchup-player-name {
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-players {
+    gap: 10px;
+  }
+
+  .monday-matchup-player-name {
+    font-size: 11px;
+  }
+}
+
 .monday-matchup-projection {
   color: #a6aab6;
 }
