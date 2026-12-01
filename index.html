@@ -1654,6 +1654,37 @@ th{color:var(--muted)}
 }
 
   
+/* Monday Night Miracles - Manual refresh */
+
+.monday-refresh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+#refreshMondayMiracles {
+  background: #7565df;
+  color: #fff;
+  border: none;
+  border-radius: 9px;
+  padding: 11px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#refreshMondayMiracles:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+#mondayMiraclesLastRefreshed {
+  font-size: 12px;
+  color: #a6aab6;
+}
+
+  
 </style>
 </head>
 <body>
@@ -1930,6 +1961,22 @@ th{color:var(--muted)}
   </summary>
 
   <div class="section-content">
+
+<div class="monday-refresh-controls">
+  <button
+    id="refreshMondayMiracles"
+    type="button"
+  >
+    Refresh Matchups
+  </button>
+
+  <span
+    id="mondayMiraclesLastRefreshed"
+    class="status"
+  >
+    Not refreshed yet.
+  </span>
+</div>
 
     <p
       id="mondayMiraclesStatus"
