@@ -2623,16 +2623,28 @@ function renderMondayMiraclesPlayers(matchups) {
     append(headerRow, "th", label);
   }
 
+  
   const body = append(table, "tbody");
 
   for (const player of players) {
     const row = append(body, "tr");
 
     const nameCell = append(row, "td");
-    append(nameCell, "strong", player.name);
+
+    // Make the player name expandable.
+    const playerButton = append(
+      nameCell,
+      "button",
+      player.name,
+      "monday-player-details-button"
+    );
+
+    playerButton.type = "button";
+    playerButton.setAttribute("aria-expanded", "false");
 
     append(
-      nameCell, "div",
+      nameCell,
+      "div",
       player.team || "",
       "monday-player-team"
     );
@@ -2641,7 +2653,8 @@ function renderMondayMiraclesPlayers(matchups) {
     append(row, "td", String(player.opponents));
 
     const netCell = append(
-      row, "td",
+      row,
+      "td",
       player.net > 0
         ? `+${player.net}`
         : String(player.net)
@@ -2653,6 +2666,73 @@ function renderMondayMiraclesPlayers(matchups) {
         : player.net < 0
         ? "monday-net-negative"
         : "monday-net-neutral";
+
+    // Find leagues where this player is starting.
+    const myLeagues = [];
+    const opponentLeagues = [];
+
+    for (const matchup of matchups) {
+      const playerMatches = p =>
+        String(p.id) === String(player.id);
+
+      if (
+        (matchup.myMonday || []).some(playerMatches)
+      ) {
+        myLeagues.push(matchup.leagueName);
+      }
+
+      if (
+        (matchup.opponentMonday || []).some(playerMatches)
+      ) {
+        opponentLeagues.push(matchup.leagueName);
+      }
+    }
+
+    myLeagues.sort((a, b) => a.localeCompare(b));
+    opponentLeagues.sort((a, b) => a.localeCompare(b));
+
+    // Hidden detail row directly below the player.
+    const detailRow = append(body, "tr");
+    detailRow.hidden = true;
+
+    const detailCell = append(detailRow, "td");
+    detailCell.colSpan = 4;
+
+    const details = append(
+      detailCell,
+      "div",
+      "",
+      "monday-player-league-details"
+    );
+
+    for (const league of myLeagues) {
+      append(
+        details,
+        "div",
+        league,
+        "monday-net-positive"
+      );
+    }
+
+    for (const league of opponentLeagues) {
+      append(
+        details,
+        "div",
+        league,
+        "monday-net-negative"
+      );
+    }
+
+    playerButton.addEventListener("click", () => {
+      const expanded = !detailRow.hidden;
+
+      detailRow.hidden = expanded;
+
+      playerButton.setAttribute(
+        "aria-expanded",
+        String(!expanded)
+      );
+    });
   }
 }
 
