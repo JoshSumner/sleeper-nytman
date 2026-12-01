@@ -73,6 +73,27 @@
     return false;
   }
 
+  // Identify scoring rules restricted to other positions.
+  function isIrrelevantPositionRule(rule, position) {
+    const pos = String(position || "").toUpperCase();
+
+    if (!["QB", "RB", "WR", "TE"].includes(pos)) {
+      return false;
+    }
+
+    // Reception bonuses restricted to tight ends.
+    if (rule === "bonus_rec_te") {
+      return pos !== "TE";
+    }
+
+    // Reception adjustments restricted to running backs.
+    if (rule === "bonus_rec_rb") {
+      return pos !== "RB";
+    }
+
+    return false;
+  }
+
   function scorePlayer(stats, settings, options = {}) {
     const position = options.position;
     if (
@@ -156,16 +177,19 @@
       ...Object.keys(BONUS_RULES)
     ]);
 
+    
     for (const [rule, value] of
       Object.entries(settings)) {
 
       if (
         !supported.has(rule) &&
-        Number(value) !== 0
+        Number(value) !== 0 &&
+        !isIrrelevantPositionRule(rule, position)
       ) {
         missing.push(`Unsupported: ${rule}`);
       }
     }
+
 
     return {
       complete: missing.length === 0,
