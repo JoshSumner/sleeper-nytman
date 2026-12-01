@@ -2568,6 +2568,230 @@ function renderMondayMiraclesPlayers(matchups) {
 }
 
 
+function renderMondayMiraclesMatchups(matchups) {
+  const list = $("mondayMiraclesMatchups");
+  const longList = $("mondayMiraclesLongShotsList");
+  const longSummary = $("mondayMiraclesLongShotsSummary");
+
+  if (!list || !longList || !longSummary) return;
+
+  list.replaceChildren();
+  longList.replaceChildren();
+
+  const valid = (matchups || []).filter(m =>
+    Number.isFinite(m.myPoints) &&
+    Number.isFinite(m.opponentPoints)
+  );
+
+  // Conservative first version:
+  // use generic PPR projections for scheduled games only.
+  function remainingProjection(players) {
+    let total = 0;
+
+    for (const player of players || []) {
+      if (player.gameState !== "Scheduled") {
+        return null;
+      }
+
+      const projection = projectedPoints(player.id);
+
+      if (
+        projection === null ||
+        !Number.isFinite(projection)
+      ) {
+        return null;
+      }
+
+      total += projection;
+    }
+
+    return total;
+  }
+
+  const evaluated = valid.map(m => {
+    const myRemaining =
+      remainingProjection(m.myMonday);
+
+    const opponentRemaining =
+      remainingProjection(m.opponentMonday);
+
+    const projectedMargin =
+      myRemaining !== null &&
+      opponentRemaining !== null
+        ? m.myPoints + myRemaining -
+          m.opponentPoints - opponentRemaining
+        : null;
+
+    const projectedWinner =
+      projectedMargin === null
+        ? "Unknown"
+        : projectedMargin > 0
+        ? "Mine"
+        : projectedMargin < 0
+        ? "Opponent"
+        : "Tie";
+
+    return {
+      ...m,
+      myRemaining,
+      opponentRemaining,
+      projectedMargin,
+      projectedWinner
+    };
+  });
+
+  // This is a projected-margin ranking,
+  // NOT a calculated win probability.
+  evaluated.sort((a, b) => {
+    if (a.projectedMargin === null) return 1;
+    if (b.projectedMargin === null) return -1;
+
+    return (
+      b.projectedMargin - a.projectedMargin ||
+      a.leagueName.localeCompare(b.leagueName)
+    );
+  });
+
+  const main = [];
+  const longShots = [];
+
+  for (const m of evaluated) {
+    if (
+      m.projectedMargin !== null &&
+      m.projectedMargin < -10
+    ) {
+      longShots.push(m);
+    } else {
+      main.push(m);
+    }
+  }
+
+  append(list, "h3", "Matchups to Watch");
+
+  function renderCard(parent, m) {
+    const card = append(
+      parent, "div", "", "monday-matchup-card"
+    );
+
+    const heading = append(
+      card, "div", "", "monday-matchup-heading"
+    );
+
+    append(heading, "strong", m.leagueName);
+
+    const status =
+      m.projectedMargin === null
+        ? "Projection unavailable"
+        : m.projectedMargin >= 0
+        ? "Projected ahead"
+        : "Projected behind";
+
+    append(
+      heading, "span",
+      status,
+      "monday-matchup-status"
+    );
+
+    const teams = append(
+      card, "div", "", "monday-matchup-teams"
+    );
+
+    function team(parent, name, record, points) {
+      const column = append(
+        parent, "div", "", "monday-matchup-team"
+      );
+
+      append(column, "strong", name || "Unknown team");
+
+      append(
+        column, "div",
+        record || "—",
+        "monday-matchup-record"
+      );
+
+      append(
+        column, "div",
+        Number(points).toFixed(2),
+        "monday-matchup-score"
+      );
+    }
+
+    team(
+      teams,
+      m.myTeamName,
+      m.myRecord,
+      m.myPoints
+    );
+
+    team(
+      teams,
+      m.opponentTeamName,
+      m.opponentRecord,
+      m.opponentPoints
+    );
+
+    const detail = append(
+      card, "div", "", "monday-matchup-detail"
+    );
+
+    const myNames = (m.myMonday || [])
+      .map(p => p.name)
+      .join(", ");
+
+    const opponentNames = (m.opponentMonday || [])
+      .map(p => p.name)
+      .join(", ");
+
+    append(
+      detail, "div",
+      `Yours: ${myNames || "None"}`
+    );
+
+    append(
+      detail, "div",
+      `Opp.: ${opponentNames || "None"}`
+    );
+
+    const target = Number(m.pointsNeeded);
+
+    if (Number.isFinite(target)) {
+      append(
+        detail, "strong",
+        target > 0
+          ? `Need +${target.toFixed(2)} net points to lead`
+          : "Currently ahead"
+      );
+    }
+
+    append(
+      detail, "div",
+      m.projectedMargin === null
+        ? "Remaining projection unavailable"
+        : `Estimated final margin: ` +
+          `${m.projectedMargin >= 0 ? "+" : ""}` +
+          `${m.projectedMargin.toFixed(2)}`,
+      "monday-matchup-projection"
+    );
+  }
+
+  for (const m of main) {
+    renderCard(list, m);
+  }
+
+  for (const m of longShots) {
+    renderCard(longList, m);
+  }
+
+  longSummary.textContent =
+    `${longShots.length} projected long shots`;
+
+  const longSection = $("mondayMiraclesLongShots");
+
+  if (longSection) {
+    longSection.hidden = longShots.length === 0;
+  }
+}
+
 
 function renderMondayNightMiracles() {
   const summary = $("mondayMiraclesSectionSummary");
@@ -2631,9 +2855,12 @@ status.textContent =
       "Monday matchup analysis will appear here.";
 
     // Clear previous Players to Watch results
+  
+  // Clear old Monday Night Miracles content.
   $("mondayMiraclesPlayers")?.replaceChildren();
+  $("mondayMiraclesMatchups")?.replaceChildren();
+  $("mondayMiraclesLongShotsList")?.replaceChildren();
 
-  // Step 26B - Display Players to Watch
   if (
     mondayMiraclesLoadedWeek === currentNFLWeek &&
     mondayMiraclesLoadedAccount === loadedUsername
@@ -2641,8 +2868,13 @@ status.textContent =
     renderMondayMiraclesPlayers(
       mondayMiraclesData
     );
+
+    renderMondayMiraclesMatchups(
+      mondayMiraclesData
+    );
   }
 }
+
 
 
 
