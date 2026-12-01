@@ -1457,6 +1457,42 @@ th{color:var(--muted)}
   color: #a6aab6;
 }
 
+.monday-player-details-button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.monday-player-details-button:hover {
+  text-decoration: underline;
+}
+
+.monday-player-details-button:focus-visible {
+  outline: 2px solid #a99bff;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.monday-player-league-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 4px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.monday-players-table tr[hidden] {
+  display: none;
+}
+
 @media (max-width: 600px) {
   .monday-players-table {
     font-size: 11px;
