@@ -227,6 +227,8 @@ let mondayMiraclesLoadedWeek = null;
 let mondayMiraclesLoadedAccount = null;
 let mondayMiraclesRequest = 0;
 
+let mondayMiraclesLastRefreshed = null;
+
 
 function normalizeTeam(team) {
   const t = String(team || "").toUpperCase();
@@ -2448,6 +2450,19 @@ return {
       return;
     }
 
+    
+    // Do not overwrite existing data on failed requests.
+    const failures = results.filter(
+      result => result.status === "rejected"
+    );
+
+    if (failures.length) {
+      throw new Error(
+        `${failures.length} matchup requests failed. ` +
+        "Previous results preserved."
+      );
+    }
+
     mondayMiraclesData = results
       .filter(result =>
         result.status === "fulfilled" &&
@@ -2455,8 +2470,29 @@ return {
       )
       .map(result => result.value);
 
+
+    
     mondayMiraclesLoadedWeek = week;
     mondayMiraclesLoadedAccount = account;
+
+    // Record successful Monday matchup refresh
+    mondayMiraclesLastRefreshed = new Date();
+
+    const refreshedLabel =
+      $("mondayMiraclesLastRefreshed");
+
+    if (refreshedLabel) {
+      refreshedLabel.textContent =
+        "Last refreshed: " +
+        mondayMiraclesLastRefreshed.toLocaleTimeString(
+          [],
+          {
+            hour: "numeric",
+            minute: "2-digit"
+          }
+        );
+    }
+
 
     console.log(
       "MONDAY NIGHT MIRACLES LOADED",
@@ -2468,12 +2504,23 @@ return {
         ).length
       }
     );
-
+    return true;
+  
   } catch (error) {
     console.warn(
       "Monday Night Miracles load failed:",
       error
     );
+
+    const status = $("mondayMiraclesStatus");
+
+    if (status) {
+      status.textContent =
+        "Refresh failed. Previous matchup data preserved.";
+    }
+
+    return false;
+
 
   } finally {
     if (request === mondayMiraclesRequest) {
@@ -2893,6 +2940,26 @@ function renderMondayMiraclesMatchups(matchups) {
   }
 }
 
+
+async function refreshMondayMiraclesManually() {
+  const button = $("refreshMondayMiracles");
+
+  if (mondayMiraclesLoading) return;
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Refreshing...";
+  }
+
+  try {
+    await loadMondayNightMiracles(true);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Refresh Matchups";
+    }
+  }
+}
 
 function renderMondayNightMiracles() {
   const summary = $("mondayMiraclesSectionSummary");
@@ -4778,14 +4845,22 @@ $("refreshSchedule").addEventListener("click",() => {
   loadSelectedSchedule(version);
 });
 
-$("refreshScores").addEventListener("click",() => {
+
+$("refreshScores").addEventListener("click", () => {
   if (loadedUsername) {
     const version = ++historyVersion;
     loadScores(version);
   }
 });
 
-$("sleeperUsername").addEventListener("input",() => {
+// Monday Night Miracles - Manual refresh
+$("refreshMondayMiracles")?.addEventListener(
+  "click",
+  refreshMondayMiraclesManually
+);
+
+$("sleeperUsername").addEventListener("input", () => {
+
   ++accountVersion;
   ++historyVersion;
 
