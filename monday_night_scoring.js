@@ -118,7 +118,7 @@ function isIrrelevantPositionRule(rule, position) {
 
     let points = 0;
     const missing = [];
-
+const excludedEvents = [];
     for (const [rule, stat] of
       Object.entries(STAT_RULES)) {
 
@@ -142,9 +142,12 @@ if (raw == null || raw === "") {
 
   // Rare scoring events not represented in projections.
   // Exclude from baseline estimates, not actual scoring.
-  if (stat === "fum_rec_td") {
-    continue;
-  }
+  
+if (stat === "fum_rec_td") {
+  excludedEvents.push(stat);
+  continue;
+}
+
 
   missing.push(stat);
   continue;
@@ -206,13 +209,24 @@ if (raw == null || raw === "") {
     }
 
 
-    return {
-      complete: missing.length === 0,
-      points: missing.length === 0
-        ? Number(points.toFixed(4))
-        : null,
-      missing: [...new Set(missing)]
-    };
+    
+return {
+  complete:
+    missing.length === 0 &&
+    excludedEvents.length === 0,
+  points: missing.length === 0
+    ? Number(points.toFixed(4))
+    : null,
+  missing: [...new Set(missing)],
+  excludedEvents: [...new Set(excludedEvents)],
+  estimateType:
+    missing.length > 0
+      ? "unavailable"
+      : excludedEvents.length > 0
+      ? "baseline"
+      : "complete"
+};
+
   }
 
   const api = { scorePlayer };
