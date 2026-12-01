@@ -330,11 +330,30 @@ if (
   Number(value) !== 0 &&
   !isIrrelevantPositionRule(rule, position)
 ) {
-  if (UNPROJECTED_BONUS_RULES.has(rule)) {
+ 
+if (UNPROJECTED_BONUS_RULES.has(rule)) {
+  if (mode === "projection") {
     excludedEvents.push(rule);
   } else {
-    missing.push(`Unsupported: ${rule}`);
+    const raw = stats[rule];
+
+    if (raw == null || raw === "") {
+      // No recorded long-touchdown event.
+      continue;
+    }
+
+    const count = Number(raw);
+
+    if (!Number.isFinite(count)) {
+      missing.push(rule);
+    } else {
+      points += count * Number(value);
+    }
   }
+} else {
+  missing.push(`Unsupported: ${rule}`);
+}
+
 }
 
     }
