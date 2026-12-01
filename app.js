@@ -2642,31 +2642,46 @@ function renderMondayMiraclesMatchups(matchups) {
 
   // This is a projected-margin ranking,
   // NOT a calculated win probability.
-  evaluated.sort((a, b) => {
-    if (a.projectedMargin === null) return 1;
-    if (b.projectedMargin === null) return -1;
-
-    return (
-      b.projectedMargin - a.projectedMargin ||
+  
+  // Show only matchups projected within 40 points.
+  // Keep unknown projections out of the ranked list.
+  const closeMatchups = evaluated
+    .filter(m =>
+      m.projectedMargin !== null &&
+      Number.isFinite(m.projectedMargin) &&
+      Math.abs(m.projectedMargin) <= 40
+    )
+    .sort((a, b) =>
+      Math.abs(a.projectedMargin) -
+        Math.abs(b.projectedMargin) ||
       a.leagueName.localeCompare(b.leagueName)
     );
-  });
 
   const main = [];
   const longShots = [];
 
-  for (const m of evaluated) {
-    if (
-      m.projectedMargin !== null &&
-      m.projectedMargin < -10
-    ) {
+  // Keep the existing provisional long-shot threshold.
+  for (const m of closeMatchups) {
+    if (m.projectedMargin < -10) {
       longShots.push(m);
     } else {
       main.push(m);
     }
   }
 
+
   append(list, "h3", "Matchups to Watch");
+
+  if (!main.length) {
+    append(
+      list,
+      "div",
+      longShots.length
+        ? "Other qualifying matchups are under Long Shots."
+        : "No matchups projected within 40 points.",
+      "status"
+    );
+  }
 
   function renderCard(parent, m) {
     const card = append(
