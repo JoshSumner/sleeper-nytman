@@ -130,26 +130,28 @@ function isIrrelevantPositionRule(rule, position) {
       };
     }
 
+   
     let points = 0;
     const missing = [];
-const excludedEvents = [];
-    
-    
-    // Validate projected receiving first downs.
-    // A receiving first down requires a reception.
+    const excludedEvents = [];
+
+    // Identify inconsistent receiving-first-down projections.
     const receptions = stats.rec;
     const receivingFirstDowns = stats.rec_fd;
 
-    if (
+    const excludeReceivingFirstDowns =
       Number(settings.rec_fd ?? 0) !== 0 &&
       Number.isFinite(receptions) &&
       Number.isFinite(receivingFirstDowns) &&
-      receivingFirstDowns > receptions + 0.001
-    ) {
-      missing.push(
-        "Inconsistent projection: rec_fd exceeds rec"
+      receivingFirstDowns > receptions + 0.001;
+
+    if (excludeReceivingFirstDowns) {
+      excludedEvents.push(
+        "rec_fd: inconsistent projection"
       );
     }
+
+
 
     for (const [rule, stat] of
       Object.entries(STAT_RULES)) {
@@ -161,10 +163,19 @@ const excludedEvents = [];
         continue;
       }
 
+      
       if (weight === 0) continue;
 
-      
+      // Do not count inconsistent receiving-first-down projections.
+      if (
+        rule === "rec_fd" &&
+        excludeReceivingFirstDowns
+      ) {
+        continue;
+      }
+
       const raw = stats[stat];
+
 
       
 if (raw == null || raw === "") {
