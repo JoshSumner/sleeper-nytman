@@ -2337,42 +2337,102 @@ async function loadMondayNightMiracles() {
 
         if (!mine) return null;
 
-        const response = await fetch(
-          `https://api.sleeper.app/v1/league/` +
-          `${leagueId}/matchups/${week}`
-        );
+        
+const base =
+  `https://api.sleeper.app/v1/league/${leagueId}`;
 
-        if (!response.ok) {
-          throw new Error(
-            `HTTP ${response.status}`
-          );
-        }
+const [matchupResponse, usersResponse] =
+  await Promise.allSettled([
+    fetch(`${base}/matchups/${week}`),
+    fetch(`${base}/users`)
+  ]);
 
-        const records = await response.json();
+if (matchupResponse.status !== "fulfilled") {
+  throw new Error("Matchup request failed");
+}
 
-        if (!Array.isArray(records)) {
-          throw new Error("Invalid matchup response");
-        }
+const response = matchupResponse.value;
 
-        return M.buildMatchup({
-          league,
-          mine,
-          records,
-          myRoster: item.myRoster,
+if (!response.ok) {
+  throw new Error(
+    `Matchup HTTP ${response.status}`
+  );
+}
 
-          getRoster: rosterId =>
-            item.rosters?.find(roster =>
-              String(roster.roster_id) ===
-              String(rosterId)
-            ),
+const records = await response.json();
 
-          getPlayer: id => playerInfo(id),
+if (!Array.isArray(records)) {
+  throw new Error("Invalid matchup response");
+}
 
-          getGame: team =>
-            currentSchedule.get(
-              normalizeTeam(team)
-            )
-        });
+let users = [];
+
+if (
+  usersResponse.status === "fulfilled" &&
+  usersResponse.value.ok
+) {
+  try {
+    const data = await usersResponse.value.json();
+
+    if (Array.isArray(data)) {
+      users = data;
+    }
+  } catch (error) {
+    console.warn(
+      "Monday Miracles users unavailable:",
+      league.name,
+      error
+    );
+  }
+}
+
+
+const matchup = M.buildMatchup({
+  league,
+  mine,
+  records,
+  myRoster: item.myRoster,
+
+  getRoster: rosterId =>
+    item.rosters?.find(roster =>
+      String(roster.roster_id) ===
+      String(rosterId)
+    ),
+
+  getPlayer: id => playerInfo(id),
+
+  getGame: team =>
+    currentSchedule.get(
+      normalizeTeam(team)
+    )
+});
+
+if (!matchup) return null;
+
+function teamName(rosterId) {
+  const roster = item.rosters?.find(r =>
+    String(r.roster_id) === String(rosterId)
+  );
+
+  const user = users.find(u =>
+    String(u.user_id) ===
+    String(roster?.owner_id)
+  );
+
+  return (
+    user?.metadata?.team_name ||
+    user?.display_name ||
+    user?.username ||
+    `Roster ${rosterId}`
+  );
+}
+
+return {
+  ...matchup,
+  myTeamName: teamName(matchup.myRosterId),
+  opponentTeamName: teamName(matchup.opponentRosterId)
+};
+
       })
     );
 
