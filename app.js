@@ -2657,17 +2657,23 @@ function renderMondayMiraclesMatchups(matchups) {
       a.leagueName.localeCompare(b.leagueName)
     );
 
-  const main = [];
-  const longShots = [];
+  
+const main = [];
+const longShots = [];
 
-  // Keep the existing provisional long-shot threshold.
-  for (const m of closeMatchups) {
-    if (m.projectedMargin < -10) {
-      longShots.push(m);
-    } else {
-      main.push(m);
-    }
+for (const m of closeMatchups) {
+  const margin = m.projectedMargin;
+
+  if (Math.abs(margin) <= 20) {
+    main.push(m);
+  } else if (margin < -20) {
+    longShots.push(m);
   }
+
+  // Margins above +20 are comfortable projected
+  // wins, so they are not shown in either group.
+}
+
 
 
   append(list, "h3", "Matchups to Watch");
