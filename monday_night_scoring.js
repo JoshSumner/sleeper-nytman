@@ -146,11 +146,14 @@ function isIrrelevantPositionRule(rule, position) {
     const receptions = stats.rec;
     const receivingFirstDowns = stats.rec_fd;
 
+    
     const excludeReceivingFirstDowns =
+      mode === "projection" &&
       Number(settings.rec_fd ?? 0) !== 0 &&
       Number.isFinite(receptions) &&
       Number.isFinite(receivingFirstDowns) &&
       receivingFirstDowns > receptions + 0.001;
+
 
     if (excludeReceivingFirstDowns) {
       excludedEvents.push(
