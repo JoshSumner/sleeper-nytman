@@ -118,7 +118,12 @@ function isIrrelevantPositionRule(rule, position) {
 
 
   function scorePlayer(stats, settings, options = {}) {
+    
     const position = options.position;
+    const mode = options.mode === "actual"
+      ? "actual"
+      : "projection";
+
     if (
       !stats ||
       typeof stats !== "object" ||
@@ -181,6 +186,13 @@ function isIrrelevantPositionRule(rule, position) {
 
       
 if (raw == null || raw === "") {
+ 
+        // Actual stats omit zero-valued scoring events.
+        if (mode === "actual") {
+          continue;
+        }
+
+  
   if (isNonApplicableStat(stat, position)) {
     continue;
   }
