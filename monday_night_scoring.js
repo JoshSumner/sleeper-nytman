@@ -285,12 +285,25 @@ if (
 
       if (bonus === 0) continue;
 
-      const value = Number(stats[stat]);
+     
+      const raw = stats[stat];
+
+      if (raw == null || raw === "") {
+        if (mode === "actual") {
+          continue;
+        }
+
+        missing.push(stat);
+        continue;
+      }
+
+      const value = Number(raw);
 
       if (!Number.isFinite(value)) {
         missing.push(stat);
         continue;
       }
+
 
       if (value >= threshold) {
         points += bonus;
