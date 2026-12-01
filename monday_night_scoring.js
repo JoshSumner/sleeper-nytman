@@ -134,14 +134,22 @@ function isIrrelevantPositionRule(rule, position) {
       
       const raw = stats[stat];
 
-      if (raw == null || raw === "") {
-        if (isNonApplicableStat(stat, position)) {
-          continue;
-        }
+      
+if (raw == null || raw === "") {
+  if (isNonApplicableStat(stat, position)) {
+    continue;
+  }
 
-        missing.push(stat);
-        continue;
-      }
+  // Rare scoring events not represented in projections.
+  // Exclude from baseline estimates, not actual scoring.
+  if (stat === "fum_rec_td") {
+    continue;
+  }
+
+  missing.push(stat);
+  continue;
+}
+
 
       const value = Number(raw);
 
