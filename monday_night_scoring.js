@@ -213,6 +213,32 @@ if (
 
     }
 
+    // Position-specific reception bonuses.
+    const positionBonusRule =
+      position === "TE"
+        ? "bonus_rec_te"
+        : position === "RB"
+        ? "bonus_rec_rb"
+        : null;
+
+    if (positionBonusRule) {
+      const bonusWeight =
+        Number(settings[positionBonusRule] ?? 0);
+
+      if (!Number.isFinite(bonusWeight)) {
+        missing.push(positionBonusRule);
+      } else if (bonusWeight !== 0) {
+        const receptions = stats.rec;
+
+        if (!Number.isFinite(receptions)) {
+          missing.push("rec");
+        } else {
+          points += receptions * bonusWeight;
+        }
+      }
+    }
+
+
     for (const [rule, [stat, threshold]] of
       Object.entries(BONUS_RULES)) {
 
@@ -238,10 +264,14 @@ if (
     }
 
     // Detect other configured rules.
+    
     const supported = new Set([
       ...Object.keys(STAT_RULES),
-      ...Object.keys(BONUS_RULES)
+      ...Object.keys(BONUS_RULES),
+      "bonus_rec_te",
+      "bonus_rec_rb"
     ]);
+
 
     
     for (const [rule, value] of
