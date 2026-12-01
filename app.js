@@ -2419,6 +2419,98 @@ async function loadMondayNightMiracles() {
   }
 }
 
+function renderMondayMiraclesPlayers(matchups) {
+  const container = $("mondayMiraclesPlayers");
+
+  if (!container) return;
+
+  container.replaceChildren();
+
+  const M = globalThis.MondayNightMiracles;
+
+  if (typeof M?.playersToWatch !== "function") {
+    return;
+  }
+
+  const players = M.playersToWatch(matchups);
+
+  if (!players.length) {
+    append(
+      container,
+      "div",
+      "No Monday-night starters identified.",
+      "status"
+    );
+    return;
+  }
+
+  append(
+    container,
+    "h3",
+    "Players to Watch"
+  );
+
+  const list = append(
+    container,
+    "div",
+    "",
+    "monday-players-list"
+  );
+
+  for (const player of players) {
+    const row = append(
+      list,
+      "div",
+      "",
+      "monday-player-row"
+    );
+
+    const name = append(
+      row,
+      "div",
+      player.name,
+      "monday-player-name"
+    );
+
+    append(
+      name,
+      "span",
+      ` · ${player.team}`,
+      "monday-player-team"
+    );
+
+    const counts = append(
+      row,
+      "div",
+      "",
+      "monday-player-counts"
+    );
+
+    append(
+      counts,
+      "span",
+      `${player.mine} yours`,
+      "monday-player-mine"
+    );
+
+    append(
+      counts,
+      "span",
+      `${player.opponents} opponents`,
+      "monday-player-opponents"
+    );
+
+    if (player.mixed) {
+      append(
+        row,
+        "div",
+        "Mixed exposure",
+        "monday-player-mixed"
+      );
+    }
+  }
+}
+
 
 function renderMondayNightMiracles() {
   const summary = $("mondayMiraclesSectionSummary");
@@ -2480,6 +2572,20 @@ status.textContent =
       "Player and matchup cards coming next."
     : "League data ready. " +
       "Monday matchup analysis will appear here.";
+
+    // Clear previous Players to Watch results
+  $("mondayMiraclesPlayers")?.replaceChildren();
+
+  // Step 26B - Display Players to Watch
+  if (
+    mondayMiraclesLoadedWeek === currentNFLWeek &&
+    mondayMiraclesLoadedAccount === loadedUsername
+  ) {
+    renderMondayMiraclesPlayers(
+      mondayMiraclesData
+    );
+  }
+}
 
 }
 
