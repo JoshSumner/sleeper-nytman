@@ -1371,12 +1371,27 @@ th{color:var(--muted)}
   font-size: 16px;
 }
 
+
+#mondayMiraclesSection .section-content {
+  min-width: 0;
+}
+
+#mondayMiraclesPlayers {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .monday-players-table {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 12px;
 }
+
 
 .monday-players-table th,
 .monday-players-table td {
@@ -1390,11 +1405,28 @@ th{color:var(--muted)}
   font-weight: 500;
 }
 
+
 .monday-players-table th:first-child,
 .monday-players-table td:first-child {
-  width: 43%;
+  width: 46%;
   text-align: left;
 }
+
+.monday-players-table th:nth-child(2),
+.monday-players-table td:nth-child(2) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(3),
+.monday-players-table td:nth-child(3) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(4),
+.monday-players-table td:nth-child(4) {
+  width: 18%;
+}
+
 
 .monday-players-table th:not(:first-child),
 .monday-players-table td:not(:first-child) {
@@ -1423,6 +1455,26 @@ th{color:var(--muted)}
 
 .monday-net-neutral {
   color: #a6aab6;
+}
+
+@media (max-width: 600px) {
+  .monday-players-table {
+    font-size: 11px;
+  }
+
+  .monday-players-table th,
+  .monday-players-table td {
+    padding: 9px 3px;
+  }
+
+  .monday-players-table td strong {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .monday-player-team {
+    font-size: 10px;
+  }
 }
 
   
