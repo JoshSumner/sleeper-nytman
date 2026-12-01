@@ -2260,7 +2260,9 @@ trackEvent("load_leagues", {
 }
 
 
-async function loadMondayNightMiracles() {
+
+async function loadMondayNightMiracles(force = false) {
+
   
   if (
     !loadedUsername ||
@@ -2311,15 +2313,17 @@ async function loadMondayNightMiracles() {
   }
 
    
-  if (
-    mondayMiraclesLoading ||
-    (
-      mondayMiraclesLoadedWeek === week &&
-      mondayMiraclesLoadedAccount === account
-    )
-  ) {
-    return;
-  }
+  
+if (
+  mondayMiraclesLoading ||
+  (
+    !force &&
+    mondayMiraclesLoadedWeek === week &&
+    mondayMiraclesLoadedAccount === account
+  )
+) {
+  return;
+}
 
   const request = ++mondayMiraclesRequest;
   mondayMiraclesLoading = true;
