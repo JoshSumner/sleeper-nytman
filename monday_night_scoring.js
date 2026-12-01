@@ -37,7 +37,43 @@
     bonus_pass_yd_400: ["pass_yd", 400]
   };
 
-  function scorePlayer(stats, settings) {
+  function isNonApplicableStat(stat, position) {
+    const pos = String(position || "").toUpperCase();
+
+    const passingStats = new Set([
+      "pass_yd",
+      "pass_td",
+      "pass_int",
+      "pass_2pt"
+    ]);
+
+    const receivingStats = new Set([
+      "rec",
+      "rec_yd",
+      "rec_td",
+      "rec_fd",
+      "rec_2pt"
+    ]);
+
+    if (
+      ["RB", "WR", "TE"].includes(pos) &&
+      passingStats.has(stat)
+    ) {
+      return true;
+    }
+
+    if (
+      pos === "QB" &&
+      receivingStats.has(stat)
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  function scorePlayer(stats, settings, options = {}) {
+    const position = options.position;
     if (
       !stats ||
       typeof stats !== "object" ||
@@ -66,7 +102,19 @@
 
       if (weight === 0) continue;
 
-      const value = Number(stats[stat]);
+      
+      const raw = stats[stat];
+
+      if (raw == null || raw === "") {
+        if (isNonApplicableStat(stat, position)) {
+          continue;
+        }
+
+        missing.push(stat);
+        continue;
+      }
+
+      const value = Number(raw);
 
       if (!Number.isFinite(value)) {
         missing.push(stat);
@@ -74,6 +122,7 @@
       }
 
       points += value * weight;
+
     }
 
     for (const [rule, [stat, threshold]] of
