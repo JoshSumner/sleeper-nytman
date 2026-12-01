@@ -257,6 +257,21 @@ function rankColor(rank) {
     rank <= 8 ? "yellow" : "red";
 }
 
+function portfolioRankColor(rank) {
+  if (!Number.isInteger(rank) || rank < 1) {
+    return "";
+  }
+
+  if (rank <= 2) return "portfolio-rank-elite";
+  if (rank <= 4) return "portfolio-rank-strong";
+  if (rank <= 6) return "portfolio-rank-good";
+  if (rank <= 8) return "portfolio-rank-middle";
+  if (rank <= 10) return "portfolio-rank-low";
+
+  return "portfolio-rank-bottom";
+}
+
+
 async function getData(url) {
   const response = await fetch(url,{cache:"no-store"});
   if (!response.ok) {
@@ -1622,7 +1637,9 @@ function renderPortfolioStandings(items) {
     ]) {
       append(
         row,"span",ordinal(rank),
-        `portfolio-standing-place ${rankColor(rank)}`
+        
+`portfolio-standing-place ${portfolioRankColor(rank)}`
+
       );
     }
   }
