@@ -2419,6 +2419,7 @@ async function loadMondayNightMiracles() {
   }
 }
 
+
 function renderMondayMiraclesPlayers(matchups) {
   const container = $("mondayMiraclesPlayers");
 
@@ -2432,84 +2433,80 @@ function renderMondayMiraclesPlayers(matchups) {
     return;
   }
 
-  const players = M.playersToWatch(matchups);
+  const players = M.playersToWatch(matchups)
+    .sort((a, b) =>
+      Math.abs(b.net) - Math.abs(a.net) ||
+      b.net - a.net ||
+      a.name.localeCompare(b.name)
+    );
 
   if (!players.length) {
     append(
-      container,
-      "div",
+      container, "div",
       "No Monday-night starters identified.",
       "status"
     );
     return;
   }
 
-  append(
-    container,
-    "h3",
-    "Players to Watch"
+  const heading = append(
+    container, "div", "", "monday-players-heading"
   );
 
-  const list = append(
-    container,
-    "div",
-    "",
-    "monday-players-list"
+  append(heading, "h3", "Players to Watch");
+
+  append(
+    heading, "span",
+    `${players.length} players`,
+    "status"
   );
+
+  const table = append(
+    container, "table", "", "monday-players-table"
+  );
+
+  const header = append(table, "thead");
+  const headerRow = append(header, "tr");
+
+  for (const label of [
+    "Player", "Yours", "Opp.", "Net"
+  ]) {
+    append(headerRow, "th", label);
+  }
+
+  const body = append(table, "tbody");
 
   for (const player of players) {
-    const row = append(
-      list,
-      "div",
-      "",
-      "monday-player-row"
-    );
+    const row = append(body, "tr");
 
-    const name = append(
-      row,
-      "div",
-      player.name,
-      "monday-player-name"
-    );
+    const nameCell = append(row, "td");
+    append(nameCell, "strong", player.name);
 
     append(
-      name,
-      "span",
-      ` · ${player.team}`,
+      nameCell, "div",
+      player.team || "",
       "monday-player-team"
     );
 
-    const counts = append(
-      row,
-      "div",
-      "",
-      "monday-player-counts"
+    append(row, "td", String(player.mine));
+    append(row, "td", String(player.opponents));
+
+    const netCell = append(
+      row, "td",
+      player.net > 0
+        ? `+${player.net}`
+        : String(player.net)
     );
 
-    append(
-      counts,
-      "span",
-      `${player.mine} yours`,
-      "monday-player-mine"
-    );
-
-    append(
-      counts,
-      "span",
-      `${player.opponents} opponents`,
-      "monday-player-opponents"
-    );
-
-    if (player.mixed) {
-      append(
-        row,
-        "div",
-        "Mixed exposure",
-        "monday-player-mixed"
-      );
-    }
+    netCell.className =
+      player.net > 0
+        ? "monday-net-positive"
+        : player.net < 0
+        ? "monday-net-negative"
+        : "monday-net-neutral";
   }
 }
+
 
 
 function renderMondayNightMiracles() {
