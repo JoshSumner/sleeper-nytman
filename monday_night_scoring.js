@@ -41,6 +41,11 @@ st_td: "st_td"
     bonus_pass_yd_400: ["pass_yd", 400]
   };
 
+const UNPROJECTED_BONUS_RULES = new Set([
+  "rec_td_40p",
+  "rush_td_40p"
+]);
+
   function isNonApplicableStat(stat, position) {
     const pos = String(position || "").toUpperCase();
 
@@ -207,13 +212,19 @@ if (
     for (const [rule, value] of
       Object.entries(settings)) {
 
-      if (
-        !supported.has(rule) &&
-        Number(value) !== 0 &&
-        !isIrrelevantPositionRule(rule, position)
-      ) {
-        missing.push(`Unsupported: ${rule}`);
-      }
+      
+if (
+  !supported.has(rule) &&
+  Number(value) !== 0 &&
+  !isIrrelevantPositionRule(rule, position)
+) {
+  if (UNPROJECTED_BONUS_RULES.has(rule)) {
+    excludedEvents.push(rule);
+  } else {
+    missing.push(`Unsupported: ${rule}`);
+  }
+}
+
     }
 
 
