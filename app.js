@@ -2261,15 +2261,20 @@ trackEvent("load_leagues", {
 
 
 async function loadMondayNightMiracles() {
+  
   if (
     !loadedUsername ||
     !currentDataReady ||
     !Number.isInteger(currentNFLWeek) ||
     !(currentSchedule instanceof Map) ||
-    currentSchedule.size !== 32
+    currentSchedule.size !== 32 ||
+    !(weeklyData instanceof Map) ||
+    weeklyData.size === 0 ||
+    scoreWeek !== currentNFLWeek
   ) {
     return;
   }
+
 
   const M = globalThis.MondayNightMiracles;
 
@@ -2280,6 +2285,32 @@ async function loadMondayNightMiracles() {
   const account = loadedUsername;
   const week = currentNFLWeek;
 
+  const eligibleItems = leagueData.filter(item =>
+    !item.failed &&
+    item.league &&
+    item.myRoster &&
+    !M.isChopped(item.league)
+  );
+
+  const readyItems = eligibleItems.filter(item =>
+    weeklyMatchup(String(item.league.league_id))
+  );
+
+  if (
+    !eligibleItems.length ||
+    readyItems.length !== eligibleItems.length
+  ) {
+    console.log(
+      "Monday Night Miracles waiting for weekly matchups",
+      {
+        eligible: eligibleItems.length,
+        ready: readyItems.length
+      }
+    );
+    return;
+  }
+
+   
   if (
     mondayMiraclesLoading ||
     (
@@ -2294,12 +2325,9 @@ async function loadMondayNightMiracles() {
   mondayMiraclesLoading = true;
 
   try {
-    const items = leagueData.filter(item =>
-      !item.failed &&
-      item.league &&
-      item.myRoster &&
-      !M.isChopped(item.league)
-    );
+    
+    const items = readyItems;
+
 
     const results = await Promise.allSettled(
       items.map(async item => {
