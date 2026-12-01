@@ -74,25 +74,32 @@
   }
 
   // Identify scoring rules restricted to other positions.
-  function isIrrelevantPositionRule(rule, position) {
-    const pos = String(position || "").toUpperCase();
+  
+function isIrrelevantPositionRule(rule, position) {
+  const pos = String(position || "").toUpperCase();
 
-    if (!["QB", "RB", "WR", "TE"].includes(pos)) {
-      return false;
-    }
-
-    // Reception bonuses restricted to tight ends.
-    if (rule === "bonus_rec_te") {
-      return pos !== "TE";
-    }
-
-    // Reception adjustments restricted to running backs.
-    if (rule === "bonus_rec_rb") {
-      return pos !== "RB";
-    }
-
+  if (!["QB", "RB", "WR", "TE"].includes(pos)) {
     return false;
   }
+
+  // Tight-end-only reception bonus.
+  if (rule === "bonus_rec_te") {
+    return pos !== "TE";
+  }
+
+  // Running-back-only reception adjustment.
+  if (rule === "bonus_rec_rb") {
+    return pos !== "RB";
+  }
+
+  // Team defense/special teams scoring.
+  if (rule.startsWith("def_st_")) {
+    return true;
+  }
+
+  return false;
+}
+
 
   function scorePlayer(stats, settings, options = {}) {
     const position = options.position;
