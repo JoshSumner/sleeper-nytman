@@ -2645,11 +2645,11 @@ function renderMondayMiraclesMatchups(matchups) {
   
   // Show only matchups projected within 40 points.
   // Keep unknown projections out of the ranked list.
-  const closeMatchups = evaluated
+  
+  // Rank matchups with valid projected margins.
+  const ranked = evaluated
     .filter(m =>
-      m.projectedMargin !== null &&
-      Number.isFinite(m.projectedMargin) &&
-      Math.abs(m.projectedMargin) <= 40
+      Number.isFinite(m.projectedMargin)
     )
     .sort((a, b) =>
       Math.abs(a.projectedMargin) -
@@ -2659,20 +2659,37 @@ function renderMondayMiraclesMatchups(matchups) {
 
   const main = [];
   const longShots = [];
+  const unavailable = [];
 
-  // Keep the existing provisional long-shot threshold.
-  for (const m of closeMatchups) {
-    if (m.projectedMargin < -10) {
-      longShots.push(m);
-    } else {
+  for (const m of ranked) {
+    const margin = m.projectedMargin;
+
+    if (Math.abs(margin) <= 20) {
       main.push(m);
+    } else if (margin < -20 && margin >= -40) {
+      longShots.push(m);
     }
   }
+
+  // Preserve matchups without valid live projections.
+  for (const m of evaluated) {
+    if (!Number.isFinite(m.projectedMargin)) {
+      unavailable.push(m);
+    }
+  }
+
+  unavailable.sort((a, b) =>
+    Math.abs(a.myPoints - a.opponentPoints) -
+      Math.abs(b.myPoints - b.opponentPoints) ||
+    a.leagueName.localeCompare(b.leagueName)
+  );
+
+
 
 
   append(list, "h3", "Matchups to Watch");
 
-  if (!main.length) {
+  if (!main.length && !unavailable.length) {
     append(
       list,
       "div",
@@ -2832,13 +2849,35 @@ function renderMondayMiraclesMatchups(matchups) {
     );
   }
 
+  
   for (const m of main) {
     renderCard(list, m);
+  }
+
+  if (unavailable.length) {
+    append(
+      list,
+      "h3",
+      "Live / Projection Unavailable"
+    );
+
+    append(
+      list,
+      "div",
+      "Projected final margins are unavailable. " +
+      "These matchups are sorted by current score difference.",
+      "status"
+    );
+
+    for (const m of unavailable) {
+      renderCard(list, m);
+    }
   }
 
   for (const m of longShots) {
     renderCard(longList, m);
   }
+
 
   longSummary.textContent =
     `${longShots.length} projected long shots`;
