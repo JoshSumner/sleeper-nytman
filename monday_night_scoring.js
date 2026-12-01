@@ -24,6 +24,7 @@
     pass_td: "pass_td",
     pass_int: "pass_int",
     pass_2pt: "pass_2pt",
+    pass_int_td: "pass_int_td",
     fum_lost: "fum_lost",
    
 fum_rec: "fum_rec",
