@@ -105,6 +105,12 @@ function isIrrelevantPositionRule(rule, position) {
     return true;
   }
 
+  // Pick-six penalties are quarterback-related.
+  // Exclude from non-QB baseline projections.
+  if (rule === "pass_int_td") {
+    return pos !== "QB";
+  }
+
   return false;
 }
 
