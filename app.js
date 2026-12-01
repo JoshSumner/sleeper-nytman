@@ -2701,11 +2701,32 @@ function renderMondayMiraclesMatchups(matchups) {
         ? "Projected ahead"
         : "Projected behind";
 
-    append(
+    
+    const statusLabel = append(
       heading, "span",
       status,
       "monday-matchup-status"
     );
+
+    if (Number.isFinite(m.projectedMargin)) {
+      const margin = m.projectedMargin;
+      const distance = Math.abs(margin);
+
+      const strength =
+        distance >= 15 ? "strong" :
+        distance >= 8 ? "medium" :
+        "light";
+
+      const direction =
+        margin > 0 ? "ahead" :
+        margin < 0 ? "behind" :
+        "even";
+
+      statusLabel.classList.add(
+        `monday-margin-${direction}-${strength}`
+      );
+    }
+
 
     const teams = append(
       card, "div", "", "monday-matchup-teams"
