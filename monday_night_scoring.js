@@ -18,6 +18,7 @@
     rec_2pt: "rec_2pt",
     rush_yd: "rush_yd",
     rush_td: "rush_td",
+    rush_fd: "rush_fd",
     rush_2pt: "rush_2pt",
     pass_yd: "pass_yd",
     pass_td: "pass_td",
