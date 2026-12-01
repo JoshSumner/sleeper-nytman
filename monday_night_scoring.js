@@ -54,6 +54,7 @@ const UNPROJECTED_BONUS_RULES = new Set([
       "pass_yd",
       "pass_td",
       "pass_int",
+      "pass_int_td",
       "pass_2pt"
     ]);
 
