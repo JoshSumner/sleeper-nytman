@@ -1468,6 +1468,54 @@ function resolveDefaultNFLWeek(
 
 
 
+function renderNFLWeekSelection() {
+  const indicator = $("nflCurrentWeekIndicator");
+  const mode = $("nflWeekSelectionMode");
+  const returnButton = $("returnToCurrentWeek");
+
+  if (!indicator || !mode || !returnButton) {
+    return;
+  }
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const selectedWeek = Number(
+    $("gameWeek").value
+  );
+
+  indicator.textContent =
+    resolvedWeek !== null
+      ? `Current: Week ${resolvedWeek}`
+      : "Current week unverified";
+
+  mode.classList.toggle(
+    "manual",
+    manualWeekSelection
+  );
+
+  mode.classList.toggle(
+    "unavailable",
+    resolvedWeek === null
+  );
+
+  if (manualWeekSelection) {
+    mode.textContent = "Manual week selection";
+  } else if (resolvedWeek === null) {
+    mode.textContent = "Current week unverified";
+  } else if (selectedWeek !== resolvedWeek) {
+    mode.textContent =
+      "Retaining last automatic selection";
+  } else {
+    mode.textContent = "Following current week";
+  }
+
+  returnButton.hidden = !manualWeekSelection;
+  returnButton.disabled = resolvedWeek === null;
+}
+
 
 function syncDefaultNFLWeek() {
   if (manualWeekSelection) return false;
@@ -5500,7 +5548,10 @@ append(
 // ----------------------------------
 
 function renderDashboard() {
-  if (!loadedUsername) return;
+  
+  renderNFLWeekSelection();
+
+   if (!loadedUsername) return;
 
   const items = selectedLeagues();
   const {totals,players} = exposureData(items);
@@ -5754,6 +5805,22 @@ $("gameWeek").addEventListener("change",() => {
   renderDashboard();
 });
 
+
+$("returnToCurrentWeek")?.addEventListener(
+  "click", async () => {
+    manualWeekSelection = false;
+
+    const button = $("returnToCurrentWeek");
+
+    if (button) button.disabled = true;
+
+    try {
+      await initializeNFLWeek();
+    } finally {
+      renderNFLWeekSelection();
+    }
+  }
+);
 
 $("refreshSchedule").addEventListener(
   "click", async () => {
