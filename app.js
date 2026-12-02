@@ -3641,6 +3641,12 @@ function renderAutoSubs() {
       const pairings = chosen.pairings;
 
 
+      
+      // Track successfully evaluated leagues
+      // for actionable recommendation sorting.
+      row.dataset.recommendationCount =
+        String(pairings.length);
+
       if (!pairings.length) {
         append(
           row, "div",
@@ -3649,6 +3655,7 @@ function renderAutoSubs() {
         );
         continue;
       }
+
        
       // Show lineup adjustments before the recommended
       // Auto-Sub assignments.
@@ -3789,6 +3796,7 @@ function renderAutoSubs() {
         error
       );
 
+      
       append(
         row, "div",
         "Recommendations unavailable for this league.",
@@ -3796,7 +3804,51 @@ function renderAutoSubs() {
       );
     }
   }
+
+  // Prioritize actionable leagues without hiding
+  // leagues that have no recommendations.
+  const leagueRows = [...list.children].filter(
+    row => row.classList.contains("auto-sub-league")
+  );
+
+  function leaguePriority(row) {
+    const count = row.dataset.recommendationCount;
+
+    if (count === undefined) return 1;
+
+    return Number(count) > 0 ? 0 : 2;
+  }
+
+  leagueRows.sort((a, b) =>
+    leaguePriority(a) - leaguePriority(b)
+  );
+
+  for (const row of leagueRows) {
+    list.appendChild(row);
+  }
+
+  if (dataReady) {
+    const recommendationCount = leagueRows.reduce(
+      (sum, row) =>
+        sum + Number(
+          row.dataset.recommendationCount || 0
+        ),
+      0
+    );
+
+    const actionableLeagues = leagueRows.filter(
+      row => Number(
+        row.dataset.recommendationCount || 0
+      ) > 0
+    ).length;
+
+    summary.textContent =
+      `${recommendationCount} recommendations · ` +
+      `${actionableLeagues} of ${enabled.length} ` +
+      "enabled leagues";
+  }
 }
+
 
 
 // ----------------------------------
