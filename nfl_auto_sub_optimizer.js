@@ -78,16 +78,19 @@
 
         if (subId === starterId) continue;
 
+        
         const subStatus = status(sub.player.injury);
 
-        // Conservative: missing or uncertain status
-        // does not count as a cleared substitute.
+        // Accept Command Center's no-injury designation.
+        // Continue rejecting uncertain or injured substitutes.
         if (
           subStatus !== "-" &&
+          subStatus !== "\u2014" &&
           subStatus !== "healthy"
         ) {
           continue;
         }
+
 
         if (!isEligible(starter, sub)) continue;
 
