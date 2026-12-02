@@ -2035,6 +2035,29 @@ button.nfl-week-return:focus-visible {
   color: var(--yellow);
 }
 
+.weekly-data-missing-heading {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
+
+.weekly-data-missing-league {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.weekly-data-missing-league strong {
+  font-size: 13px;
+}
+
+.weekly-data-missing-league .status {
+  margin: 5px 0 0;
+}
+
 .weekly-data-group h3 {
   font-size: 14px;
   font-weight: 600;
@@ -2331,7 +2354,12 @@ button.nfl-week-return:focus-visible {
         Fantasy Scores &amp; Weekly Rosters
       </h4>
 
-      <p id="scoreStatus" class="status"></p>
+            <p id="scoreStatus" class="status"></p>
+
+      <div id="weeklyFantasyCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+      </div>
       <p id="scoreUpdated" class="status"></p>
 
       <p class="status">
