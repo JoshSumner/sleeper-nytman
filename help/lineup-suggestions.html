@@ -1,0 +1,1444 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1">
+
+  <meta name="theme-color" content="#101319">
+
+  <meta name="description"
+    content="Learn how Sleeper Command Center identifies lineup improvements, bye-week replacements, injury concerns and FLEX optimization opportunities.">
+
+  <title>
+    Lineup Suggestions Feature Guide | Sleeper Command Center
+  </title>
+
+  <link rel="stylesheet" href="help.css">
+</head>
+
+<body>
+
+<main class="help-container">
+
+  <header class="help-brand">
+    <div class="help-brand-name">
+      Sleeper Command Center
+    </div>
+
+    <div class="help-brand-label">
+      Feature Guide
+    </div>
+
+    <a class="help-back-link" href="../index.html">
+      ← Command Center
+    </a>
+  </header>
+
+  <!-- INTRODUCTION -->
+
+  <section class="help-hero">
+    <h1>🏈 Intelligent Lineup Suggestions</h1>
+
+    <div class="help-tagline">
+      Optimize your starting lineups.
+      Make every roster decision count.
+    </div>
+
+    <p>
+      Command Center evaluates your current starting
+      lineups across your fantasy football leagues
+      to identify availability concerns, meaningful
+      scoring improvements and opportunities to
+      preserve lineup flexibility.
+    </p>
+
+    <p>
+      Rather than requiring you to manually review
+      every roster, Command Center identifies
+      actionable lineup decisions and prioritizes
+      the leagues that need your attention most.
+    </p>
+  </section>
+
+  <!-- AVAILABILITY -->
+
+  <section class="help-card">
+    <h2>🩹 Bye Week &amp; Injury Protection</h2>
+
+    <p>
+      The first priority is identifying starters
+      who may be unavailable for their upcoming
+      NFL games.
+    </p>
+
+    <h3>High-priority availability concerns</h3>
+
+    <ul>
+      <li>Players on a bye week.</li>
+      <li>Players designated Out (O).</li>
+      <li>Players on Injured Reserve (IR).</li>
+      <li>Players designated Doubtful (D).</li>
+    </ul>
+
+    <p>
+      These concerns appear in the
+      <strong style="color:var(--red)">
+        Bye / Injury
+      </strong>
+      category of your league card.
+    </p>
+
+    <h3>Intelligent bye-week replacements</h3>
+
+    <p>
+      When a starting player is on a bye,
+      Command Center searches your available
+      bench for a replacement.
+    </p>
+
+    <p>
+      A replacement must:
+    </p>
+
+    <ul>
+      <li>
+        Be eligible for the affected starting
+        roster position.
+      </li>
+
+      <li>
+        Have an upcoming NFL game.
+      </li>
+
+      <li>
+        Have a positive projected PPR score.
+      </li>
+
+      <li>
+        Not have a recognized high-priority
+        availability concern.
+      </li>
+
+      <li>
+        Not already be assigned to another
+        recommended lineup change.
+      </li>
+    </ul>
+
+    <p>
+      The eligible bench player with the highest
+      projected PPR score is selected for that
+      starting position.
+    </p>
+
+    <div class="help-comparison">
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Current starter
+        </div>
+
+        <div class="help-slot-name">TE</div>
+
+        <div class="help-example-player">
+          Tyler Warren
+        </div>
+
+        <p style="color:var(--red)">
+          BYE WEEK
+        </p>
+
+        <div class="help-metric">
+          0.0 PPR
+        </div>
+      </div>
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Recommended replacement
+        </div>
+
+        <div class="help-slot-name">TE</div>
+
+        <div class="help-example-player help-green">
+          Noah Gray
+        </div>
+
+        <p class="help-green">
+          Upcoming game
+        </p>
+
+        <div class="help-metric help-green">
+          3.7 PPR
+        </div>
+      </div>
+
+    </div>
+
+    <div class="help-result-row">
+      <span class="help-muted">
+        Potential scoring improvement
+      </span>
+
+      <strong class="help-green">
+        +3.7 PPR
+      </strong>
+    </div>
+
+    <p>
+      Unlike ordinary projected-points
+      recommendations, bye-week replacements
+      do not require a minimum 2.5-point
+      improvement.
+    </p>
+
+    <p>
+      Any eligible replacement with a positive
+      projection may be recommended because
+      the original starter has no game.
+    </p>
+
+    <p>
+      If no eligible replacement is identified,
+      the standalone availability alert remains
+      visible so the issue is not overlooked.
+    </p>
+
+    <p class="help-note">
+      Dedicated replacement selection currently
+      applies to bye-week starters. Other
+      high-priority injury concerns generate
+      availability alerts and may also qualify
+      for ordinary projected-points changes.
+    </p>
+  </section>
+
+  <!-- PROJECTED POINTS -->
+
+  <section class="help-card">
+    <h2>📈 Projected Points Optimization</h2>
+
+    <p>
+      Command Center compares your current
+      starters with eligible bench players
+      to identify meaningful opportunities
+      to increase projected fantasy points.
+    </p>
+
+    <p>
+      A projected-points recommendation
+      requires an improvement of at least
+      <strong class="help-green">
+        2.5 PPR points.
+      </strong>
+    </p>
+
+    <p>
+      This threshold helps avoid unnecessary
+      lineup changes based on minor differences
+      in player projections.
+    </p>
+
+    <div class="help-comparison">
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Current starter
+        </div>
+
+        <div class="help-slot-name">QB</div>
+
+        <div class="help-example-player">
+          Matthew Stafford
+        </div>
+
+        <p class="help-example-label">
+          Projected points
+        </p>
+
+        <div class="help-metric">
+          12.9 PPR
+        </div>
+      </div>
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Recommended starter
+        </div>
+
+        <div class="help-slot-name">QB</div>
+
+        <div class="help-example-player help-green">
+          Cam Ward
+        </div>
+
+        <p class="help-example-label">
+          Projected points
+        </p>
+
+        <div class="help-metric help-green">
+          15.9 PPR
+        </div>
+      </div>
+
+    </div>
+
+    <div class="help-result">
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Projected improvement
+        </span>
+
+        <strong class="help-metric help-green">
+          +3.0
+        </strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Minimum required improvement
+        </span>
+
+        <strong>+2.5 PPR</strong>
+      </div>
+
+    </div>
+
+    <h3>How improvements are selected</h3>
+
+    <p>
+      The optimizer evaluates eligible
+      starter-to-bench changes and selects
+      the largest qualifying projected-points
+      improvement first.
+    </p>
+
+    <p>
+      It then evaluates the remaining lineup
+      positions and available bench players,
+      repeating the process until no additional
+      qualifying improvements are identified.
+    </p>
+
+    <p>
+      A bench player cannot be recommended
+      for multiple starting positions, and
+      a starting position that has already
+      received a replacement recommendation
+      is not changed again by this process.
+    </p>
+
+    <p class="help-note">
+      Projections are estimates, not guarantees.
+      Command Center uses generic PPR scoring
+      rather than individual league scoring.
+      Improvements are selected sequentially,
+      rather than by evaluating every possible
+      lineup combination.
+    </p>
+  </section>
+
+  <!-- FLEX OPTIMIZATION -->
+
+  <section class="help-card">
+    <h2>🔄 FLEX &amp; SUPER FLEX Optimization</h2>
+
+    <p>
+      An important part of fantasy football
+      lineup management is preserving flexibility
+      for players whose NFL games occur later
+      in the week.
+    </p>
+
+    <p>
+      Command Center identifies opportunities
+      to move later-playing starters into
+      flexible roster positions while moving
+      earlier-playing starters into eligible
+      fixed positions.
+    </p>
+
+    <p>
+      These recommendations preserve your
+      preferred starting players while
+      potentially expanding your replacement
+      options if a later-playing starter
+      becomes unavailable.
+    </p>
+
+    <div class="help-comparison">
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Original lineup
+        </div>
+
+        <div class="help-slot">
+          <div class="help-slot-name">WR</div>
+
+          <div class="help-example-player">
+            George Pickens
+          </div>
+
+          <div class="help-note">
+            Monday 7:15 PM
+          </div>
+        </div>
+
+        <div class="help-slot">
+          <div class="help-slot-name">FLEX</div>
+
+          <div class="help-example-player">
+            Jalen Coker
+          </div>
+
+          <div class="help-note">
+            Sunday 3:25 PM
+          </div>
+        </div>
+      </div>
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Optimized lineup
+        </div>
+
+        <div class="help-slot">
+          <div class="help-slot-name">WR</div>
+
+          <div class="help-example-player">
+            Jalen Coker
+          </div>
+
+          <div class="help-note">
+            Sunday 3:25 PM
+          </div>
+        </div>
+
+        <div class="help-slot">
+          <div class="help-slot-name">FLEX</div>
+
+          <div class="help-example-player help-purple">
+            George Pickens
+          </div>
+
+          <div class="help-note">
+            Monday 7:15 PM
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="help-result">
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Starting players changed
+        </span>
+
+        <strong>0</strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Projected points changed by swap
+        </span>
+
+        <strong>0.0 PPR</strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Later-game flexibility
+        </span>
+
+        <strong class="help-green">
+          Improved
+        </strong>
+      </div>
+
+    </div>
+
+    <h3>Why this matters</h3>
+
+    <p>
+      If George Pickens remains in the WR slot
+      and becomes unavailable before Monday's
+      game, you may be limited to replacing
+      him with another eligible wide receiver.
+    </p>
+
+    <p>
+      Moving him into FLEX beforehand allows
+      you to consider eligible running backs,
+      wide receivers and tight ends whose
+      games have not yet started.
+    </p>
+
+    <p>
+      The optimizer prefers the largest
+      positive kickoff-time difference among
+      eligible swaps for each flexible slot.
+    </p>
+
+    <p>
+      Both players must be eligible for their
+      proposed new positions, have upcoming
+      games and not have recognized
+      high-priority availability concerns.
+    </p>
+
+    <p class="help-note">
+      FLEX optimization preserves lineup
+      flexibility. It does not guarantee that
+      a suitable replacement will be available
+      later. Players already involved in other
+      recommended changes are protected from
+      conflicting FLEX movements.
+    </p>
+  </section>
+
+  <!-- POSITION ELIGIBILITY -->
+
+  <section class="help-card">
+    <h2>⚙️ League-Specific Position Eligibility</h2>
+
+    <p>
+      Command Center evaluates each league's
+      configured starting positions and each
+      player's available fantasy position
+      eligibility.
+    </p>
+
+    <div class="help-result-row">
+      <strong>FLEX</strong>
+      <span class="help-muted">
+        RB / WR / TE
+      </span>
+    </div>
+
+    <div class="help-result-row">
+      <strong>SUPER FLEX</strong>
+      <span class="help-muted">
+        QB / RB / WR / TE
+      </span>
+    </div>
+
+    <div class="help-result-row">
+      <strong>REC FLEX</strong>
+      <span class="help-muted">
+        WR / TE
+      </span>
+    </div>
+
+    <div class="help-result-row">
+      <strong>WRRB FLEX</strong>
+      <span class="help-muted">
+        WR / RB
+      </span>
+    </div>
+
+    <p>
+      Fixed roster positions require matching
+      player eligibility. Players with multiple
+      eligible fantasy positions can qualify
+      for additional lineup opportunities.
+    </p>
+
+    <p class="help-note">
+      FLEX aliases such as WRT and WRTQ
+      are supported. Final lineup eligibility
+      must always be confirmed in Sleeper.
+    </p>
+  </section>
+
+  <!-- QUESTIONABLE PLAYERS -->
+
+  <section class="help-card">
+    <h2>🟠 Questionable Player Monitoring</h2>
+
+    <p>
+      Questionable players require additional
+      attention, but an uncertain injury
+      designation does not necessarily mean
+      that a player should be removed from
+      your starting lineup.
+    </p>
+
+    <p>
+      Command Center identifies questionable
+      starters and highlights their availability
+      concerns.
+    </p>
+
+    <div class="help-example-panel">
+
+      <div class="help-example-player help-yellow">
+        Questionable Starter
+      </div>
+
+      <p class="help-yellow">
+        QUESTIONABLE · RB
+      </p>
+
+      <div class="help-note">
+        Monitor availability before kickoff.
+      </div>
+
+    </div>
+
+    <p>
+      If a questionable player is already
+      involved in a replacement, projected-points
+      or FLEX recommendation, the injury
+      concern is attached to that recommendation
+      instead of generating another standalone
+      questionable alert.
+    </p>
+
+    <p>
+      Questionable bench players may also
+      qualify for recommendations when they
+      satisfy the other eligibility requirements.
+      Their injury designation is highlighted
+      so you can make an informed decision.
+    </p>
+
+    <p class="help-note">
+      Doubtful players are classified as
+      high-priority availability concerns
+      rather than ordinary questionable alerts.
+    </p>
+
+    <p>
+      For additional protection against
+      questionable or doubtful starters,
+      see the
+      <a class="help-back-link"
+        href="auto-subs.html">
+        Intelligent Auto-Subs Feature Guide.
+      </a>
+    </p>
+  </section>
+
+  <!-- DEDUPLICATION -->
+
+  <section class="help-card">
+    <h2>🧹 Intelligent Deduplication</h2>
+
+    <p>
+      Command Center is designed to provide
+      actionable information without
+      unnecessary duplication.
+    </p>
+
+    <p>
+      When an eligible bye-week replacement
+      has already been recommended, the
+      standalone bye-week availability alert
+      for that starter is suppressed.
+    </p>
+
+    <div class="help-comparison">
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          Before deduplication
+        </div>
+
+        <div class="help-slot">
+          <div class="help-example-player">
+            Noah Gray → TE
+          </div>
+
+          <div style="color:var(--red)">
+            REPLACE
+          </div>
+
+          <div class="help-note">
+            Replace Tyler Warren (BYE WEEK).
+          </div>
+        </div>
+
+        <div class="help-slot">
+          <div class="help-example-player">
+            <s>Tyler Warren</s>
+          </div>
+
+          <div style="color:var(--red)">
+            ALERT
+          </div>
+
+          <div class="help-note">
+            BYE WEEK · TE
+          </div>
+        </div>
+
+        <p class="help-example-label">
+          Total suggestions
+        </p>
+
+        <div class="help-metric">2</div>
+      </div>
+
+      <div class="help-example-panel">
+        <div class="help-example-label">
+          After deduplication
+        </div>
+
+        <div class="help-slot">
+          <div class="help-example-player">
+            Noah Gray → TE
+          </div>
+
+          <div style="color:var(--red)">
+            REPLACE
+          </div>
+
+          <div class="help-note">
+            Replace Tyler Warren (BYE WEEK).
+          </div>
+        </div>
+
+        <p class="help-green">
+          Redundant alert removed.
+        </p>
+
+        <p class="help-example-label">
+          Total suggestions
+        </p>
+
+        <div class="help-metric help-green">
+          1
+        </div>
+      </div>
+
+    </div>
+
+    <p class="help-green">
+      ✓ One problem, one actionable suggestion.
+    </p>
+
+    <p>
+      If no eligible replacement exists,
+      the original availability alert
+      remains visible.
+    </p>
+
+    <p>
+      Each league is evaluated independently
+      using unique player IDs. A replacement
+      recommendation in one league will not
+      suppress an unresolved availability
+      alert in another league.
+    </p>
+
+    <p>
+      Suggestion counts and category totals
+      automatically reflect the deduplicated
+      results.
+    </p>
+  </section>
+
+  <!-- PROCESSING ORDER -->
+
+  <section class="help-card">
+    <h2>🧠 Recommendation Processing Order</h2>
+
+    <p>
+      Lineup Suggestions are generated in
+      a deliberate sequence so that urgent
+      availability concerns are addressed
+      before ordinary lineup improvements.
+    </p>
+
+    <div class="help-example-panel">
+
+      <div class="help-slot">
+        <div class="help-slot-name">Step 1</div>
+
+        <div class="help-example-player"
+          style="color:var(--red)">
+          Bye-week replacements
+        </div>
+
+        <div class="help-note">
+          Fill unavailable starting positions.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-slot-name">Step 2</div>
+
+        <div class="help-example-player help-green">
+          Projected-points improvements
+        </div>
+
+        <div class="help-note">
+          Identify qualifying gains of at
+          least 2.5 PPR.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-slot-name">Step 3</div>
+
+        <div class="help-example-player help-purple">
+          FLEX optimization
+        </div>
+
+        <div class="help-note">
+          Preserve flexibility for later games.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-slot-name">Step 4</div>
+
+        <div class="help-example-player help-yellow">
+          Remaining availability warnings
+        </div>
+
+        <div class="help-note">
+          Highlight unresolved availability
+          concerns and questionable players.
+        </div>
+      </div>
+
+    </div>
+
+    <p>
+      Each recommended change is tracked
+      internally to reduce conflicting
+      movements and prevent reuse of the
+      same bench player.
+    </p>
+
+    <p class="help-note">
+      These calculations use a temporary
+      representation of your lineup.
+      Command Center does not modify your
+      actual Sleeper roster.
+    </p>
+  </section>
+
+  <!-- LEAGUE PRIORITIZATION -->
+
+  <section class="help-card">
+    <h2>📋 Intelligent League Prioritization</h2>
+
+    <p>
+      When managing multiple fantasy leagues,
+      knowing which team requires attention
+      first can be just as valuable as the
+      recommendations themselves.
+    </p>
+
+    <p>
+      Command Center sorts league cards using
+      the following priority order:
+    </p>
+
+    <ol>
+      <li>
+        <strong style="color:var(--red)">
+          Bye / Injury
+        </strong>
+        — Most availability-related
+        suggestions first.
+      </li>
+
+      <li>
+        <strong class="help-yellow">
+          FLEX
+        </strong>
+        — Most lineup flexibility
+        opportunities first.
+      </li>
+
+      <li>
+        <strong class="help-yellow">
+          Projected Points
+        </strong>
+        — Most qualifying scoring
+        improvements first.
+      </li>
+
+      <li>
+        <strong class="help-yellow">
+          Questionable
+        </strong>
+        — Most standalone questionable
+        alerts first.
+      </li>
+
+      <li>
+        <strong>League Standing</strong>
+        — Better-ranked teams first
+        when suggestion counts are tied.
+      </li>
+
+      <li>
+        <strong>League Name</strong>
+        — Alphabetical final tiebreaker.
+      </li>
+    </ol>
+
+    <p>
+      Each criterion is evaluated only when
+      the previous criterion is tied.
+    </p>
+
+    <p class="help-note">
+      League ordering is based on category
+      counts rather than total projected
+      scoring gains. Only leagues with at
+      least one suggestion are displayed.
+    </p>
+  </section>
+
+  <!-- SAFEGUARDS -->
+
+  <section class="help-card">
+    <h2>🛡️ Recommendation Safeguards</h2>
+
+    <p>
+      Command Center applies several
+      safeguards to help ensure lineup
+      suggestions remain relevant and
+      actionable.
+    </p>
+
+    <ul>
+      <li>
+        <strong>Current Roster only:</strong>
+        Historical roster views do not
+        generate current-week suggestions.
+      </li>
+
+      <li>
+        <strong>Current NFL data:</strong>
+        Recommendations require current-week
+        data readiness and an available
+        player database.
+      </li>
+
+      <li>
+        <strong>Best Ball excluded:</strong>
+        Leagues that do not require manual
+        starting lineup management are
+        excluded.
+      </li>
+
+      <li>
+        <strong>Bench eligibility:</strong>
+        Current starters, injured reserve
+        players and taxi squad players
+        are excluded from the available
+        replacement pool.
+      </li>
+
+      <li>
+        <strong>Kickoff protection:</strong>
+        Projected-points and FLEX changes
+        require upcoming games. Replacement
+        bench players must also have
+        upcoming games.
+      </li>
+
+      <li>
+        <strong>Schedule awareness:</strong>
+        Bye-week status and game timing
+        are evaluated using current-week
+        NFL information.
+      </li>
+
+      <li>
+        <strong>Availability alerts:</strong>
+        Standalone warnings exclude players
+        whose games are locked or whose
+        timing is unknown.
+      </li>
+
+      <li>
+        <strong>Duplicate prevention:</strong>
+        Bench players cannot be assigned
+        to multiple recommended changes.
+      </li>
+
+      <li>
+        <strong>Conflicting movements:</strong>
+        Starting positions already changed
+        by replacement or scoring
+        recommendations are excluded
+        from later FLEX movements.
+      </li>
+    </ul>
+
+    <p class="help-note">
+      These safeguards do not replicate every
+      possible Sleeper roster restriction.
+      Unrecognized injury designations may
+      require additional manual review.
+      Always confirm final eligibility
+      before making lineup changes.
+    </p>
+  </section>
+
+  <!-- DASHBOARD -->
+
+  <section class="help-card">
+    <h2>📱 Actionable Dashboard</h2>
+
+    <p>
+      Each league card provides a compact
+      overview of your team's performance
+      and recommended lineup decisions.
+    </p>
+
+    <ul>
+      <li>League name and team record.</li>
+
+      <li>Estimated league standing.</li>
+
+      <li>Points For ranking.</li>
+
+      <li>
+        Reverse Max PF ranking for
+        applicable dynasty leagues.
+      </li>
+
+      <li>Total lineup suggestions.</li>
+
+      <li>
+        Individual suggestion counts for
+        Bye / Injury, Questionable,
+        FLEX and Projected Points.
+      </li>
+
+      <li>
+        Player names, proposed roster
+        positions and recommended actions.
+      </li>
+
+      <li>
+        Projected PPR points, potential
+        scoring gains and relevant
+        game times.
+      </li>
+    </ul>
+
+    <h3>Understanding recommendation labels</h3>
+
+    <div class="help-slot">
+      <strong style="color:var(--red)">
+        REPLACE
+      </strong>
+
+      <div class="help-note">
+        An eligible replacement has been
+        identified for a bye-week starter.
+      </div>
+    </div>
+
+    <div class="help-slot">
+      <strong style="color:var(--red)">
+        ALERT
+      </strong>
+
+      <div class="help-note">
+        An availability concern requires
+        your attention.
+      </div>
+    </div>
+
+    <div class="help-slot">
+      <strong class="help-yellow">
+        QUESTIONABLE
+      </strong>
+
+      <div class="help-note">
+        Monitor the player's injury status
+        before kickoff.
+      </div>
+    </div>
+
+    <div class="help-slot">
+      <strong class="help-yellow">
+        FLEX
+      </strong>
+
+      <div class="help-note">
+        Rearrange existing starters to
+        preserve later-game flexibility.
+      </div>
+    </div>
+
+    <div class="help-slot">
+      <strong class="help-yellow">
+        POINTS
+      </strong>
+
+      <div class="help-note">
+        A qualifying projected-points
+        improvement has been identified.
+      </div>
+    </div>
+
+    <div class="help-slot">
+      <strong class="help-yellow">Q</strong>
+
+      <div class="help-note">
+        A player involved in the recommendation
+        has a questionable injury designation.
+      </div>
+    </div>
+
+  </section>
+
+  <!-- REAL WORLD EXAMPLE -->
+
+  <section class="help-card">
+    <h2>🧪 Real-World Validation</h2>
+
+    <p class="help-note">
+      Week 13, 2026 · Live testing
+    </p>
+
+    <p>
+      During live testing, Command Center
+      identified multiple lineup improvements
+      within a single dynasty league.
+    </p>
+
+    <div class="help-example-panel">
+
+      <div class="help-slot">
+        <div class="help-example-player">
+          Noah Gray → TE
+        </div>
+
+        <div style="color:var(--red)">
+          REPLACE
+        </div>
+
+        <div class="help-note">
+          Replace Tyler Warren (BYE WEEK).
+          Projected 3.7 PPR.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player">
+          Keon Coleman → FLEX
+        </div>
+
+        <div style="color:var(--red)">
+          REPLACE
+        </div>
+
+        <div class="help-note">
+          Replace Michael Mayer (BYE WEEK).
+          Projected 8.0 PPR.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player">
+          Cam Ward → QB
+        </div>
+
+        <div class="help-yellow">
+          POINTS
+        </div>
+
+        <div class="help-note">
+          Bench Matthew Stafford.
+          15.9 vs 12.9 PPR.
+        </div>
+
+        <div class="help-green">
+          +3.0 projected PPR
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player">
+          George Pickens → FLEX
+        </div>
+
+        <div class="help-yellow">
+          FLEX
+        </div>
+
+        <div class="help-note">
+          Swap with Jalen Coker in WR.
+          Preserve Monday-night flexibility.
+        </div>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player">
+          Derrick Henry
+        </div>
+
+        <div style="color:var(--red)">
+          ALERT
+        </div>
+
+        <div class="help-note">
+          BYE WEEK · RB.
+          No eligible replacement identified.
+        </div>
+      </div>
+
+    </div>
+
+    <div class="help-result">
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Original suggestion count
+        </span>
+
+        <strong>7</strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Optimized suggestion count
+        </span>
+
+        <strong class="help-green">5</strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Redundant suggestions removed
+        </span>
+
+        <strong class="help-green">2</strong>
+      </div>
+
+      <div class="help-result-row">
+        <span class="help-muted">
+          Reduction in displayed suggestions
+        </span>
+
+        <strong class="help-metric help-green">
+          28.6%
+        </strong>
+      </div>
+
+    </div>
+
+    <p class="help-green">
+      ✓ All actionable recommendations preserved.
+    </p>
+
+    <h3>Broader validation</h3>
+
+    <div class="help-result-row">
+      <span class="help-muted">
+        Leagues evaluated
+      </span>
+
+      <strong>26</strong>
+    </div>
+
+    <div class="help-result-row">
+      <span class="help-muted">
+        Bye-week replacement recommendations
+      </span>
+
+      <strong>15</strong>
+    </div>
+
+    <div class="help-result-row">
+      <span class="help-muted">
+        Remaining duplicate bye alerts detected
+      </span>
+
+      <strong class="help-green">0</strong>
+    </div>
+
+    <p class="help-note">
+      These are historical testing examples,
+      not current player recommendations.
+      Projected scoring improvements are
+      estimates and do not represent
+      guaranteed fantasy points.
+    </p>
+  </section>
+
+  <!-- LINEUP SUGGESTIONS VS AUTO-SUBS -->
+
+  <section class="help-card">
+    <h2>🔗 Lineup Suggestions &amp; Auto-Subs</h2>
+
+    <p>
+      These two features work toward the
+      same objective but serve different
+      lineup management purposes.
+    </p>
+
+    <div class="help-comparison">
+
+      <div class="help-example-panel">
+        <div class="help-example-player help-purple">
+          Lineup Suggestions
+        </div>
+
+        <ul>
+          <li>Replace bye-week starters.</li>
+
+          <li>Improve projected scoring.</li>
+
+          <li>Preserve lineup flexibility.</li>
+
+          <li>Identify availability concerns.</li>
+        </ul>
+      </div>
+
+      <div class="help-example-panel">
+        <div class="help-example-player help-green">
+          Intelligent Auto-Subs
+        </div>
+
+        <ul>
+          <li>Protect questionable or doubtful starters.</li>
+
+          <li>Identify eligible contingency replacements.</li>
+
+          <li>Prioritize inconvenient kickoff windows.</li>
+
+          <li>Optimize substitute eligibility.</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <p>
+      Lineup Suggestions help you decide
+      which lineup changes to make now.
+      Auto-Subs help you protect preferred
+      starters against potential future
+      unavailability.
+    </p>
+
+    <p>
+      Both features are advisory. Review
+      their recommendations together before
+      completing your lineup changes in
+      Sleeper.
+    </p>
+
+    <a class="help-back-link"
+      href="auto-subs.html">
+      Read the Intelligent Auto-Subs Feature Guide →
+    </a>
+  </section>
+
+  <!-- OBJECTIVE -->
+
+  <section class="help-objective">
+    <h2>🎯 The Objective</h2>
+
+    <p class="help-green">
+      Maximize potential fantasy points.
+    </p>
+
+    <p class="help-purple">
+      Minimize unnecessary lineup management.
+    </p>
+
+    <p>
+      Provide actionable information.
+    </p>
+  </section>
+
+  <p>
+    Command Center does the analysis so
+    you can spend less time searching
+    across your leagues and more time
+    making meaningful lineup decisions.
+  </p>
+
+  <!-- LIMITATIONS -->
+
+  <section class="help-limitations">
+    <strong>Important information</strong>
+
+    <ul>
+      <li>
+        Recommendations are advisory and
+        must be completed manually in Sleeper.
+      </li>
+
+      <li>
+        Projections currently use generic
+        PPR scoring rather than individual
+        league scoring.
+      </li>
+
+      <li>
+        Dedicated availability replacement
+        selection currently applies to
+        bye-week starters.
+      </li>
+
+      <li>
+        Injury alerts depend on recognized
+        player injury designations.
+      </li>
+
+      <li>
+        Recommendations are selected
+        sequentially and do not guarantee
+        a globally optimal lineup.
+      </li>
+
+      <li>
+        FLEX optimization preserves
+        positional flexibility but cannot
+        guarantee that a later replacement
+        will be available.
+      </li>
+
+      <li>
+        Lineup Suggestions and Auto-Subs
+        are evaluated separately.
+        Review both before making changes.
+      </li>
+
+      <li>
+        League standings are estimated.
+      </li>
+
+      <li>
+        Recommendations depend on available
+        player, roster, schedule and
+        projection data.
+      </li>
+    </ul>
+
+    <p>
+      Always confirm final lineup eligibility
+      and player availability in Sleeper.
+    </p>
+  </section>
+
+  <footer class="help-footer">
+    Sleeper Command Center
+    · Lineup Suggestions Feature Guide
+  </footer>
+
+</main>
+
+</body>
+</html>
