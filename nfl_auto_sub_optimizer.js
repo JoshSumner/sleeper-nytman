@@ -64,10 +64,24 @@
       if (seenStarters.has(starterId)) continue;
       seenStarters.add(starterId);
 
+      
       const starterStatus = status(starter.player.injury);
+
+      // Auto-Subs are intended for uncertain availability.
+      // Healthy starters and known unavailable players
+      // do not require Auto-Sub recommendations.
+      if (
+        !["questionable", "doubtful"].includes(
+          starterStatus
+        )
+      ) {
+        continue;
+      }
+
       const weight = RISK_WEIGHTS[starterStatus];
 
       if (!weight) continue;
+
 
       const options = [];
 
