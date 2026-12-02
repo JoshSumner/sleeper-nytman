@@ -3326,9 +3326,11 @@ function renderAutoSubs() {
     currentProjections.size > 0;
 
 
+  
   status.textContent = dataReady
-    ? "Provisional Auto-Sub suggestions · Generic PPR projections."
+    ? "Provisional Auto-Sub suggestions · Generic PPR projections. Existing assignments unverified."
     : "Recommendations unavailable until current NFL data is verified.";
+
 
   for (const league of enabled) {
     const row = append(
