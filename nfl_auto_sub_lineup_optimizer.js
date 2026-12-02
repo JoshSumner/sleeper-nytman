@@ -138,9 +138,128 @@
     return results;
   }
 
+  // Generate combined lineup alternatives using
+  // multiple non-conflicting legal swaps.
+  function generateCombinedLineups({
+    starters,
+    isEligible,
+    canMove,
+    maxSwaps = 3
+  }) {
+    if (
+      !Array.isArray(starters) ||
+      typeof isEligible !== "function" ||
+      typeof canMove !== "function" ||
+      !Number.isInteger(maxSwaps) ||
+      maxSwaps < 1 ||
+      maxSwaps > 3
+    ) {
+      return [];
+    }
+
+    const swaps = generateLineupSwaps({
+      starters,
+      isEligible,
+      canMove
+    });
+
+    const results = [];
+    const seen = new Set();
+
+    function lineupKey(lineup) {
+      return JSON.stringify(
+        lineup.map(s => String(s.id))
+      );
+    }
+
+    seen.add(lineupKey(starters));
+
+    function search(
+      startIndex,
+      lineup,
+      moves,
+      usedIndexes,
+      swapCount
+    ) {
+      if (swapCount >= maxSwaps) return;
+
+      for (
+        let i = startIndex;
+        i < swaps.length;
+        i++
+      ) {
+        const swap = swaps[i];
+
+        const indexes = swap.moves.map(
+          move => move.fromIndex
+        );
+
+        if (
+          indexes.some(index =>
+            usedIndexes.has(index)
+          )
+        ) {
+          continue;
+        }
+
+        const nextLineup = lineup.map(
+          starter => ({ ...starter })
+        );
+
+        for (const index of indexes) {
+          nextLineup[index] = {
+            ...swap.lineup[index]
+          };
+        }
+
+        const nextMoves = [
+          ...moves,
+          ...swap.moves
+        ];
+
+        const key = lineupKey(nextLineup);
+
+        if (seen.has(key)) continue;
+
+        seen.add(key);
+
+        results.push({
+          lineup: nextLineup,
+          moves: nextMoves,
+          swapCount: swapCount + 1
+        });
+
+        search(
+          i + 1,
+          nextLineup,
+          nextMoves,
+          new Set([
+            ...usedIndexes,
+            ...indexes
+          ]),
+          swapCount + 1
+        );
+      }
+    }
+
+    search(
+      0,
+      starters,
+      [],
+      new Set(),
+      0
+    );
+
+    return results;
+  }
+
+
+  
   const api = {
-    generateLineupSwaps
+    generateLineupSwaps,
+    generateCombinedLineups
   };
+
 
   if (
     typeof module !== "undefined" &&
