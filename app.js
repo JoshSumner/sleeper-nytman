@@ -1783,10 +1783,9 @@ async function loadSelectedSchedule(version) {
     selectedSchedule = games;
     selectedScheduleWeek = week;
 
-    text("scheduleStatus",
-      `Week ${week}: ${games.size/2} games loaded.`
+        text("scheduleStatus",
+      `Week ${week}: ${games.size/2} NFL games retrieved.`
     );
-
   } catch(error) {
     if (version !== historyVersion) return;
 
@@ -1860,10 +1859,15 @@ async function loadScores(version) {
 
   $("refreshScores").disabled = true;
 
-  text("scoreStatus",
-    `Loading Week ${week} matchups...`
+    text("scoreStatus",
+    `Retrieving Week ${week} fantasy scores and weekly rosters...`
   );
-  text("scoreUpdated","Scores not yet refreshed.");
+
+  text("scoreUpdated",
+    "Fantasy data retrieval in progress."
+  );
+
+  renderWeeklyFantasyData();
 
   try {
     const results = await Promise.allSettled(
@@ -1913,13 +1917,23 @@ async function loadScores(version) {
     weeklyData = next;
     scoreWeek = week;
 
+        const missing = items.length - next.size;
+
     text("scoreStatus",
       `Week ${week}: ${next.size} of ` +
-      `${items.length} weekly rosters loaded.`
+      `${items.length} weekly league records available.` +
+      (
+        missing > 0
+          ? ` ${missing} unavailable.`
+          : ""
+      )
     );
 
     text("scoreUpdated",
-      `Last refreshed: ${new Date().toLocaleString()}`
+      next.size > 0
+        ? "Fantasy data last retrieved: " +
+          new Date().toLocaleString()
+        : "No usable fantasy data retrieved."
     );
 
   } catch(error) {
@@ -2557,7 +2571,17 @@ function resetDashboard() {
   ]) {
     text(`count${type}`,"(—)");
   }
+  $("refreshScores").disabled = false;
 
+  text("scoreStatus",
+    "Load your leagues to retrieve fantasy scores and weekly rosters."
+  );
+
+  text("scoreUpdated",
+    "Fantasy data not yet retrieved."
+  );
+
+  renderWeeklyFantasyData();
   // A new load starts with the Questionable card closed.
   $("questionableSection").open = false;
 
