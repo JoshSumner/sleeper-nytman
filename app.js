@@ -1800,11 +1800,90 @@ function renderCurrentRosterCoverage() {
     );
   }
 
+  
+  const failedLeagues = leagueData.filter(
+    item => item.failed
+  );
+
+  const missingRosters = expected.filter(
+    item =>
+      !item.failed &&
+      (
+        !item.myRoster ||
+        !Array.isArray(item.myRoster.players) ||
+        !Array.isArray(item.myRoster.starters)
+      )
+  );
+
+  function renderUnavailableLeagues(
+    heading,
+    affected,
+    getReason
+  ) {
+    if (!affected.length) return;
+
+    append(
+      container,
+      "div",
+      `${heading} · ${affected.length} ` +
+        `${affected.length === 1 ? "league" : "leagues"}`,
+      "weekly-data-missing-heading yellow"
+    );
+
+    const sorted = [...affected].sort((a, b) =>
+      (a.league?.name || "").localeCompare(
+        b.league?.name || ""
+      )
+    );
+
+    for (const item of sorted) {
+      const row = append(
+        container,
+        "div",
+        "",
+        "weekly-data-missing-league"
+      );
+
+      append(
+        row,
+        "strong",
+        item.league?.name || "Unnamed league",
+        "yellow"
+      );
+
+      append(
+        row,
+        "p",
+        getReason(item),
+        "status"
+      );
+    }
+  }
+
+  renderUnavailableLeagues(
+    "League retrieval failures",
+    failedLeagues,
+    () =>
+      "League roster request failed. " +
+      "Use Load My Leagues to retry."
+  );
+
+  renderUnavailableLeagues(
+    "Unavailable current rosters",
+    missingRosters,
+    item =>
+      !item.myRoster
+        ? "No matching roster was identified."
+        : "Current player or starting lineup " +
+          "records are unavailable."
+  );
+
   if (portfolioLastLoaded) {
     retrieved.textContent =
       "Current rosters last retrieved: " +
       portfolioLastLoaded.toLocaleString();
   }
+
 }
 
 function renderWeeklyFantasyData() {
