@@ -3232,6 +3232,81 @@ status.textContent =
 
 
 
+function formatAutoSubTime(value) {
+  if (value == null || value === "") return "—";
+
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "—";
+  }
+
+  return date.toLocaleString("en-US", {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+}
+
+function autoSubGameDetails(playerId) {
+  const player = playerInfo(playerId);
+
+  const game = currentSchedule.get(
+    player?.team
+  );
+
+  if (!game?.date) {
+    return "Game unavailable";
+  }
+
+  const opponent = game.opponent
+    ? `${game.home === true
+        ? "vs"
+        : game.home === false
+        ? "@"
+        : ""} ${game.opponent}`.trim()
+    : "Opponent TBD";
+
+  return `${opponent} · ` +
+    formatAutoSubTime(game.date);
+}
+
+function autoSubRuleSummary(settings) {
+  const max = settings?.max_subs;
+  const timeRule =
+    settings?.sub_start_time_eligibility;
+  const activeRule =
+    settings?.sub_lock_if_starter_active;
+
+  const count = Number(max);
+
+  const limit =
+    max != null &&
+    max !== "" &&
+    Number.isInteger(count) &&
+    count > 0
+      ? `${count} Auto-Sub${count === 1 ? "" : "s"}`
+      : "Limit unverified";
+
+  const timing =
+    timeRule === 0 || timeRule === "0"
+      ? "Earlier subs allowed"
+      : timeRule === 1 || timeRule === "1"
+      ? "No earlier subs"
+      : "Timing rule unverified";
+
+  const active =
+    activeRule === 0 || activeRule === "0"
+      ? "Active lock off"
+      : activeRule === 1 || activeRule === "1"
+      ? "Active lock on"
+      : "Active lock unverified";
+
+  return `${limit} · ${timing} · ${active}`;
+}
+
+
 
 
 function renderAutoSubs() {
@@ -3350,9 +3425,11 @@ function renderAutoSubs() {
 
 
   
+  
   status.textContent = dataReady
-    ? "Provisional Auto-Sub suggestions · Generic PPR projections. Existing assignments unverified."
+    ? "All times local. Generic PPR projections. Existing assignments unverified. Confirm in Sleeper."
     : "Recommendations unavailable until current NFL data is verified.";
+
 
 
   for (const league of enabled) {
@@ -3360,15 +3437,50 @@ function renderAutoSubs() {
       list, "div", "", "auto-sub-league"
     );
 
-    append(row, "strong", league.leagueName);
+    
+    const leagueItem = items.find(entry =>
+      String(entry.league?.league_id) ===
+      String(league.leagueId)
+    );
+
+    const leagueHeader = append(
+      row, "div", "", "auto-sub-league-header"
+    );
+
+    append(
+      leagueHeader, "strong",
+      league.leagueName
+    );
+
+    if (leagueItem?.myRoster) {
+      const ranks = leagueRanks(leagueItem);
+
+      const standing = append(
+        leagueHeader, "div", "",
+        "auto-sub-league-standing"
+      );
+
+      append(
+        standing, "span",
+        ranks.record || "—",
+        "status"
+      );
+
+      append(
+        standing, "span",
+        ordinal(ranks.standing),
+        `auto-sub-league-place ${portfolioRankColor(ranks.standing)}`
+      );
+    }
 
     append(
       row, "div",
-      `${league.maxSubs} maximum Auto-Sub ` +
-      `${league.maxSubs === 1
-        ? "pairing" : "pairings"}`,
-      "status"
+      autoSubRuleSummary(
+        leagueItem?.league?.settings
+      ),
+      "status auto-sub-league-rules"
     );
+
 
     if (!dataReady) {
       append(
@@ -3605,36 +3717,70 @@ function renderAutoSubs() {
           row, "div", "", "auto-sub-suggestion"
         );
 
+        
+        const starterLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
+        );
+
+        const injuryLabel =
+          pairing.starterStatus === "doubtful"
+            ? "D" : "Q";
+
         append(
-          detail, "div",
-          `Protect: ${pairing.starterName} ` +
-          `(${pairing.starterStatus})`
+          starterLine, "span",
+          `${pairing.starterName} · ${injuryLabel}`,
+          "auto-sub-starter-name"
         );
 
         append(
-          detail, "div",
-          `Substitute: ${pairing.substituteName}`
+          starterLine, "span",
+          autoSubGameDetails(pairing.starterId),
+          "status auto-sub-game-details"
+        );
+
+        const substituteLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
         );
 
         append(
-          detail, "div",
-          `Projected PPR: ` +
-          `${pairing.projectedPPR.toFixed(2)}`,
-          "status"
+          substituteLine, "span",
+          `→ ${pairing.substituteName}`,
+          "auto-sub-substitute-name"
         );
 
         append(
-          detail, "div",
-          `Pairing deadline: ` +
-          new Date(pairing.deadline).toLocaleString(),
-          "status"
+          substituteLine, "span",
+          autoSubGameDetails(pairing.substituteId),
+          "status auto-sub-game-details"
         );
 
         append(
-          detail, "div",
-          "Provisional suggestion — confirm in Sleeper.",
-          "status"
+          substituteLine, "strong",
+          pairing.projectedPPR.toFixed(2),
+          "auto-sub-player-projection"
         );
+
+        if (pairing.directBackup) {
+          append(
+            detail, "div",
+            "Potential direct backup",
+            "status auto-sub-backup-note"
+          );
+        }
+
+      
+
+        
+        append(
+          detail, "div",
+          `Deadline: ${formatAutoSubTime(pairing.deadline)}`,
+          "status auto-sub-deadline"
+        );
+
+
+       
       }
     } catch (error) {
       console.warn(
