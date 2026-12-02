@@ -1523,7 +1523,10 @@ function renderNFLWeekSelection() {
 }
 
 
-function syncDefaultNFLWeek() {
+
+function syncDefaultNFLWeek(
+  { allowBackward = false } = {}
+) {
   if (manualWeekSelection) return false;
 
   const resolvedWeek = resolveDefaultNFLWeek(
@@ -1539,9 +1542,8 @@ function syncDefaultNFLWeek() {
 
   const previousWeek = Number(selector.value);
 
-  // Never move an automatic selection backward
-  // because of temporarily unavailable data.
   if (
+    !allowBackward &&
     hasSelectedNFLWeek() &&
     resolvedWeek < previousWeek
   ) {
@@ -1558,6 +1560,7 @@ function syncDefaultNFLWeek() {
 
   return selector.value === nextWeek;
 }
+
 
 
 
@@ -5812,21 +5815,46 @@ $("gameWeek").addEventListener("change",() => {
 });
 
 
+
 $("returnToCurrentWeek")?.addEventListener(
   "click", async () => {
-    manualWeekSelection = false;
-
     const button = $("returnToCurrentWeek");
+
+    if (button?.disabled) return;
 
     if (button) button.disabled = true;
 
     try {
-      await initializeNFLWeek();
+      await refreshCurrentWeek();
+
+      const resolvedWeek = resolveDefaultNFLWeek(
+        currentNFLWeek,
+        currentSchedule
+      );
+
+      if (resolvedWeek === null) return;
+
+      manualWeekSelection = false;
+
+      syncDefaultNFLWeek({
+        allowBackward: true
+      });
+
+      if (!hasSelectedNFLWeek()) return;
+
+      if (loadedUsername) {
+        await refreshHistoricalData();
+      } else {
+        const version = ++historyVersion;
+        await loadSelectedSchedule(version);
+      }
+
     } finally {
       renderNFLWeekSelection();
     }
   }
 );
+
 
 $("refreshSchedule").addEventListener(
   "click", async () => {
@@ -5999,11 +6027,11 @@ const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
 
 let nflWeekCheckInProgress = false;
 
+
 async function checkNFLWeekRollover() {
   if (
     document.hidden ||
-    nflWeekCheckInProgress ||
-    manualWeekSelection
+    nflWeekCheckInProgress
   ) {
     return false;
   }
@@ -6033,12 +6061,9 @@ async function checkNFLWeekRollover() {
 
     const schedule = await fetchSchedule(week);
 
-    // Do not interfere with a newer refresh
-    // or a user's manual week selection.
     if (
       request !== currentVersion ||
       history !== historyVersion ||
-      manualWeekSelection ||
       document.hidden
     ) {
       return false;
@@ -6057,21 +6082,28 @@ async function checkNFLWeekRollover() {
       week !== currentNFLWeek;
 
     const selectionChanged =
+      !manualWeekSelection &&
       resolvedWeek !== null &&
       (
         !hasSelectedNFLWeek() ||
         resolvedWeek > previousWeek
       );
 
+    const needsCurrentData =
+      !currentDataReady;
+
     if (
       !reportingChanged &&
-      !selectionChanged
+      !selectionChanged &&
+      !needsCurrentData
     ) {
       return false;
     }
 
     await refreshCurrentWeek();
 
+    // Manual selection protects historical data,
+    // not current-week intelligence.
     if (
       manualWeekSelection ||
       history !== historyVersion ||
@@ -6109,6 +6141,7 @@ async function checkNFLWeekRollover() {
     nflWeekCheckInProgress = false;
   }
 }
+
 
 setInterval(
   checkNFLWeekRollover,
