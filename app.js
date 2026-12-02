@@ -1493,7 +1493,111 @@ function isEliminatedChoppedRoster(item) {
   );
 }
 
+function renderCurrentRosterCoverage() {
+  const container = $("currentRosterCoverage");
+  const retrieved = $("currentRosterRetrieved");
+
+  if (!container || !retrieved) return;
+
+  container.replaceChildren();
+
+  retrieved.textContent =
+    "Current rosters not yet retrieved.";
+
+  if ($("loadButton")?.disabled) {
+    container.textContent =
+      "Retrieving league and roster data...";
+    return;
+  }
+
+  if (!loadedUsername) {
+    container.textContent =
+      "Load your leagues to check roster availability.";
+    return;
+  }
+
+  const items = selectedLeagues();
+
+  const eliminated = items.filter(
+    isEliminatedChoppedRoster
+  );
+
+  const expected = items.filter(item =>
+    !isEliminatedChoppedRoster(item)
+  );
+
+  const available = expected.filter(item =>
+    !item.failed &&
+    item.myRoster &&
+    Array.isArray(item.myRoster.players) &&
+    Array.isArray(item.myRoster.starters)
+  );
+
+  const successful = leagueData.filter(
+    item => !item.failed
+  ).length;
+
+  function coverageRow(label, value, color = "") {
+    const row = append(
+      container,
+      "div",
+      "",
+      "weekly-data-coverage-row"
+    );
+
+    append(row, "span", label);
+    append(row, "strong", value, color);
+  }
+
+  coverageRow(
+    "Leagues successfully retrieved",
+    `${successful} of ${leagueData.length}`,
+    successful === leagueData.length
+      ? "green"
+      : "yellow"
+  );
+
+  coverageRow(
+    "Leagues included by filters",
+    items.length
+  );
+
+  coverageRow(
+    "Active rosters available",
+    `${available.length} of ${expected.length}`,
+    !expected.length
+      ? ""
+      : available.length === expected.length
+        ? "green"
+        : "yellow"
+  );
+
+  coverageRow(
+    "Eliminated Guillotine teams",
+    eliminated.length
+  );
+
+  if (eliminated.length) {
+    append(
+      container,
+      "p",
+      "Eliminated teams do not count as missing " +
+        "current rosters. Historical records may " +
+        "still be available.",
+      "status"
+    );
+  }
+
+  if (portfolioLastLoaded) {
+    retrieved.textContent =
+      "Current rosters last retrieved: " +
+      portfolioLastLoaded.toLocaleString();
+  }
+}
+
 function renderWeeklyFantasyData() {
+  renderCurrentRosterCoverage();
+
   const summary = $("weeklyFantasyDataSummary");
   const note = $("modeNote");
   const selector = $("gameWeek");
