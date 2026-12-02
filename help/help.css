@@ -1,0 +1,361 @@
+
+/* =========================================
+   SLEEPER COMMAND CENTER
+   Reusable Feature Help System
+   ========================================= */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #101319;
+  --panel: #1b2029;
+  --border: #303642;
+  --text: #f5f6fa;
+  --muted: #a0a7b5;
+  --blue: #8ab4e8;
+  --yellow: #f0c568;
+  --green: #5dd6a0;
+  --purple: #a99bff;
+  --red: #ff7885;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, system-ui,
+    "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.help-container {
+  max-width: 850px;
+  margin: 0 auto;
+  padding: 24px 18px 40px;
+}
+
+/* Command Center branding */
+
+.help-brand {
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.help-brand-name {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.help-brand-label {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.help-back-link {
+  display: inline-block;
+  color: var(--blue);
+  text-decoration: none;
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+.help-back-link:hover {
+  text-decoration: underline;
+}
+
+/* Page introduction */
+
+.help-hero {
+  margin-bottom: 24px;
+}
+
+.help-hero h1 {
+  font-size: clamp(26px, 5vw, 34px);
+  line-height: 1.2;
+  margin: 0 0 12px;
+}
+
+.help-tagline {
+  color: var(--purple);
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.help-hero p {
+  color: var(--muted);
+}
+
+/* Documentation cards */
+
+.help-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.help-card h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0 0 14px;
+}
+
+.help-card h3 {
+  font-size: 15px;
+  margin: 18px 0 8px;
+}
+
+.help-card p {
+  margin: 10px 0;
+}
+
+.help-card ul,
+.help-card ol {
+  padding-left: 22px;
+  margin: 12px 0;
+}
+
+.help-card li {
+  margin-bottom: 8px;
+}
+
+.help-card li:last-child {
+  margin-bottom: 0;
+}
+
+.help-icon {
+  display: inline-block;
+  margin-right: 7px;
+}
+
+/* Shared semantic colors */
+
+.help-green {
+  color: var(--green);
+}
+
+.help-yellow {
+  color: var(--yellow);
+}
+
+.help-purple {
+  color: var(--purple);
+}
+
+.help-muted {
+  color: var(--muted);
+}
+
+.help-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* Priority visualization */
+
+.help-priority-row {
+  margin: 13px 0;
+}
+
+.help-priority-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.help-priority-label span:last-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.help-priority-track {
+  height: 7px;
+  background: var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.help-priority-fill {
+  height: 100%;
+  border-radius: 8px;
+}
+
+.help-priority-highest {
+  width: 100%;
+  background: var(--green);
+}
+
+.help-priority-high {
+  width: 80%;
+  background: var(--green);
+}
+
+.help-priority-moderate {
+  width: 60%;
+  background: var(--blue);
+}
+
+.help-priority-standard {
+  width: 40%;
+  background: var(--yellow);
+}
+
+.help-priority-low {
+  width: 20%;
+  background: var(--muted);
+}
+
+/* Before-and-after comparisons */
+
+.help-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.help-example-panel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.help-example-label {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.help-example-player {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.help-slot {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.help-slot-name {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.help-metric {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.help-result {
+  border-top: 1px solid var(--border);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+
+.help-result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.help-result-row strong {
+  white-space: nowrap;
+}
+
+/* Objective and limitations */
+
+.help-objective {
+  text-align: center;
+  padding: 24px 12px;
+}
+
+.help-objective h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.help-objective p {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 6px 0;
+}
+
+.help-limitations {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.help-footer {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Accessibility */
+
+a:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+/* Mobile formatting */
+
+@media (max-width: 600px) {
+  .help-container {
+    padding: 18px 12px 30px;
+  }
+
+  .help-card {
+    padding: 15px;
+    margin-bottom: 12px;
+  }
+
+  .help-card h2 {
+    font-size: 16px;
+  }
+
+  .help-comparison {
+    gap: 8px;
+  }
+
+  .help-example-panel {
+    padding: 10px;
+    font-size: 13px;
+  }
+
+  .help-metric {
+    font-size: 22px;
+  }
+
+  .help-result-row {
+    flex-wrap: wrap;
+  }
+}
