@@ -1473,6 +1473,57 @@ function resolveDefaultNFLWeek(
 }
 
 
+function renderWeeklyFantasyData() {
+  const summary = $("weeklyFantasyDataSummary");
+  const note = $("modeNote");
+  const selector = $("gameWeek");
+
+  if (!summary || !note || !selector) return;
+
+  const week = Number(selector.value);
+
+  const validWeek =
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18;
+
+  const current = rosterMode === "current";
+
+  const source = current
+    ? "Current Rosters"
+    : "Weekly Rosters";
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const selectionMode = manualWeekSelection
+    ? "Manual"
+    : resolvedWeek === null
+      ? "Unverified"
+      : week !== resolvedWeek
+        ? "Retained selection"
+        : "Automatic";
+
+  summary.textContent =
+    `${validWeek ? `Week ${week}` : "Week unverified"}` +
+    ` · ${source} · ${selectionMode}`;
+
+  const weekLabel = validWeek
+    ? `Week ${week}`
+    : "the selected week";
+
+  note.textContent = current
+    ? "Shows your latest loaded roster assignments " +
+      `with fantasy scores from ${weekLabel}. ` +
+      "Recommended for everyday use."
+    : "Shows roster membership and starting lineups " +
+      `recorded by Sleeper for ${weekLabel}. ` +
+      "Injury designations remain current. " +
+      "Historical IR and Taxi assignments are unavailable.";
+}
+
 
 function renderNFLWeekSelection() {
   const indicator = $("nflCurrentWeekIndicator");
@@ -1518,8 +1569,10 @@ function renderNFLWeekSelection() {
     mode.textContent = "Following current week";
   }
 
-  returnButton.hidden = !manualWeekSelection;
+    returnButton.hidden = !manualWeekSelection;
   returnButton.disabled = resolvedWeek === null;
+
+  renderWeeklyFantasyData();
 }
 
 
@@ -5762,15 +5815,7 @@ function setRosterMode(mode) {
     current ? "Bench" : "Not Starting"
   );
 
-    text(
-    "modeNote",
-    current
-      ? "Shows your latest loaded roster assignments with fantasy " +
-        "scores from the selected week. Recommended for everyday use."
-      : "Shows roster membership and starting lineups recorded by " +
-        "Sleeper for the selected week. Injury designations and " +
-        "current-week lineup recommendations remain current."
-  );
+    
 
   renderDashboard();
 }
