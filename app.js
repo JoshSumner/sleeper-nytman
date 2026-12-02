@@ -6572,7 +6572,23 @@ for (const id of [
     renderDashboard
   );
 }
+// Player Exposure - Clear player search
+$("clearPlayerSearch")?.addEventListener(
+  "click",
+  () => {
+    const search = $("playerSearch");
 
+    if (!search) return;
+
+    search.value = "";
+
+    search.dispatchEvent(
+      new Event("input", {bubbles: true})
+    );
+
+    search.focus();
+  }
+);
 // v7.7.6 — Refresh exposure when positions change
 for (const checkbox of document.querySelectorAll(
   ".position-filter"
