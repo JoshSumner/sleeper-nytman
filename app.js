@@ -214,7 +214,13 @@ let scoreWeek = null;
 let selectedSchedule = new Map();
 let selectedScheduleWeek = null;
 
+
 let currentNFLWeek = null;
+
+// Follow the current NFL week unless the user
+// explicitly selects another week.
+let manualWeekSelection = false;
+
 let currentNFLReportingPeriod = null;
 let currentSchedule = new Map();
 let currentProjections = new Map();
@@ -1231,7 +1237,11 @@ async function refreshCurrentWeek() {
       );
     }
 
+    
     currentNFLWeek = week;
+
+    syncDefaultNFLWeek();
+
 
 currentNFLReportingPeriod = {
   season: Number(state.season),
@@ -1331,8 +1341,56 @@ function projectedPoints(id) {
 // SELECTED-WEEK SCHEDULE AND SCORES
 // ----------------------------------
 
+function syncDefaultNFLWeek() {
+  if (manualWeekSelection) return false;
+
+  if (
+    !Number.isInteger(currentNFLWeek) ||
+    currentNFLWeek < 1 ||
+    currentNFLWeek > 18
+  ) {
+    return false;
+  }
+
+  const selector = $("gameWeek");
+
+  if (!selector) return false;
+
+  const nextWeek = String(currentNFLWeek);
+
+  if (selector.value === nextWeek) {
+    return false;
+  }
+
+  selector.value = nextWeek;
+
+  return selector.value === nextWeek;
+}
+
+function hasSelectedNFLWeek() {
+  const value = $("gameWeek")?.value;
+  const week = Number(value);
+
+  return (
+    !!value &&
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18
+  );
+}
+
+
 async function loadSelectedSchedule(version) {
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scheduleStatus",
+      "Select an NFL week to load the schedule."
+    );
+    return;
+  }
+
   const week = Number($("gameWeek").value);
+
 
   selectedSchedule = new Map();
   selectedScheduleWeek = null;
@@ -1401,8 +1459,18 @@ function averagePoints(player) {
     : null;
 }
 
+
 async function loadScores(version) {
   if (!loadedUsername) return;
+
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scoreStatus",
+      "Select an NFL week to load scores."
+    );
+    return;
+  }
+
 
   const account = accountVersion;
   const week = Number($("gameWeek").value);
@@ -5472,7 +5540,9 @@ for (let week=1;week<=18;week++) {
   $("gameWeek").appendChild(option);
 }
 
-$("gameWeek").value = "12";
+
+$("gameWeek").selectedIndex = -1;
+
 
 $("loadButton").addEventListener(
   "click",loadLeagues
@@ -5524,8 +5594,12 @@ $("modeWeekly").addEventListener(
   () => setRosterMode("weekly")
 );
 
+
 $("gameWeek").addEventListener("change",() => {
+  manualWeekSelection = true;
+
   weeklyData = new Map();
+
   scoreWeek = null;
   selectedSchedule = new Map();
   selectedScheduleWeek = null;
@@ -5540,12 +5614,33 @@ $("gameWeek").addEventListener("change",() => {
   renderDashboard();
 });
 
-$("refreshSchedule").addEventListener("click",() => {
-  refreshCurrentWeek();
 
-  const version = ++historyVersion;
-  loadSelectedSchedule(version);
-});
+$("refreshSchedule").addEventListener(
+  "click", async () => {
+    const previousWeek = $("gameWeek").value;
+
+    await refreshCurrentWeek();
+
+    if (!hasSelectedNFLWeek()) return;
+
+    const nextWeek = $("gameWeek").value;
+
+    if (
+      loadedUsername &&
+      (
+        previousWeek !== nextWeek ||
+        scoreWeek !== Number(nextWeek) ||
+        $("refreshScores").disabled
+      )
+    ) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+  }
+);
+
 
 
 $("refreshScores").addEventListener("click", () => {
@@ -5665,8 +5760,21 @@ for (const [id, eventName] of Object.entries(
   });
 }
 
-restoreUsername();
-refreshCurrentWeek();
 
-const initialVersion = ++historyVersion;
-loadSelectedSchedule(initialVersion);
+restoreUsername();
+
+async function initializeNFLWeek() {
+  await refreshCurrentWeek();
+
+  if (!hasSelectedNFLWeek()) return;
+
+  if (loadedUsername) {
+    await refreshHistoricalData();
+  } else {
+    const version = ++historyVersion;
+    await loadSelectedSchedule(version);
+  }
+}
+
+initializeNFLWeek();
+
