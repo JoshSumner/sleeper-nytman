@@ -2586,9 +2586,11 @@ async function loadLeagues() {
   loadedUsername = "";
   resetDashboard();
 
-  $("loadButton").disabled = true;
+    $("loadButton").disabled = true;
   text("loadButton","Loading...");
   text("status",`Looking up ${username}...`);
+
+  renderWeeklyFantasyData();
 
   try {
     const user = await getData(
@@ -2742,10 +2744,12 @@ trackEvent("load_leagues", {
     resetDashboard();
     text("status",`Error: ${error.message}`);
 
-  } finally {
+    } finally {
     if (request === accountVersion) {
       $("loadButton").disabled = false;
       text("loadButton","Load My Leagues");
+
+      renderWeeklyFantasyData();
     }
   }
 }
