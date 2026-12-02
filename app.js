@@ -1238,9 +1238,7 @@ async function refreshCurrentWeek() {
     }
 
     
-    currentNFLWeek = week;
-
-    syncDefaultNFLWeek();
+        currentNFLWeek = week;
 
 
 currentNFLReportingPeriod = {
@@ -1259,6 +1257,15 @@ currentNFLReportingPeriod = {
 
     if (request !== currentVersion) return;
 
+    
+    // Schedule selection should not depend
+    // on the availability of projections.
+    if (results[0].status === "fulfilled") {
+      currentSchedule = results[0].value;
+    }
+
+    syncDefaultNFLWeek();
+
     if (results.some(r =>
       r.status !== "fulfilled"
     )) {
@@ -1267,8 +1274,17 @@ currentNFLReportingPeriod = {
       );
     }
 
+
+    
     const schedule = results[0].value;
     const rows = results[1].value;
+
+    // Resolve the default scoring week using
+    // verified schedule completion.
+    currentSchedule = schedule;
+
+    syncDefaultNFLWeek();
+
 
     if (!Array.isArray(rows)) {
       throw new Error("Invalid projection response");
@@ -1451,22 +1467,22 @@ function resolveDefaultNFLWeek(
 }
 
 
+
 function syncDefaultNFLWeek() {
   if (manualWeekSelection) return false;
 
-  if (
-    !Number.isInteger(currentNFLWeek) ||
-    currentNFLWeek < 1 ||
-    currentNFLWeek > 18
-  ) {
-    return false;
-  }
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  if (resolvedWeek === null) return false;
 
   const selector = $("gameWeek");
 
   if (!selector) return false;
 
-  const nextWeek = String(currentNFLWeek);
+  const nextWeek = String(resolvedWeek);
 
   if (selector.value === nextWeek) {
     return false;
@@ -1476,6 +1492,7 @@ function syncDefaultNFLWeek() {
 
   return selector.value === nextWeek;
 }
+
 
 function hasSelectedNFLWeek() {
   const value = $("gameWeek")?.value;
