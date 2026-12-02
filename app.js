@@ -1472,7 +1472,26 @@ function resolveDefaultNFLWeek(
   return reportingWeek;
 }
 
+function isEliminatedChoppedRoster(item) {
+  if (
+    !item ||
+    item.failed ||
+    !item.league ||
+    !item.myRoster ||
+    leagueType(item.league) !== "Chopped"
+  ) {
+    return false;
+  }
 
+  const eliminated =
+    item.myRoster.settings?.eliminated;
+
+  return (
+    typeof eliminated === "number" &&
+    Number.isInteger(eliminated) &&
+    eliminated > 0
+  );
+}
 
 function renderWeeklyFantasyData() {
   const summary = $("weeklyFantasyDataSummary");
@@ -1516,20 +1535,35 @@ function renderWeeklyFantasyData() {
     rosterStatus = "Load your leagues to get started";
 
   } else {
-    const items = selectedLeagues();
+        const items = selectedLeagues();
 
-    const currentAvailable = items.filter(item =>
+    const coverageItems = current
+      ? items.filter(item =>
+          !isEliminatedChoppedRoster(item)
+        )
+      : items;
+
+    const currentAvailable = coverageItems.filter(item =>
       !item.failed &&
       item.myRoster &&
-      Array.isArray(item.myRoster.players) &&
-      Array.isArray(item.myRoster.starters)
+      (
+        !current ||
+        (
+          Array.isArray(item.myRoster.players) &&
+          Array.isArray(item.myRoster.starters)
+        )
+      )
     );
 
-    const expected = items.length;
+    const expected = coverageItems.length;
 
-    if (!expected) {
+        if (!items.length) {
       rosterStatus = "No Leagues Selected";
       summaryState = "attention";
+
+    } else if (!expected) {
+      rosterStatus = "No Active Current Rosters";
+      summaryState = "neutral";
 
     } else if (current) {
       if (!currentAvailable.length) {
