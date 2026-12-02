@@ -1647,15 +1647,18 @@ function renderNFLWeekSelection() {
     resolvedWeek === null
   );
 
-  if (manualWeekSelection) {
-    mode.textContent = "Manual week selection";
+    if (manualWeekSelection) {
+    mode.textContent =
+      "Viewing a manually selected week";
   } else if (resolvedWeek === null) {
-    mode.textContent = "Current week unverified";
+    mode.textContent =
+      "Current NFL week could not be verified";
   } else if (selectedWeek !== resolvedWeek) {
     mode.textContent =
-      "Retaining last automatic selection";
+      "Keeping the previously selected week";
   } else {
-    mode.textContent = "Following current week";
+    mode.textContent =
+      "Automatically follows the current NFL week";
   }
 
     returnButton.hidden = !manualWeekSelection;
