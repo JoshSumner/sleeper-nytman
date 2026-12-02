@@ -1891,6 +1891,72 @@ th{color:var(--muted)}
   outline-offset: 3px;
 }
 
+/* NFL week selection indicators */
+
+.nfl-week-label-row,
+.nfl-week-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.nfl-week-label-row {
+  margin-bottom: 4px;
+}
+
+.nfl-current-week {
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nfl-week-mode-row {
+  margin-top: 6px;
+}
+
+.nfl-week-mode {
+  color: var(--green);
+  font-size: 12px;
+}
+
+.nfl-week-mode.manual {
+  color: var(--yellow);
+}
+
+.nfl-week-mode.unavailable {
+  color: var(--muted);
+}
+
+button.nfl-week-return {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.nfl-week-return[hidden] {
+  display: none;
+}
+
+button.nfl-week-return:hover {
+  color: var(--text, #f5f6fa);
+  background: transparent;
+}
+
+button.nfl-week-return:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
   
 </style>
 </head>
@@ -2096,10 +2162,41 @@ th{color:var(--muted)}
 <section class="panel">
   <h2>NFL Schedule & Scoring</h2>
   <div class="account">
-    <div class="field">
-      <label for="gameWeek">NFL week</label>
-      <select id="gameWeek"></select>
-    </div>
+    
+<div class="field">
+  <div class="nfl-week-label-row">
+    <label for="gameWeek">NFL week</label>
+
+    <span
+      id="nflCurrentWeekIndicator"
+      class="nfl-current-week"
+      aria-live="polite"
+    >
+      Checking current week...
+    </span>
+  </div>
+
+  <select id="gameWeek"></select>
+
+  <div class="nfl-week-mode-row">
+    <span
+      id="nflWeekSelectionMode"
+      class="nfl-week-mode"
+      aria-live="polite"
+    >
+      Automatic selection
+    </span>
+
+    <button
+      id="returnToCurrentWeek"
+      class="nfl-week-return"
+      type="button"
+      hidden
+    >
+      Return to current week
+    </button>
+  </div>
+</div>
     <button id="refreshSchedule" type="button">
       Refresh Schedule
     </button>
