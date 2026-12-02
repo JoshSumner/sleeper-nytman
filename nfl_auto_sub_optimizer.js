@@ -76,14 +76,17 @@
   }
 
 
+  
   function optimizePairings({
     starters,
     bench,
     maxSubs,
     getProjection,
     isEligible,
-    evaluateTiming
+    evaluateTiming,
+    getKickoff
   }) {
+
     if (
       !Array.isArray(starters) ||
       !Array.isArray(bench) ||
@@ -135,12 +138,22 @@
         continue;
       }
 
+      
       const weight = RISK_WEIGHTS[starterStatus];
 
       if (!weight) continue;
 
+      // Prioritize protection for inconvenient game windows.
+      // Preserve compatibility with existing optimizer tests.
+      const kickoffPriority =
+        typeof getKickoff === "function"
+          ? classifyKickoff(getKickoff(starter.player))
+          : { window: "unknown", weight: 1 };
+
+      if (kickoffPriority.weight <= 0) continue;
 
       const options = [];
+
 
       for (const sub of uniqueBench) {
         if (!sub.player) continue;
@@ -201,8 +214,15 @@
           substituteId: subId,
           substituteName: sub.player.name,
           projectedPPR: projection,
+          
           deadline: timing.deadline,
-          score: weight * projection
+          kickoffWindow: kickoffPriority.window,
+          kickoffWeight: kickoffPriority.weight,
+          score:
+            weight *
+            kickoffPriority.weight *
+            projection
+
         });
       }
 
