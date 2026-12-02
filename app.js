@@ -3667,7 +3667,7 @@ function renderAutoSubs() {
 
         append(
           adjustment, "strong",
-          "Recommended lineup adjustment"
+          "Lineup adjustment"
         );
 
         for (const move of chosen.moves) {
@@ -3686,12 +3686,7 @@ function renderAutoSubs() {
           "auto-sub-lineup-gain"
         );
 
-        append(
-          adjustment, "div",
-          "Starting players unchanged.",
-          "status"
-        );
-
+        
         const moveDeadlines = chosen.moves.map(move => {
           const player = roster.starters[
             move.fromIndex
@@ -3708,12 +3703,14 @@ function renderAutoSubs() {
         );
 
         if (Number.isFinite(deadline)) {
+          
           append(
             adjustment, "div",
-            "Complete adjustments and assignments before: " +
-            new Date(deadline).toLocaleString(),
-            "status"
+            "Complete moves & assignments before: " +
+            formatAutoSubTime(deadline),
+            "status auto-sub-deadline"
           );
+
         }
       }
 
