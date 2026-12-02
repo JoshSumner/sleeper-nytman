@@ -3289,13 +3289,42 @@ function renderAutoSubs() {
     String(period.season_type).toLowerCase() ===
       "regular";
 
+  
+  // Validate schedule coverage, including known bye teams.
+  const byeTeams = VERIFIED_BYES[currentNFLWeek];
+
+  const scheduleCoverageReady =
+    currentSchedule instanceof Map &&
+    (
+      (
+        currentSchedule.size === NFL_TEAMS.size &&
+        [...NFL_TEAMS].every(team =>
+          currentSchedule.has(team)
+        ) &&
+        (
+          !Array.isArray(byeTeams) ||
+          byeTeams.length === 0
+        )
+      ) ||
+      (
+        Array.isArray(byeTeams) &&
+        currentSchedule.size + byeTeams.length ===
+          NFL_TEAMS.size &&
+        [...NFL_TEAMS].every(team =>
+          currentSchedule.has(team) !==
+            byeTeams.includes(team)
+        )
+      )
+    );
+
   const dataReady =
     modulesReady &&
     currentDataReady &&
     periodMatches &&
-    currentSchedule instanceof Map &&
-    currentSchedule.size === 32 &&
-    currentProjections instanceof Map;
+    scheduleCoverageReady &&
+    currentProjections instanceof Map &&
+    currentProjections.size > 0;
+
 
   status.textContent = dataReady
     ? "Provisional Auto-Sub suggestions · Generic PPR projections."
