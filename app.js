@@ -1358,7 +1358,8 @@ function projectedPoints(id) {
 // ----------------------------------
 
 
-function isNFLWeekComplete(week, schedule) {
+
+function hasVerifiedNFLSchedule(week, schedule) {
   if (
     !Number.isInteger(week) ||
     week < 1 ||
@@ -1375,7 +1376,6 @@ function isNFLWeekComplete(week, schedule) {
     Array.isArray(byeTeams) ? byeTeams : []
   );
 
-  // Reject invalid or duplicate bye teams.
   if (
     Array.isArray(byeTeams) &&
     byes.size !== byeTeams.length
@@ -1389,8 +1389,6 @@ function isNFLWeekComplete(week, schedule) {
     return false;
   }
 
-  // Every NFL team must have either a
-  // scheduled game or a verified bye.
   if (
     schedule.size + byes.size !== NFL_TEAMS.size
   ) {
@@ -1404,12 +1402,11 @@ function isNFLWeekComplete(week, schedule) {
     if (scheduled === bye) return false;
   }
 
-  // Verify both sides of every matchup.
   for (const [team, game] of schedule) {
     if (!NFL_TEAMS.has(team)) return false;
 
     if (
-      game?.state !== "Final" ||
+      !game ||
       !NFL_TEAMS.has(game.opponent) ||
       game.opponent === team ||
       !Number.isFinite(Date.parse(game.date))
@@ -1422,7 +1419,7 @@ function isNFLWeekComplete(week, schedule) {
     if (
       !opponent ||
       opponent.opponent !== team ||
-      opponent.state !== "Final" ||
+      opponent.state !== game.state ||
       opponent.date !== game.date ||
       typeof game.home !== "boolean" ||
       typeof opponent.home !== "boolean" ||
@@ -1433,6 +1430,15 @@ function isNFLWeekComplete(week, schedule) {
   }
 
   return true;
+}
+
+function isNFLWeekComplete(week, schedule) {
+  return (
+    hasVerifiedNFLSchedule(week, schedule) &&
+    [...schedule.values()].every(
+      game => game.state === "Final"
+    )
+  );
 }
 
 function resolveDefaultNFLWeek(
@@ -2569,18 +2575,19 @@ trackEvent("load_leagues", {
 async function loadMondayNightMiracles(force = false) {
 
   
+  
   if (
     !loadedUsername ||
     !currentDataReady ||
     !Number.isInteger(currentNFLWeek) ||
-    !(currentSchedule instanceof Map) ||
-    currentSchedule.size !== 32 ||
-    !(weeklyData instanceof Map) ||
-    weeklyData.size === 0 ||
-    scoreWeek !== currentNFLWeek
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,
+      currentSchedule
+    )
   ) {
     return;
   }
+
 
 
   const M = globalThis.MondayNightMiracles;
@@ -2589,8 +2596,13 @@ async function loadMondayNightMiracles(force = false) {
     return;
   }
 
+  
   const account = loadedUsername;
   const week = currentNFLWeek;
+  const schedule = currentSchedule;
+  const currentRequest = currentVersion;
+  const accountRequest = accountVersion;
+
 
   const eligibleItems = leagueData.filter(item =>
     !item.failed &&
@@ -2599,23 +2611,11 @@ async function loadMondayNightMiracles(force = false) {
     !M.isChopped(item.league)
   );
 
-  const readyItems = eligibleItems.filter(item =>
-    weeklyMatchup(String(item.league.league_id))
-  );
-
-  if (
-    !eligibleItems.length ||
-    readyItems.length !== eligibleItems.length
-  ) {
-    console.log(
-      "Monday Night Miracles waiting for weekly matchups",
-      {
-        eligible: eligibleItems.length,
-        ready: readyItems.length
-      }
-    );
+  
+  if (!eligibleItems.length) {
     return;
   }
+
 
    
   
@@ -2635,16 +2635,15 @@ if (
 
   try {
     
-    const items = readyItems;
+    const items = eligibleItems;
 
 
     const results = await Promise.allSettled(
       items.map(async item => {
-        const league = item.league;
-        const leagueId = String(league.league_id);
-        const mine = weeklyMatchup(leagueId);
+        
+const league = item.league;
+const leagueId = String(league.league_id);
 
-        if (!mine) return null;
 
         
 const base =
@@ -2721,10 +2720,12 @@ const matchup = M.buildMatchup({
 
   getPlayer: id => playerInfo(id),
 
+  
   getGame: team =>
-    currentSchedule.get(
+    schedule.get(
       normalizeTeam(team)
     )
+
 });
 
 if (!matchup) return null;
@@ -2756,13 +2757,18 @@ return {
       })
     );
 
+    
     if (
       request !== mondayMiraclesRequest ||
       account !== loadedUsername ||
-      week !== currentNFLWeek
+      accountRequest !== accountVersion ||
+      currentRequest !== currentVersion ||
+      week !== currentNFLWeek ||
+      !currentDataReady
     ) {
       return;
     }
+
 
     
     // Do not overwrite existing data on failed requests.
