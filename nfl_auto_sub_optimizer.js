@@ -19,6 +19,72 @@
     return String(value ?? "").trim().toLowerCase();
   }
 
+
+  
+  // Identify potential direct backups using depth chart data.
+  // Depth chart relationships are indicators, not guarantees
+  // of increased workload.
+  function isDirectBackup(starter, substitute) {
+    if (!starter || !substitute) return false;
+
+    if (
+      starter.id == null ||
+      substitute.id == null ||
+      String(starter.id) === String(substitute.id)
+    ) {
+      return false;
+    }
+
+    const starterTeam =
+      String(starter.team || "").trim().toUpperCase();
+
+    const substituteTeam =
+      String(substitute.team || "").trim().toUpperCase();
+
+    if (
+      !starterTeam ||
+      starterTeam === "-" ||
+      starterTeam === "—" ||
+      starterTeam !== substituteTeam
+    ) {
+      return false;
+    }
+
+    const starterPosition = starter.position;
+    const substitutePosition = substitute.position;
+
+    if (
+      !["QB", "RB", "WR", "TE"].includes(starterPosition) ||
+      starterPosition !== substitutePosition
+    ) {
+      return false;
+    }
+
+    if (
+      !starter.depthChartPosition ||
+      starter.depthChartPosition !==
+        substitute.depthChartPosition
+    ) {
+      return false;
+    }
+
+    const starterOrder = starter.depthChartOrder;
+    const substituteOrder = substitute.depthChartOrder;
+
+    if (
+      !Number.isInteger(starterOrder) ||
+      !Number.isInteger(substituteOrder)
+    ) {
+      return false;
+    }
+
+    // Require a first-string player and the next
+    // player behind them on the same depth chart.
+    return starterOrder === 1 &&
+      substituteOrder === 2;
+  }
+
+
   // Classify kickoff windows using Central Time.
   function classifyKickoff(kickoff) {
     if (kickoff == null || kickoff === "") {
@@ -330,10 +396,13 @@
   }
 
   
+
 const api = {
   optimizePairings,
-  classifyKickoff
+  classifyKickoff,
+  isDirectBackup
 };
+
 
 
   if (
