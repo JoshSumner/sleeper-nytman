@@ -33,11 +33,33 @@
       };
     }
 
-    const maxSubs = Number(settings?.max_subs);
+    
+    // Reject missing or malformed league settings
+    // before converting them to numbers.
+    const parseSetting = value => {
+      if (typeof value === "number") {
+        return value;
+      }
+
+      if (
+        typeof value === "string" &&
+        /^\d+$/.test(value.trim())
+      ) {
+        return Number(value.trim());
+      }
+
+      return NaN;
+    };
+
+    const maxSubs =
+      parseSetting(settings?.max_subs);
+
     const timeRule =
-      Number(settings?.sub_start_time_eligibility);
+      parseSetting(settings?.sub_start_time_eligibility);
+
     const activeRule =
-      Number(settings?.sub_lock_if_starter_active);
+      parseSetting(settings?.sub_lock_if_starter_active);
+
 
     if (
       !Number.isInteger(maxSubs) ||
