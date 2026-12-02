@@ -85,6 +85,24 @@
   }
 
 
+  // Give credible direct backups additional priority
+  // without changing their displayed PPR projections.
+  function getBackupWeight(starter, substitute) {
+    if (!isDirectBackup(starter, substitute)) {
+      return 1;
+    }
+
+    const weights = {
+      QB: 2.5,
+      RB: 2.0,
+      TE: 1.5,
+      WR: 1.25
+    };
+
+    return weights[starter.position] ?? 1;
+  }
+
+
   // Classify kickoff windows using Central Time.
   function classifyKickoff(kickoff) {
     if (kickoff == null || kickoff === "") {
@@ -281,6 +299,18 @@
         const opportunityWeight =
           substitutePlaysEarlier ? 1.25 : 1;
 
+        
+        const directBackup = isDirectBackup(
+          starter.player,
+          sub.player
+        );
+
+        const backupWeight = getBackupWeight(
+          starter.player,
+          sub.player
+        );
+
+
         options.push({
           starterId,
           starterName: starter.player.name,
@@ -294,13 +324,18 @@
           
           kickoffWindow: kickoffPriority.window,
           kickoffWeight: kickoffPriority.weight,
+          
           substitutePlaysEarlier,
           opportunityWeight,
+          directBackup,
+          backupWeight,
           score:
             weight *
             kickoffPriority.weight *
             opportunityWeight *
+            backupWeight *
             projection
+
 
 
         });
