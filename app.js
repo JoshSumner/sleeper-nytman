@@ -214,7 +214,13 @@ let scoreWeek = null;
 let selectedSchedule = new Map();
 let selectedScheduleWeek = null;
 
+
 let currentNFLWeek = null;
+
+// Follow the current NFL week unless the user
+// explicitly selects another week.
+let manualWeekSelection = false;
+
 let currentNFLReportingPeriod = null;
 let currentSchedule = new Map();
 let currentProjections = new Map();
@@ -1231,7 +1237,9 @@ async function refreshCurrentWeek() {
       );
     }
 
-    currentNFLWeek = week;
+    
+        currentNFLWeek = week;
+
 
 currentNFLReportingPeriod = {
   season: Number(state.season),
@@ -1249,6 +1257,15 @@ currentNFLReportingPeriod = {
 
     if (request !== currentVersion) return;
 
+    
+    // Schedule selection should not depend
+    // on the availability of projections.
+    if (results[0].status === "fulfilled") {
+      currentSchedule = results[0].value;
+    }
+
+    syncDefaultNFLWeek();
+
     if (results.some(r =>
       r.status !== "fulfilled"
     )) {
@@ -1257,8 +1274,17 @@ currentNFLReportingPeriod = {
       );
     }
 
+
+    
     const schedule = results[0].value;
     const rows = results[1].value;
+
+    // Resolve the default scoring week using
+    // verified schedule completion.
+    currentSchedule = schedule;
+
+    syncDefaultNFLWeek();
+
 
     if (!Array.isArray(rows)) {
       throw new Error("Invalid projection response");
@@ -1331,8 +1357,237 @@ function projectedPoints(id) {
 // SELECTED-WEEK SCHEDULE AND SCORES
 // ----------------------------------
 
+
+
+function hasVerifiedNFLSchedule(week, schedule) {
+  if (
+    !Number.isInteger(week) ||
+    week < 1 ||
+    week > 18 ||
+    !(schedule instanceof Map) ||
+    !schedule.size
+  ) {
+    return false;
+  }
+
+  const byeTeams = VERIFIED_BYES[week];
+
+  const byes = new Set(
+    Array.isArray(byeTeams) ? byeTeams : []
+  );
+
+  if (
+    Array.isArray(byeTeams) &&
+    byes.size !== byeTeams.length
+  ) {
+    return false;
+  }
+
+  if (
+    [...byes].some(team => !NFL_TEAMS.has(team))
+  ) {
+    return false;
+  }
+
+  if (
+    schedule.size + byes.size !== NFL_TEAMS.size
+  ) {
+    return false;
+  }
+
+  for (const team of NFL_TEAMS) {
+    const scheduled = schedule.has(team);
+    const bye = byes.has(team);
+
+    if (scheduled === bye) return false;
+  }
+
+  for (const [team, game] of schedule) {
+    if (!NFL_TEAMS.has(team)) return false;
+
+    if (
+      !game ||
+      !NFL_TEAMS.has(game.opponent) ||
+      game.opponent === team ||
+      !Number.isFinite(Date.parse(game.date))
+    ) {
+      return false;
+    }
+
+    const opponent = schedule.get(game.opponent);
+
+    if (
+      !opponent ||
+      opponent.opponent !== team ||
+      opponent.state !== game.state ||
+      opponent.date !== game.date ||
+      typeof game.home !== "boolean" ||
+      typeof opponent.home !== "boolean" ||
+      opponent.home === game.home
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isNFLWeekComplete(week, schedule) {
+  return (
+    hasVerifiedNFLSchedule(week, schedule) &&
+    [...schedule.values()].every(
+      game => game.state === "Final"
+    )
+  );
+}
+
+function resolveDefaultNFLWeek(
+  reportingWeek,
+  schedule
+) {
+  if (
+    !Number.isInteger(reportingWeek) ||
+    reportingWeek < 1 ||
+    reportingWeek > 18
+  ) {
+    return null;
+  }
+
+  // Do not advance beyond the regular season.
+  if (reportingWeek === 18) {
+    return 18;
+  }
+
+  // Advance only when the entire reporting
+  // week's schedule is confirmed complete.
+  if (
+    isNFLWeekComplete(
+      reportingWeek,
+      schedule
+    )
+  ) {
+    return reportingWeek + 1;
+  }
+
+  return reportingWeek;
+}
+
+
+
+function renderNFLWeekSelection() {
+  const indicator = $("nflCurrentWeekIndicator");
+  const mode = $("nflWeekSelectionMode");
+  const returnButton = $("returnToCurrentWeek");
+
+  if (!indicator || !mode || !returnButton) {
+    return;
+  }
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const selectedWeek = Number(
+    $("gameWeek").value
+  );
+
+  indicator.textContent =
+    resolvedWeek !== null
+      ? `Current: Week ${resolvedWeek}`
+      : "Current week unverified";
+
+  mode.classList.toggle(
+    "manual",
+    manualWeekSelection
+  );
+
+  mode.classList.toggle(
+    "unavailable",
+    resolvedWeek === null
+  );
+
+  if (manualWeekSelection) {
+    mode.textContent = "Manual week selection";
+  } else if (resolvedWeek === null) {
+    mode.textContent = "Current week unverified";
+  } else if (selectedWeek !== resolvedWeek) {
+    mode.textContent =
+      "Retaining last automatic selection";
+  } else {
+    mode.textContent = "Following current week";
+  }
+
+  returnButton.hidden = !manualWeekSelection;
+  returnButton.disabled = resolvedWeek === null;
+}
+
+
+
+function syncDefaultNFLWeek(
+  { allowBackward = false } = {}
+) {
+  if (manualWeekSelection) return false;
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  if (resolvedWeek === null) return false;
+
+  const selector = $("gameWeek");
+
+  if (!selector) return false;
+
+  const previousWeek = Number(selector.value);
+
+  if (
+    !allowBackward &&
+    hasSelectedNFLWeek() &&
+    resolvedWeek < previousWeek
+  ) {
+    return false;
+  }
+
+  const nextWeek = String(resolvedWeek);
+
+  if (selector.value === nextWeek) {
+    return false;
+  }
+
+  selector.value = nextWeek;
+
+  return selector.value === nextWeek;
+}
+
+
+
+
+function hasSelectedNFLWeek() {
+  const value = $("gameWeek")?.value;
+  const week = Number(value);
+
+  return (
+    !!value &&
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18
+  );
+}
+
+
 async function loadSelectedSchedule(version) {
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scheduleStatus",
+      "Select an NFL week to load the schedule."
+    );
+    return;
+  }
+
   const week = Number($("gameWeek").value);
+
 
   selectedSchedule = new Map();
   selectedScheduleWeek = null;
@@ -1401,8 +1656,18 @@ function averagePoints(player) {
     : null;
 }
 
+
 async function loadScores(version) {
   if (!loadedUsername) return;
+
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scoreStatus",
+      "Select an NFL week to load scores."
+    );
+    return;
+  }
+
 
   const account = accountVersion;
   const week = Number($("gameWeek").value);
@@ -2313,18 +2578,19 @@ trackEvent("load_leagues", {
 async function loadMondayNightMiracles(force = false) {
 
   
+  
   if (
     !loadedUsername ||
     !currentDataReady ||
     !Number.isInteger(currentNFLWeek) ||
-    !(currentSchedule instanceof Map) ||
-    currentSchedule.size !== 32 ||
-    !(weeklyData instanceof Map) ||
-    weeklyData.size === 0 ||
-    scoreWeek !== currentNFLWeek
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,
+      currentSchedule
+    )
   ) {
     return;
   }
+
 
 
   const M = globalThis.MondayNightMiracles;
@@ -2333,8 +2599,13 @@ async function loadMondayNightMiracles(force = false) {
     return;
   }
 
+  
   const account = loadedUsername;
   const week = currentNFLWeek;
+  const schedule = currentSchedule;
+  const currentRequest = currentVersion;
+  const accountRequest = accountVersion;
+
 
   const eligibleItems = leagueData.filter(item =>
     !item.failed &&
@@ -2343,23 +2614,11 @@ async function loadMondayNightMiracles(force = false) {
     !M.isChopped(item.league)
   );
 
-  const readyItems = eligibleItems.filter(item =>
-    weeklyMatchup(String(item.league.league_id))
-  );
-
-  if (
-    !eligibleItems.length ||
-    readyItems.length !== eligibleItems.length
-  ) {
-    console.log(
-      "Monday Night Miracles waiting for weekly matchups",
-      {
-        eligible: eligibleItems.length,
-        ready: readyItems.length
-      }
-    );
+  
+  if (!eligibleItems.length) {
     return;
   }
+
 
    
   
@@ -2379,16 +2638,15 @@ if (
 
   try {
     
-    const items = readyItems;
+    const items = eligibleItems;
 
 
     const results = await Promise.allSettled(
       items.map(async item => {
-        const league = item.league;
-        const leagueId = String(league.league_id);
-        const mine = weeklyMatchup(leagueId);
+        
+const league = item.league;
+const leagueId = String(league.league_id);
 
-        if (!mine) return null;
 
         
 const base =
@@ -2465,10 +2723,12 @@ const matchup = M.buildMatchup({
 
   getPlayer: id => playerInfo(id),
 
+  
   getGame: team =>
-    currentSchedule.get(
+    schedule.get(
       normalizeTeam(team)
     )
+
 });
 
 if (!matchup) return null;
@@ -2500,13 +2760,18 @@ return {
       })
     );
 
+    
     if (
       request !== mondayMiraclesRequest ||
       account !== loadedUsername ||
-      week !== currentNFLWeek
+      accountRequest !== accountVersion ||
+      currentRequest !== currentVersion ||
+      week !== currentNFLWeek ||
+      !currentDataReady
     ) {
       return;
     }
+
 
     
     // Do not overwrite existing data on failed requests.
@@ -5292,7 +5557,10 @@ append(
 // ----------------------------------
 
 function renderDashboard() {
-  if (!loadedUsername) return;
+  
+  renderNFLWeekSelection();
+
+   if (!loadedUsername) return;
 
   const items = selectedLeagues();
   const {totals,players} = exposureData(items);
@@ -5472,7 +5740,9 @@ for (let week=1;week<=18;week++) {
   $("gameWeek").appendChild(option);
 }
 
-$("gameWeek").value = "12";
+
+$("gameWeek").selectedIndex = -1;
+
 
 $("loadButton").addEventListener(
   "click",loadLeagues
@@ -5524,8 +5794,12 @@ $("modeWeekly").addEventListener(
   () => setRosterMode("weekly")
 );
 
+
 $("gameWeek").addEventListener("change",() => {
+  manualWeekSelection = true;
+
   weeklyData = new Map();
+
   scoreWeek = null;
   selectedSchedule = new Map();
   selectedScheduleWeek = null;
@@ -5540,12 +5814,74 @@ $("gameWeek").addEventListener("change",() => {
   renderDashboard();
 });
 
-$("refreshSchedule").addEventListener("click",() => {
-  refreshCurrentWeek();
 
-  const version = ++historyVersion;
-  loadSelectedSchedule(version);
-});
+
+$("returnToCurrentWeek")?.addEventListener(
+  "click", async () => {
+    const button = $("returnToCurrentWeek");
+
+    if (button?.disabled) return;
+
+    if (button) button.disabled = true;
+
+    try {
+      await refreshCurrentWeek();
+
+      const resolvedWeek = resolveDefaultNFLWeek(
+        currentNFLWeek,
+        currentSchedule
+      );
+
+      if (resolvedWeek === null) return;
+
+      manualWeekSelection = false;
+
+      syncDefaultNFLWeek({
+        allowBackward: true
+      });
+
+      if (!hasSelectedNFLWeek()) return;
+
+      if (loadedUsername) {
+        await refreshHistoricalData();
+      } else {
+        const version = ++historyVersion;
+        await loadSelectedSchedule(version);
+      }
+
+    } finally {
+      renderNFLWeekSelection();
+    }
+  }
+);
+
+
+$("refreshSchedule").addEventListener(
+  "click", async () => {
+    const previousWeek = $("gameWeek").value;
+
+    await refreshCurrentWeek();
+
+    if (!hasSelectedNFLWeek()) return;
+
+    const nextWeek = $("gameWeek").value;
+
+    if (
+      loadedUsername &&
+      (
+        previousWeek !== nextWeek ||
+        scoreWeek !== Number(nextWeek) ||
+        $("refreshScores").disabled
+      )
+    ) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+  }
+);
+
 
 
 $("refreshScores").addEventListener("click", () => {
@@ -5665,8 +6001,173 @@ for (const [id, eventName] of Object.entries(
   });
 }
 
-restoreUsername();
-refreshCurrentWeek();
 
-const initialVersion = ++historyVersion;
-loadSelectedSchedule(initialVersion);
+restoreUsername();
+
+async function initializeNFLWeek() {
+  await refreshCurrentWeek();
+
+  if (!hasSelectedNFLWeek()) return;
+
+  if (loadedUsername) {
+    await refreshHistoricalData();
+  } else {
+    const version = ++historyVersion;
+    await loadSelectedSchedule(version);
+  }
+}
+
+initializeNFLWeek();
+
+// ----------------------------------
+// AUTOMATIC NFL WEEK ROLLOVER MONITOR
+// ----------------------------------
+
+
+const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
+const NFL_WEEK_CHECK_COOLDOWN = 60 * 1000;
+
+let nflWeekCheckInProgress = false;
+let nflWeekLastCheckAt = null;
+
+
+
+
+async function checkNFLWeekRollover() {
+  const now = Date.now();
+
+  if (
+    document.hidden ||
+    nflWeekCheckInProgress ||
+    (
+      nflWeekLastCheckAt !== null &&
+      now - nflWeekLastCheckAt <
+        NFL_WEEK_CHECK_COOLDOWN
+    )
+  ) {
+    return false;
+  }
+
+  nflWeekCheckInProgress = true;
+  nflWeekLastCheckAt = now;
+
+
+  const request = currentVersion;
+  const history = historyVersion;
+
+  try {
+    const state = await getData(
+      `${API}/state/nfl`
+    );
+
+    const week = Number(state.week);
+
+    if (
+      String(state.season) !== SEASON ||
+      String(state.season_type).toLowerCase() !==
+        "regular" ||
+      !Number.isInteger(week) ||
+      week < 1 ||
+      week > 18
+    ) {
+      return false;
+    }
+
+    const schedule = await fetchSchedule(week);
+
+    if (
+      request !== currentVersion ||
+      history !== historyVersion ||
+      document.hidden
+    ) {
+      return false;
+    }
+
+    const resolvedWeek = resolveDefaultNFLWeek(
+      week,
+      schedule
+    );
+
+    const previousWeek = Number(
+      $("gameWeek").value
+    );
+
+    const reportingChanged =
+      week !== currentNFLWeek;
+
+    const selectionChanged =
+      !manualWeekSelection &&
+      resolvedWeek !== null &&
+      (
+        !hasSelectedNFLWeek() ||
+        resolvedWeek > previousWeek
+      );
+
+    const needsCurrentData =
+      !currentDataReady;
+
+    if (
+      !reportingChanged &&
+      !selectionChanged &&
+      !needsCurrentData
+    ) {
+      return false;
+    }
+
+    await refreshCurrentWeek();
+
+    // Manual selection protects historical data,
+    // not current-week intelligence.
+    if (
+      manualWeekSelection ||
+      history !== historyVersion ||
+      !hasSelectedNFLWeek()
+    ) {
+      return false;
+    }
+
+    const nextWeek = Number(
+      $("gameWeek").value
+    );
+
+    if (nextWeek === previousWeek) {
+      return false;
+    }
+
+    if (loadedUsername) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+
+    return true;
+
+  } catch (error) {
+    console.warn(
+      "NFL week rollover check:",
+      error.message
+    );
+
+    return false;
+
+  } finally {
+    nflWeekCheckInProgress = false;
+  }
+}
+
+
+setInterval(
+  checkNFLWeekRollover,
+  NFL_WEEK_CHECK_INTERVAL
+);
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      checkNFLWeekRollover();
+    }
+  }
+);
+
