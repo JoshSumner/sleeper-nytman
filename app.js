@@ -6023,20 +6023,34 @@ initializeNFLWeek();
 // AUTOMATIC NFL WEEK ROLLOVER MONITOR
 // ----------------------------------
 
+
 const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
+const NFL_WEEK_CHECK_COOLDOWN = 60 * 1000;
 
 let nflWeekCheckInProgress = false;
+let nflWeekLastCheckAt = null;
+
+
 
 
 async function checkNFLWeekRollover() {
+  const now = Date.now();
+
   if (
     document.hidden ||
-    nflWeekCheckInProgress
+    nflWeekCheckInProgress ||
+    (
+      nflWeekLastCheckAt !== null &&
+      now - nflWeekLastCheckAt <
+        NFL_WEEK_CHECK_COOLDOWN
+    )
   ) {
     return false;
   }
 
   nflWeekCheckInProgress = true;
+  nflWeekLastCheckAt = now;
+
 
   const request = currentVersion;
   const history = historyVersion;
