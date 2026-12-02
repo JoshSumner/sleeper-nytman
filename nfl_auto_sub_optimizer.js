@@ -19,6 +19,63 @@
     return String(value ?? "").trim().toLowerCase();
   }
 
+  // Classify kickoff windows using Central Time.
+  function classifyKickoff(kickoff) {
+    if (kickoff == null || kickoff === "") {
+      return { window: "unknown", weight: 0 };
+    }
+
+    const date = new Date(kickoff);
+
+    if (!Number.isFinite(date.getTime())) {
+      return { window: "unknown", weight: 0 };
+    }
+
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Chicago",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      })
+        .formatToParts(date)
+        .map(p => [p.type, p.value])
+    );
+
+    const day = parts.weekday;
+    const minutes =
+      Number(parts.hour) * 60 +
+      Number(parts.minute);
+
+    if (day === "Thu") {
+      return { window: "thursday", weight: 0.5 };
+    }
+
+    if (day === "Mon" && minutes >= 17 * 60) {
+      return { window: "monday-night", weight: 2.5 };
+    }
+
+    if (day === "Sun") {
+      if (minutes < 11 * 60) {
+        return { window: "sunday-morning", weight: 2.5 };
+      }
+
+      if (minutes >= 18 * 60) {
+        return { window: "sunday-night", weight: 2.5 };
+      }
+
+      if (minutes >= 14 * 60 + 30) {
+        return { window: "sunday-afternoon", weight: 2 };
+      }
+
+      return { window: "sunday-noon", weight: 1 };
+    }
+
+    return { window: "other", weight: 1.5 };
+  }
+
+
   function optimizePairings({
     starters,
     bench,
@@ -238,7 +295,12 @@
     );
   }
 
-  const api = { optimizePairings };
+  
+const api = {
+  optimizePairings,
+  classifyKickoff
+};
+
 
   if (
     typeof module !== "undefined" &&
