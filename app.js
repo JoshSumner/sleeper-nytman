@@ -3231,6 +3231,101 @@ status.textContent =
 }
 
 
+function validateAutoSubRosterCapacity(item) {
+  const roster = item?.myRoster;
+  const league = item?.league;
+  const settings = league?.settings;
+
+  function validLimit(value) {
+    return (
+      value != null &&
+      value !== "" &&
+      Number.isInteger(Number(value)) &&
+      Number(value) >= 0
+    );
+  }
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(league?.roster_positions) ||
+    !league.roster_positions.length ||
+    !validLimit(settings?.reserve_slots) ||
+    !validLimit(settings?.taxi_slots)
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster capacity unverified."
+    };
+  }
+
+  const players = new Set(
+    roster.players.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  // Reject inconsistent roster membership data.
+  if (
+    [...reserve].some(id =>
+      !players.has(id) || taxi.has(id)
+    ) ||
+    [...taxi].some(id => !players.has(id))
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster membership unverified."
+    };
+  }
+
+  const regularPlayers = [...players].filter(
+    id => !reserve.has(id) && !taxi.has(id)
+  ).length;
+
+  const regularLimit =
+    league.roster_positions.length;
+
+  const reserveLimit =
+    Number(settings.reserve_slots);
+
+  const taxiLimit =
+    Number(settings.taxi_slots);
+
+  const issues = [];
+
+  if (regularPlayers > regularLimit) {
+    issues.push("Regular roster over limit");
+  }
+
+  if (reserve.size > reserveLimit) {
+    issues.push("IR over limit");
+  }
+
+  if (taxi.size > taxiLimit) {
+    issues.push("Taxi squad over limit");
+  }
+
+  return {
+    verified: true,
+    eligible: issues.length === 0,
+    reason: issues.join(" · "),
+    regularPlayers,
+    regularLimit,
+    reservePlayers: reserve.size,
+    reserveLimit,
+    taxiPlayers: taxi.size,
+    taxiLimit
+  };
+}
+
+
 
 function formatAutoSubTime(value) {
   if (value == null || value === "") return "—";
@@ -3504,6 +3599,22 @@ function renderAutoSubs() {
       );
       continue;
     }
+
+    const capacity =
+      validateAutoSubRosterCapacity(item);
+
+    if (!capacity.verified || !capacity.eligible) {
+      append(
+        row, "div",
+        capacity.verified
+          ? `${capacity.reason}. Resolve in Sleeper before assigning Auto-Subs.`
+          : "Roster capacity unverified. Check roster in Sleeper.",
+        "status"
+      );
+
+      continue;
+    }
+
 
     try {
       const roster =
