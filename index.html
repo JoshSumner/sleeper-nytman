@@ -1957,6 +1957,98 @@ button.nfl-week-return:focus-visible {
   outline-offset: 3px;
 }
 
+
+/* =========================================
+   WEEKLY FANTASY DATA
+   ========================================= */
+
+#weeklyFantasyDataSection .section-content {
+  min-width: 0;
+}
+
+.weekly-data-guidance {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.weekly-data-guidance strong {
+  font-size: 13px;
+}
+
+.weekly-data-guidance .status {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.weekly-data-group {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-group:last-child {
+  padding-bottom: 0;
+}
+
+.weekly-data-group h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.weekly-data-group .status {
+  line-height: 1.5;
+  margin: 8px 0;
+}
+
+.weekly-data-group .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.weekly-data-group select {
+  width: 100%;
+}
+
+.weekly-data-control {
+  margin-top: 14px;
+}
+
+.weekly-data-control button {
+  width: 100%;
+}
+
+.weekly-data-use {
+  color: var(--blue);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch {
+  margin-bottom: 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch button {
+  min-width: 0;
+  white-space: normal;
+}
+
+@media (max-width: 600px) {
+  .weekly-data-group {
+    padding: 14px 0;
+  }
+
+  .weekly-data-guidance {
+    padding: 10px;
+  }
+
+  #weeklyFantasyDataSection .mode-switch button {
+    font-size: 13px;
+  }
+}
   
 </style>
 </head>
@@ -1985,19 +2077,200 @@ button.nfl-week-return:focus-visible {
   </p>
 </section>
 
-<section class="panel">
-  <h2>Roster view</h2>
-  <div class="mode-switch">
-    <button id="modeCurrent" class="active"
-      aria-pressed="true">Current Roster</button>
-    <button id="modeWeekly" aria-pressed="false">
-      Selected Week
-    </button>
+
+<!-- Weekly Fantasy Data -->
+<details id="weeklyFantasyDataSection"
+  class="dashboard-section">
+
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">
+        Weekly Fantasy Data
+      </span>
+
+      <span id="weeklyFantasyDataSummary"
+        class="section-description">
+        Checking current NFL week...
+      </span>
+    </div>
+
+    <span class="section-chevron"
+      aria-hidden="true">⌄</span>
+  </summary>
+
+  <div class="section-content">
+
+    <div class="weekly-data-guidance">
+      <strong class="green">
+        Recommended for everyday use
+      </strong>
+
+      <p class="status">
+        Leave the current week and Current Rosters
+        selected for normal lineup management.
+        Command Center automatically advances
+        the week when appropriate.
+      </p>
+    </div>
+
+    <!-- Fantasy week selection -->
+    <div class="weekly-data-group">
+
+      <div class="field">
+        <div class="nfl-week-label-row">
+          <label for="gameWeek">Fantasy Week</label>
+
+          <span
+            id="nflCurrentWeekIndicator"
+            class="nfl-current-week"
+            aria-live="polite"
+          >
+            Checking current week...
+          </span>
+        </div>
+
+        <select id="gameWeek"></select>
+
+        <div class="nfl-week-mode-row">
+          <span
+            id="nflWeekSelectionMode"
+            class="nfl-week-mode"
+            aria-live="polite"
+          >
+            Automatic selection
+          </span>
+
+          <button
+            id="returnToCurrentWeek"
+            class="nfl-week-return"
+            type="button"
+            hidden
+          >
+            Return to current week
+          </button>
+        </div>
+      </div>
+
+      <p class="status">
+        Select another week to review fantasy scores,
+        NFL game information and weekly roster records.
+      </p>
+
+      <p class="status">
+        Changing this week does not change the
+        reporting week used for current lineup
+        recommendations.
+      </p>
+    </div>
+
+    <!-- Roster source -->
+    <div class="weekly-data-group">
+
+      <h3>Roster Source</h3>
+
+      <div class="mode-switch">
+        <button id="modeCurrent"
+          type="button"
+          class="active"
+          aria-pressed="true">
+          Current Rosters
+        </button>
+
+        <button id="modeWeekly"
+          type="button"
+          aria-pressed="false">
+          Weekly Rosters
+        </button>
+      </div>
+
+      <p id="modeNote" class="status">
+        Shows your latest loaded roster assignments
+        with fantasy scores from the selected week.
+        Recommended for everyday use.
+      </p>
+
+      <p class="status">
+        This setting controls Player Exposure roster
+        analysis. Current-week lineup recommendations
+        remain independent.
+      </p>
+    </div>
+
+    <!-- Manual data refresh controls -->
+    <div class="weekly-data-group">
+
+      <h3>Data Refresh</h3>
+
+      <p class="status">
+        Refresh manually when you need newer data.
+        Repeated refreshes are not necessary for
+        automatic week selection.
+      </p>
+
+      <div class="weekly-data-control">
+        <button id="refreshSchedule" type="button">
+          Refresh NFL Data
+        </button>
+
+        <p class="status">
+          Updates NFL schedules, kickoff times,
+          game status and current-week projections.
+        </p>
+
+        <p class="weekly-data-use">
+          Use before lineup decisions when newer
+          NFL information is needed.
+        </p>
+      </div>
+
+      <div class="weekly-data-control">
+        <button id="refreshScores" type="button">
+          Refresh Fantasy Scores
+        </button>
+
+        <p class="status">
+          Retrieves the latest available fantasy
+          points and weekly roster records from
+          Sleeper for the selected week.
+        </p>
+
+        <p class="weekly-data-use">
+          Use during or after games to update
+          fantasy scoring.
+        </p>
+
+        <p class="status">
+          Scores update on demand, not continuously.
+        </p>
+      </div>
+
+      <p class="status">
+        To update current roster membership after
+        trades, waiver claims or lineup changes,
+        use Load My Leagues.
+      </p>
+    </div>
+
+    <!-- Data availability and freshness -->
+    <div class="weekly-data-group">
+
+      <h3>Data Status</h3>
+
+      <p id="scheduleStatus" class="status"></p>
+      <p id="scoreStatus" class="status"></p>
+      <p id="scoreUpdated" class="status"></p>
+
+      <p class="status">
+        Fantasy scoring and weekly roster analysis
+        may be incomplete when league data is
+        unavailable.
+      </p>
+
+    </div>
+
   </div>
-  <p id="modeNote" class="status">
-    Latest roster assignments. Scores follow selected week.
-  </p>
-</section>
+</details>
+
 
 <!-- Portfolio Summary -->
 <details id="portfolioSection" class="dashboard-section">
@@ -2158,6 +2431,7 @@ button.nfl-week-return:focus-visible {
   <p id="alertStatus" class="status"></p>
 </section>
 
+
 <!-- Schedule and scoring -->
 <section class="panel">
   <h2>NFL Schedule & Scoring</h2>
@@ -2208,6 +2482,7 @@ button.nfl-week-return:focus-visible {
   <p id="scoreStatus" class="status"></p>
   <p id="scoreUpdated" class="status"></p>
 </section>
+
 
 <!-- Lineup Suggestions -->
 <details id="suggestionsSection" class="dashboard-section">
