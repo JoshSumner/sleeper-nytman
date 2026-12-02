@@ -428,7 +428,22 @@ function playerInfo(id) {
 position:p.position || "—",
 team:normalizeTeam(p.team),
 age:playerAge(p),
+
 injury:p.injury_status || "—",
+
+depthChartPosition:
+  String(p.depth_chart_position || "")
+    .trim()
+    .toUpperCase() || null,
+
+depthChartOrder:
+  p.depth_chart_order != null &&
+  p.depth_chart_order !== "" &&
+  Number.isInteger(Number(p.depth_chart_order)) &&
+  Number(p.depth_chart_order) > 0
+    ? Number(p.depth_chart_order)
+    : null,
+
 
     eligible:Array.isArray(p.fantasy_positions)
       ? p.fantasy_positions.map(x =>
