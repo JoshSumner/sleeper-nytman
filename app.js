@@ -1341,6 +1341,116 @@ function projectedPoints(id) {
 // SELECTED-WEEK SCHEDULE AND SCORES
 // ----------------------------------
 
+
+function isNFLWeekComplete(week, schedule) {
+  if (
+    !Number.isInteger(week) ||
+    week < 1 ||
+    week > 18 ||
+    !(schedule instanceof Map) ||
+    !schedule.size
+  ) {
+    return false;
+  }
+
+  const byeTeams = VERIFIED_BYES[week];
+
+  const byes = new Set(
+    Array.isArray(byeTeams) ? byeTeams : []
+  );
+
+  // Reject invalid or duplicate bye teams.
+  if (
+    Array.isArray(byeTeams) &&
+    byes.size !== byeTeams.length
+  ) {
+    return false;
+  }
+
+  if (
+    [...byes].some(team => !NFL_TEAMS.has(team))
+  ) {
+    return false;
+  }
+
+  // Every NFL team must have either a
+  // scheduled game or a verified bye.
+  if (
+    schedule.size + byes.size !== NFL_TEAMS.size
+  ) {
+    return false;
+  }
+
+  for (const team of NFL_TEAMS) {
+    const scheduled = schedule.has(team);
+    const bye = byes.has(team);
+
+    if (scheduled === bye) return false;
+  }
+
+  // Verify both sides of every matchup.
+  for (const [team, game] of schedule) {
+    if (!NFL_TEAMS.has(team)) return false;
+
+    if (
+      game?.state !== "Final" ||
+      !NFL_TEAMS.has(game.opponent) ||
+      game.opponent === team ||
+      !Number.isFinite(Date.parse(game.date))
+    ) {
+      return false;
+    }
+
+    const opponent = schedule.get(game.opponent);
+
+    if (
+      !opponent ||
+      opponent.opponent !== team ||
+      opponent.state !== "Final" ||
+      opponent.date !== game.date ||
+      typeof game.home !== "boolean" ||
+      typeof opponent.home !== "boolean" ||
+      opponent.home === game.home
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function resolveDefaultNFLWeek(
+  reportingWeek,
+  schedule
+) {
+  if (
+    !Number.isInteger(reportingWeek) ||
+    reportingWeek < 1 ||
+    reportingWeek > 18
+  ) {
+    return null;
+  }
+
+  // Do not advance beyond the regular season.
+  if (reportingWeek === 18) {
+    return 18;
+  }
+
+  // Advance only when the entire reporting
+  // week's schedule is confirmed complete.
+  if (
+    isNFLWeekComplete(
+      reportingWeek,
+      schedule
+    )
+  ) {
+    return reportingWeek + 1;
+  }
+
+  return reportingWeek;
+}
+
+
 function syncDefaultNFLWeek() {
   if (manualWeekSelection) return false;
 
