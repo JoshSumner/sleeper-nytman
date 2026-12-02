@@ -206,6 +206,15 @@
           continue;
         }
 
+        
+        // Earlier substitutes provide additional protection
+        // against losing replacement options before kickoff.
+        const substitutePlaysEarlier =
+          timing.substitutePlaysEarlier === true;
+
+        const opportunityWeight =
+          substitutePlaysEarlier ? 1.25 : 1;
+
         options.push({
           starterId,
           starterName: starter.player.name,
@@ -216,12 +225,17 @@
           projectedPPR: projection,
           
           deadline: timing.deadline,
+          
           kickoffWindow: kickoffPriority.window,
           kickoffWeight: kickoffPriority.weight,
+          substitutePlaysEarlier,
+          opportunityWeight,
           score:
             weight *
             kickoffPriority.weight *
+            opportunityWeight *
             projection
+
 
         });
       }
