@@ -1468,6 +1468,7 @@ function resolveDefaultNFLWeek(
 
 
 
+
 function syncDefaultNFLWeek() {
   if (manualWeekSelection) return false;
 
@@ -1482,6 +1483,17 @@ function syncDefaultNFLWeek() {
 
   if (!selector) return false;
 
+  const previousWeek = Number(selector.value);
+
+  // Never move an automatic selection backward
+  // because of temporarily unavailable data.
+  if (
+    hasSelectedNFLWeek() &&
+    resolvedWeek < previousWeek
+  ) {
+    return false;
+  }
+
   const nextWeek = String(resolvedWeek);
 
   if (selector.value === nextWeek) {
@@ -1492,6 +1504,7 @@ function syncDefaultNFLWeek() {
 
   return selector.value === nextWeek;
 }
+
 
 
 function hasSelectedNFLWeek() {
@@ -5904,4 +5917,137 @@ async function initializeNFLWeek() {
 }
 
 initializeNFLWeek();
+
+// ----------------------------------
+// AUTOMATIC NFL WEEK ROLLOVER MONITOR
+// ----------------------------------
+
+const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
+
+let nflWeekCheckInProgress = false;
+
+async function checkNFLWeekRollover() {
+  if (
+    document.hidden ||
+    nflWeekCheckInProgress ||
+    manualWeekSelection
+  ) {
+    return false;
+  }
+
+  nflWeekCheckInProgress = true;
+
+  const request = currentVersion;
+  const history = historyVersion;
+
+  try {
+    const state = await getData(
+      `${API}/state/nfl`
+    );
+
+    const week = Number(state.week);
+
+    if (
+      String(state.season) !== SEASON ||
+      String(state.season_type).toLowerCase() !==
+        "regular" ||
+      !Number.isInteger(week) ||
+      week < 1 ||
+      week > 18
+    ) {
+      return false;
+    }
+
+    const schedule = await fetchSchedule(week);
+
+    // Do not interfere with a newer refresh
+    // or a user's manual week selection.
+    if (
+      request !== currentVersion ||
+      history !== historyVersion ||
+      manualWeekSelection ||
+      document.hidden
+    ) {
+      return false;
+    }
+
+    const resolvedWeek = resolveDefaultNFLWeek(
+      week,
+      schedule
+    );
+
+    const previousWeek = Number(
+      $("gameWeek").value
+    );
+
+    const reportingChanged =
+      week !== currentNFLWeek;
+
+    const selectionChanged =
+      resolvedWeek !== null &&
+      (
+        !hasSelectedNFLWeek() ||
+        resolvedWeek > previousWeek
+      );
+
+    if (
+      !reportingChanged &&
+      !selectionChanged
+    ) {
+      return false;
+    }
+
+    await refreshCurrentWeek();
+
+    if (
+      manualWeekSelection ||
+      history !== historyVersion ||
+      !hasSelectedNFLWeek()
+    ) {
+      return false;
+    }
+
+    const nextWeek = Number(
+      $("gameWeek").value
+    );
+
+    if (nextWeek === previousWeek) {
+      return false;
+    }
+
+    if (loadedUsername) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+
+    return true;
+
+  } catch (error) {
+    console.warn(
+      "NFL week rollover check:",
+      error.message
+    );
+
+    return false;
+
+  } finally {
+    nflWeekCheckInProgress = false;
+  }
+}
+
+setInterval(
+  checkNFLWeekRollover,
+  NFL_WEEK_CHECK_INTERVAL
+);
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      checkNFLWeekRollover();
+    }
+  }
+);
 
