@@ -273,14 +273,41 @@ test("missing projections are not zero", () => {
   assert.deepEqual(result, []);
 });
 
-test("zero projection remains valid", () => {
+
+test("zero projection is excluded", () => {
   const result = futureRun(flexible, {
     getProjection: () => 0
   });
 
-  assert.equal(result.length, 1);
-  assert.equal(result[0].projectedPPR, 0);
+  assert.deepEqual(result, []);
 });
+
+test("projection below minimum threshold is excluded", () => {
+  const result = futureRun(flexible, {
+    getProjection: () => 1.99
+  });
+
+  assert.deepEqual(result, []);
+});
+
+test("exact minimum projection threshold is accepted", () => {
+  const result = futureRun(flexible, {
+    getProjection: () => 2
+  });
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].projectedPPR, 2);
+});
+
+test("zero projection excluded even with minimum disabled", () => {
+  const result = futureRun(flexible, {
+    getProjection: () => 0,
+    minProjection: 0
+  });
+
+  assert.deepEqual(result, []);
+});
+
 
 test("uncertain bench players are excluded", () => {
   const bench = futureBench.map(sub => ({
