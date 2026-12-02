@@ -161,6 +161,7 @@
 
 
   
+  
   function optimizePairings({
     starters,
     bench,
@@ -168,12 +169,17 @@
     getProjection,
     isEligible,
     evaluateTiming,
-    getKickoff
+    getKickoff,
+    minProjection = 2
   }) {
 
     if (
       !Array.isArray(starters) ||
       !Array.isArray(bench) ||
+      
+      !Number.isFinite(minProjection) ||
+      minProjection < 0 ||
+
       !Number.isInteger(maxSubs) ||
       maxSubs < 1 ||
       maxSubs > 3 ||
@@ -283,12 +289,17 @@
 
         const projection = Number(rawProjection);
 
+        
+        // Avoid low-value Auto-Sub recommendations
+        // that create unnecessary lineup management work.
         if (
           !Number.isFinite(projection) ||
-          projection < 0
+          projection <= 0 ||
+          projection < minProjection
         ) {
           continue;
         }
+
 
         
         // Earlier substitutes provide additional protection
