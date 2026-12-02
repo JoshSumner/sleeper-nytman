@@ -2017,13 +2017,11 @@ function lineupSlots(item) {
 
 function buildSuggestions(item) {
   if (
-    rosterMode !== "current" ||
     !currentDataReady ||
     isBestBall(item.league) ||
     !item.myRoster ||
     !playerDatabase
   ) return [];
-
   const roster = item.myRoster;
   const slots = lineupSlots(item).map(s => ({...s}));
   const originalSlots = slots.map(s => ({...s}));
@@ -4916,16 +4914,7 @@ function renderSuggestions(items) {
 
   container.replaceChildren();
 
-  if (rosterMode !== "current") {
-    text("suggestionStatus",
-      "Switch to Current Roster for suggestions."
-    );
 
-    text("suggestionsSectionSummary",
-      "Current-week suggestions · Current Roster required"
-    );
-    return;
-  }
 
   if (!currentDataReady || !playerDatabase) {
     text("suggestionStatus",
@@ -5773,12 +5762,14 @@ function setRosterMode(mode) {
     current ? "Bench" : "Not Starting"
   );
 
-  text(
+    text(
     "modeNote",
     current
-      ? "Latest roster assignments. Scores follow selected week."
-      : "Selected-week historical lineups. Suggestions disabled. " +
-        "Injury designations remain current."
+      ? "Shows your latest loaded roster assignments with fantasy " +
+        "scores from the selected week. Recommended for everyday use."
+      : "Shows roster membership and starting lineups recorded by " +
+        "Sleeper for the selected week. Injury designations and " +
+        "current-week lineup recommendations remain current."
   );
 
   renderDashboard();
