@@ -3387,10 +3387,15 @@ function renderAutoSubs() {
         continue;
       }
 
+      
       const pairings = optimizer.optimizePairings({
         starters: roster.starters,
         bench: roster.bench,
         maxSubs: league.maxSubs,
+
+        getKickoff: player =>
+          currentSchedule.get(player?.team)?.date ?? null,
+
 
         getProjection: id =>
           currentProjections.get(String(id)),
