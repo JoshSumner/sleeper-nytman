@@ -1473,6 +1473,7 @@ function resolveDefaultNFLWeek(
 }
 
 
+
 function renderWeeklyFantasyData() {
   const summary = $("weeklyFantasyDataSummary");
   const note = $("modeNote");
@@ -1487,42 +1488,130 @@ function renderWeeklyFantasyData() {
     week >= 1 &&
     week <= 18;
 
-  const current = rosterMode === "current";
+  const weekLabel = validWeek
+    ? `Week ${week}`
+    : "Week unverified";
 
-  const source = current
-    ? "Current Rosters"
-    : "Weekly Rosters";
+  const current = rosterMode === "current";
 
   const resolvedWeek = resolveDefaultNFLWeek(
     currentNFLWeek,
     currentSchedule
   );
 
-  const selectionMode = manualWeekSelection
-    ? "Manual"
-    : resolvedWeek === null
-      ? "Unverified"
-      : week !== resolvedWeek
-        ? "Retained selection"
-        : "Automatic";
+  const defaultView =
+    current &&
+    !manualWeekSelection &&
+    currentDataReady &&
+    resolvedWeek !== null &&
+    week === resolvedWeek;
+
+  let rosterStatus = "";
+  let summaryState = "neutral";
+
+  if ($("loadButton")?.disabled) {
+    rosterStatus = "Loading Rosters...";
+
+  } else if (!loadedUsername) {
+    rosterStatus = "Load your leagues to get started";
+
+  } else {
+    const items = selectedLeagues();
+
+    const currentAvailable = items.filter(item =>
+      !item.failed &&
+      item.myRoster &&
+      Array.isArray(item.myRoster.players) &&
+      Array.isArray(item.myRoster.starters)
+    );
+
+    const expected = items.length;
+
+    if (!expected) {
+      rosterStatus = "No Leagues Selected";
+      summaryState = "attention";
+
+    } else if (current) {
+      if (!currentAvailable.length) {
+        rosterStatus = "Current Rosters Unavailable";
+        summaryState = "attention";
+
+      } else if (currentAvailable.length < expected) {
+        rosterStatus = "Current Rosters Partially Loaded";
+        summaryState = "attention";
+
+      } else {
+        rosterStatus = "Current Rosters Loaded";
+
+        summaryState = defaultView
+          ? "ready"
+          : "attention";
+      }
+
+    } else if ($("refreshScores")?.disabled) {
+      rosterStatus = "Loading Weekly Rosters...";
+
+    } else {
+      const available =
+        validWeek &&
+        scoreWeek === week &&
+        weeklyData instanceof Map
+          ? currentAvailable.filter(item => {
+              const match = weeklyData.get(
+                String(item.league.league_id)
+              );
+
+              return (
+                match &&
+                Array.isArray(match.players) &&
+                Array.isArray(match.starters)
+              );
+            }).length
+          : 0;
+
+      if (!available) {
+        rosterStatus = "Weekly Rosters Unavailable";
+
+      } else if (available < expected) {
+        rosterStatus = "Weekly Rosters Partially Loaded";
+
+      } else {
+        rosterStatus = "Weekly Rosters Loaded";
+      }
+
+      summaryState = "attention";
+    }
+  }
 
   summary.textContent =
-    `${validWeek ? `Week ${week}` : "Week unverified"}` +
-    ` · ${source} · ${selectionMode}`;
+    `${weekLabel} · ${rosterStatus}`;
 
-  const weekLabel = validWeek
+  summary.classList.toggle(
+    "weekly-data-summary-ready",
+    summaryState === "ready"
+  );
+
+  summary.classList.toggle(
+    "weekly-data-summary-attention",
+    summaryState === "attention"
+  );
+
+  const scoreLabel = validWeek
     ? `Week ${week}`
     : "the selected week";
 
   note.textContent = current
     ? "Shows your latest loaded roster assignments " +
-      `with fantasy scores from ${weekLabel}. ` +
-      "Recommended for everyday use."
+      `with fantasy scores from ${scoreLabel}. ` +
+      "Recommended for everyday lineup management. " +
+      "Use Load My Leagues to update current rosters."
     : "Shows roster membership and starting lineups " +
-      `recorded by Sleeper for ${weekLabel}. ` +
+      `recorded by Sleeper for ${scoreLabel}. ` +
+      "Use this view to review weekly roster assignments. " +
       "Injury designations remain current. " +
       "Historical IR and Taxi assignments are unavailable.";
 }
+
 
 
 function renderNFLWeekSelection() {
