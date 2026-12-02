@@ -3251,6 +3251,9 @@ function renderAutoSubs() {
   const optimizer =
     globalThis.NFLAutoSubOptimizer;
 
+  const lineupOptimizer =
+    globalThis.NFLAutoSubLineupOptimizer;
+
   if (
     typeof detector?.detectAutoSubLeagues !== "function"
   ) {
@@ -3282,6 +3285,7 @@ function renderAutoSubs() {
     return;
   }
 
+  
   const modulesReady =
     typeof rosterModule?.getRosterCandidates ===
       "function" &&
@@ -3290,6 +3294,10 @@ function renderAutoSubs() {
     typeof scheduleModule?.evaluatePlayerPair ===
       "function" &&
     typeof optimizer?.optimizePairings ===
+      "function" &&
+    typeof lineupOptimizer?.generateCombinedLineups ===
+      "function" &&
+    typeof lineupOptimizer?.selectBestLineup ===
       "function";
 
   const period =
@@ -3403,35 +3411,123 @@ function renderAutoSubs() {
       }
 
       
-      const pairings = optimizer.optimizePairings({
-        starters: roster.starters,
-        bench: roster.bench,
-        maxSubs: league.maxSubs,
+      
+      // Use one consistent evaluation time for all
+      // original and alternative lineup calculations.
+      const now = Date.now();
 
-        getKickoff: player =>
-          currentSchedule.get(player?.team)?.date ?? null,
+      function isEligible(player, slot) {
+        return rosterModule.eligibleForSlot(
+          player?.eligible?.length
+            ? player.eligible
+            : player?.position,
+          slot
+        );
+      }
 
+      // Only move players whose games have not started.
+      // Missing or uncertain schedule data blocks movement.
+      function canMove(starter) {
+        const game = currentSchedule.get(
+          starter.player?.team
+        );
 
-        getProjection: id =>
-          currentProjections.get(String(id)),
+        if (!game?.date) return false;
 
-        isEligible: (starter, sub) =>
-          rosterModule.eligibleForSlot(
-            sub.player?.eligible?.length
-              ? sub.player.eligible
-              : sub.player?.position,
-            starter.slot
+        const kickoff = Date.parse(game.date);
+
+        return (
+          String(game.state).trim().toLowerCase() ===
+            "scheduled" &&
+          Number.isFinite(kickoff) &&
+          kickoff > now
+        );
+      }
+
+      function evaluateLineup(
+        lineup,
+        minProjection = 2
+      ) {
+        const pairings = optimizer.optimizePairings({
+          starters: lineup,
+          bench: roster.bench,
+          maxSubs: league.maxSubs,
+          minProjection,
+
+          getKickoff: player =>
+            currentSchedule.get(player?.team)?.date
+            ?? null,
+
+          getProjection: id =>
+            currentProjections.get(String(id)),
+
+          isEligible: (starter, sub) =>
+            isEligible(sub.player, starter.slot),
+
+          evaluateTiming: (starter, sub) =>
+            scheduleModule.evaluatePlayerPair({
+              starter: starter.player,
+              substitute: sub.player,
+              schedule: currentSchedule,
+              settings: item.league.settings,
+              now
+            })
+        });
+
+        return {
+          lineup,
+          pairings,
+          score: pairings.reduce(
+            (sum, p) => sum + p.score, 0
           ),
+          projectedPPR: pairings.reduce(
+            (sum, p) => sum + p.projectedPPR, 0
+          )
+        };
+      }
 
-        evaluateTiming: (starter, sub) =>
-          scheduleModule.evaluatePlayerPair({
-            starter: starter.player,
-            substitute: sub.player,
-            schedule: currentSchedule,
-            settings: item.league.settings,
-            now: Date.now()
-          })
-      });
+      // Preserve the original unfiltered comparison
+      // so lineup improvements are not overstated.
+      const originalBaseline =
+        evaluateLineup(roster.starters, 0);
+
+      // Only meaningful substitutes are displayed.
+      const original =
+        evaluateLineup(roster.starters, 2);
+
+      const candidates =
+        lineupOptimizer.generateCombinedLineups({
+          starters: roster.starters,
+          isEligible,
+          canMove,
+          maxSwaps: 3
+        });
+
+      const alternatives = candidates.map(candidate => ({
+        ...candidate,
+        ...evaluateLineup(candidate.lineup, 2)
+      }));
+
+      const selection =
+        lineupOptimizer.selectBestLineup({
+          original: originalBaseline,
+          alternatives,
+          minPPRGain: 2,
+          minPriorityGain: 0.10
+        });
+
+      const chosen = selection?.lineupChanged
+        ? selection
+        : {
+            ...original,
+            moves: [],
+            lineupChanged: false,
+            pprGain: 0,
+            scoreGain: 0
+          };
+
+      const pairings = chosen.pairings;
+
 
       if (!pairings.length) {
         append(
@@ -3441,6 +3537,68 @@ function renderAutoSubs() {
         );
         continue;
       }
+       
+      // Show lineup adjustments before the recommended
+      // Auto-Sub assignments.
+      if (chosen.lineupChanged) {
+        const adjustment = append(
+          row, "div", "",
+          "auto-sub-lineup-adjustment"
+        );
+
+        append(
+          adjustment, "strong",
+          "Recommended lineup adjustment"
+        );
+
+        for (const move of chosen.moves) {
+          append(
+            adjustment, "div",
+            `${move.playerName}: ` +
+            `${move.fromSlot} → ${move.toSlot}`,
+            "auto-sub-lineup-move"
+          );
+        }
+
+        append(
+          adjustment, "div",
+          `+${chosen.pprGain.toFixed(2)} ` +
+          "potential replacement PPR",
+          "auto-sub-lineup-gain"
+        );
+
+        append(
+          adjustment, "div",
+          "Starting players unchanged.",
+          "status"
+        );
+
+        const moveDeadlines = chosen.moves.map(move => {
+          const player = roster.starters[
+            move.fromIndex
+          ]?.player;
+
+          return Date.parse(
+            currentSchedule.get(player?.team)?.date
+          );
+        });
+
+        const deadline = Math.min(
+          ...moveDeadlines,
+          ...pairings.map(p => p.deadline)
+        );
+
+        if (Number.isFinite(deadline)) {
+          append(
+            adjustment, "div",
+            "Complete adjustments and assignments before: " +
+            new Date(deadline).toLocaleString(),
+            "status"
+          );
+        }
+      }
+
+
 
       for (const pairing of pairings) {
         const detail = append(
