@@ -1786,9 +1786,12 @@ function buildSuggestions(item) {
     !taxi.has(id)
   );
 
+  
   const changedSlots = new Set();
   const usedBench = new Set();
   const coveredQuestionable = new Set();
+  const coveredAvailability = new Set();
+
 
   function isQuestionable(id) {
     return injuryPriority(
@@ -1860,9 +1863,15 @@ function buildSuggestions(item) {
       {reason:"BYE REPLACEMENT"}
     );
 
+    
+    // The replacement recommendation already
+    // addresses this starter's availability issue.
+    coveredAvailability.add(slot.id);
+
     usedBench.add(best.id);
     changedSlots.add(slot.index);
     slot.id = best.id;
+
   }
 
   // 2. ORDINARY PROJECTED-POINTS SWAPS
@@ -2035,8 +2044,14 @@ function buildSuggestions(item) {
       gameState === "unknown"
     ) continue;
 
+    
     if (priority === "high") {
+      // Do not duplicate an availability warning
+      // when a replacement has already been suggested.
+      if (coveredAvailability.has(slot.id)) continue;
+
       const reasons = playerReasons(slot.id);
+
 
       add(
         "availability",
