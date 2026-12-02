@@ -255,10 +255,92 @@
 
 
   
+  // Select a meaningful lineup improvement.
+  // Avoid unnecessary movements for marginal gains.
+  function selectBestLineup({
+    original,
+    alternatives,
+    minPPRGain = 2,
+    minPriorityGain = 0.10
+  }) {
+    if (
+      !original ||
+      !Array.isArray(alternatives) ||
+      !Number.isFinite(original.score) ||
+      !Number.isFinite(original.projectedPPR) ||
+      !Number.isFinite(minPPRGain) ||
+      minPPRGain < 0 ||
+      !Number.isFinite(minPriorityGain) ||
+      minPriorityGain < 0
+    ) {
+      return null;
+    }
+
+    const qualified = alternatives.filter(candidate => {
+      if (
+        !Number.isFinite(candidate?.score) ||
+        !Number.isFinite(candidate?.projectedPPR) ||
+        !Array.isArray(candidate.moves) ||
+        candidate.moves.length === 0
+      ) {
+        return false;
+      }
+
+      const pprGain =
+        candidate.projectedPPR -
+        original.projectedPPR;
+
+      const scoreGain =
+        candidate.score - original.score;
+
+      const requiredScoreGain =
+        Math.max(0, original.score) *
+        minPriorityGain;
+
+      return (
+        pprGain >= minPPRGain &&
+        scoreGain > 0 &&
+        scoreGain >= requiredScoreGain
+      );
+    });
+
+    qualified.sort((a, b) =>
+      b.score - a.score ||
+      a.moves.length - b.moves.length ||
+      b.projectedPPR - a.projectedPPR
+    );
+
+    const best = qualified[0];
+
+    if (!best) {
+      return {
+        ...original,
+        moves: [],
+        lineupChanged: false,
+        pprGain: 0,
+        scoreGain: 0
+      };
+    }
+
+    return {
+      ...best,
+      lineupChanged: true,
+      pprGain:
+        best.projectedPPR -
+        original.projectedPPR,
+      scoreGain:
+        best.score - original.score
+    };
+  }
+
+
+  
   const api = {
     generateLineupSwaps,
-    generateCombinedLineups
+    generateCombinedLineups,
+    selectBestLineup
   };
+
 
 
   if (
