@@ -2000,6 +2000,41 @@ button.nfl-week-return:focus-visible {
   padding-bottom: 0;
 }
 
+.weekly-data-subheading {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-coverage {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.weekly-data-coverage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.weekly-data-coverage-row strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.weekly-data-coverage-row strong.green {
+  color: var(--green);
+}
+
+.weekly-data-coverage-row strong.yellow {
+  color: var(--yellow);
+}
+
 .weekly-data-group h3 {
   font-size: 14px;
   font-weight: 600;
@@ -2269,9 +2304,33 @@ button.nfl-week-return:focus-visible {
     <!-- Data availability and freshness -->
     <div class="weekly-data-group">
 
-            <h3>Data Availability &amp; Freshness</h3>
+                  <h3>Data Availability &amp; Freshness</h3>
 
-      <p id="scheduleStatus" class="status"></p>
+      <h4 class="weekly-data-subheading">
+        Current Rosters
+      </h4>
+
+      <div id="currentRosterCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+        Load your leagues to check roster availability.
+      </div>
+
+      <p id="currentRosterRetrieved"
+        class="status">
+        Current rosters not yet retrieved.
+      </p>
+
+      <h4 class="weekly-data-subheading">
+        NFL Schedule
+      </h4>
+
+            <p id="scheduleStatus" class="status"></p>
+
+      <h4 class="weekly-data-subheading">
+        Fantasy Scores &amp; Weekly Rosters
+      </h4>
+
       <p id="scoreStatus" class="status"></p>
       <p id="scoreUpdated" class="status"></p>
 
