@@ -428,7 +428,22 @@ function playerInfo(id) {
 position:p.position || "—",
 team:normalizeTeam(p.team),
 age:playerAge(p),
+
 injury:p.injury_status || "—",
+
+depthChartPosition:
+  String(p.depth_chart_position || "")
+    .trim()
+    .toUpperCase() || null,
+
+depthChartOrder:
+  p.depth_chart_order != null &&
+  p.depth_chart_order !== "" &&
+  Number.isInteger(Number(p.depth_chart_order)) &&
+  Number(p.depth_chart_order) > 0
+    ? Number(p.depth_chart_order)
+    : null,
+
 
     eligible:Array.isArray(p.fantasy_positions)
       ? p.fantasy_positions.map(x =>
@@ -3216,6 +3231,176 @@ status.textContent =
 }
 
 
+function validateAutoSubRosterCapacity(item) {
+  const roster = item?.myRoster;
+  const league = item?.league;
+  const settings = league?.settings;
+
+  function validLimit(value) {
+    return (
+      value != null &&
+      value !== "" &&
+      Number.isInteger(Number(value)) &&
+      Number(value) >= 0
+    );
+  }
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(league?.roster_positions) ||
+    !league.roster_positions.length ||
+    !validLimit(settings?.reserve_slots) ||
+    !validLimit(settings?.taxi_slots)
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster capacity unverified."
+    };
+  }
+
+  const players = new Set(
+    roster.players.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  // Reject inconsistent roster membership data.
+  if (
+    [...reserve].some(id =>
+      !players.has(id) || taxi.has(id)
+    ) ||
+    [...taxi].some(id => !players.has(id))
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster membership unverified."
+    };
+  }
+
+  const regularPlayers = [...players].filter(
+    id => !reserve.has(id) && !taxi.has(id)
+  ).length;
+
+  const regularLimit =
+    league.roster_positions.length;
+
+  const reserveLimit =
+    Number(settings.reserve_slots);
+
+  const taxiLimit =
+    Number(settings.taxi_slots);
+
+  const issues = [];
+
+  if (regularPlayers > regularLimit) {
+    issues.push("Regular roster over limit");
+  }
+
+  if (reserve.size > reserveLimit) {
+    issues.push("IR over limit");
+  }
+
+  if (taxi.size > taxiLimit) {
+    issues.push("Taxi squad over limit");
+  }
+
+  return {
+    verified: true,
+    eligible: issues.length === 0,
+    reason: issues.join(" · "),
+    regularPlayers,
+    regularLimit,
+    reservePlayers: reserve.size,
+    reserveLimit,
+    taxiPlayers: taxi.size,
+    taxiLimit
+  };
+}
+
+
+
+function formatAutoSubTime(value) {
+  if (value == null || value === "") return "—";
+
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "—";
+  }
+
+  return date.toLocaleString("en-US", {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+}
+
+function autoSubGameDetails(playerId) {
+  const player = playerInfo(playerId);
+
+  const game = currentSchedule.get(
+    player?.team
+  );
+
+  if (!game?.date) {
+    return "Game unavailable";
+  }
+
+  const opponent = game.opponent
+    ? `${game.home === true
+        ? "vs"
+        : game.home === false
+        ? "@"
+        : ""} ${game.opponent}`.trim()
+    : "Opponent TBD";
+
+  return `${opponent} · ` +
+    formatAutoSubTime(game.date);
+}
+
+function autoSubRuleSummary(settings) {
+  const max = settings?.max_subs;
+  const timeRule =
+    settings?.sub_start_time_eligibility;
+  const activeRule =
+    settings?.sub_lock_if_starter_active;
+
+  const count = Number(max);
+
+  const limit =
+    max != null &&
+    max !== "" &&
+    Number.isInteger(count) &&
+    count > 0
+      ? `${count} Auto-Sub${count === 1 ? "" : "s"}`
+      : "Limit unverified";
+
+  const timing =
+    timeRule === 0 || timeRule === "0"
+      ? "Earlier subs allowed"
+      : timeRule === 1 || timeRule === "1"
+      ? "No earlier subs"
+      : "Timing rule unverified";
+
+  const active =
+    activeRule === 0 || activeRule === "0"
+      ? "Active lock off"
+      : activeRule === 1 || activeRule === "1"
+      ? "Active lock on"
+      : "Active lock unverified";
+
+  return `${limit} · ${timing} · ${active}`;
+}
+
 
 
 
@@ -3235,6 +3420,9 @@ function renderAutoSubs() {
     globalThis.NFLAutoSubSchedule;
   const optimizer =
     globalThis.NFLAutoSubOptimizer;
+
+  const lineupOptimizer =
+    globalThis.NFLAutoSubLineupOptimizer;
 
   if (
     typeof detector?.detectAutoSubLeagues !== "function"
@@ -3267,6 +3455,7 @@ function renderAutoSubs() {
     return;
   }
 
+  
   const modulesReady =
     typeof rosterModule?.getRosterCandidates ===
       "function" &&
@@ -3275,6 +3464,10 @@ function renderAutoSubs() {
     typeof scheduleModule?.evaluatePlayerPair ===
       "function" &&
     typeof optimizer?.optimizePairings ===
+      "function" &&
+    typeof lineupOptimizer?.generateCombinedLineups ===
+      "function" &&
+    typeof lineupOptimizer?.selectBestLineup ===
       "function";
 
   const period =
@@ -3289,32 +3482,100 @@ function renderAutoSubs() {
     String(period.season_type).toLowerCase() ===
       "regular";
 
+  
+  // Validate schedule coverage, including known bye teams.
+  const byeTeams = VERIFIED_BYES[currentNFLWeek];
+
+  const scheduleCoverageReady =
+    currentSchedule instanceof Map &&
+    (
+      (
+        currentSchedule.size === NFL_TEAMS.size &&
+        [...NFL_TEAMS].every(team =>
+          currentSchedule.has(team)
+        ) &&
+        (
+          !Array.isArray(byeTeams) ||
+          byeTeams.length === 0
+        )
+      ) ||
+      (
+        Array.isArray(byeTeams) &&
+        currentSchedule.size + byeTeams.length ===
+          NFL_TEAMS.size &&
+        [...NFL_TEAMS].every(team =>
+          currentSchedule.has(team) !==
+            byeTeams.includes(team)
+        )
+      )
+    );
+
   const dataReady =
     modulesReady &&
     currentDataReady &&
     periodMatches &&
-    currentSchedule instanceof Map &&
-    currentSchedule.size === 32 &&
-    currentProjections instanceof Map;
+    scheduleCoverageReady &&
+    currentProjections instanceof Map &&
+    currentProjections.size > 0;
 
+
+  
+  
   status.textContent = dataReady
-    ? "Provisional Auto-Sub suggestions · Generic PPR projections."
+    ? "All times local. Generic PPR projections. Existing assignments unverified. Confirm in Sleeper."
     : "Recommendations unavailable until current NFL data is verified.";
+
+
 
   for (const league of enabled) {
     const row = append(
       list, "div", "", "auto-sub-league"
     );
 
-    append(row, "strong", league.leagueName);
+    
+    const leagueItem = items.find(entry =>
+      String(entry.league?.league_id) ===
+      String(league.leagueId)
+    );
+
+    const leagueHeader = append(
+      row, "div", "", "auto-sub-league-header"
+    );
+
+    append(
+      leagueHeader, "strong",
+      league.leagueName
+    );
+
+    if (leagueItem?.myRoster) {
+      const ranks = leagueRanks(leagueItem);
+
+      const standing = append(
+        leagueHeader, "div", "",
+        "auto-sub-league-standing"
+      );
+
+      append(
+        standing, "span",
+        ranks.record || "—",
+        "status"
+      );
+
+      append(
+        standing, "span",
+        ordinal(ranks.standing),
+        `auto-sub-league-place ${portfolioRankColor(ranks.standing)}`
+      );
+    }
 
     append(
       row, "div",
-      `${league.maxSubs} maximum Auto-Sub ` +
-      `${league.maxSubs === 1
-        ? "pairing" : "pairings"}`,
-      "status"
+      autoSubRuleSummary(
+        leagueItem?.league?.settings
+      ),
+      "status auto-sub-league-rules"
     );
+
 
     if (!dataReady) {
       append(
@@ -3339,6 +3600,22 @@ function renderAutoSubs() {
       continue;
     }
 
+    const capacity =
+      validateAutoSubRosterCapacity(item);
+
+    if (!capacity.verified || !capacity.eligible) {
+      append(
+        row, "div",
+        capacity.verified
+          ? `${capacity.reason}. Resolve in Sleeper before assigning Auto-Subs.`
+          : "Roster capacity unverified. Check roster in Sleeper.",
+        "status"
+      );
+
+      continue;
+    }
+
+
     try {
       const roster =
         rosterModule.getRosterCandidates(
@@ -3356,31 +3633,130 @@ function renderAutoSubs() {
         continue;
       }
 
-      const pairings = optimizer.optimizePairings({
-        starters: roster.starters,
-        bench: roster.bench,
-        maxSubs: league.maxSubs,
+      
+      
+      // Use one consistent evaluation time for all
+      // original and alternative lineup calculations.
+      const now = Date.now();
 
-        getProjection: id =>
-          currentProjections.get(String(id)),
+      function isEligible(player, slot) {
+        return rosterModule.eligibleForSlot(
+          player?.eligible?.length
+            ? player.eligible
+            : player?.position,
+          slot
+        );
+      }
 
-        isEligible: (starter, sub) =>
-          rosterModule.eligibleForSlot(
-            sub.player?.eligible?.length
-              ? sub.player.eligible
-              : sub.player?.position,
-            starter.slot
+      // Only move players whose games have not started.
+      // Missing or uncertain schedule data blocks movement.
+      function canMove(starter) {
+        const game = currentSchedule.get(
+          starter.player?.team
+        );
+
+        if (!game?.date) return false;
+
+        const kickoff = Date.parse(game.date);
+
+        return (
+          String(game.state).trim().toLowerCase() ===
+            "scheduled" &&
+          Number.isFinite(kickoff) &&
+          kickoff > now
+        );
+      }
+
+      function evaluateLineup(
+        lineup,
+        minProjection = 2
+      ) {
+        const pairings = optimizer.optimizePairings({
+          starters: lineup,
+          bench: roster.bench,
+          maxSubs: league.maxSubs,
+          minProjection,
+
+          getKickoff: player =>
+            currentSchedule.get(player?.team)?.date
+            ?? null,
+
+          getProjection: id =>
+            currentProjections.get(String(id)),
+
+          isEligible: (starter, sub) =>
+            isEligible(sub.player, starter.slot),
+
+          evaluateTiming: (starter, sub) =>
+            scheduleModule.evaluatePlayerPair({
+              starter: starter.player,
+              substitute: sub.player,
+              schedule: currentSchedule,
+              settings: item.league.settings,
+              now
+            })
+        });
+
+        return {
+          lineup,
+          pairings,
+          score: pairings.reduce(
+            (sum, p) => sum + p.score, 0
           ),
+          projectedPPR: pairings.reduce(
+            (sum, p) => sum + p.projectedPPR, 0
+          )
+        };
+      }
 
-        evaluateTiming: (starter, sub) =>
-          scheduleModule.evaluatePlayerPair({
-            starter: starter.player,
-            substitute: sub.player,
-            schedule: currentSchedule,
-            settings: item.league.settings,
-            now: Date.now()
-          })
-      });
+      // Preserve the original unfiltered comparison
+      // so lineup improvements are not overstated.
+      const originalBaseline =
+        evaluateLineup(roster.starters, 0);
+
+      // Only meaningful substitutes are displayed.
+      const original =
+        evaluateLineup(roster.starters, 2);
+
+      const candidates =
+        lineupOptimizer.generateCombinedLineups({
+          starters: roster.starters,
+          isEligible,
+          canMove,
+          maxSwaps: 3
+        });
+
+      const alternatives = candidates.map(candidate => ({
+        ...candidate,
+        ...evaluateLineup(candidate.lineup, 2)
+      }));
+
+      const selection =
+        lineupOptimizer.selectBestLineup({
+          original: originalBaseline,
+          alternatives,
+          minPPRGain: 2,
+          minPriorityGain: 0.10
+        });
+
+      const chosen = selection?.lineupChanged
+        ? selection
+        : {
+            ...original,
+            moves: [],
+            lineupChanged: false,
+            pprGain: 0,
+            scoreGain: 0
+          };
+
+      const pairings = chosen.pairings;
+
+
+      
+      // Track successfully evaluated leagues
+      // for actionable recommendation sorting.
+      row.dataset.recommendationCount =
+        String(pairings.length);
 
       if (!pairings.length) {
         append(
@@ -3391,41 +3767,135 @@ function renderAutoSubs() {
         continue;
       }
 
+       
+      // Show lineup adjustments before the recommended
+      // Auto-Sub assignments.
+      if (chosen.lineupChanged) {
+        const adjustment = append(
+          row, "div", "",
+          "auto-sub-lineup-adjustment"
+        );
+
+        append(
+          adjustment, "strong",
+          "Lineup adjustment"
+        );
+
+        for (const move of chosen.moves) {
+          append(
+            adjustment, "div",
+            `${move.playerName}: ` +
+            `${move.fromSlot} → ${move.toSlot}`,
+            "auto-sub-lineup-move"
+          );
+        }
+
+        append(
+          adjustment, "div",
+          `+${chosen.pprGain.toFixed(2)} ` +
+          "potential replacement PPR",
+          "auto-sub-lineup-gain"
+        );
+
+        
+        const moveDeadlines = chosen.moves.map(move => {
+          const player = roster.starters[
+            move.fromIndex
+          ]?.player;
+
+          return Date.parse(
+            currentSchedule.get(player?.team)?.date
+          );
+        });
+
+        const deadline = Math.min(
+          ...moveDeadlines,
+          ...pairings.map(p => p.deadline)
+        );
+
+        if (Number.isFinite(deadline)) {
+          
+          append(
+            adjustment, "div",
+            "Complete moves & assignments before: " +
+            formatAutoSubTime(deadline),
+            "status auto-sub-deadline"
+          );
+
+        }
+      }
+
+
+
       for (const pairing of pairings) {
         const detail = append(
           row, "div", "", "auto-sub-suggestion"
         );
 
+        
+        const starterLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
+        );
+
+        const injuryLabel =
+          pairing.starterStatus === "doubtful"
+            ? "D" : "Q";
+
         append(
-          detail, "div",
-          `Protect: ${pairing.starterName} ` +
-          `(${pairing.starterStatus})`
+          starterLine, "span",
+          `${pairing.starterName} · ${injuryLabel}`,
+          "auto-sub-starter-name"
         );
 
         append(
-          detail, "div",
-          `Substitute: ${pairing.substituteName}`
+          starterLine, "span",
+          autoSubGameDetails(pairing.starterId),
+          "status auto-sub-game-details"
+        );
+
+        const substituteLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
         );
 
         append(
-          detail, "div",
-          `Projected PPR: ` +
-          `${pairing.projectedPPR.toFixed(2)}`,
-          "status"
+          substituteLine, "span",
+          `→ ${pairing.substituteName}`,
+          "auto-sub-substitute-name"
         );
 
         append(
-          detail, "div",
-          `Pairing deadline: ` +
-          new Date(pairing.deadline).toLocaleString(),
-          "status"
+          substituteLine, "span",
+          autoSubGameDetails(pairing.substituteId),
+          "status auto-sub-game-details"
         );
 
         append(
-          detail, "div",
-          "Provisional suggestion — confirm in Sleeper.",
-          "status"
+          substituteLine, "strong",
+          pairing.projectedPPR.toFixed(2),
+          "auto-sub-player-projection"
         );
+
+        if (pairing.directBackup) {
+          append(
+            detail, "div",
+            "Potential direct backup",
+            "status auto-sub-backup-note"
+          );
+        }
+
+      
+
+        
+        append(
+          detail, "div",
+          `Deadline: ${formatAutoSubTime(pairing.deadline)}`,
+          "status auto-sub-deadline"
+        );
+
+
+       
       }
     } catch (error) {
       console.warn(
@@ -3434,6 +3904,7 @@ function renderAutoSubs() {
         error
       );
 
+      
       append(
         row, "div",
         "Recommendations unavailable for this league.",
@@ -3441,7 +3912,51 @@ function renderAutoSubs() {
       );
     }
   }
+
+  // Prioritize actionable leagues without hiding
+  // leagues that have no recommendations.
+  const leagueRows = [...list.children].filter(
+    row => row.classList.contains("auto-sub-league")
+  );
+
+  function leaguePriority(row) {
+    const count = row.dataset.recommendationCount;
+
+    if (count === undefined) return 1;
+
+    return Number(count) > 0 ? 0 : 2;
+  }
+
+  leagueRows.sort((a, b) =>
+    leaguePriority(a) - leaguePriority(b)
+  );
+
+  for (const row of leagueRows) {
+    list.appendChild(row);
+  }
+
+  if (dataReady) {
+    const recommendationCount = leagueRows.reduce(
+      (sum, row) =>
+        sum + Number(
+          row.dataset.recommendationCount || 0
+        ),
+      0
+    );
+
+    const actionableLeagues = leagueRows.filter(
+      row => Number(
+        row.dataset.recommendationCount || 0
+      ) > 0
+    ).length;
+
+    summary.textContent =
+      `${recommendationCount} recommendations · ` +
+      `${actionableLeagues} of ${enabled.length} ` +
+      "enabled leagues";
+  }
 }
+
 
 
 // ----------------------------------

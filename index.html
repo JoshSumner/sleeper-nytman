@@ -1748,6 +1748,112 @@ th{color:var(--muted)}
   color: #a6aab6;
 }
 
+/* Auto-Sub V2 mobile presentation */
+
+.auto-sub-league-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.auto-sub-league-standing {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.auto-sub-league-place {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.auto-sub-league-rules {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.auto-sub-player-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 6px 0;
+}
+
+.auto-sub-starter-name {
+  color: #f4b942;
+  font-weight: 600;
+}
+
+.auto-sub-substitute-name {
+  color: #5dd6a0;
+  font-weight: 600;
+}
+
+.auto-sub-game-details,
+.auto-sub-deadline {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.auto-sub-player-projection {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-sub-backup-note {
+  color: #5dd6a0;
+  font-size: 12px;
+}
+
+.auto-sub-lineup-adjustment {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid rgba(160, 145, 255, 0.25);
+  border-radius: 8px;
+}
+
+.auto-sub-lineup-move {
+  color: #a99bff;
+  font-size: 13px;
+  margin: 5px 0;
+}
+
+.auto-sub-lineup-gain {
+  color: #5dd6a0;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+/* Compact Auto-Sub mobile cards */
+
+.auto-sub-league .auto-sub-suggestion {
+  padding: 10px;
+}
+
+.auto-sub-lineup-adjustment {
+  padding: 10px;
+  margin: 8px 0;
+}
+
+.auto-sub-player-line {
+  margin: 4px 0;
+}
+
+.auto-sub-lineup-move {
+  margin: 4px 0;
+}
+
+.auto-sub-league-rules {
+  margin-top: 4px;
+  margin-bottom: 6px;
+}
+
   
 </style>
 </head>
@@ -2245,6 +2351,8 @@ th{color:var(--muted)}
 <script src="nfl_auto_sub_period.js"></script> 
   
 <script src="nfl_auto_sub_optimizer.js"></script>
+
+<script src="nfl_auto_sub_lineup_optimizer.js"></script>
 
 <script src="nfl_auto_sub_preview.js"></script>
 
