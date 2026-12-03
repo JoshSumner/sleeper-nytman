@@ -5391,6 +5391,25 @@ function renderPracticeCard(container, player, leagues) {
       notice.textContent =
         "STAGING · UNVERIFIED DATA";
 
+      if (
+        result.injury &&
+        result.injury_status === "UNVERIFIED"
+      ) {
+        injuryElement.textContent = result.injury;
+
+        append(
+          injuryElement,
+          "small",
+          "Unverified",
+          "practice-day-verification"
+        );
+      } else {
+        injuryElement.textContent =
+          result.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+      }
+
     injuryElement.textContent =
       "Current injury details unverified";
 
