@@ -185,7 +185,146 @@ def evaluate_article_source_gates(html, entry, directory):
         }.get(metadata['article_metadata_status'], 'MISSING')
 
     return gates
+def evaluate_article_reporting_week(metadata, expected_context):
+    """Evaluate explicit regular-season reporting-week evidence."""
+    result = {
+        'gate': 'REPORTING_WEEK',
+        'outcome': 'MISSING',
+        'expected_week': None,
+        'headline_weeks': [],
+        'description_weeks': [],
+        'evidence': [],
+        'reason_codes': [],
+    }
 
+    if not isinstance(expected_context, dict):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_EXPECTED_CONTEXT')
+        return result
+
+    expected_week = expected_context.get('week')
+    season_type = expected_context.get('season_type')
+    result['expected_week'] = expected_week
+
+    if type(expected_week) is not int or expected_week <= 0:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_EXPECTED_WEEK')
+        return result
+
+    if season_type not in ('PRE', 'REG', 'POST'):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_SEASON_TYPE')
+        return result
+
+    if season_type != 'REG':
+        result['reason_codes'].append(
+            'SEASON_TYPE_WEEK_INTERPRETATION_PENDING'
+        )
+        return result
+
+    if not isinstance(metadata, dict):
+        result['reason_codes'].append('ARTICLE_METADATA_MISSING')
+        return result
+
+    metadata_status = metadata.get('article_metadata_status')
+
+    if metadata_status == 'AMBIGUOUS':
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('ARTICLE_METADATA_AMBIGUOUS')
+        return result
+
+    if metadata_status != 'MATCHED':
+        result['reason_codes'].append('ARTICLE_METADATA_UNVERIFIED')
+        return result
+
+    headline = metadata.get('article_headline')
+    description = metadata.get('article_description')
+
+    week_pattern = r'\bweek\s+([0-9]{1,2})\b'
+
+    description_patterns = (
+        r'\bweek\s+([0-9]{1,2})\s+'
+        r'(?:matchup|game|contest|injury report)\b',
+
+        r'\binjury report\s*[:\-]?\s*'
+        r'week\s+([0-9]{1,2})\b',
+    )
+
+    if isinstance(headline, str):
+        result['headline_weeks'] = sorted({
+            int(match.group(1))
+            for match in re.finditer(
+                week_pattern, headline, re.IGNORECASE
+            )
+        })
+
+        if result['headline_weeks']:
+            result['evidence'].append({
+                'source': 'ARTICLE_HEADLINE',
+                'text': headline,
+                'weeks': result['headline_weeks'],
+            })
+
+    if isinstance(description, str):
+        result['description_weeks'] = sorted({
+            int(match.group(1))
+            for pattern in description_patterns
+            for match in re.finditer(
+                pattern, description, re.IGNORECASE
+            )
+        })
+
+        if result['description_weeks']:
+            result['evidence'].append({
+                'source': 'ARTICLE_DESCRIPTION',
+                'text': description,
+                'weeks': result['description_weeks'],
+            })
+
+    headline_weeks = result['headline_weeks']
+    description_weeks = result['description_weeks']
+
+    if len(headline_weeks) > 1:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append(
+            'MULTIPLE_HEADLINE_WEEKS'
+        )
+
+    elif headline_weeks and headline_weeks[0] != expected_week:
+        result['outcome'] = 'CONFLICT'
+        result['reason_codes'].append(
+            'HEADLINE_REPORTING_WEEK_CONFLICT'
+        )
+
+    elif len(description_weeks) > 1:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append(
+            'MULTIPLE_DESCRIPTION_WEEKS'
+        )
+
+    elif description_weeks and description_weeks[0] != expected_week:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append(
+            'DESCRIPTION_REPORTING_WEEK_CONFLICT'
+        )
+
+    elif headline_weeks == [expected_week]:
+        result['outcome'] = 'PASS'
+        result['reason_codes'].append(
+            'HEADLINE_REPORTING_WEEK_MATCH'
+        )
+
+    elif description_weeks == [expected_week]:
+        result['reason_codes'].append(
+            'DESCRIPTION_WEEK_WITHOUT_HEADLINE_CONFIRMATION'
+        )
+
+    else:
+        result['reason_codes'].append(
+            'REPORTING_WEEK_EVIDENCE_MISSING'
+        )
+
+    return result
 def dated_article_metadata(html, soup, article, source_url):
     """Preserve article metadata without treating it as verified evidence."""
     title = article.select_one('h1.nfl-c-article__title')
