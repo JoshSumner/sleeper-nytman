@@ -16,6 +16,97 @@ from nfl_report_evidence_validation import classify, inspect_source, local_date,
 def norm(value):
     return ' '.join(str(value or '').casefold().split())
 
+def dated_article_metadata(html, soup, article, source_url):
+    """Preserve article metadata without treating it as verified evidence."""
+    title = article.select_one('h1.nfl-c-article__title')
+    headline = title.get_text(' ', strip=True) if title else None
+
+    metadata = {
+        'article_headline': headline,
+        'article_published_at': None,
+        'article_modified_at': None,
+        'article_description': None,
+        'article_keywords': [],
+        'article_season_candidates': [],
+        'article_metadata_status': 'MISSING',
+        'html_sha256': hashlib.sha256(
+            html.encode('utf-8')
+        ).hexdigest(),
+        'extraction_method': 'DATED_LIST',
+        'practice_date_evidence': 'EXPLICIT_MONTH_DAY_WEEKDAY',
+        'practice_year_basis': 'CAPTURE_CALENDAR_YEAR',
+    }
+
+    matches = []
+
+    for script in soup.select('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(script.get_text())
+        except (ValueError, TypeError):
+            continue
+
+        if not isinstance(data, dict):
+            continue
+
+        if data.get('@type') != 'NewsArticle':
+            continue
+
+        if data.get('url') != source_url:
+            continue
+
+        if not headline or norm(data.get('headline')) != norm(headline):
+            continue
+
+        matches.append(data)
+
+    if len(matches) > 1:
+        metadata['article_metadata_status'] = 'AMBIGUOUS'
+        return metadata
+
+    if not matches:
+        return metadata
+
+    data = matches[0]
+    metadata['article_metadata_status'] = 'MATCHED'
+
+    for source_key, target_key in (
+        ('datePublished', 'article_published_at'),
+        ('dateModified', 'article_modified_at'),
+        ('description', 'article_description'),
+    ):
+        value = data.get(source_key)
+
+        if isinstance(value, str) and value.strip():
+            metadata[target_key] = value.strip()
+
+    keywords = data.get('keywords', [])
+
+    if isinstance(keywords, str):
+        keywords = keywords.split(',')
+
+    if isinstance(keywords, list):
+        metadata['article_keywords'] = [
+            keyword.strip()
+            for keyword in keywords
+            if isinstance(keyword, str) and keyword.strip()
+        ]
+
+    seasons = set()
+
+    for keyword in metadata['article_keywords']:
+        match = re.fullmatch(
+            r'(\d{4}) Injury Report',
+            keyword,
+            re.I
+        )
+
+        if match:
+            seasons.add(int(match[1]))
+
+    metadata['article_season_candidates'] = sorted(seasons)
+
+    return metadata
+
 def dated_article_candidates(html, entry, schedule, directory):
     """Extract dated article candidates without granting verification."""
     from injury_dated_list_parser import extract_dated_list
@@ -80,6 +171,13 @@ def dated_article_candidates(html, entry, schedule, directory):
         for team in teams
     }
 
+    source_metadata = dated_article_metadata(
+        html,
+        soup,
+        articles[0],
+        url
+    )
+
     candidates = []
     for record in extract_dated_list(
         str(articles[0]),
@@ -110,6 +208,7 @@ def dated_article_candidates(html, entry, schedule, directory):
 
         candidates.append({
             **record,
+            'source_metadata': source_metadata,
             'team': team,
             'game_id': game_id,
             'day': reports[0]['day'],
