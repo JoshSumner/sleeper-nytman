@@ -5107,6 +5107,20 @@ let practiceSnapshotLoadedAt = null;
 // Development-only staging snapshot.
 let stagingPracticeSnapshotPromise = null;
 let stagingPracticeSnapshotLoadedAt = null;
+let stagingPracticeLastGoodSnapshot = null;
+let stagingPracticeRefreshError = null;
+
+function stagingSnapshotMatchesCurrentPeriod(data) {
+  const period = getStagingReportingPeriod();
+
+  return Boolean(
+    data &&
+    period &&
+    data.season === period.season &&
+    data.week === period.week &&
+    data.season_type === period.season_type
+  );
+}
 
 function getStagingPracticeSnapshot() {
   if (!NFL_STAGING_PREVIEW) {
@@ -5164,13 +5178,60 @@ function getStagingPracticeSnapshot() {
         );
       }
 
+      const previous =
+        stagingPracticeSnapshotMatchesCurrentPeriod(
+          stagingPracticeLastGoodSnapshot
+        )
+          ? stagingPracticeLastGoodSnapshot
+          : null;
+
+      if (previous) {
+        if (!stagingSnapshotMatchesCurrentPeriod(data)) {
+          throw new Error(
+            "Staging snapshot reporting period mismatch"
+          );
+        }
+
+        if (
+          Date.parse(data.generated_at) <
+          Date.parse(previous.generated_at)
+        ) {
+          throw new Error(
+            "Older staging snapshot rejected"
+          );
+        }
+      }
+
+      if (stagingSnapshotMatchesCurrentPeriod(data)) {
+        stagingPracticeLastGoodSnapshot = data;
+      }
+
+      stagingPracticeRefreshError = null;
       stagingPracticeSnapshotLoadedAt = Date.now();
 
       return data;
 
     }).catch(error => {
+      stagingPracticeRefreshError = error.message;
+
+      if (
+        stagingSnapshotMatchesCurrentPeriod(
+          stagingPracticeLastGoodSnapshot
+        )
+      ) {
+        console.warn(
+          "Staging refresh failed. Current-period snapshot retained:",
+          error.message
+        );
+
+        stagingPracticeSnapshotLoadedAt = Date.now();
+
+        return stagingPracticeLastGoodSnapshot;
+      }
+
       stagingPracticeSnapshotPromise = null;
       stagingPracticeSnapshotLoadedAt = null;
+
       throw error;
     });
   }
