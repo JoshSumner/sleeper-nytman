@@ -1294,8 +1294,64 @@ th{color:var(--muted)}
 
 .practice-card .practice-days {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 85px), 1fr)
+  );
   gap: 9px;
+}
+
+.practice-card .practice-day-date {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 11px;
+  margin: -5px 0 8px;
+}
+
+.practice-card .practice-day-verification {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-top: 6px;
+}
+
+.practice-card .practice-day.practice-upcoming,
+.practice-card .practice-day.practice-awaiting,
+.practice-card .practice-day.practice-conflict {
+  background: #303238;
+}
+
+.practice-card .practice-upcoming {
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-awaiting {
+  color: var(--practice-limited);
+}
+
+.practice-card .practice-conflict {
+  color: var(--practice-red);
+}
+
+.practice-card .practice-source-details {
+  color: var(--practice-muted);
+  font-size: 12px;
+  margin-top: 12px;
+  line-height: 1.6;
+}
+
+.practice-card .practice-source-details summary {
+  cursor: pointer;
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-source-details p {
+  margin: 8px 0;
+}
+
+#questionableList .practice-card + .practice-card {
+  margin-top: 12px;
 }
 
 .practice-card .practice-day {
