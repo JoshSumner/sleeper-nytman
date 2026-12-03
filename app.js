@@ -5386,6 +5386,229 @@ function renderPracticeCard(container, player, leagues) {
     "practice-footer"
   );
 
+  // Development-only dynamic practice preview.
+  if (NFL_STAGING_PREVIEW) {
+    notice.textContent =
+      "DEVELOPMENT PREVIEW · UNVERIFIED DATA";
+
+    injuryElement.textContent =
+      "Current injury details unverified";
+
+    daysContainer.replaceChildren();
+
+    trendElement.textContent =
+      "Checking staging practice reports...";
+
+    explanationElement.textContent =
+      "Loading the dynamic reporting calendar.";
+
+    footer.textContent =
+      "Loading staging snapshot";
+
+    getStagingPracticeSnapshot().then(data => {
+      if (!card.isConnected) return;
+
+      const adapter =
+        globalThis.NFLStagingPracticeAdapter;
+
+      if (
+        typeof adapter?.buildStagingPracticeCard
+          !== "function"
+      ) {
+        throw new Error(
+          "Dynamic practice adapter unavailable"
+        );
+      }
+
+      const period = getStagingReportingPeriod();
+
+      const result =
+        adapter.buildStagingPracticeCard(
+          {
+            player_id: player.id,
+            name: player.name,
+            team: normalizeTeam(player.team)
+          },
+          data,
+          period,
+          new Date()
+        );
+
+      if (!result) {
+        notice.textContent =
+          "STAGING REPORT PERIOD UNVERIFIED";
+
+        trendElement.textContent =
+          "Current practice data unavailable";
+
+        explanationElement.textContent =
+          "The staging snapshot could not be " +
+          "matched to the current NFL reporting period.";
+
+        footer.textContent =
+          `Staging: ${data.season} Week ${data.week}`;
+
+        return;
+      }
+
+      notice.textContent =
+        "DEVELOPMENT PREVIEW · UNVERIFIED DATA";
+
+      const stagingStyles = {
+        UPCOMING: "practice-upcoming",
+        AWAITING: "practice-awaiting",
+        CONFLICT: "practice-conflict",
+        UNVERIFIED: "practice-unknown",
+        NR: "practice-unknown"
+      };
+
+      daysContainer.replaceChildren();
+
+      for (const day of result.days) {
+        const candidate =
+          day.status === "UNVERIFIED" &&
+          ["DNP", "LP", "FP"].includes(
+            day.candidate_status
+          )
+            ? day.candidate_status
+            : null;
+
+        const style = candidate
+          ? statusStyles[candidate][0]
+          : stagingStyles[day.status] ||
+            "practice-unknown";
+
+        const tile = append(
+          daysContainer,
+          "div",
+          "",
+          `practice-day ${style}`
+        );
+
+        append(
+          tile,
+          "span",
+          day.day,
+          "practice-day-label"
+        );
+
+        const date = new Date(
+          `${day.date}T12:00:00Z`
+        );
+
+        const dateLabel =
+          Number.isFinite(date.getTime())
+            ? date.toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC"
+              })
+            : day.date;
+
+        append(
+          tile,
+          "span",
+          dateLabel,
+          "practice-day-date"
+        );
+
+        append(
+          tile,
+          "strong",
+          candidate
+            ? statusStyles[candidate][1]
+            : day.label,
+          "practice-day-value"
+        );
+
+        if (day.estimated === true && candidate) {
+          append(
+            tile,
+            "small",
+            "Estimated"
+          );
+        }
+
+        if (candidate) {
+          append(
+            tile,
+            "small",
+            "Unverified",
+            "practice-day-verification"
+          );
+        }
+
+        if (
+          day.preservation_status === "RETAINED" &&
+          candidate
+        ) {
+          append(
+            tile,
+            "small",
+            "Previously collected",
+            "practice-day-verification"
+          );
+        }
+      }
+
+      if (!result.days.length) {
+        append(
+          daysContainer,
+          "div",
+          result.calendar_status === "BYE"
+            ? "Bye Week"
+            : "Reporting calendar unavailable",
+          "status"
+        );
+      }
+
+      trendElement.textContent =
+        result.trend ||
+        "Insufficient verified data";
+
+      trendElement.style.color = "#a0a7b5";
+
+      explanationElement.textContent =
+        "Practice dates follow this player's game " +
+        "schedule. Collected participation is " +
+        "unverified and is not used for lineup decisions.";
+
+      const generated = new Date(
+        data.generated_at
+      );
+
+      footer.textContent =
+        `${data.season} Week ${data.week} · ` +
+        "Staging snapshot: " +
+        generated.toLocaleString();
+
+    }).catch(error => {
+      if (!card.isConnected) return;
+
+      console.warn(
+        "Staging practice preview unavailable:",
+        error
+      );
+
+      daysContainer.replaceChildren();
+
+      notice.textContent =
+        "STAGING PRACTICE DATA UNAVAILABLE";
+
+      trendElement.textContent =
+        "Practice participation unavailable";
+
+      explanationElement.textContent =
+        "Check that nfl_injuries_staging.json " +
+        "is in the local application folder.";
+
+      footer.textContent =
+        error.message;
+    });
+
+    return;
+  }
+
   // Update only this card when snapshot data arrives.
   // Never interrupt the dashboard loading process.
   getPracticeSnapshot().then(data => {
