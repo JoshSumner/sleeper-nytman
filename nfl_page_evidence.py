@@ -102,4 +102,4 @@ if __name__ == '__main__':
     args = p.parse_args()
     result = annotate(args.archive, json.loads(Path(args.directory).read_text())['teams'])
     Path(args.output).write_text(json.dumps(result, indent=2), encoding='utf-8')
-    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations'}}, indent=2))
+    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations', 'dated_comparisons'}}, indent=2))
