@@ -5597,8 +5597,16 @@ function renderPracticeCard(container, player, leagues) {
       );
 
       footer.textContent =
-        `${data.season} Week ${data.week} · ` +
-        "Staging snapshot: " +
+        `Week ${data.week} · Snapshot: ` +
+        generated.toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        });
+
+      footer.title =
+        `NFL ${data.season} Week ${data.week} · ` +
         generated.toLocaleString();
 
     }).catch(error => {
