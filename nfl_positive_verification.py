@@ -463,16 +463,28 @@ def article_rows(html, entry, schedule, directory):
 def analyze(path, directory):
     groups = defaultdict(list)
     rejected = 0
+    dated_candidates = []
+    dated_sources_processed = 0
+    dated_sources_with_records = 0
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read('manifest.json'))
         schedule = manifest['schedule']
         for entry in manifest['sources']:
-            if 'evaluation' not in entry:
+            is_article = entry.get('source_type') == 'NEWS_ARTICLE'
+            if 'evaluation' not in entry and not (is_article and entry.get('html_file')):
                 continue
             raw = archive.read(entry['html_file'])
             if hashlib.sha256(raw).hexdigest() != entry['sha256']:
                 raise ValueError('HTML digest mismatch')
             html = raw.decode('utf-8')
+            if is_article:
+                dated_sources_processed += 1
+                candidates = dated_article_candidates(html, entry, schedule, directory)
+                if candidates:
+                    dated_sources_with_records += 1
+                    dated_candidates.extend(candidates)
+            if 'evaluation' not in entry:
+                continue
             evidence = inspect_source(html)
             rows = article_rows(html, entry, schedule, directory)
             for record in entry['evaluation']['records']:
@@ -492,9 +504,14 @@ def analyze(path, directory):
         supported = [r for r in entries if r['article_supported']]
         state = 'CONFLICT' if len(signatures)!=1 or len(families)!=1 else ('ARTICLE_SUPPORTED' if supported else 'UNVERIFIED_PERIOD')
         events.append(dict(player=first['player'], team=first['team'], game_id=first['game_id'], practice_date=first['practice_date'], status=first['status'] if len(signatures)==1 else None, verification_status=state, observations=entries))
-    return {'events':events,'rejected_or_ineligible':rejected,'article_supported':sum(e['verification_status']=='ARTICLE_SUPPORTED' for e in events),'conflicts':sum(e['verification_status']=='CONFLICT' for e in events),'production_verified':0}
-
-
+    unique_dated = deduplicate_dated_candidates(dated_candidates)
+    return {'dated_candidates': unique_dated, 'dated_candidate_counts': {
+        'sources_processed': dated_sources_processed,
+        'sources_with_records': dated_sources_with_records,
+        'raw_candidates': len(dated_candidates),
+        'unique_candidates': len(unique_dated),
+        'duplicates_removed': len(dated_candidates) - len(unique_dated),
+    }, 'events':events,'rejected_or_ineligible':rejected,'article_supported':sum(e['verification_status']=='ARTICLE_SUPPORTED' for e in events),'conflicts':sum(e['verification_status']=='CONFLICT' for e in events),'production_verified':0}
 if __name__ == '__main__':
     p=argparse.ArgumentParser()
     p.add_argument('archive')
@@ -503,5 +520,5 @@ if __name__ == '__main__':
     args=p.parse_args()
     result=analyze(args.archive,json.loads(Path(args.directory).read_text())['teams'])
     Path(args.output).write_text(json.dumps(result,indent=2),encoding='utf-8')
-    print(json.dumps({k:v for k,v in result.items() if k!='events'},indent=2))
+    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates'}},indent=2))
     print('Focus:', [(e['player'],e['status'],e['verification_status']) for e in result['events'] if norm(e['player']) in {'saquon barkley','cam skattebo'}])
