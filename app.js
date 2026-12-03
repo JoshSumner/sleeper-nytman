@@ -5084,7 +5084,10 @@ function collectLineupAlerts(items) {
 
       map.get(id).leagues.push({
         id:leagueId,
-        name:leagueName
+        name:leagueName,
+        place:leagueType(item.league) === "Chopped"
+          ? null
+          : leagueRanks(item).standing
       });
     }
   }
@@ -5407,6 +5410,30 @@ function renderPracticeCard(container, player, leagues) {
     card, "hr", "", "practice-divider"
   );
 
+  const leagueHeading = append(
+    card, "div", "", "practice-league-heading"
+  );
+
+  leagueHeading.style.display = "flex";
+  leagueHeading.style.justifyContent = "space-between";
+  leagueHeading.style.gap = "8px";
+  leagueHeading.style.marginBottom = "6px";
+
+  append(
+    leagueHeading, "span",
+    "Affected leagues",
+    "status"
+  );
+
+  const placeHeading = append(
+    leagueHeading, "span",
+    "Place*",
+    "status"
+  );
+
+  placeHeading.title =
+    "Estimated standing based on record and points scored.";
+
   const list = append(
     card, "div", "", "alert-league-list"
   );
@@ -5416,12 +5443,38 @@ function renderPracticeCard(container, player, leagues) {
       list, "div", "", "alert-league-item"
     );
 
+    line.style.display = "flex";
+    line.style.alignItems = "center";
+    line.style.gap = "8px";
+
     append(
       line, "span", "•",
       "alert-league-bullet"
     );
 
-    append(line, "span", league.name);
+    const leagueNameElement = append(
+      line, "span", league.name,
+      "practice-league-name"
+    );
+
+    leagueNameElement.style.flex = "1";
+    leagueNameElement.style.minWidth = "0";
+    leagueNameElement.style.overflowWrap = "anywhere";
+
+    const place = append(
+      line, "span",
+      ordinal(league.place),
+      `practice-league-place ${portfolioRankColor(league.place)}`
+    );
+
+    place.style.flexShrink = "0";
+    place.style.marginLeft = "auto";
+    place.style.textAlign = "right";
+    place.style.fontWeight = "700";
+
+    place.title = league.place == null
+      ? "League standing unavailable or not applicable."
+      : "Estimated league standing.";
   }
 
   append(
