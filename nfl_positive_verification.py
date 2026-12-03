@@ -116,6 +116,76 @@ def assess_reporting_period(expected_context, gate_results):
         result['verified_context'] = dict(context)
 
     return result
+def evaluate_article_source_gates(html, entry, directory):
+    """Evaluate source provenance and capture integrity independently."""
+    gates = {
+        'SOURCE_PROVENANCE': 'MISSING',
+        'CAPTURE_INTEGRITY': 'MISSING',
+    }
+
+    if not isinstance(entry, dict):
+        return gates
+
+    digest = entry.get('sha256')
+    if digest is not None:
+        if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', digest):
+            gates['CAPTURE_INTEGRITY'] = 'REVIEW'
+        elif isinstance(html, str):
+            actual = hashlib.sha256(html.encode('utf-8')).hexdigest()
+            gates['CAPTURE_INTEGRITY'] = (
+                'PASS' if actual == digest.lower() else 'CONFLICT'
+            )
+
+    source_type = entry.get('source_type')
+    if source_type is None:
+        return gates
+    if source_type != 'NEWS_ARTICLE':
+        gates['SOURCE_PROVENANCE'] = 'CONFLICT'
+        return gates
+
+    teams = entry.get('teams')
+    url = entry.get('final_url')
+    if not teams or not url:
+        return gates
+    if (not isinstance(teams, list) or len(teams) != 2
+            or not all(isinstance(team, str) for team in teams)
+            or len(set(teams)) != 2 or not isinstance(url, str)):
+        gates['SOURCE_PROVENANCE'] = 'REVIEW'
+        return gates
+
+    try:
+        hosts = {urlsplit(directory[team]['domain']).hostname for team in teams}
+        parsed = urlsplit(url)
+        if None in hosts:
+            raise ValueError('Missing approved hostname')
+        approved = (
+            parsed.scheme == 'https' and parsed.hostname in hosts
+            and parsed.username is None and parsed.password is None
+            and parsed.port is None
+        )
+    except (KeyError, ValueError, TypeError, AttributeError):
+        gates['SOURCE_PROVENANCE'] = 'REVIEW'
+        return gates
+
+    if not approved:
+        gates['SOURCE_PROVENANCE'] = 'CONFLICT'
+        return gates
+    if not isinstance(html, str) or not html.strip():
+        return gates
+
+    soup = BeautifulSoup(html, 'html.parser')
+    articles = soup.select('article.nfl-c-article')
+    if len(articles) > 1:
+        gates['SOURCE_PROVENANCE'] = 'REVIEW'
+    elif len(articles) == 1:
+        metadata = dated_article_metadata(html, soup, articles[0], url)
+        gates['SOURCE_PROVENANCE'] = {
+            'MATCHED': 'PASS',
+            'AMBIGUOUS': 'REVIEW',
+        }.get(metadata['article_metadata_status'], 'MISSING')
+
+    return gates
+
 def dated_article_metadata(html, soup, article, source_url):
     """Preserve article metadata without treating it as verified evidence."""
     title = article.select_one('h1.nfl-c-article__title')
