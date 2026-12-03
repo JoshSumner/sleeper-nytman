@@ -1984,7 +1984,305 @@ class TestArticleSourceGates(unittest.TestCase):
             self.directory,
             original_directory
         )
+class TestArticleReportingWeek(unittest.TestCase):
 
+    def context(self, **changes):
+        context = {
+            'season': 2026,
+            'week': 13,
+            'season_type': 'REG',
+        }
+        context.update(changes)
+        return context
+
+    def metadata(self, **changes):
+        metadata = {
+            'article_metadata_status': 'MATCHED',
+            'article_headline': 'Injury Report: Week 13 vs Eagles',
+            'article_description': (
+                'Check in on the health of the Cardinals '
+                'heading into their Week 13 matchup with the Eagles'
+            ),
+        }
+        metadata.update(changes)
+        return metadata
+
+    def evaluate(self, metadata, context):
+        from nfl_positive_verification import (
+            evaluate_article_reporting_week,
+        )
+
+        return evaluate_article_reporting_week(
+            metadata,
+            context
+        )
+
+    def test_matching_headline_and_description(self):
+        from copy import deepcopy
+
+        metadata = self.metadata()
+        context = self.context()
+        original_metadata = deepcopy(metadata)
+        original_context = deepcopy(context)
+
+        result = self.evaluate(metadata, context)
+
+        self.assertEqual(result['gate'], 'REPORTING_WEEK')
+        self.assertEqual(result['outcome'], 'PASS')
+        self.assertEqual(result['expected_week'], 13)
+        self.assertEqual(result['headline_weeks'], [13])
+        self.assertEqual(result['description_weeks'], [13])
+        self.assertIn(
+            'HEADLINE_REPORTING_WEEK_MATCH',
+            result['reason_codes']
+        )
+        self.assertEqual(len(result['evidence']), 2)
+        self.assertEqual(
+            result['evidence'][0]['source'],
+            'ARTICLE_HEADLINE'
+        )
+        self.assertEqual(
+            result['evidence'][0]['text'],
+            metadata['article_headline']
+        )
+        self.assertEqual(
+            result['evidence'][1]['source'],
+            'ARTICLE_DESCRIPTION'
+        )
+        self.assertEqual(metadata, original_metadata)
+        self.assertEqual(context, original_context)
+
+    def test_matching_headline_without_description(self):
+        for headline in (
+            'Week 13 Injury Report',
+            'Injury Report: WEEK 13 vs Eagles',
+            'Injury Report: week   13 vs Eagles',
+        ):
+            with self.subTest(headline=headline):
+                result = self.evaluate(
+                    self.metadata(
+                        article_headline=headline,
+                        article_description=None
+                    ),
+                    self.context()
+                )
+
+                self.assertEqual(result['outcome'], 'PASS')
+                self.assertEqual(result['headline_weeks'], [13])
+                self.assertEqual(result['description_weeks'], [])
+                self.assertEqual(len(result['evidence']), 1)
+
+    def test_incorrect_headline_week_rejected(self):
+        result = self.evaluate(
+            self.metadata(
+                article_headline='Injury Report: Week 12 vs Eagles'
+            ),
+            self.context()
+        )
+
+        self.assertEqual(result['outcome'], 'CONFLICT')
+        self.assertEqual(result['headline_weeks'], [12])
+        self.assertEqual(result['description_weeks'], [13])
+        self.assertIn(
+            'HEADLINE_REPORTING_WEEK_CONFLICT',
+            result['reason_codes']
+        )
+
+    def test_contradictory_description_requires_review(self):
+        result = self.evaluate(
+            self.metadata(
+                article_description='Week 12 matchup with the Eagles'
+            ),
+            self.context()
+        )
+
+        self.assertEqual(result['outcome'], 'REVIEW')
+        self.assertEqual(result['headline_weeks'], [13])
+        self.assertEqual(result['description_weeks'], [12])
+        self.assertIn(
+            'DESCRIPTION_REPORTING_WEEK_CONFLICT',
+            result['reason_codes']
+        )
+
+    def test_multiple_headline_weeks_require_review(self):
+        result = self.evaluate(
+            self.metadata(
+                article_headline='Week 12 and Week 13 Injury Reports'
+            ),
+            self.context()
+        )
+
+        self.assertEqual(result['outcome'], 'REVIEW')
+        self.assertEqual(result['headline_weeks'], [12, 13])
+        self.assertIn(
+            'MULTIPLE_HEADLINE_WEEKS',
+            result['reason_codes']
+        )
+
+    def test_multiple_description_weeks_require_review(self):
+        result = self.evaluate(
+            self.metadata(
+                article_description=(
+                    'Week 12 matchup and Week 13 matchup'
+                )
+            ),
+            self.context()
+        )
+
+        self.assertEqual(result['outcome'], 'REVIEW')
+        self.assertEqual(result['description_weeks'], [12, 13])
+        self.assertIn(
+            'MULTIPLE_DESCRIPTION_WEEKS',
+            result['reason_codes']
+        )
+
+    def test_missing_reporting_week_evidence(self):
+        result = self.evaluate(
+            self.metadata(
+                article_headline='Wednesday Injury Report',
+                article_description='Latest practice participation'
+            ),
+            self.context()
+        )
+
+        self.assertEqual(result['outcome'], 'MISSING')
+        self.assertEqual(result['headline_weeks'], [])
+        self.assertEqual(result['description_weeks'], [])
+        self.assertEqual(result['evidence'], [])
+        self.assertIn(
+            'REPORTING_WEEK_EVIDENCE_MISSING',
+            result['reason_codes']
+        )
+
+    def test_description_alone_cannot_establish_verification(self):
+        for description in (
+            'Week 13 matchup with the Eagles',
+            'Injury Report: Week 13',
+        ):
+            with self.subTest(description=description):
+                result = self.evaluate(
+                    self.metadata(
+                        article_headline='Wednesday Injury Report',
+                        article_description=description
+                    ),
+                    self.context()
+                )
+
+                self.assertEqual(result['outcome'], 'MISSING')
+                self.assertEqual(result['headline_weeks'], [])
+                self.assertEqual(result['description_weeks'], [13])
+                self.assertIn(
+                    'DESCRIPTION_WEEK_WITHOUT_HEADLINE_CONFIRMATION',
+                    result['reason_codes']
+                )
+
+    def test_partial_number_matching_protection(self):
+        for headline, expected_week, outcome, weeks in (
+            ('Week 13 Injury Report', 1, 'CONFLICT', [13]),
+            ('Week 1 Injury Report', 13, 'CONFLICT', [1]),
+            ('Week 130 Injury Report', 13, 'MISSING', []),
+            ('Week 13abc Injury Report', 13, 'MISSING', []),
+        ):
+            with self.subTest(
+                headline=headline,
+                expected_week=expected_week
+            ):
+                result = self.evaluate(
+                    self.metadata(
+                        article_headline=headline,
+                        article_description=None
+                    ),
+                    self.context(week=expected_week)
+                )
+
+                self.assertEqual(result['outcome'], outcome)
+                self.assertEqual(result['headline_weeks'], weeks)
+
+    def test_incidental_historical_references_and_keywords(self):
+        metadata = self.metadata(
+            article_description=(
+                'The player suffered an injury in Week 3 '
+                'and is preparing for the Week 13 matchup.'
+            ),
+            article_keywords=[
+                '2026 Injury Report',
+                'Washington Commanders at Arizona Cardinals (2026-REG-12)',
+            ]
+        )
+
+        result = self.evaluate(metadata, self.context())
+
+        self.assertEqual(result['outcome'], 'PASS')
+        self.assertEqual(result['headline_weeks'], [13])
+        self.assertEqual(result['description_weeks'], [13])
+
+        self.assertTrue(
+            all(
+                evidence['source'] in (
+                    'ARTICLE_HEADLINE',
+                    'ARTICLE_DESCRIPTION'
+                )
+                for evidence in result['evidence']
+            )
+        )
+
+    def test_ambiguous_or_unmatched_metadata_protection(self):
+        for metadata_status, expected_outcome, reason in (
+            ('AMBIGUOUS', 'REVIEW', 'ARTICLE_METADATA_AMBIGUOUS'),
+            ('UNMATCHED', 'MISSING', 'ARTICLE_METADATA_UNVERIFIED'),
+            (None, 'MISSING', 'ARTICLE_METADATA_UNVERIFIED'),
+        ):
+            with self.subTest(metadata_status=metadata_status):
+                result = self.evaluate(
+                    self.metadata(
+                        article_metadata_status=metadata_status
+                    ),
+                    self.context()
+                )
+
+                self.assertEqual(result['outcome'], expected_outcome)
+                self.assertIn(reason, result['reason_codes'])
+                self.assertEqual(result['headline_weeks'], [])
+                self.assertEqual(result['description_weeks'], [])
+
+        result = self.evaluate(None, self.context())
+
+        self.assertEqual(result['outcome'], 'MISSING')
+        self.assertIn(
+            'ARTICLE_METADATA_MISSING',
+            result['reason_codes']
+        )
+
+    def test_invalid_context_and_unsupported_season_types(self):
+        for context, reason in (
+            (None, 'INVALID_EXPECTED_CONTEXT'),
+            ([], 'INVALID_EXPECTED_CONTEXT'),
+            (self.context(week=True), 'INVALID_EXPECTED_WEEK'),
+            (self.context(week='13'), 'INVALID_EXPECTED_WEEK'),
+            (self.context(week=0), 'INVALID_EXPECTED_WEEK'),
+            (self.context(week=-1), 'INVALID_EXPECTED_WEEK'),
+            (self.context(season_type='UNKNOWN'), 'INVALID_SEASON_TYPE'),
+        ):
+            with self.subTest(context=context):
+                result = self.evaluate(self.metadata(), context)
+
+                self.assertEqual(result['outcome'], 'REVIEW')
+                self.assertIn(reason, result['reason_codes'])
+
+        for season_type in ('PRE', 'POST'):
+            with self.subTest(season_type=season_type):
+                result = self.evaluate(
+                    self.metadata(),
+                    self.context(season_type=season_type)
+                )
+
+                self.assertEqual(result['outcome'], 'MISSING')
+                self.assertIn(
+                    'SEASON_TYPE_WEEK_INTERPRETATION_PENDING',
+                    result['reason_codes']
+                )
+                self.assertEqual(result['headline_weeks'], [])
+                self.assertEqual(result['description_weeks'], [])
 if __name__ == '__main__':
     unittest.main()
 
