@@ -132,7 +132,15 @@ async function prepare(page, options = {}) {
     }
   });
 
-  await page.clock.setFixedTime(new Date(fixedDate));
+  if (options.simulatedClock) {
+    await page.clock.install({
+      time: new Date(fixedDate)
+    });
+  } else {
+    await page.clock.setFixedTime(
+      new Date(fixedDate)
+    );
+  }
 
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -231,9 +239,13 @@ async function prepare(page, options = {}) {
           });
         }
 
-        return json(stagingSnapshot(
-          options.snapshotWeek ?? 13
-        ));
+        return json(
+          typeof options.getStagingSnapshot === "function"
+            ? options.getStagingSnapshot()
+            : stagingSnapshot(
+                options.snapshotWeek ?? 13
+              )
+        );
       }
 
       if (path === "/nfl_injuries_combined.json") {
@@ -541,7 +553,225 @@ test("non-local hostname cannot enable staging", async ({ page }) => {
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("staging snapshot cache expires after five minutes", async ({ page }) => {
+  const diagnostics = await prepare(page);
 
+  let stagingRequests = 0;
+
+  page.on("request", request => {
+    if (new URL(request.url()).pathname ===
+        "/nfl_injuries_staging.json") {
+      stagingRequests++;
+    }
+  });
+
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  expect(stagingRequests).toBe(1);
+
+  await page.clock.setFixedTime(
+    new Date(Date.parse(fixedDate) + 299999)
+  );
+
+  await page.evaluate(
+    () => getStagingPracticeSnapshot()
+  );
+
+  expect(stagingRequests).toBe(1);
+
+  await page.clock.setFixedTime(
+    new Date(Date.parse(fixedDate) + 300000)
+  );
+
+  await page.evaluate(
+    () => getStagingPracticeSnapshot()
+  );
+
+  expect(stagingRequests).toBe(2);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("simultaneous staging snapshot requests share one retrieval", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  let stagingRequests = 0;
+
+  page.on("request", request => {
+    if (new URL(request.url()).pathname ===
+        "/nfl_injuries_staging.json") {
+      stagingRequests++;
+    }
+  });
+
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  const initialRequests = stagingRequests;
+
+  const result = await page.evaluate(async () => {
+    invalidatePracticeSnapshotCaches();
+
+    const first = getStagingPracticeSnapshot();
+    const second = getStagingPracticeSnapshot();
+    const third = getStagingPracticeSnapshot();
+
+    const snapshots = await Promise.all([
+      first, second, third
+    ]);
+
+    return {
+      sharedPromise:
+        first === second && second === third,
+      sharedData:
+        snapshots[0] === snapshots[1] &&
+        snapshots[1] === snapshots[2]
+    };
+  });
+
+  expect(result.sharedPromise).toBe(true);
+  expect(result.sharedData).toBe(true);
+
+  expect(stagingRequests)
+    .toBe(initialRequests + 1);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("automatic refresh retrieves and displays a newer staging snapshot", async ({ page }) => {
+  let snapshot = stagingSnapshot();
+
+  const diagnostics = await prepare(page, {
+    simulatedClock: true,
+    getStagingSnapshot: () => snapshot
+  });
+
+  let stagingRequests = 0;
+  let rosterRequests = 0;
+
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+
+    if (path === "/nfl_injuries_staging.json") {
+      stagingRequests++;
+    }
+
+    if (path === "/v1/league/100/rosters") {
+      rosterRequests++;
+    }
+  });
+
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  const initialRequests = stagingRequests;
+  const initialRosterRequests = rosterRequests;
+
+  snapshot = stagingSnapshot();
+
+  snapshot.generated_at = new Date(
+    Date.parse(fixedDate) + 120000
+  ).toISOString();
+
+  snapshot.events[0].status = "FP";
+
+  await page.clock.fastForward(120000);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  expect(stagingRequests).toBe(initialRequests);
+
+  await page.clock.fastForward(480000);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Full");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Unverified");
+
+  expect(stagingRequests)
+    .toBeGreaterThan(initialRequests);
+
+  expect(rosterRequests)
+    .toBe(initialRosterRequests);
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("1");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("unchanged staging snapshots avoid repeated card rebuilding", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  const firstRefresh = await page.evaluate(
+    () => refreshPracticeReports()
+  );
+
+  expect(firstRefresh).toBe(true);
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  await card.evaluate(element => {
+    element.dataset.refreshTestMarker = "preserve";
+  });
+
+  await page.clock.setFixedTime(
+    new Date(Date.parse(fixedDate) + 300001)
+  );
+
+  const secondRefresh = await page.evaluate(
+    () => refreshPracticeReports()
+  );
+
+  expect(secondRefresh).toBe(false);
+
+  await expect(card).toHaveAttribute(
+    "data-refresh-test-marker",
+    "preserve"
+  );
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
