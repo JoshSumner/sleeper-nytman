@@ -49,6 +49,12 @@ jobs:
           python -m py_compile test_injury_report_extractor.py
           python -m unittest test_injury_report_extractor -v
 
+      - name: Test dated-list injury report extraction
+        run: |
+          python -m py_compile injury_dated_list_parser.py
+          python -m py_compile test_injury_dated_list_parser.py
+          python -m unittest test_injury_dated_list_parser -v
+
       - name: Check retrieval script
         run: |
           python fetch_injury_reports.py --help
