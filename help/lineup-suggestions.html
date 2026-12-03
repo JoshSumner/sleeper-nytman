@@ -39,29 +39,168 @@
 
   <!-- INTRODUCTION -->
 
+ 
   <section class="help-hero">
     <h1>🏈 Intelligent Lineup Suggestions</h1>
 
     <div class="help-tagline">
-      Optimize your starting lineups.
-      Make every roster decision count.
+      Find meaningful lineup improvements.
+      Focus on the leagues that need attention.
     </div>
 
     <p>
       Command Center evaluates your current starting
-      lineups across your fantasy football leagues
-      to identify availability concerns, meaningful
-      scoring improvements and opportunities to
-      preserve lineup flexibility.
-    </p>
-
-    <p>
-      Rather than requiring you to manually review
-      every roster, Command Center identifies
-      actionable lineup decisions and prioritizes
-      the leagues that need your attention most.
+      lineups to identify unavailable starters,
+      projected scoring improvements and opportunities
+      to preserve lineup flexibility.
     </p>
   </section>
+
+  <!-- QUICK START -->
+
+  <section class="help-card">
+    <h2>⚡ Quick Start</h2>
+
+    <ol>
+      <li>
+        <strong>Load My Leagues.</strong>
+        Retrieve your latest roster assignments.
+      </li>
+
+      <li>
+        <strong>Expand Lineup Suggestions.</strong>
+        Review the leagues and players requiring attention.
+      </li>
+
+      <li>
+        <strong>Review recommended actions.</strong>
+        Make appropriate lineup changes directly in Sleeper.
+      </li>
+    </ol>
+
+    <h3>Understanding recommendation labels</h3>
+
+    <div class="help-example-panel">
+
+      <div class="help-example-player"
+        style="color:var(--red)">
+        REPLACE
+      </div>
+      <p>
+        An eligible replacement is available
+        for a bye-week starter.
+      </p>
+
+      <div class="help-example-player"
+        style="color:var(--red)">
+        ALERT
+      </div>
+      <p>
+        Review an unresolved availability concern.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        QUESTIONABLE
+      </div>
+      <p>
+        Monitor player availability before kickoff.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        FLEX
+      </div>
+      <p>
+        Rearrange starting positions to preserve
+        later-game lineup flexibility.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        POINTS
+      </div>
+      <p>
+        Consider a projected scoring improvement
+        of at least 2.5 PPR.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        Q
+      </div>
+      <p>
+        A player involved in the recommendation
+        is Questionable.
+      </p>
+
+    </div>
+
+    <p class="help-note">
+      Recommendations always evaluate your latest
+      loaded current starting lineups using current
+      NFL reporting-week information, even when
+      you are reviewing historical rosters.
+    </p>
+  </section>
+
+  <!-- ACTION GUIDANCE -->
+
+  <section class="help-card">
+    <h2>🎯 When Should I Take Action?</h2>
+
+    <h3 style="color:var(--red)">
+      Availability concerns
+    </h3>
+
+    <p>
+      Prioritize confirmed bye-week starters
+      and players who are unavailable.
+      Review Doubtful players before kickoff.
+    </p>
+
+    <h3 class="help-yellow">
+      Questionable players
+    </h3>
+
+    <p>
+      Monitor injury updates and consider
+      Auto-Sub protection where supported.
+      A Questionable designation does not
+      automatically require a replacement.
+    </p>
+
+    <h3 class="help-yellow">
+      FLEX and projected-points improvements
+    </h3>
+
+    <p>
+      Consider these optional improvements
+      alongside your own fantasy football judgment.
+    </p>
+
+    <h3>When Is No Action Necessary?</h3>
+
+    <ul>
+      <li>
+        Current-week data is ready and no
+        qualifying recommendations are identified.
+      </li>
+
+      <li>
+        You have already addressed the
+        recommended lineup changes in Sleeper.
+      </li>
+
+      <li>
+        You prefer your existing starters
+        despite an optional projected improvement.
+      </li>
+    </ul>
+
+    <p class="help-note">
+      No suggestions does not guarantee a perfect
+      lineup. Check data availability and monitor
+      player news before kickoff.
+    </p>
+  </section>
+
 
   <!-- AVAILABILITY -->
 
@@ -832,16 +971,10 @@
   <section class="help-card">
     <h2>📋 Intelligent League Prioritization</h2>
 
-    <p>
-      When managing multiple fantasy leagues,
-      knowing which team requires attention
-      first can be just as valuable as the
-      recommendations themselves.
-    </p>
-
-    <p>
-      Command Center sorts league cards using
-      the following priority order:
+        <p>
+      Command Center displays leagues requiring
+      the most attention first, using the
+      following priority order:
     </p>
 
     <ol>
@@ -915,10 +1048,12 @@
     </p>
 
     <ul>
-      <li>
-        <strong>Current Roster only:</strong>
-        Historical roster views do not
-        generate current-week suggestions.
+            <li>
+        <strong>Current-week intelligence:</strong>
+        Recommendations always evaluate your latest
+        loaded current starting lineups. Changing
+        the displayed NFL week or roster source
+        does not disable Lineup Suggestions.
       </li>
 
       <li>
