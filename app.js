@@ -5672,19 +5672,30 @@ function renderPracticeCard(container, player, leagues) {
           `${day.date}T12:00:00Z`
         );
 
-        const dateLabel =
-          Number.isFinite(date.getTime())
-            ? date.toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC"
-              })
-            : day.date;
+        const validDate =
+          Number.isFinite(date.getTime());
+
+        const weekdayLabel = validDate
+          ? date.toLocaleDateString("en-US", {
+              weekday: "short",
+              timeZone: "UTC"
+            })
+          : day.day || "";
+
+        const dateLabel = validDate
+          ? date.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC"
+            })
+          : day.date || "Date unavailable";
 
         append(
           tile,
           "span",
-          `${day.day} · ${dateLabel}`,
+          [weekdayLabel, dateLabel]
+            .filter(Boolean)
+            .join(" · "),
           "practice-day-label"
         );
 
