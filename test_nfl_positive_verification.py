@@ -940,6 +940,430 @@ class TestCandidateConflictEvaluation(unittest.TestCase):
                     result['production_eligible'],
                     False
                 )
+class TestDatedEventAssociation(unittest.TestCase):
 
+    def candidate(self, **changes):
+        record = {
+            'team': 'PHI',
+            'player': 'Test Player',
+            'game_id': '1',
+            'practice_date': '2026-12-02',
+            'position': 'RB',
+            'status': 'LP',
+            'estimated': None,
+            'injury': 'Ankle',
+            'article_supported': False,
+            'production_eligible': False,
+        }
+        record.update(changes)
+        return record
+
+    def event(self, **changes):
+        record = self.candidate(estimated=False, **changes)
+        return {
+            'team': record['team'],
+            'player': record['player'],
+            'game_id': record['game_id'],
+            'practice_date': record['practice_date'],
+            'status': record['status'],
+            'verification_status': 'UNVERIFIED_PERIOD',
+            'observations': [record],
+        }
+
+    def associate(self, events, candidates):
+        from nfl_positive_verification import associate_dated_candidates
+
+        return associate_dated_candidates(events, candidates)
+
+    def assert_unassociated(self, **changes):
+        result = self.associate(
+            [self.event()],
+            [self.candidate(**changes)]
+        )
+        self.assertEqual(
+            result['associations'][0]['association_status'],
+            'UNASSOCIATED'
+        )
+        self.assertEqual(result['counts']['matched_candidates'], 0)
+        self.assertEqual(result['counts']['unassociated_candidates'], 1)
+
+    def test_exact_event_association(self):
+        result = self.associate(
+            [self.event()],
+            [self.candidate()]
+        )
+        association = result['associations'][0]
+
+        self.assertEqual(association['association_status'], 'MATCHED')
+        self.assertEqual(association['matching_event_count'], 1)
+        self.assertEqual(result['counts']['matched_events'], 1)
+        self.assertIs(association['production_eligible'], False)
+
+    def test_player_name_capitalization_normalized(self):
+        result = self.associate(
+            [self.event()],
+            [self.candidate(player='TEST PLAYER')]
+        )
+        self.assertEqual(result['counts']['matched_candidates'], 1)
+
+    def test_player_name_whitespace_normalized(self):
+        result = self.associate(
+            [self.event()],
+            [self.candidate(player='  Test   Player  ')]
+        )
+        self.assertEqual(result['counts']['matched_candidates'], 1)
+
+    def test_different_team_unassociated(self):
+        self.assert_unassociated(team='ARI')
+
+    def test_different_game_unassociated(self):
+        self.assert_unassociated(game_id='2')
+
+    def test_different_practice_date_unassociated(self):
+        self.assert_unassociated(practice_date='2026-12-03')
+
+    def test_different_player_unassociated(self):
+        self.assert_unassociated(player='Another Player')
+
+    def test_missing_suffix_remains_unassociated(self):
+        for full_name, short_name in (
+            ('Example Player II', 'Example Player'),
+            ('Another Player Jr.', 'Another Player'),
+        ):
+            with self.subTest(full_name=full_name):
+                result = self.associate(
+                    [self.event(player=full_name)],
+                    [self.candidate(player=short_name)]
+                )
+                self.assertEqual(
+                    result['counts']['unassociated_candidates'],
+                    1
+                )
+                self.assertEqual(
+                    result['counts']['matched_candidates'],
+                    0
+                )
+
+    def test_ambiguous_event_detection(self):
+        result = self.associate(
+            [self.event(), self.event()],
+            [self.candidate()]
+        )
+        association = result['associations'][0]
+
+        self.assertEqual(
+            association['association_status'],
+            'AMBIGUOUS'
+        )
+        self.assertEqual(association['matching_event_count'], 2)
+        self.assertEqual(result['counts']['ambiguous_candidates'], 1)
+        self.assertEqual(result['counts']['matched_events'], 0)
+
+    def test_multiple_candidates_for_one_event(self):
+        result = self.associate(
+            [self.event()],
+            [
+                self.candidate(),
+                self.candidate(status='FP'),
+            ]
+        )
+        self.assertEqual(result['counts']['matched_candidates'], 2)
+        self.assertEqual(result['counts']['matched_events'], 1)
+        self.assertEqual(len(result['associations']), 2)
+
+    def test_association_count_reconciliation(self):
+        events = [
+            self.event(),
+            self.event(player='Ambiguous Player'),
+            self.event(player='Ambiguous Player'),
+        ]
+        candidates = [
+            self.candidate(),
+            self.candidate(player='Missing Player'),
+            self.candidate(player='Ambiguous Player'),
+        ]
+
+        result = self.associate(events, candidates)
+        counts = result['counts']
+
+        self.assertEqual(counts['candidates_evaluated'], 3)
+        self.assertEqual(counts['matched_candidates'], 1)
+        self.assertEqual(counts['unassociated_candidates'], 1)
+        self.assertEqual(counts['ambiguous_candidates'], 1)
+        self.assertEqual(
+            counts['candidates_evaluated'],
+            counts['matched_candidates']
+            + counts['unassociated_candidates']
+            + counts['ambiguous_candidates']
+        )
+
+    def test_existing_event_data_unchanged(self):
+        from copy import deepcopy
+
+        events = [self.event()]
+        candidates = [self.candidate()]
+        original_events = deepcopy(events)
+        original_candidates = deepcopy(candidates)
+
+        self.associate(events, candidates)
+
+        self.assertEqual(events, original_events)
+        self.assertEqual(candidates, original_candidates)
+
+
+class TestDatedAssociationComparison(unittest.TestCase):
+
+    def observation(self, **changes):
+        record = {
+            'team': 'PHI',
+            'player': 'Test Player',
+            'game_id': '1',
+            'practice_date': '2026-12-02',
+            'position': 'RB',
+            'status': 'LP',
+            'estimated': False,
+            'injury': 'Ankle',
+            'article_supported': False,
+            'production_eligible': False,
+        }
+        record.update(changes)
+        return record
+
+    def event(self, observations=None):
+        if observations is None:
+            observations = [self.observation()]
+
+        return {
+            'team': 'PHI',
+            'player': 'Test Player',
+            'game_id': '1',
+            'practice_date': '2026-12-02',
+            'status': 'LP',
+            'verification_status': 'UNVERIFIED_PERIOD',
+            'observations': observations,
+        }
+
+    def compare(self, events, candidates):
+        from nfl_positive_verification import (
+            associate_dated_candidates,
+            evaluate_dated_associations,
+        )
+
+        association = associate_dated_candidates(
+            events,
+            candidates
+        )
+
+        return evaluate_dated_associations(
+            events,
+            association['associations']
+        )
+
+    def test_complete_participation_agreement(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation()]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(evaluation['comparison_status'], 'AGREEMENT')
+        self.assertEqual(result['counts']['agreement_events'], 1)
+        self.assertEqual(evaluation['combined_assessment']['status'], 'LP')
+        self.assertEqual(evaluation['new_conflict_reasons'], [])
+
+    def test_agreement_with_estimated_uncertainty(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation(estimated=None)]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(
+            evaluation['comparison_status'],
+            'AGREEMENT_WITH_UNCERTAINTY'
+        )
+        self.assertEqual(
+            result['counts']['agreement_with_uncertainty_events'],
+            1
+        )
+        self.assertIsNone(
+            evaluation['combined_assessment']['estimated']
+        )
+        self.assertEqual(evaluation['new_conflict_reasons'], [])
+
+    def test_new_participation_conflict(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation(status='FP')]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(evaluation['comparison_status'], 'CONFLICT')
+        self.assertEqual(result['counts']['participation_conflicts'], 1)
+        self.assertIn(
+            'PARTICIPATION_CONFLICT',
+            evaluation['new_conflict_reasons']
+        )
+        self.assertIsNone(
+            evaluation['combined_assessment']['status']
+        )
+
+    def test_new_estimated_participation_conflict(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation(estimated=True)]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(evaluation['comparison_status'], 'CONFLICT')
+        self.assertEqual(result['counts']['estimated_conflicts'], 1)
+        self.assertIn(
+            'ESTIMATED_CONFLICT',
+            evaluation['new_conflict_reasons']
+        )
+
+    def test_new_position_conflict(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation(position='WR')]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(evaluation['comparison_status'], 'CONFLICT')
+        self.assertEqual(result['counts']['position_conflicts'], 1)
+        self.assertIn(
+            'POSITION_CONFLICT',
+            evaluation['new_conflict_reasons']
+        )
+
+    def test_preexisting_position_conflict(self):
+        event = self.event([
+            self.observation(position='RB'),
+            self.observation(position='WR'),
+        ])
+
+        result = self.compare(
+            [event],
+            [self.observation(position='RB', estimated=None)]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(evaluation['comparison_status'], 'CONFLICT')
+        self.assertTrue(
+            evaluation['baseline_assessment']['position_conflict']
+        )
+        self.assertTrue(
+            evaluation['combined_assessment']['position_conflict']
+        )
+        self.assertEqual(evaluation['new_conflict_reasons'], [])
+
+    def test_preexisting_participation_conflict(self):
+        event = self.event([
+            self.observation(status='LP'),
+            self.observation(status='FP'),
+        ])
+
+        result = self.compare(
+            [event],
+            [self.observation(status='LP')]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertTrue(
+            evaluation['baseline_assessment']['participation_conflict']
+        )
+        self.assertTrue(
+            evaluation['combined_assessment']['participation_conflict']
+        )
+        self.assertEqual(evaluation['new_conflict_reasons'], [])
+
+    def test_multiple_candidates_evaluated_together(self):
+        result = self.compare(
+            [self.event()],
+            [
+                self.observation(status='LP'),
+                self.observation(status='FP'),
+            ]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(result['counts']['events_evaluated'], 1)
+        self.assertEqual(evaluation['dated_candidate_count'], 2)
+        self.assertEqual(
+            evaluation['combined_assessment']['observation_count'],
+            3
+        )
+        self.assertEqual(evaluation['comparison_status'], 'CONFLICT')
+
+    def test_unassociated_candidates_excluded(self):
+        result = self.compare(
+            [self.event()],
+            [self.observation(player='Missing Player')]
+        )
+
+        self.assertEqual(result['counts']['events_evaluated'], 0)
+        self.assertEqual(result['evaluations'], [])
+
+    def test_ambiguous_candidates_excluded(self):
+        result = self.compare(
+            [self.event(), self.event()],
+            [self.observation()]
+        )
+
+        self.assertEqual(result['counts']['events_evaluated'], 0)
+        self.assertEqual(result['evaluations'], [])
+
+    def test_invalid_baseline_evidence(self):
+        result = self.compare(
+            [self.event(observations=[])],
+            [self.observation()]
+        )
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(
+            evaluation['comparison_status'],
+            'INVALID_EVIDENCE'
+        )
+        self.assertEqual(
+            result['counts']['invalid_evidence_events'],
+            1
+        )
+        self.assertTrue(
+            evaluation['baseline_assessment']['invalid_evidence']
+        )
+
+    def test_existing_events_unchanged_and_production_disabled(self):
+        from copy import deepcopy
+
+        events = [self.event()]
+        candidates = [
+            self.observation(
+                estimated=None,
+                article_supported=True,
+                production_eligible=True
+            )
+        ]
+
+        original_events = deepcopy(events)
+        original_candidates = deepcopy(candidates)
+
+        result = self.compare(events, candidates)
+        evaluation = result['evaluations'][0]
+
+        self.assertEqual(events, original_events)
+        self.assertEqual(candidates, original_candidates)
+        self.assertIs(evaluation['production_eligible'], False)
+        self.assertIs(
+            evaluation['combined_assessment']['production_eligible'],
+            False
+        )
+        self.assertIs(
+            evaluation['combined_assessment']['article_supported'],
+            False
+        )
+        self.assertEqual(
+            evaluation['existing_verification_status'],
+            'UNVERIFIED_PERIOD'
+        )
 if __name__ == '__main__':
     unittest.main()
