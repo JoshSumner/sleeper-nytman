@@ -5,9 +5,15 @@
 import re
 from bs4 import BeautifulSoup, NavigableString, Tag
 
+from nfl_team_identity import (
+    TEAM_FULL_NAMES,
+    TEAM_NICKNAMES,
+)
+
+
 TEAM_NAMES = {
-    "eagles": "Philadelphia Eagles",
-    "cowboys": "Dallas Cowboys",
+    **TEAM_FULL_NAMES,
+    **TEAM_NICKNAMES,
 }
 
 DAY_NAMES = {
@@ -108,9 +114,12 @@ def extract_daily_report(html, source_url=None):
             if "injury report" in lower:
                 day_match = DAY_RE.search(title)
 
-                if day_match and (
-                    "eagles" not in lower
-                    and "cowboys" not in lower
+                                if day_match and not any(
+                    re.search(
+                        rf"\b{re.escape(label)}\b",
+                        lower
+                    )
+                    for label in TEAM_NAMES
                 ):
                     current_day = DAY_NAMES[
                         day_match.group(1).lower()
