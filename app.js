@@ -5914,7 +5914,9 @@ function renderPracticeCard(container, player, leagues) {
       }
 
       notice.textContent =
-        "STAGING · UNVERIFIED DATA";
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING · UNVERIFIED DATA"
+          : "BETA · UNVERIFIED PRACTICE DATA";
 
       if (
         result.injury &&
