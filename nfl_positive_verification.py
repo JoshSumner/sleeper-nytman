@@ -34,19 +34,24 @@ def dated_article_candidates(html, entry, schedule, directory):
         return []
 
     url = entry.get('final_url', '')
-    parsed = urlsplit(url)
-    hosts = {
-        urlsplit(directory[team]['domain']).hostname
-        for team in teams
-    }
+    if not isinstance(url, str):
+        return []
 
-    if (
-        parsed.scheme != 'https'
-        or parsed.hostname not in hosts
-        or parsed.username
-        or parsed.password
-        or parsed.port is not None
-    ):
+    try:
+        parsed = urlsplit(url)
+        hosts = {
+            urlsplit(directory[team]['domain']).hostname
+            for team in teams
+        }
+        if (
+            parsed.scheme != 'https'
+            or parsed.hostname not in hosts
+            or parsed.username
+            or parsed.password
+            or parsed.port is not None
+        ):
+            return []
+    except (ValueError, TypeError):
         return []
 
     game_id = entry.get('game_id')
@@ -61,7 +66,7 @@ def dated_article_candidates(html, entry, schedule, directory):
 
     try:
         captured = local_date(entry['captured_at'])
-    except (KeyError, ValueError, TypeError):
+    except (KeyError, ValueError, TypeError, AttributeError):
         return []
 
     soup = BeautifulSoup(html, 'html.parser')
