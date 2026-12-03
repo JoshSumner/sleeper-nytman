@@ -1,0 +1,45 @@
+name: Test NFL Reporting Calendar
+
+on:
+  push:
+    branches:
+      - injury-report-testing
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-reporting-calendar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install beautifulsoup4 tzdata
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile nfl_reporting_calendar.py
+          python -m py_compile test_nfl_reporting_calendar.py
+          python -m py_compile injury_report_extractor.py
+          python -m py_compile test_injury_report_extractor.py
+
+      - name: Test NFL reporting calendar
+        run: |
+          python -m unittest test_nfl_reporting_calendar -v
+
+      - name: Test early-week practice report extraction
+        run: |
+          python -m unittest test_injury_report_extractor -v
