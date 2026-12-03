@@ -109,6 +109,25 @@ class TestInjuryReportExtractor(unittest.TestCase):
 
         self.assertEqual(report["teams"], [])
 
+class TestDatedListBaseline(unittest.TestCase):
 
+    def test_dated_paragraph_report_is_not_a_table(self):
+        html = """
+        <article>
+          <p><strong>Arizona Cardinals Injury Report Week 13</strong></p>
+          <p>Wednesday, December 2<br/>
+          RB Example Runner (Back) - DNP<br/>
+          OG Example Guard (Ankle) - Limited</p>
+          <p><strong>Philadelphia Eagles Injury Report Week 13</strong></p>
+          <p>Wednesday, December 2<br/>
+          WR Example Receiver (Knee) - Full</p>
+        </article>
+        """
+        report = extract(html)
+        self.assertEqual(report["teams"], [])
+        self.assertIn(
+            "No matching injury report tables found",
+            report["warnings"]
+        )
 if __name__ == "__main__":
     unittest.main()
