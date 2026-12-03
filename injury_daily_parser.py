@@ -114,7 +114,7 @@ def extract_daily_report(html, source_url=None):
             if "injury report" in lower:
                 day_match = DAY_RE.search(title)
 
-                                if day_match and not any(
+                if day_match and not any(
                     re.search(
                         rf"\b{re.escape(label)}\b",
                         lower
