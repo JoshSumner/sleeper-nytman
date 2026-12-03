@@ -5099,16 +5099,28 @@ function collectLineupAlerts(items) {
 
 /* NFL practice snapshot — independent of league loading. */
 
+const PRACTICE_SNAPSHOT_TTL = 5 * 60 * 1000;
+
 let practiceSnapshotPromise = null;
+let practiceSnapshotLoadedAt = null;
 
 // Development-only staging snapshot.
 let stagingPracticeSnapshotPromise = null;
+let stagingPracticeSnapshotLoadedAt = null;
 
 function getStagingPracticeSnapshot() {
   if (!NFL_STAGING_PREVIEW) {
     return Promise.reject(
       new Error("Staging preview is disabled")
     );
+  }
+
+  if (
+    stagingPracticeSnapshotLoadedAt !== null &&
+    Date.now() - stagingPracticeSnapshotLoadedAt >= PRACTICE_SNAPSHOT_TTL
+  ) {
+    stagingPracticeSnapshotPromise = null;
+    stagingPracticeSnapshotLoadedAt = null;
   }
 
   if (!stagingPracticeSnapshotPromise) {
@@ -5152,10 +5164,13 @@ function getStagingPracticeSnapshot() {
         );
       }
 
+      stagingPracticeSnapshotLoadedAt = Date.now();
+
       return data;
 
     }).catch(error => {
       stagingPracticeSnapshotPromise = null;
+      stagingPracticeSnapshotLoadedAt = null;
       throw error;
     });
   }
@@ -5202,6 +5217,14 @@ function getStagingReportingPeriod() {
 }
 
 function getPracticeSnapshot() {
+  if (
+    practiceSnapshotLoadedAt !== null &&
+    Date.now() - practiceSnapshotLoadedAt >= PRACTICE_SNAPSHOT_TTL
+  ) {
+    practiceSnapshotPromise = null;
+    practiceSnapshotLoadedAt = null;
+  }
+
   if (!practiceSnapshotPromise) {
     practiceSnapshotPromise = fetch(
       "./nfl_injuries_combined.json",
@@ -5219,9 +5242,12 @@ function getPracticeSnapshot() {
         throw new Error("Invalid injury JSON");
       }
 
+      practiceSnapshotLoadedAt = Date.now();
+
       return data;
     }).catch(error => {
       practiceSnapshotPromise = null;
+      practiceSnapshotLoadedAt = null;
       throw error;
     });
   }
