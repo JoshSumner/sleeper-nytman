@@ -167,6 +167,104 @@ jobs:
         run: |
           python nfl_page_evidence.py nfl-report-evidence.zip
 
+      - name: Generate NFL injury staging snapshot
+        timeout-minutes: 5
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          manifest = json.loads(
+              Path("nfl-report-evidence/manifest.json")
+              .read_text(encoding="utf-8")
+          )
+
+          schedule = manifest["schedule"]
+
+          season = schedule["season"]
+          week = schedule["week"]
+          season_type = schedule["season_type"]
+
+          print(
+              f"Staging reporting period: "
+              f"{season} {season_type} Week {week}",
+              flush=True
+          )
+
+          subprocess.run(
+              [
+                  "node",
+                  "build_nfl_injury_staging.js",
+                  "page-evidence.json",
+                  "nfl_injuries_staging.json",
+                  str(season),
+                  str(week),
+                  season_type
+              ],
+              check=True
+          )
+          PY
+
+      - name: Validate NFL injury staging snapshot
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          snapshot = json.loads(
+              Path("nfl_injuries_staging.json")
+              .read_text(encoding="utf-8")
+          )
+
+          if snapshot.get("staging_only") is not True:
+              raise ValueError("Missing staging safeguard")
+
+          if snapshot.get("production_verified") != 0:
+              raise ValueError("Unexpected production approval")
+
+          events = snapshot["events"]
+
+          for event in events:
+              if event.get("production_eligible") is not False:
+                  raise ValueError(
+                      "Unexpected production-eligible event"
+                  )
+
+          print("\nNFL INJURY STAGING SUMMARY")
+
+          for key in (
+              "season",
+              "week",
+              "season_type",
+              "generated_at",
+              "staging_only",
+              "production_verified"
+          ):
+              print(f"{key}: {snapshot[key]}")
+
+          print(f"Total practice events: {len(events)}")
+
+          print("\nSLEEPER IDENTITY RESULTS")
+
+          print(json.dumps(
+              snapshot["identity_counts"],
+              indent=2
+          ))
+
+          print("\nFOCUS PLAYER RESULTS")
+
+          focus = [
+              event for event in events
+              if event["player"].casefold() in {
+                  "saquon barkley",
+                  "cam skattebo"
+              }
+          ]
+
+          print(json.dumps(focus, indent=2))
+          PY
+
       - name: Upload positive verification diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -176,4 +274,12 @@ jobs:
             positive-verification.json
             page-evidence.json
           if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload NFL injury staging snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-injury-staging-snapshot
+          path: nfl_injuries_staging.json
+          if-no-files-found: error
           retention-days: 7
