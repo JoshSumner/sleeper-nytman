@@ -5668,13 +5668,6 @@ function renderPracticeCard(container, player, leagues) {
           `practice-day ${style}`
         );
 
-        append(
-          tile,
-          "span",
-          day.day,
-          "practice-day-label"
-        );
-
         const date = new Date(
           `${day.date}T12:00:00Z`
         );
@@ -5691,8 +5684,8 @@ function renderPracticeCard(container, player, leagues) {
         append(
           tile,
           "span",
-          dateLabel,
-          "practice-day-date"
+          `${day.day} · ${dateLabel}`,
+          "practice-day-label"
         );
 
         append(
