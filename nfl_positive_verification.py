@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Diagnostic-only positive verification for dated official matchup articles."""
+import argparse
+import hashlib
+import json
+import re
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+from zipfile import ZipFile
+from bs4 import BeautifulSoup
+from nfl_report_evidence_validation import classify, inspect_source, local_date, POSITION_GROUPS
+
+
+def norm(value):
+    return ' '.join(str(value or '').casefold().split())
+
+
+def article_rows(html, entry, schedule, directory):
+    """Return report-bound rows only for a supported, dated regular-season article."""
+    if entry['source_type'] != 'NEWS_ARTICLE' or schedule['season_type'] != 'REG':
+        return set()
+    url = entry['final_url']
+    parsed = urlsplit(url)
+    teams = entry['teams']
+    if len(set(teams)) != 2 or any(t not in directory for t in teams):
+        return set()
+    hosts = {urlsplit(directory[t]['domain']).hostname for t in teams}
+    if parsed.scheme != 'https' or parsed.hostname not in hosts or parsed.username or parsed.password or parsed.port is not None:
+        return set()
+    if any(schedule['teams'].get(t, {}).get('game_id') != entry['game_id'] for t in teams):
+        return set()
+    soup = BeautifulSoup(html, 'html.parser')
+    articles = soup.select('article.nfl-c-article')
+    if not articles:
+        return set()
+    article = articles[0]
+    title = article.select_one('h1.nfl-c-article__title')
+    if not title:
+        return set()
+    metadata = []
+    for script in soup.select('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(script.get_text())
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get('@type') == 'NewsArticle' and data.get('url') == url and norm(data.get('headline')) == norm(title.get_text(' ', strip=True)):
+            metadata.append(data)
+    if len(metadata) != 1:
+        return set()
+    data = metadata[0]
+    try:
+        published = local_date(data['datePublished'])
+        captured = local_date(entry['captured_at'])
+        if datetime.fromisoformat(data['datePublished'].replace('Z','+00:00')) > datetime.fromisoformat(entry['captured_at'].replace('Z','+00:00')):
+            return set()
+    except (KeyError, ValueError, TypeError):
+        return set()
+    if published.year != schedule['season'] or published > captured:
+        return set()
+    names = {norm(directory[t]['name']): t for t in teams}
+    # Require the matchup and week in one visible introductory paragraph,
+    # corroborated by article-specific structured description.
+    def matches(text):
+        text = norm(text)
+        weeks = {int(w) for w in re.findall(r'\bweek\s+(\d+)\b', text)}
+        return weeks == {schedule['week']} and all(re.search(r'\b'+re.escape(n)+r'\b', text) for n in names)
+    first_table = article.find('table')
+    if not first_table or not matches(data.get('description')):
+        return set()
+    intro = []
+    for node in article.find_all(['p','table']):
+        if node is first_table:
+            break
+        if node.name == 'p':
+            intro.append(node.get_text(' ', strip=True))
+    if not any(matches(p) for p in intro):
+        return set()
+    rows = set()
+    for table in article.select('table'):
+        heading = table.find_previous('h2')
+        if heading is None or article not in heading.parents:
+            continue
+        team = names.get(norm(heading.get_text(' ', strip=True)))
+        if not team:
+            continue
+        calendar = schedule['teams'][team]
+        if calendar.get('calendar_status') != 'EXPECTED':
+            continue
+        days = [r for r in calendar['reports'] if r['date'] == published.isoformat()]
+        if len(days) != 1:
+            continue
+        day = days[0]['day']
+        headers = [norm(h.get_text(' ', strip=True)) for h in table.select('thead th')]
+        labels = [day, day[:3]]
+        columns = [i for i,h in enumerate(headers) if h in labels]
+        if len(columns) != 1 or headers.count('player') != 1:
+            continue
+        for row in table.select('tbody tr'):
+            cells = [c.get_text(' ', strip=True) for c in row.find_all('td', recursive=False)]
+            if len(cells) != len(headers):
+                continue
+            player = norm(cells[headers.index('player')])
+            status = cells[columns[0]].upper()
+            if status in {'LP','FP','DNP'}:
+                rows.add((team, player, day, status))
+    return rows
+
+
+def analyze(path, directory):
+    groups = defaultdict(list)
+    rejected = 0
+    with ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        schedule = manifest['schedule']
+        for entry in manifest['sources']:
+            if 'evaluation' not in entry:
+                continue
+            raw = archive.read(entry['html_file'])
+            if hashlib.sha256(raw).hexdigest() != entry['sha256']:
+                raise ValueError('HTML digest mismatch')
+            html = raw.decode('utf-8')
+            evidence = inspect_source(html)
+            rows = article_rows(html, entry, schedule, directory)
+            for record in entry['evaluation']['records']:
+                r = classify(record, entry, schedule, evidence)
+                if r['verification_status'] != 'UNVERIFIED_PERIOD' or not r['practice_date']:
+                    rejected += 1
+                    continue
+                key = (r['team'], norm(r['player']), r['game_id'], r['practice_date'])
+                rowkey = (r['team'], norm(r['position']+' '+r['player']), r['day'], r['status'])
+                r['article_supported'] = rowkey in rows and r['estimated'] is False
+                groups[key].append(r)
+    events = []
+    for entries in groups.values():
+        first = entries[0]
+        signatures = {(r['status'],r['estimated']) for r in entries}
+        families = {POSITION_GROUPS.get(r['position'],r['position']) for r in entries}
+        supported = [r for r in entries if r['article_supported']]
+        state = 'CONFLICT' if len(signatures)!=1 or len(families)!=1 else ('ARTICLE_SUPPORTED' if supported else 'UNVERIFIED_PERIOD')
+        events.append(dict(player=first['player'], team=first['team'], game_id=first['game_id'], practice_date=first['practice_date'], status=first['status'] if len(signatures)==1 else None, verification_status=state, observations=entries))
+    return {'events':events,'rejected_or_ineligible':rejected,'article_supported':sum(e['verification_status']=='ARTICLE_SUPPORTED' for e in events),'conflicts':sum(e['verification_status']=='CONFLICT' for e in events),'production_verified':0}
+
+
+if __name__ == '__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('archive')
+    p.add_argument('--directory',default='nfl_team_sources.json')
+    p.add_argument('--output',default='positive-verification.json')
+    args=p.parse_args()
+    result=analyze(args.archive,json.loads(Path(args.directory).read_text())['teams'])
+    Path(args.output).write_text(json.dumps(result,indent=2),encoding='utf-8')
+    print(json.dumps({k:v for k,v in result.items() if k!='events'},indent=2))
+    print('Focus:', [(e['player'],e['status'],e['verification_status']) for e in result['events'] if norm(e['player']) in {'saquon barkley','cam skattebo'}])
