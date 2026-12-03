@@ -1429,6 +1429,134 @@ th{color:var(--muted)}
   margin-bottom: 12px;
 }
 
+.practice-card .practice-header > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.practice-card .practice-header > div:last-child {
+  flex: 0 1 auto;
+  max-width: 44%;
+  text-align: right;
+}
+
+.practice-card .practice-player-name {
+  overflow-wrap: break-word;
+}
+
+.practice-card .practice-injury {
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 600px) {
+  #questionableList .practice-card {
+    padding: 12px;
+  }
+
+  .practice-card .practice-sample-label {
+    font-size: 10px;
+    letter-spacing: .2px;
+    margin-bottom: 10px;
+  }
+
+  .practice-card .practice-header {
+    gap: 8px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 19px;
+    line-height: 1.15;
+  }
+
+  .practice-card .practice-player-meta {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-game-badge {
+    font-size: 10px;
+    padding: 5px 7px;
+    border-radius: 8px;
+  }
+
+  .practice-card .practice-injury {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 6px;
+  }
+
+  .practice-card .practice-lineups {
+    font-size: 12px;
+    margin: 12px 0;
+  }
+
+  .practice-card .practice-lineup-number {
+    font-size: 21px;
+    margin-right: 4px;
+  }
+
+  .practice-card .practice-days {
+    gap: 6px;
+    grid-template-columns: repeat(
+      auto-fit, minmax(min(100%, 72px), 1fr)
+    );
+  }
+
+  .practice-card .practice-day {
+    padding: 9px 3px;
+    border-radius: 9px;
+  }
+
+  .practice-card .practice-day-label {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .practice-card .practice-day-date {
+    font-size: 10px;
+    margin: 0 0 5px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-day-verification {
+    font-size: 10px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-trend {
+    font-size: 13px;
+    margin-top: 12px;
+  }
+
+  .practice-card .practice-explanation {
+    font-size: 12px;
+    line-height: 1.45;
+    margin: 6px 0 10px;
+  }
+
+  .practice-card .practice-divider {
+    margin: 12px 0;
+  }
+
+  .practice-card .alert-league-list {
+    gap: 4px;
+  }
+
+  .practice-card .alert-league-item {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .practice-card .practice-footer {
+    font-size: 11px;
+    line-height: 1.4;
+    margin-top: 8px;
+  }
+}
+
 .practice-card .alert-league-list {
   margin-top: 14px;
 }
