@@ -232,6 +232,27 @@ async function prepare(page, options = {}) {
       url.hostname === "command-center.test"
     ) {
       if (path === "/nfl_injuries_staging.json") {
+        const failure =
+          typeof options.getStagingFailure === "function"
+            ? options.getStagingFailure()
+            : null;
+
+        if (failure === "HTTP_503") {
+          return route.fulfill({
+            status: 503,
+            contentType: "text/plain",
+            body: "Service temporarily unavailable"
+          });
+        }
+
+        if (failure === "MALFORMED_JSON") {
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: '{"invalid":'
+          });
+        }
+
         if (options.missingSnapshot) {
           return route.fulfill({
             status: 404,
@@ -768,6 +789,360 @@ test("unchanged staging snapshots avoid repeated card rebuilding", async ({ page
   await expect(
     card.locator(".practice-day-value").first()
   ).toHaveText("Limited");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+async function prepareStagingRecoveryTest(page) {
+  let snapshot = stagingSnapshot();
+  let failure = null;
+  let stagingRequests = 0;
+
+  const diagnostics = await prepare(page, {
+    getStagingSnapshot: () => snapshot,
+    getStagingFailure: () => failure
+  });
+
+  page.on("request", request => {
+    if (new URL(request.url()).pathname ===
+        "/nfl_injuries_staging.json") {
+      stagingRequests++;
+    }
+  });
+
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeHidden();
+
+  return {
+    card,
+    diagnostics,
+
+    setSnapshot(value) {
+      snapshot = value;
+    },
+
+    setFailure(value) {
+      failure = value;
+    },
+
+    getRequestCount() {
+      return stagingRequests;
+    }
+  };
+}
+
+async function refreshStagingAt(page, timestamp) {
+  await page.clock.setFixedTime(
+    new Date(timestamp)
+  );
+
+  return page.evaluate(
+    () => refreshPracticeReports()
+  );
+}
+
+async function expectRetainedStagingData(
+  card,
+  originalFooter
+) {
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Unverified");
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toContainText("Ankle");
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toHaveText(originalFooter);
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeVisible();
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toHaveText(
+    "Refresh unavailable · Previous snapshot retained"
+  );
+
+  await expect(
+    card.locator(".practice-sample-label")
+  ).toHaveText("STAGING · UNVERIFIED DATA");
+}
+test("reporting deadline transitions without a new staging snapshot", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const thursday = card.locator(
+    ".practice-day"
+  ).nth(1);
+
+  await expect(
+    thursday.locator(".practice-day-value")
+  ).toHaveText("Upcoming");
+
+  await expect(
+    card.locator(".practice-trend")
+  ).toHaveText("Next expected report: Thursday");
+
+  await refreshStagingAt(
+    page,
+    "2026-12-03T20:55:00Z"
+  );
+
+  await expect(
+    thursday.locator(".practice-day-value")
+  ).toHaveText("Upcoming");
+
+  const refreshed = await refreshStagingAt(
+    page,
+    "2026-12-03T21:05:00Z"
+  );
+
+  expect(refreshed).toBe(true);
+
+  await expect(
+    thursday.locator(".practice-day-value")
+  ).toHaveText("Awaiting Report");
+
+  await expect(
+    card.locator(".practice-trend")
+  ).toContainText("Awaiting");
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toHaveText(originalFooter);
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeHidden();
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("temporary staging HTTP failure preserves current-period data", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getRequestCount();
+
+  context.setFailure("HTTP_503");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedStagingData(
+    card,
+    originalFooter
+  );
+
+  expect(context.getRequestCount())
+    .toBe(initialRequests + 1);
+
+  await card.locator(
+    ".practice-source-details summary"
+  ).click();
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).toContainText("HTTP 503");
+
+  await expect(
+    page.locator("#status")
+  ).toContainText("Loaded 1 of 1 leagues");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("malformed staging JSON preserves the last valid snapshot", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getRequestCount();
+
+  context.setFailure("MALFORMED_JSON");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedStagingData(
+    card,
+    originalFooter
+  );
+
+  expect(context.getRequestCount())
+    .toBe(initialRequests + 1);
+
+  const retainedTimestamp = await page.evaluate(
+    () => stagingPracticeLastGoodSnapshot?.generated_at
+  );
+
+  expect(retainedTimestamp).toBe(fixedDate);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("older staging snapshot cannot overwrite newer practice data", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getRequestCount();
+
+  const older = stagingSnapshot();
+
+  older.generated_at = new Date(
+    Date.parse(fixedDate) - 60000
+  ).toISOString();
+
+  older.events[0].status = "DNP";
+
+  context.setSnapshot(older);
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedStagingData(
+    card,
+    originalFooter
+  );
+
+  expect(context.getRequestCount())
+    .toBe(initialRequests + 1);
+
+  await card.locator(
+    ".practice-source-details summary"
+  ).click();
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).toContainText("Older staging snapshot rejected");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("staging refresh recovers after a temporary retrieval failure", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getRequestCount();
+
+  context.setFailure("HTTP_503");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedStagingData(
+    card,
+    originalFooter
+  );
+
+  const newer = stagingSnapshot();
+
+  newer.generated_at = new Date(
+    Date.parse(fixedDate) + 540000
+  ).toISOString();
+
+  newer.events[0].status = "FP";
+
+  context.setSnapshot(newer);
+  context.setFailure(null);
+
+  const recovered = await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 600002
+  );
+
+  expect(recovered).toBe(true);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Full");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Unverified");
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeHidden();
+
+  await expect(
+    card.locator(".practice-footer")
+  ).not.toHaveText(originalFooter);
+
+  await expect(
+    card.locator(".practice-sample-label")
+  ).toHaveText("STAGING · UNVERIFIED DATA");
+
+  expect(context.getRequestCount())
+    .toBe(initialRequests + 2);
+
+  const recoveryState = await page.evaluate(() => ({
+    error: stagingPracticeRefreshError,
+    timestamp:
+      stagingPracticeLastGoodSnapshot?.generated_at
+  }));
+
+  expect(recoveryState.error).toBeNull();
+
+  expect(recoveryState.timestamp)
+    .toBe(newer.generated_at);
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("1");
 
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
