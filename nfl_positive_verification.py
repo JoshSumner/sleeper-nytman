@@ -146,7 +146,107 @@ def deduplicate_dated_candidates(candidates):
         if captured_at and captured_at not in timestamps:
             timestamps.append(captured_at)
 
+
     return list(unique.values())
+
+def evaluate_candidate_conflicts(entries):
+    """Evaluate practice evidence without granting production eligibility."""
+    result = {
+        'observation_count': len(entries),
+        'status': None,
+        'estimated': None,
+        'estimated_uncertain': True,
+        'participation_conflict': False,
+        'estimated_conflict': False,
+        'position_conflict': False,
+        'invalid_evidence': False,
+        'conflict_reasons': [],
+        'verification_status': 'UNVERIFIED_PERIOD',
+        'article_supported': False,
+        'production_eligible': False,
+    }
+
+    if not entries:
+        result['invalid_evidence'] = True
+        result['conflict_reasons'].append('NO_OBSERVATIONS')
+        return result
+
+    event_keys = {
+        (
+            record['team'],
+            norm(record['player']),
+            record['game_id'],
+            record['practice_date'],
+        )
+        for record in entries
+    }
+
+    if len(event_keys) != 1:
+        result['invalid_evidence'] = True
+        result['conflict_reasons'].append('MIXED_PLAYER_EVENTS')
+        return result
+
+    statuses = set()
+    known_estimates = set()
+    position_families = set()
+    unknown_estimates = False
+
+    for record in entries:
+        status = record.get('status')
+        estimated = record.get('estimated')
+        position = record.get('position')
+
+        if status not in ('DNP', 'LP', 'FP'):
+            result['invalid_evidence'] = True
+        else:
+            statuses.add(status)
+
+        if estimated is None:
+            unknown_estimates = True
+        elif estimated is True or estimated is False:
+            known_estimates.add(estimated)
+        else:
+            result['invalid_evidence'] = True
+
+        if not isinstance(position, str) or not position.strip():
+            result['invalid_evidence'] = True
+        else:
+            position_families.add(
+                POSITION_GROUPS.get(position, position)
+            )
+
+    result['participation_conflict'] = len(statuses) > 1
+    result['estimated_conflict'] = len(known_estimates) > 1
+    result['position_conflict'] = len(position_families) > 1
+
+    result['estimated_uncertain'] = (
+        unknown_estimates or len(known_estimates) != 1
+    )
+
+    if result['participation_conflict']:
+        result['conflict_reasons'].append('PARTICIPATION_CONFLICT')
+
+    if result['estimated_conflict']:
+        result['conflict_reasons'].append('ESTIMATED_CONFLICT')
+
+    if result['position_conflict']:
+        result['conflict_reasons'].append('POSITION_CONFLICT')
+
+    if result['invalid_evidence']:
+        result['conflict_reasons'].append('INVALID_EVIDENCE')
+
+    if result['conflict_reasons']:
+        result['verification_status'] = 'CONFLICT'
+        return result
+
+    if len(statuses) == 1:
+        result['status'] = next(iter(statuses))
+
+    if not result['estimated_uncertain']:
+        result['estimated'] = next(iter(known_estimates))
+
+    return result
+
 def dated_article_candidates(html, entry, schedule, directory):
     """Extract dated article candidates without granting verification."""
     from injury_dated_list_parser import extract_dated_list
