@@ -109,6 +109,69 @@
       injury_date: latestDate
     };
   }
+  function summarizePracticeReports(days, calendarStatus) {
+    if (calendarStatus === "BYE") {
+      return "Bye week — no practice reports expected";
+    }
+
+    if (
+      calendarStatus !== "EXPECTED" ||
+      !Array.isArray(days) ||
+      !days.length
+    ) {
+      return "Reporting schedule unverified";
+    }
+
+    function reportDay(report) {
+      const date = new Date(
+        `${report.date}T12:00:00Z`
+      );
+
+      return Number.isFinite(date.getTime())
+        ? date.toLocaleDateString("en-US", {
+            weekday: "long",
+            timeZone: "UTC"
+          })
+        : "the scheduled day";
+    }
+
+    if (days.some(day => day.status === "CONFLICT")) {
+      return "Conflicting reports — verification pending";
+    }
+
+    const awaiting = days.find(
+      day => day.status === "AWAITING"
+    );
+
+    if (awaiting) {
+      return `Awaiting ${reportDay(awaiting)}'s report`;
+    }
+
+    if (days.some(day => day.status === "NR")) {
+      return "Practice reporting information incomplete";
+    }
+
+    const collected = days.filter(
+      day => day.status === "UNVERIFIED"
+    );
+
+    const upcoming = days.find(
+      day => day.status === "UPCOMING"
+    );
+
+    if (upcoming) {
+      return collected.length
+        ? `Next expected report: ${reportDay(upcoming)}`
+        : `First report expected ${reportDay(upcoming)}`;
+    }
+
+    if (collected.length === days.length) {
+      return "Reports collected — verification pending";
+    }
+
+    return "Practice reporting information incomplete";
+  }
+  
   function buildStagingPracticeCard(
     player,
     snapshot,
@@ -152,7 +215,13 @@
           snapshot.teams_without_games?.includes(team)
             ? "BYE"
             : "NR",
-        trend: "Insufficient data"
+        trend: "Insufficient data",
+        report_summary: summarizePracticeReports(
+          [],
+          snapshot.teams_without_games?.includes(team)
+            ? "BYE"
+            : "NR"
+        )
       };
     }
 
@@ -259,6 +328,10 @@
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",
+      report_summary: summarizePracticeReports(
+        days,
+        calendar.calendar_status
+      ),
       game_status: null,
       additional_candidates: events.filter(
         event =>
