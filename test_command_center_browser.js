@@ -313,6 +313,14 @@ async function loadDashboard(page, url) {
   ).toContainText("Browser Test League");
 
   await expect(
+    card.locator(".practice-league-place")
+  ).toHaveText("1st");
+
+  await expect(
+    card.locator(".practice-league-place")
+  ).toHaveClass(/portfolio-rank-elite/);
+
+  await expect(
     card.locator(".practice-lineup-number")
   ).toHaveText("1");
 
