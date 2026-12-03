@@ -53,6 +53,19 @@ jobs:
         run: |
           python -m unittest test_nfl_schedule -v
 
+      - name: Check injury source discovery syntax
+        run: |
+          python -m py_compile discover_nfl_injury_sources.py
+          python -m py_compile test_nfl_injury_source_discovery.py
+
+      - name: Test NFL injury source discovery
+        run: |
+          python -m unittest test_nfl_injury_source_discovery -v
+
       - name: Diagnose live NFL reporting calendar
         run: |
           python nfl_schedule.py
+
+      - name: Diagnose live NFL injury source candidates
+        run: |
+          python discover_nfl_injury_sources.py
