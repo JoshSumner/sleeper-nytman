@@ -5466,14 +5466,23 @@ function getPracticeSnapshot() {
 
 const PRACTICE_CARD_PREVIEW = true;
 
-// Dynamic injury reporting — local development only.
-const NFL_STAGING_PREVIEW =
+// Dynamic injury reporting — public beta and local development.
+const NFL_INJURY_BETA_ENABLED = true;
+
+const NFL_LOCAL_DEVELOPMENT =
   ["localhost", "127.0.0.1", "[::1]"].includes(
     window.location.hostname
-  ) &&
+  );
+
+const NFL_INJURY_PREVIEW_REQUESTED =
   new URLSearchParams(
     window.location.search
   ).get("injuryPreview") === "1";
+
+const NFL_STAGING_PREVIEW =
+  NFL_LOCAL_DEVELOPMENT
+    ? NFL_INJURY_PREVIEW_REQUESTED
+    : NFL_INJURY_BETA_ENABLED;
 
 function renderPracticeRefreshStatus(
   warningElement,
