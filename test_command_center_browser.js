@@ -241,6 +241,7 @@ async function prepare(page, options = {}) {
           season: 2026,
           week: 13,
           season_type: "REG",
+          generated_at: fixedDate,
           coverage: { total_players: 0 },
           teams: []
         });
