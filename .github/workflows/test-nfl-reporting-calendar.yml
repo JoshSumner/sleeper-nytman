@@ -83,6 +83,14 @@ jobs:
         run: |
           node --test test_nfl_staging_practice_adapter.js
 
+      - name: Check NFL staging injury details test syntax
+        run: |
+          node --check test_nfl_staging_injury_details.js
+
+      - name: Test NFL staging injury details
+        run: |
+          node --test test_nfl_staging_injury_details.js
+
       - name: Check Python syntax
         run: |
           python -m py_compile nfl_reporting_calendar.py
