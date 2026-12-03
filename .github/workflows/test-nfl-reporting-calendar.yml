@@ -66,6 +66,15 @@ jobs:
         run: |
           node --test test_nfl_staging_integration.js
 
+      - name: Check dynamic NFL practice adapter syntax
+        run: |
+          node --check nfl_staging_practice_adapter.js
+          node --check test_nfl_staging_practice_adapter.js
+
+      - name: Test dynamic NFL practice adapter
+        run: |
+          node --test test_nfl_staging_practice_adapter.js
+
       - name: Check Python syntax
         run: |
           python -m py_compile nfl_reporting_calendar.py
