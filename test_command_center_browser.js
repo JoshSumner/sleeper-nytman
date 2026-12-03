@@ -611,7 +611,7 @@ test("outdated staging snapshot is withheld", async ({ page }) => {
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("non-local hostname cannot enable staging", async ({ page }) => {
+test("published hostname displays injury reporting beta", async ({ page }) => {
   const diagnostics = await prepare(page);
   let stagingRequests = 0;
 
@@ -625,18 +625,26 @@ test("non-local hostname cannot enable staging", async ({ page }) => {
 
   const card = await loadDashboard(
     page,
-    "http://command-center.test:8000/?injuryPreview=1"
+    "http://command-center.test:8000/"
   );
 
   await expect(
     card.locator(".practice-sample-label")
-  ).toHaveText("NO MATCHED OFFICIAL INJURY RECORD");
+  ).toHaveText("BETA · UNVERIFIED PRACTICE DATA");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Unverified");
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toContainText("Snapshot:");
 
   expect(await page.evaluate(
     () => NFL_STAGING_PREVIEW
-  )).toBe(false);
+  )).toBe(true);
 
-  expect(stagingRequests).toBe(0);
+  expect(stagingRequests).toBeGreaterThan(0);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
