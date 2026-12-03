@@ -313,8 +313,12 @@ async function loadDashboard(page, url) {
   ).toContainText("Browser Test League");
 
   await expect(
-    card.locator(".practice-lineup-count")
-  ).toContainText("1 starting lineup");
+    card.locator(".practice-lineup-number")
+  ).toHaveText("1");
+
+  await expect(
+    card.locator(".practice-lineup-count > span").last()
+  ).toHaveText("starting lineup");
 
   await expect(
     card.locator(".practice-opponent")
