@@ -1331,7 +1331,80 @@ test("superseded staging response cannot overwrite the current reporting period"
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("expanded report details remain open during automatic practice refresh", async ({ page }) => {
+  const context = await prepareStagingRecoveryTest(page);
+  const { card, diagnostics } = context;
+  const details = card.locator(".practice-source-details");
 
+  await details.locator("summary").click();
+  await expect(details).toHaveAttribute("open", "");
+  await card.evaluate(element => {
+    element.dataset.refreshTestMarker = "original";
+  });
+
+  const newer = stagingSnapshot();
+  newer.generated_at = new Date(Date.parse(fixedDate) + 120000).toISOString();
+  newer.events[0].status = "FP";
+  context.setSnapshot(newer);
+
+  const refreshed = await refreshStagingAt(page, Date.parse(fixedDate) + 300001);
+  expect(refreshed).toBe(true);
+  await expect(card.locator(".practice-day-value").first()).toHaveText("Full");
+  await expect(card).not.toHaveAttribute("data-refresh-test-marker", "original");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(details.locator(".practice-explanation")).toBeVisible();
+  await expect(details.locator(".practice-report-detail").first()).toContainText("Full");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("historical roster selection survives practice refresh and NFL week rollover", async ({ page }) => {
+  let week = 13;
+  let snapshot = stagingSnapshot();
+  const diagnostics = await prepare(page, {
+    getNFLWeek: () => week,
+    getStagingSnapshot: () => snapshot
+  });
+  const card = await loadDashboard(page, base + "/?injuryPreview=1");
+  await expect(card.locator(".practice-injury")).toContainText("Ankle");
+
+  await page.locator("#gameWeek").selectOption("12");
+  await page.evaluate(() => setRosterMode("weekly"));
+  await expect(page.locator("#weeklyFantasyDataSummary")).toContainText("Week 12 · Weekly Rosters Loaded");
+  await expect(page.locator("#modeWeekly")).toHaveAttribute("aria-pressed", "true");
+
+  snapshot = stagingSnapshot();
+  snapshot.generated_at = new Date(Date.parse(fixedDate) + 120000).toISOString();
+  snapshot.events[0].status = "FP";
+  await refreshStagingAt(page, Date.parse(fixedDate) + 300001);
+  await expect(card.locator(".practice-day-value").first()).toHaveText("Full");
+  await expect(page.locator("#gameWeek")).toHaveValue("12");
+
+  week = 14;
+  snapshot = nextWeekStagingSnapshot();
+  await page.clock.setFixedTime(new Date("2026-12-10T15:00:00Z"));
+  await page.evaluate(() => checkNFLWeekRollover());
+  await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 14");
+  await expect(card.locator(".practice-footer")).toContainText("Week 14");
+  await expect(card.locator(".practice-injury")).toContainText("Knee");
+  await expect(page.locator("#gameWeek")).toHaveValue("12");
+  await expect(page.locator("#modeWeekly")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#weeklyFantasyDataSummary")).toContainText("Week 12 · Weekly Rosters Loaded");
+  const selectionState = await page.evaluate(() => ({
+    manual: manualWeekSelection,
+    mode: rosterMode,
+    scores: scoreWeek,
+    schedule: selectedScheduleWeek
+  }));
+  expect(selectionState).toEqual({
+    manual: true,
+    mode: "weekly",
+    scores: 12,
+    schedule: 12
+  });
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
