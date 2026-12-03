@@ -312,6 +312,18 @@ async function loadDashboard(page, url) {
     card.locator(".alert-league-list")
   ).toContainText("Browser Test League");
 
+  await expect(
+    card.locator(".practice-lineup-count")
+  ).toContainText("1 starting lineup");
+
+  await expect(
+    card.locator(".practice-opponent")
+  ).toHaveText("vs. DAL");
+
+  await expect(
+    card.locator(".practice-kickoff")
+  ).toHaveText("Sun 12:00 PM");
+
   return card;
 }
 
