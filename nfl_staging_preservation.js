@@ -76,11 +76,58 @@ function samePeriod(first, second) {
   );
 }
 
-function mergeDatedEvidence(previous, current) {
-  const observations = new Map();
+function datedEvidenceEventKey(record) {
+  return JSON.stringify([
+    record.team,
+    record.game_id,
+    String(record.player || "").trim().toLowerCase().replace(/\s+/g, " "),
+    record.practice_date
+  ]);
+}
 
-  for (const evidence of [previous, current]) {
-    for (const record of evidence?.observations || []) {
+function validDatedObservation(record, event) {
+  if (!record || typeof record !== "object" ||
+      Array.isArray(record)) return false;
+
+  const context = event.observations[0];
+
+  return (
+    record.season === context.season &&
+    record.week === context.week &&
+    record.season_type === context.season_type &&
+    typeof record.player === "string" &&
+    record.player.trim().length > 0 &&
+    datedEvidenceEventKey(record) === datedEvidenceEventKey(event) &&
+    ["DNP", "LP", "FP"].includes(record.status) &&
+    typeof record.position === "string" &&
+    record.position.trim().length > 0 &&
+    typeof record.injury === "string" &&
+    (record.estimated === null || typeof record.estimated === "boolean") &&
+    record.production_eligible === false &&
+    record.article_supported === false &&
+    record.verification_status === "UNVERIFIED_PERIOD" &&
+    (record.capture_timestamps == null ||
+      Array.isArray(record.capture_timestamps))
+  );
+}
+
+function validDatedObservations(evidence, event) {
+  if (!evidence || !Array.isArray(evidence.observations)) {
+    return [];
+  }
+
+  return evidence.observations.filter(record =>
+    validDatedObservation(record, event)
+  );
+}
+
+function mergeDatedEvidence(previous, current, event) {
+  const observations = new Map();
+  const previousRecords = validDatedObservations(previous, event);
+  const currentRecords = validDatedObservations(current, event);
+
+  for (const records of [previousRecords, currentRecords]) {
+    for (const record of records) {
       const digest = record.source_metadata?.html_sha256;
 
       const key = record.source_url && digest
@@ -133,13 +180,33 @@ function mergeDatedEvidence(previous, current) {
     .flatMap(record => record.capture_timestamps)
     .sort((a, b) => Date.parse(a) - Date.parse(b));
 
-  const hasPrevious = Boolean(previous?.observations?.length);
-  const hasCurrent = Boolean(current?.observations?.length);
+  const hasPrevious = previousRecords.length > 0;
+  const hasCurrent = currentRecords.length > 0;
+
+  const comparison = current?.latest_comparison;
+
+  const validComparison = (
+    hasCurrent &&
+    currentRecords.length === current.observations.length &&
+    comparison &&
+    typeof comparison === "object" &&
+    !Array.isArray(comparison) &&
+    comparison.production_eligible === false &&
+    datedEvidenceEventKey(comparison) === datedEvidenceEventKey(event) &&
+    comparison.dated_candidate_count === currentRecords.length &&
+    comparison.baseline_assessment?.production_eligible === false &&
+    comparison.baseline_assessment?.article_supported === false &&
+    comparison.combined_assessment?.production_eligible === false &&
+    comparison.combined_assessment?.article_supported === false
+  );
 
   return {
     observations: records,
-    latest_comparison: hasCurrent && current.latest_comparison
-      ? structuredClone(current.latest_comparison)
+    latest_comparison: validComparison
+      ? structuredClone(comparison)
+      : null,
+    comparison_scope: validComparison
+      ? "CURRENT_COLLECTION_ONLY"
       : null,
     first_seen_at: timestamps[0] || null,
     last_seen_at: timestamps[timestamps.length - 1] || null,
@@ -157,11 +224,10 @@ function copyEvent(event, fields, previousDatedEvidence) {
     production_eligible: false
   };
 
-  const retained = fields.preservation_status === "RETAINED";
-
   const datedEvidence = mergeDatedEvidence(
-    retained ? event.dated_evidence : previousDatedEvidence,
-    retained ? undefined : event.dated_evidence
+    previousDatedEvidence,
+    event.dated_evidence,
+    event
   );
 
   if (datedEvidence) {
