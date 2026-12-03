@@ -106,7 +106,47 @@ def dated_article_metadata(html, soup, article, source_url):
     metadata['article_season_candidates'] = sorted(seasons)
 
     return metadata
+def deduplicate_dated_candidates(candidates):
+    """Remove repeated evidence without discarding source revisions."""
+    unique = {}
 
+    for record in candidates:
+        metadata = record.get('source_metadata') or {}
+        source_url = record.get('source_url')
+        digest = metadata.get('html_sha256')
+
+        if not source_url or not digest:
+            key = ('UNIDENTIFIED_EVIDENCE', len(unique))
+        else:
+            key = (
+                'IDENTIFIED_EVIDENCE',
+                record['team'],
+                norm(record['player']),
+                record['game_id'],
+                record['practice_date'],
+                record['week'],
+                source_url,
+                digest,
+                record['position'],
+                record['status'],
+                record['injury'],
+                record['estimated'],
+            )
+
+        captured_at = record.get('captured_at')
+
+        if key not in unique:
+            unique[key] = {
+                **record,
+                'capture_timestamps': [],
+            }
+
+        timestamps = unique[key]['capture_timestamps']
+
+        if captured_at and captured_at not in timestamps:
+            timestamps.append(captured_at)
+
+    return list(unique.values())
 def dated_article_candidates(html, entry, schedule, directory):
     """Extract dated article candidates without granting verification."""
     from injury_dated_list_parser import extract_dated_list
