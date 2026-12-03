@@ -204,3 +204,123 @@ test("integration does not mutate input data", () => {
     original
   );
 });
+
+
+const { buildStaging } = require("./build_nfl_injury_staging.js");
+const { buildStagingPracticeCard } = require("./nfl_staging_practice_adapter.js");
+
+function collectDated(previous = null, options = {}) {
+  const context = { ...period, week: options.week ?? 13 };
+  const base = makeEvent(options.week === 14 ? "2026-12-09" : "2026-12-02");
+  Object.assign(base.observations[0], context, { position: "RB" });
+  base.verification_status = "UNVERIFIED_PERIOD";
+  base.participation_agrees = true;
+  const key = { team: base.team, player: base.player, game_id: base.game_id,
+    practice_date: base.practice_date };
+  const candidate = { ...base.observations[0], ...key, injury: "Ankle",
+    estimated: null, source_url: "https://www.philadelphiaeagles.com/news/test",
+    source_metadata: { html_sha256: options.digest ?? "a".repeat(64) },
+    captured_at: options.capture ?? "2026-12-03T00:00:00Z",
+    verification_status: "UNVERIFIED_PERIOD", article_supported: false,
+    production_eligible: false, ...options.candidate };
+  const assessment = { production_eligible: false, article_supported: false };
+  const evidence = { events: options.missingEvent ? [] : [base],
+    dated_associations: options.missingArticle ? [] : [{ ...key, candidate,
+      association_status: options.association ?? "MATCHED", matching_event_count: 1 }],
+    dated_comparisons: [{ ...key, dated_candidate_count: 1,
+      comparison_status: options.conflict ? "CONFLICT" : "AGREEMENT_WITH_UNCERTAINTY",
+      baseline_assessment: { ...assessment }, combined_assessment: { ...assessment },
+      new_conflict_reasons: options.conflict ? ["PARTICIPATION_CONFLICT"] : [],
+      production_eligible: false }] };
+  const current = buildStaging(evidence, { "123": { full_name: base.player,
+    team: base.team, position: "RB" } }, context);
+  current.generated_at = options.generated ?? "2026-12-03T05:00:00Z";
+  const calendar = { ...schedule(), ...context };
+  calendar.teams.PHI.reports[0].date = base.practice_date;
+  return integrateStaging(previous, current, calendar);
+}
+
+test("pipeline attaches dated evidence on initial collection", () => {
+  const result = collectDated();
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].sleeper_id, "123");
+  assert.equal(result.events[0].calendar_status, "EXPECTED_DATE");
+  assert.equal(result.events[0].dated_evidence.preservation_status, "NEW");
+  assert.equal(result.events[0].dated_evidence.observations.length, 1);
+});
+
+test("pipeline deduplicates repeated collection", () => {
+  const result = collectDated(collectDated());
+  assert.equal(result.events[0].dated_evidence.observations.length, 1);
+});
+
+test("pipeline accumulates capture history", () => {
+  const d = collectDated(collectDated(), { capture: "2026-12-03T04:00:00Z" }).events[0].dated_evidence;
+  assert.deepEqual(d.observations[0].capture_timestamps, ["2026-12-03T00:00:00Z", "2026-12-03T04:00:00Z"]);
+});
+
+test("pipeline retains article revisions", () => {
+  const d = collectDated(collectDated(), { digest: "b".repeat(64) }).events[0].dated_evidence;
+  assert.equal(d.observations.length, 2);
+  assert.equal(d.comparison_scope, "CURRENT_COLLECTION_ONLY");
+});
+
+test("pipeline retains unavailable article", () => {
+  const d = collectDated(collectDated(), { missingArticle: true }).events[0].dated_evidence;
+  assert.equal(d.preservation_status, "RETAINED");
+  assert.equal(d.latest_comparison, null);
+});
+
+test("pipeline retains missing event and evidence", () => {
+  const e = collectDated(collectDated(), { missingEvent: true }).events[0];
+  assert.equal(e.preservation_status, "RETAINED");
+  assert.equal(e.dated_evidence.observations.length, 1);
+});
+
+test("pipeline refreshes recovered article", () => {
+  const retained = collectDated(collectDated(), { missingArticle: true });
+  const d = collectDated(retained).events[0].dated_evidence;
+  assert.equal(d.preservation_status, "REFRESHED");
+  assert.equal(d.observations.length, 1);
+  assert.ok(d.latest_comparison);
+});
+
+test("pipeline preserves diagnostic conflict without changing primary status", () => {
+  const e = collectDated(null, { conflict: true, candidate: { status: "FP" } }).events[0];
+  assert.equal(e.status, "LP");
+  assert.equal(e.dated_evidence.latest_comparison.comparison_status, "CONFLICT");
+});
+
+test("pipeline excludes unassociated and ambiguous evidence", () => {
+  for (const association of ["UNASSOCIATED", "AMBIGUOUS"]) {
+    assert.equal(collectDated(null, { association }).events[0].dated_evidence, undefined);
+  }
+});
+
+test("pipeline resets historical evidence at weekly rollover", () => {
+  const result = collectDated(collectDated(), { week: 14, missingArticle: true,
+    generated: "2026-12-10T05:00:00Z" });
+  assert.equal(result.preservation.period_reset, true);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].dated_evidence, undefined);
+});
+
+test("pipeline leaves practice adapter output unchanged", () => {
+  const player = { player_id: "123", name: "Example Player", team: "PHI" };
+  const now = new Date("2026-12-03T05:00:00Z");
+  const enriched = buildStagingPracticeCard(player, collectDated(), period, now);
+  const plain = buildStagingPracticeCard(player, collectDated(null, { missingArticle: true }), period, now);
+  assert.ok(enriched);
+  assert.deepEqual(enriched, plain);
+});
+
+test("pipeline never grants production eligibility", () => {
+  const result = collectDated(collectDated());
+  assert.equal(result.staging_only, true);
+  assert.equal(result.production_verified, 0);
+  const e = result.events[0];
+  assert.equal(e.production_eligible, false);
+  assert.equal(e.dated_evidence.production_eligible, false);
+  assert.ok(e.dated_evidence.observations.every(r => r.production_eligible === false));
+  assert.equal(collectDated(null, { candidate: { production_eligible: true } }).events[0].dated_evidence, undefined);
+});
