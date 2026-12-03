@@ -5289,17 +5289,65 @@ function renderPracticeCard(container, player, leagues) {
     card, "div", "", "practice-lineups"
   );
 
+  lineupInfo.style.display = "flex";
+  lineupInfo.style.alignItems = "center";
+  lineupInfo.style.justifyContent = "space-between";
+  lineupInfo.style.flexWrap = "wrap";
+  lineupInfo.style.gap = "6px 12px";
+
+  const lineupCount = append(
+    lineupInfo, "div", "", "practice-lineup-count"
+  );
+
   append(
-    lineupInfo, "span",
+    lineupCount, "span",
     leagues.length,
     "practice-lineup-number"
   );
 
   append(
-    lineupInfo, "span",
+    lineupCount, "span",
     `starting ${leagues.length === 1
-      ? "lineup" : "lineups"} · ${player.gameTime}`
+      ? "lineup" : "lineups"}`
   );
+
+  const matchup = append(
+    lineupInfo, "div", "", "practice-matchup"
+  );
+
+  matchup.style.display = "flex";
+  matchup.style.alignItems = "center";
+  matchup.style.justifyContent = "flex-end";
+  matchup.style.flexWrap = "wrap";
+  matchup.style.gap = "6px";
+  matchup.style.marginLeft = "auto";
+
+  const game = scheduleInfo(
+    player.team, currentSchedule
+  );
+
+  if (
+    game.opponent &&
+    typeof game.home === "boolean"
+  ) {
+    append(
+      matchup, "strong",
+      `${game.home ? "vs." : "@"} ${game.opponent}`,
+      "practice-opponent"
+    );
+
+    append(
+      matchup, "span",
+      shortTime(player.team, currentSchedule),
+      "practice-kickoff status"
+    );
+  } else {
+    append(
+      matchup, "span",
+      player.gameTime || "Game details unavailable",
+      "practice-kickoff status"
+    );
+  }
 
   const daysContainer = append(
     card, "div", "", "practice-days"
