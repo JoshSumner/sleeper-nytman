@@ -5475,7 +5475,48 @@ const NFL_STAGING_PREVIEW =
     window.location.search
   ).get("injuryPreview") === "1";
 
+function renderPracticeRefreshStatus(
+  warningElement,
+  reportMetadata,
+  data,
+  staging
+) {
+  const error = staging
+    ? stagingPracticeRefreshError
+    : practiceSnapshotRefreshError;
 
+  const currentPeriod = staging
+    ? stagingSnapshotMatchesCurrentPeriod(data)
+    : practiceSnapshotMatchesCurrentPeriod(data);
+
+  const retained = Boolean(error && currentPeriod);
+
+  warningElement.hidden = !retained;
+
+  warningElement.textContent = retained
+    ? "Refresh unavailable · Previous snapshot retained"
+    : "";
+
+  if (retained) {
+    append(
+      reportMetadata, "strong",
+      "Refresh information"
+    );
+
+    append(
+      reportMetadata, "p",
+      "The latest retrieval attempt failed. " +
+      "Previously collected current-period data " +
+      "has been retained. Command Center will " +
+      "automatically retry."
+    );
+
+    append(
+      reportMetadata, "p",
+      `Refresh detail: ${error}`
+    );
+  }
+}
 function renderPracticeCard(container, player, leagues) {
   const card = append(
     container, "article", "", "practice-card"
@@ -5737,6 +5778,14 @@ function renderPracticeCard(container, player, leagues) {
     "Practice report unavailable",
     "practice-footer"
   );
+
+  const refreshWarning = append(
+    card, "div", "",
+    "practice-refresh-warning status yellow"
+  );
+
+  refreshWarning.hidden = true;
+  refreshWarning.setAttribute("role", "status");
 
 
   card.appendChild(reportDetails);
@@ -6092,6 +6141,13 @@ function renderPracticeCard(container, player, leagues) {
         `NFL ${data.season} Week ${data.week} · ` +
         generated.toLocaleString();
 
+      renderPracticeRefreshStatus(
+        refreshWarning,
+        reportMetadata,
+        data,
+        true
+      );
+
     }).catch(error => {
       if (!card.isConnected) return;
 
@@ -6263,10 +6319,31 @@ function renderPracticeCard(container, player, leagues) {
         ? result.freshness
         : result.freshness?.status || "UNVERIFIED";
 
+    const generated = new Date(
+      data.generated_at
+    );
+
     footer.textContent =
       `${result.season} Week ${result.week} · ` +
+      `Snapshot: ${generated.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      })} · ` +
       `Freshness: ${freshness} · ` +
       "Historical snapshot — not live";
+
+    footer.title =
+      `NFL ${data.season} Week ${data.week} · ` +
+      generated.toLocaleString();
+
+    renderPracticeRefreshStatus(
+      refreshWarning,
+      reportMetadata,
+      data,
+      false
+    );
 
   }).catch(error => {
     console.warn(
