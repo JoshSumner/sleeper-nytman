@@ -190,8 +190,113 @@ jobs:
         run: |
           python nfl_page_evidence.py nfl-report-evidence.zip
 
+      - name: Retrieve previous NFL staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          current_run = int(os.environ["GITHUB_RUN_ID"])
+          branch = "injury-report-testing"
+
+          def api(endpoint):
+              response = subprocess.run(
+                  ["gh", "api", endpoint],
+                  check=True,
+                  capture_output=True,
+                  text=True
+              )
+              return json.loads(response.stdout)
+
+          endpoint = (
+              f"repos/{repository}/actions/workflows/"
+              "test-nfl-reporting-calendar.yml/runs"
+              f"?branch={branch}&status=success&per_page=100"
+          )
+
+          runs = api(endpoint)["workflow_runs"]
+
+          previous = next(
+              (
+                  run for run in runs
+                  if run["id"] != current_run
+                  and run["head_branch"] == branch
+                  and run["conclusion"] == "success"
+                  and run["head_repository"]["full_name"]
+                      == repository
+              ),
+              None
+          )
+
+          if previous is None:
+              print(
+                  "No previous successful staging workflow found."
+              )
+              raise SystemExit(0)
+
+          run_id = previous["id"]
+
+          artifacts = api(
+              f"repos/{repository}/actions/runs/"
+              f"{run_id}/artifacts?per_page=100"
+          )["artifacts"]
+
+          matches = [
+              artifact for artifact in artifacts
+              if artifact["name"]
+                  == "nfl-injury-staging-snapshot"
+          ]
+
+          if len(matches) != 1:
+              raise RuntimeError(
+                  "Previous successful run does not contain "
+                  "exactly one staging artifact"
+              )
+
+          if matches[0]["expired"]:
+              raise RuntimeError(
+                  "Previous staging artifact has expired"
+              )
+
+          destination = Path("previous-staging")
+          destination.mkdir(exist_ok=True)
+
+          subprocess.run(
+              [
+                  "gh", "run", "download",
+                  str(run_id),
+                  "--repo", repository,
+                  "--name", "nfl-injury-staging-snapshot",
+                  "--dir", str(destination)
+              ],
+              check=True
+          )
+
+          snapshot = (
+              destination / "nfl_injuries_staging.json"
+          )
+
+          if not snapshot.is_file():
+              raise RuntimeError(
+                  "Previous staging snapshot is missing"
+              )
+
+          print(
+              f"Previous staging snapshot retrieved "
+              f"from workflow run {run_id}"
+          )
+          PY
+
       - name: Generate NFL injury staging snapshot
         timeout-minutes: 5
+
         run: |
           python - <<'PY'
           import json
