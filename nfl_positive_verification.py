@@ -516,6 +516,102 @@ def associate_dated_candidates(events, candidates):
         'associations': associations,
         'counts': counts,
     }
+def evaluate_dated_associations(events, associations):
+    """Compare associated dated evidence without changing existing events."""
+    def event_key(record):
+        return (
+            record['team'],
+            norm(record['player']),
+            record['game_id'],
+            record['practice_date'],
+        )
+
+    event_index = defaultdict(list)
+    candidate_groups = defaultdict(list)
+
+    for event in events:
+        event_index[event_key(event)].append(event)
+
+    for association in associations:
+        if association['association_status'] != 'MATCHED':
+            continue
+
+        candidate = association['candidate']
+        candidate_groups[event_key(candidate)].append(candidate)
+
+    evaluations = []
+
+    counts = {
+        'events_evaluated': 0,
+        'agreement_events': 0,
+        'agreement_with_uncertainty_events': 0,
+        'conflicting_events': 0,
+        'invalid_evidence_events': 0,
+        'participation_conflicts': 0,
+        'estimated_conflicts': 0,
+        'position_conflicts': 0,
+    }
+
+    for key, candidates in candidate_groups.items():
+        matches = event_index.get(key, [])
+
+        if len(matches) != 1:
+            continue
+
+        event = matches[0]
+        existing = event.get('observations') or []
+
+        baseline = evaluate_candidate_conflicts(existing)
+        combined = evaluate_candidate_conflicts(
+            existing + candidates
+        )
+
+        counts['events_evaluated'] += 1
+
+        if baseline['invalid_evidence'] or combined['invalid_evidence']:
+            comparison_status = 'INVALID_EVIDENCE'
+            counts['invalid_evidence_events'] += 1
+        elif combined['conflict_reasons']:
+            comparison_status = 'CONFLICT'
+            counts['conflicting_events'] += 1
+        elif combined['estimated_uncertain']:
+            comparison_status = 'AGREEMENT_WITH_UNCERTAINTY'
+            counts['agreement_with_uncertainty_events'] += 1
+        else:
+            comparison_status = 'AGREEMENT'
+            counts['agreement_events'] += 1
+
+        for field, counter in (
+            ('participation_conflict', 'participation_conflicts'),
+            ('estimated_conflict', 'estimated_conflicts'),
+            ('position_conflict', 'position_conflicts'),
+        ):
+            if combined[field]:
+                counts[counter] += 1
+
+        evaluations.append({
+            'team': event['team'],
+            'player': event['player'],
+            'game_id': event['game_id'],
+            'practice_date': event['practice_date'],
+            'existing_observation_count': len(existing),
+            'dated_candidate_count': len(candidates),
+            'existing_verification_status': event['verification_status'],
+            'comparison_status': comparison_status,
+            'baseline_assessment': baseline,
+            'combined_assessment': combined,
+            'new_conflict_reasons': [
+                reason
+                for reason in combined['conflict_reasons']
+                if reason not in baseline['conflict_reasons']
+            ],
+            'production_eligible': False,
+        })
+
+    return {
+        'evaluations': evaluations,
+        'counts': counts,
+    }
 def analyze(path, directory):
     groups = defaultdict(list)
     rejected = 0
@@ -562,7 +658,13 @@ def analyze(path, directory):
         events.append(dict(player=first['player'], team=first['team'], game_id=first['game_id'], practice_date=first['practice_date'], status=first['status'] if len(signatures)==1 else None, verification_status=state, observations=entries))
     unique_dated = deduplicate_dated_candidates(dated_candidates)
     association_result = associate_dated_candidates(events, unique_dated)
-    return {'dated_associations': association_result['associations'],
+    comparison_result = evaluate_dated_associations(
+        events,
+        association_result['associations']
+    )
+    return {'dated_comparisons': comparison_result['evaluations'],
+        'dated_comparison_counts': comparison_result['counts'],
+        'dated_associations': association_result['associations'],
         'dated_association_counts': association_result['counts'],
         'dated_candidates': unique_dated, 'dated_candidate_counts': {
         'sources_processed': dated_sources_processed,
@@ -579,5 +681,5 @@ if __name__ == '__main__':
     args=p.parse_args()
     result=analyze(args.archive,json.loads(Path(args.directory).read_text())['teams'])
     Path(args.output).write_text(json.dumps(result,indent=2),encoding='utf-8')
-    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations'}},indent=2))
+    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations', 'dated_comparisons'}},indent=2))
     print('Focus:', [(e['player'],e['status'],e['verification_status']) for e in result['events'] if norm(e['player']) in {'saquon barkley','cam skattebo'}])
