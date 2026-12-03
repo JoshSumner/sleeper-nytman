@@ -1,6 +1,12 @@
 name: Capture NFL Report Evidence
 
 on:
+  push:
+    branches:
+      - injury-report-testing
+    paths:
+      - '.github/workflows/capture-nfl-report-evidence.yml'
+      - 'capture_nfl_report_evidence.py'
   workflow_dispatch:
 
 permissions:
