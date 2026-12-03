@@ -69,3 +69,18 @@ jobs:
       - name: Diagnose live NFL injury source candidates
         run: |
           python discover_nfl_injury_sources.py
+
+      - name: Check NFL source retrieval syntax
+        run: |
+          python -m py_compile nfl_injury_source_retrieval.py
+          python -m py_compile test_nfl_injury_source_retrieval.py
+          python -m py_compile diagnose_nfl_injury_sources.py
+
+      - name: Test NFL source retrieval
+        run: |
+          python -m unittest test_nfl_injury_source_retrieval -v
+
+      - name: Diagnose live NFL injury source retrieval
+        timeout-minutes: 30
+        run: |
+          python diagnose_nfl_injury_sources.py --teams KC PHI NYG DAL
