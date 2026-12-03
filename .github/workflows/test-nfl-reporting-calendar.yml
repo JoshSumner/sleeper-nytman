@@ -92,7 +92,22 @@ jobs:
         run: |
           python -m unittest test_nfl_team_identity -v
 
+      - name: Check NFL report verification syntax
+        run: |
+          python -m py_compile nfl_injury_report_verification.py
+          python -m py_compile test_nfl_injury_report_verification.py
+          python -m py_compile diagnose_nfl_practice_reports.py
+
+      - name: Test NFL injury report verification
+        run: |
+          python -m unittest test_nfl_injury_report_verification -v
+
       - name: Diagnose live NFL injury source retrieval
         timeout-minutes: 30
         run: |
           python diagnose_nfl_injury_sources.py --teams KC PHI NYG DAL
+
+      - name: Diagnose live NFL practice report extraction
+        timeout-minutes: 30
+        run: |
+          python diagnose_nfl_practice_reports.py --teams KC PHI NYG DAL
