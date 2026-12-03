@@ -1204,6 +1204,8 @@ function gameInfo(team) {
 
 async function refreshCurrentWeek() {
   const request = ++currentVersion;
+  const previousPracticePeriod =
+    getStagingReportingPeriod();
 
   currentDataReady = false;
   currentNFLWeek = null;
@@ -1247,6 +1249,16 @@ currentNFLReportingPeriod = {
   week,
   season_type: state.season_type
 };
+
+const nextPracticePeriod =
+  getStagingReportingPeriod();
+
+if (
+  JSON.stringify(previousPracticePeriod) !==
+  JSON.stringify(nextPracticePeriod)
+) {
+  invalidatePracticeSnapshotCaches();
+}
 
     const results = await Promise.allSettled([
       fetchSchedule(week),
@@ -5109,7 +5121,22 @@ let stagingPracticeSnapshotPromise = null;
 let stagingPracticeSnapshotLoadedAt = null;
 let stagingPracticeLastGoodSnapshot = null;
 let stagingPracticeRefreshError = null;
+let practiceSnapshotGeneration = 0;
 
+function invalidatePracticeSnapshotCaches() {
+  ++practiceSnapshotGeneration;
+
+  practiceSnapshotPromise = null;
+  practiceSnapshotLoadedAt = null;
+
+  stagingPracticeSnapshotPromise = null;
+  stagingPracticeSnapshotLoadedAt = null;
+  stagingPracticeLastGoodSnapshot = null;
+  stagingPracticeRefreshError = null;
+
+  practiceRefreshLastAttempt = null;
+  practiceRefreshSignature = null;
+}
 function stagingSnapshotMatchesCurrentPeriod(data) {
   const period = getStagingReportingPeriod();
 
@@ -5138,6 +5165,8 @@ function getStagingPracticeSnapshot() {
   }
 
   if (!stagingPracticeSnapshotPromise) {
+    const generation = practiceSnapshotGeneration;
+
     stagingPracticeSnapshotPromise = fetch(
       "./nfl_injuries_staging.json",
       { cache: "no-store" }
@@ -5178,8 +5207,14 @@ function getStagingPracticeSnapshot() {
         );
       }
 
+      if (generation !== practiceSnapshotGeneration) {
+        throw new Error(
+          "Staging snapshot request superseded"
+        );
+      }
+
       const previous =
-     stagingSnapshotMatchesCurrentPeriod(
+        stagingSnapshotMatchesCurrentPeriod(
           stagingPracticeLastGoodSnapshot
         )
           ? stagingPracticeLastGoodSnapshot
@@ -5212,6 +5247,10 @@ function getStagingPracticeSnapshot() {
       return data;
 
     }).catch(error => {
+      if (generation !== practiceSnapshotGeneration) {
+        throw error;
+      }
+
       stagingPracticeRefreshError = error.message;
 
       if (
@@ -5287,6 +5326,8 @@ function getPracticeSnapshot() {
   }
 
   if (!practiceSnapshotPromise) {
+    const generation = practiceSnapshotGeneration;
+
     practiceSnapshotPromise = fetch(
       "./nfl_injuries_combined.json",
       { cache: "no-store" }
@@ -5303,10 +5344,20 @@ function getPracticeSnapshot() {
         throw new Error("Invalid injury JSON");
       }
 
+      if (generation !== practiceSnapshotGeneration) {
+        throw new Error(
+          "Practice snapshot request superseded"
+        );
+      }
+
       practiceSnapshotLoadedAt = Date.now();
 
       return data;
     }).catch(error => {
+      if (generation !== practiceSnapshotGeneration) {
+        throw error;
+      }
+
       practiceSnapshotPromise = null;
       practiceSnapshotLoadedAt = null;
       throw error;
