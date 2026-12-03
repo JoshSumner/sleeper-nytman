@@ -255,6 +255,7 @@
         "",
       team,
       game_id: calendar.game_id,
+      ...resolveStagingInjury(events, period, now),
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",
