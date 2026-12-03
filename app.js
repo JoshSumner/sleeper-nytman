@@ -5388,8 +5388,8 @@ function renderPracticeCard(container, player, leagues) {
 
   // Development-only dynamic practice preview.
   if (NFL_STAGING_PREVIEW) {
-    notice.textContent =
-      "DEVELOPMENT PREVIEW · UNVERIFIED DATA";
+      notice.textContent =
+        "STAGING · UNVERIFIED DATA";
 
     injuryElement.textContent =
       "Current injury details unverified";
