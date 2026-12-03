@@ -1365,5 +1365,325 @@ class TestDatedAssociationComparison(unittest.TestCase):
             evaluation['existing_verification_status'],
             'UNVERIFIED_PERIOD'
         )
+class TestReportingPeriodAssessment(unittest.TestCase):
+
+    def context(self, **changes):
+        context = {
+            'season': 2026,
+            'week': 13,
+            'season_type': 'REG',
+        }
+        context.update(changes)
+        return context
+
+    def passing_gates(self):
+        return {
+            'SOURCE_PROVENANCE': 'PASS',
+            'CAPTURE_INTEGRITY': 'PASS',
+            'REPORTING_WEEK': 'PASS',
+            'MATCHUP': 'PASS',
+            'PRACTICE_DATE': 'PASS',
+            'PUBLICATION_TIMING': 'PASS',
+            'SEASON_CONTEXT': 'PASS',
+            'CONFLICT_RESOLUTION': 'PASS',
+        }
+
+    def assess(self, context, gates):
+        from nfl_positive_verification import assess_reporting_period
+
+        return assess_reporting_period(context, gates)
+
+    def test_all_mandatory_gates_pass(self):
+        result = self.assess(
+            self.context(),
+            self.passing_gates()
+        )
+
+        self.assertEqual(result['status'], 'VERIFIED_PERIOD')
+        self.assertEqual(len(result['passed_gates']), 8)
+        self.assertEqual(result['failed_gates'], [])
+        self.assertEqual(result['missing_evidence'], [])
+        self.assertEqual(result['unresolved_conflicts'], [])
+        self.assertEqual(result['reason_codes'], [])
+
+    def test_each_mandatory_gate_missing(self):
+        for gate in self.passing_gates():
+            with self.subTest(gate=gate):
+                gates = self.passing_gates()
+                del gates[gate]
+
+                result = self.assess(self.context(), gates)
+
+                self.assertEqual(
+                    result['status'],
+                    'UNVERIFIED_PERIOD'
+                )
+                self.assertEqual(
+                    result['gate_results'][gate],
+                    'MISSING'
+                )
+                self.assertEqual(
+                    result['missing_evidence'],
+                    [gate]
+                )
+                self.assertEqual(len(result['passed_gates']), 7)
+                self.assertIsNone(result['verified_context'])
+                self.assertIs(result['production_eligible'], False)
+
+    def test_each_mandatory_gate_conflicting(self):
+        for gate in self.passing_gates():
+            with self.subTest(gate=gate):
+                gates = self.passing_gates()
+                gates[gate] = 'CONFLICT'
+
+                result = self.assess(self.context(), gates)
+
+                self.assertEqual(
+                    result['status'],
+                    'REJECTED_PERIOD'
+                )
+                self.assertEqual(result['failed_gates'], [gate])
+                self.assertIn(
+                    gate,
+                    result['unresolved_conflicts']
+                )
+                self.assertIn(
+                    f'{gate}_CONFLICT',
+                    result['reason_codes']
+                )
+                self.assertIsNone(result['verified_context'])
+                self.assertIs(result['production_eligible'], False)
+
+    def test_each_mandatory_gate_requires_review(self):
+        for gate in self.passing_gates():
+            with self.subTest(gate=gate):
+                gates = self.passing_gates()
+                gates[gate] = 'REVIEW'
+
+                result = self.assess(self.context(), gates)
+
+                self.assertEqual(
+                    result['status'],
+                    'PERIOD_REVIEW_REQUIRED'
+                )
+                self.assertEqual(result['failed_gates'], [])
+                self.assertEqual(
+                    result['unresolved_conflicts'],
+                    [gate]
+                )
+                self.assertIn(
+                    f'{gate}_REVIEW_REQUIRED',
+                    result['reason_codes']
+                )
+                self.assertIsNone(result['verified_context'])
+
+    def test_empty_gate_collection_remains_unverified(self):
+        result = self.assess(self.context(), {})
+
+        self.assertEqual(
+            result['status'],
+            'UNVERIFIED_PERIOD'
+        )
+        self.assertEqual(result['passed_gates'], [])
+        self.assertEqual(len(result['missing_evidence']), 8)
+        self.assertTrue(
+            all(
+                outcome == 'MISSING'
+                for outcome in result['gate_results'].values()
+            )
+        )
+        self.assertIsNone(result['verified_context'])
+
+    def test_unknown_verification_gate_requires_review(self):
+        gates = self.passing_gates()
+        gates['UNRECOGNIZED_GATE'] = 'PASS'
+
+        result = self.assess(self.context(), gates)
+
+        self.assertEqual(
+            result['status'],
+            'PERIOD_REVIEW_REQUIRED'
+        )
+        self.assertIn(
+            'UNKNOWN_VERIFICATION_GATE',
+            result['reason_codes']
+        )
+        self.assertEqual(len(result['passed_gates']), 8)
+        self.assertIsNone(result['verified_context'])
+
+    def test_invalid_gate_outcome_requires_review(self):
+        for outcome in (
+            None,
+            True,
+            False,
+            1,
+            '',
+            'VERIFIED',
+            'pass',
+            [],
+            {},
+        ):
+            with self.subTest(outcome=outcome):
+                gates = self.passing_gates()
+                gates['REPORTING_WEEK'] = outcome
+
+                result = self.assess(self.context(), gates)
+
+                self.assertEqual(
+                    result['status'],
+                    'PERIOD_REVIEW_REQUIRED'
+                )
+                self.assertEqual(
+                    result['gate_results']['REPORTING_WEEK'],
+                    'REVIEW'
+                )
+                self.assertIn(
+                    'REPORTING_WEEK_INVALID_OUTCOME',
+                    result['reason_codes']
+                )
+                self.assertIsNone(result['verified_context'])
+
+    def test_invalid_expected_context_rejected(self):
+        contexts = [
+            None,
+            [],
+            {},
+            self.context(season=None),
+            self.context(season='2026'),
+            self.context(season=True),
+            self.context(season=0),
+            self.context(week=None),
+            self.context(week='13'),
+            self.context(week=True),
+            self.context(week=0),
+            self.context(week=-1),
+            self.context(season_type=None),
+            self.context(season_type='UNKNOWN'),
+        ]
+
+        for context in contexts:
+            with self.subTest(context=context):
+                result = self.assess(
+                    context,
+                    self.passing_gates()
+                )
+
+                self.assertEqual(
+                    result['status'],
+                    'REJECTED_PERIOD'
+                )
+                self.assertIn(
+                    'INVALID_EXPECTED_CONTEXT',
+                    result['reason_codes']
+                )
+                self.assertIsNone(result['verified_context'])
+                self.assertIs(result['production_eligible'], False)
+
+    def test_invalid_gate_collection_requires_review(self):
+        for gates in (None, [], (), 'PASS', True, 1):
+            with self.subTest(gates=gates):
+                result = self.assess(self.context(), gates)
+
+                self.assertEqual(
+                    result['status'],
+                    'PERIOD_REVIEW_REQUIRED'
+                )
+                self.assertIn(
+                    'INVALID_GATE_RESULTS',
+                    result['reason_codes']
+                )
+                self.assertIsNone(result['verified_context'])
+
+    def test_rejection_takes_precedence_over_review(self):
+        gates = self.passing_gates()
+        gates['REPORTING_WEEK'] = 'CONFLICT'
+        gates['MATCHUP'] = 'CONFLICT'
+        gates['CONFLICT_RESOLUTION'] = 'REVIEW'
+        gates['PUBLICATION_TIMING'] = 'MISSING'
+
+        result = self.assess(self.context(), gates)
+
+        self.assertEqual(result['status'], 'REJECTED_PERIOD')
+        self.assertCountEqual(
+            result['failed_gates'],
+            ['REPORTING_WEEK', 'MATCHUP']
+        )
+        self.assertCountEqual(
+            result['unresolved_conflicts'],
+            ['REPORTING_WEEK', 'MATCHUP', 'CONFLICT_RESOLUTION']
+        )
+        self.assertIn(
+            'PUBLICATION_TIMING',
+            result['missing_evidence']
+        )
+        self.assertIsNone(result['verified_context'])
+
+    def test_review_takes_precedence_over_missing_evidence(self):
+        gates = self.passing_gates()
+        gates['CONFLICT_RESOLUTION'] = 'REVIEW'
+        gates['PUBLICATION_TIMING'] = 'MISSING'
+
+        result = self.assess(self.context(), gates)
+
+        self.assertEqual(
+            result['status'],
+            'PERIOD_REVIEW_REQUIRED'
+        )
+        self.assertIn(
+            'CONFLICT_RESOLUTION',
+            result['unresolved_conflicts']
+        )
+        self.assertIn(
+            'PUBLICATION_TIMING',
+            result['missing_evidence']
+        )
+        self.assertEqual(result['failed_gates'], [])
+        self.assertIsNone(result['verified_context'])
+
+    def test_verified_context_and_production_safeguards(self):
+        from copy import deepcopy
+
+        for season_type in ('PRE', 'REG', 'POST'):
+            with self.subTest(season_type=season_type):
+                context = self.context(
+                    season_type=season_type,
+                    production_eligible=True
+                )
+                gates = self.passing_gates()
+                original_context = deepcopy(context)
+                original_gates = deepcopy(gates)
+
+                result = self.assess(context, gates)
+
+                expected = {
+                    'season': 2026,
+                    'week': 13,
+                    'season_type': season_type,
+                }
+
+                self.assertEqual(
+                    result['status'],
+                    'VERIFIED_PERIOD'
+                )
+                self.assertEqual(result['policy_version'], '1.0')
+                self.assertEqual(
+                    result['expected_context'],
+                    expected
+                )
+                self.assertEqual(
+                    result['verified_context'],
+                    expected
+                )
+                self.assertIsNot(
+                    result['verified_context'],
+                    result['expected_context']
+                )
+                self.assertEqual(result['resolved_conflicts'], [])
+                self.assertIs(result['production_eligible'], False)
+                self.assertEqual(context, original_context)
+                self.assertEqual(gates, original_gates)
+
 if __name__ == '__main__':
     unittest.main()
+
+
