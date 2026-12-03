@@ -5276,6 +5276,8 @@ function renderPracticeCard(container, player, leagues) {
     container, "article", "", "practice-card"
   );
 
+  card.dataset.playerId = String(player.id);
+
   const notice = append(
     card, "div",
     "LOADING OFFICIAL PRACTICE SNAPSHOT",
@@ -6073,10 +6075,110 @@ function renderPracticeCard(container, player, leagues) {
   });
 }
 
+let practiceRefreshInProgress = false;
+let practiceRefreshLastAttempt = null;
+let practiceRefreshSignature = null;
 
+async function refreshPracticeReports() {
+  const container = $("questionableList");
+
+  if (
+    document.hidden ||
+    !loadedUsername ||
+    !currentDataReady ||
+    !$("loadButton") ||
+    $("loadButton").disabled ||
+    !container?.querySelector(".practice-card") ||
+    practiceRefreshInProgress
+  ) {
+    return false;
+  }
+
+  const now = Date.now();
+
+  if (
+    practiceRefreshLastAttempt !== null &&
+    now - practiceRefreshLastAttempt <
+      PRACTICE_SNAPSHOT_TTL
+  ) {
+    return false;
+  }
+
+  const period = getStagingReportingPeriod();
+
+  if (!period) return false;
+
+  practiceRefreshInProgress = true;
+  practiceRefreshLastAttempt = now;
+
+  const account = accountVersion;
+  const current = currentVersion;
+
+  try {
+    const data = NFL_STAGING_PREVIEW
+      ? await getStagingPracticeSnapshot()
+      : await getPracticeSnapshot();
+
+    if (
+      account !== accountVersion ||
+      current !== currentVersion ||
+      document.hidden ||
+      !currentDataReady
+    ) {
+      return false;
+    }
+
+    const signature = JSON.stringify({
+      period,
+      data
+    });
+
+    const players = [
+      ...collectLineupAlerts(
+        selectedLeagues()
+      ).questionable.values()
+    ].sort((a, b) =>
+      b.leagues.length - a.leagues.length ||
+      a.name.localeCompare(b.name)
+    );
+
+    if (signature === practiceRefreshSignature) {
+      return false;
+    }
+
+    renderAlertRows(container, players);
+
+    practiceRefreshSignature = signature;
+
+    return true;
+
+  } catch (error) {
+    console.warn(
+      "Automatic practice report refresh failed:",
+      error.message
+    );
+
+    return false;
+
+  } finally {
+    practiceRefreshInProgress = false;
+  }
+}
 // Shared renderer for red, orange, and locked alerts.
 // Each player lists every affected starting league.
 function renderAlertRows(container,players) {
+  const expandedPracticeDetails = new Set(
+    [...container.querySelectorAll(
+      ".practice-card[data-player-id]"
+    )]
+      .filter(card =>
+        card.querySelector(
+          ".practice-source-details[open]"
+        )
+      )
+      .map(card => card.dataset.playerId)
+  );
+
   container.replaceChildren();
 
   if (!players.length) {
@@ -6100,6 +6202,20 @@ if (
   container.id === "questionableList"
 ) {
   renderPracticeCard(container, p, leagues);
+
+  const practiceCard = container.lastElementChild;
+
+  const details = practiceCard?.querySelector(
+    ".practice-source-details"
+  );
+
+  if (
+    details &&
+    expandedPracticeDetails.has(String(p.id))
+  ) {
+    details.open = true;
+  }
+
   continue;
 }
 
@@ -7410,8 +7526,13 @@ async function checkNFLWeekRollover() {
 }
 
 
+async function checkNFLWeekAndPracticeReports() {
+  await checkNFLWeekRollover();
+  await refreshPracticeReports();
+}
+
 setInterval(
-  checkNFLWeekRollover,
+  checkNFLWeekAndPracticeReports,
   NFL_WEEK_CHECK_INTERVAL
 );
 
@@ -7419,7 +7540,7 @@ document.addEventListener(
   "visibilitychange",
   () => {
     if (!document.hidden) {
-      checkNFLWeekRollover();
+      void checkNFLWeekAndPracticeReports();
     }
   }
 );
