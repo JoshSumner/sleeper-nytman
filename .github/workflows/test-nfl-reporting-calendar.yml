@@ -43,6 +43,15 @@ jobs:
         run: |
           node --test test_nfl_injury_staging.js
 
+      - name: Check NFL staging preservation syntax
+        run: |
+          node --check nfl_staging_preservation.js
+          node --check test_nfl_staging_preservation.js
+
+      - name: Test NFL staging preservation
+        run: |
+          node --test test_nfl_staging_preservation.js
+
       - name: Check Python syntax
         run: |
           python -m py_compile nfl_reporting_calendar.py
