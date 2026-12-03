@@ -459,7 +459,63 @@ def article_rows(html, entry, schedule, directory):
                 rows.add((team, player, day, status))
     return rows
 
+def associate_dated_candidates(events, candidates):
+    """Associate dated evidence without modifying existing practice events."""
+    def event_key(record):
+        return (
+            record['team'],
+            norm(record['player']),
+            record['game_id'],
+            record['practice_date'],
+        )
 
+    event_index = defaultdict(list)
+
+    for event in events:
+        event_index[event_key(event)].append(event)
+
+    associations = []
+    counts = {
+        'candidates_evaluated': len(candidates),
+        'matched_candidates': 0,
+        'unassociated_candidates': 0,
+        'ambiguous_candidates': 0,
+        'matched_events': 0,
+    }
+    matched_keys = set()
+
+    for candidate in candidates:
+        key = event_key(candidate)
+        matches = event_index.get(key, [])
+
+        if len(matches) == 1:
+            association_status = 'MATCHED'
+            counts['matched_candidates'] += 1
+            matched_keys.add(key)
+        elif len(matches) > 1:
+            association_status = 'AMBIGUOUS'
+            counts['ambiguous_candidates'] += 1
+        else:
+            association_status = 'UNASSOCIATED'
+            counts['unassociated_candidates'] += 1
+
+        associations.append({
+            'team': candidate['team'],
+            'player': candidate['player'],
+            'game_id': candidate['game_id'],
+            'practice_date': candidate['practice_date'],
+            'association_status': association_status,
+            'matching_event_count': len(matches),
+            'candidate': candidate,
+            'production_eligible': False,
+        })
+
+    counts['matched_events'] = len(matched_keys)
+
+    return {
+        'associations': associations,
+        'counts': counts,
+    }
 def analyze(path, directory):
     groups = defaultdict(list)
     rejected = 0
@@ -505,7 +561,10 @@ def analyze(path, directory):
         state = 'CONFLICT' if len(signatures)!=1 or len(families)!=1 else ('ARTICLE_SUPPORTED' if supported else 'UNVERIFIED_PERIOD')
         events.append(dict(player=first['player'], team=first['team'], game_id=first['game_id'], practice_date=first['practice_date'], status=first['status'] if len(signatures)==1 else None, verification_status=state, observations=entries))
     unique_dated = deduplicate_dated_candidates(dated_candidates)
-    return {'dated_candidates': unique_dated, 'dated_candidate_counts': {
+    association_result = associate_dated_candidates(events, unique_dated)
+    return {'dated_associations': association_result['associations'],
+        'dated_association_counts': association_result['counts'],
+        'dated_candidates': unique_dated, 'dated_candidate_counts': {
         'sources_processed': dated_sources_processed,
         'sources_with_records': dated_sources_with_records,
         'raw_candidates': len(dated_candidates),
@@ -520,5 +579,5 @@ if __name__ == '__main__':
     args=p.parse_args()
     result=analyze(args.archive,json.loads(Path(args.directory).read_text())['teams'])
     Path(args.output).write_text(json.dumps(result,indent=2),encoding='utf-8')
-    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates'}},indent=2))
+    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations'}},indent=2))
     print('Focus:', [(e['player'],e['status'],e['verification_status']) for e in result['events'] if norm(e['player']) in {'saquon barkley','cam skattebo'}])
