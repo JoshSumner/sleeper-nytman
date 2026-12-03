@@ -210,6 +210,7 @@ let historyVersion = 0;
 let currentVersion = 0;
 
 let weeklyData = new Map();
+let weeklyDataFailures = new Map();
 let scoreWeek = null;
 let selectedSchedule = new Map();
 let selectedScheduleWeek = null;
@@ -1472,6 +1473,575 @@ function resolveDefaultNFLWeek(
   return reportingWeek;
 }
 
+function isEliminatedChoppedRoster(item) {
+  if (
+    !item ||
+    item.failed ||
+    !item.league ||
+    !item.myRoster ||
+    leagueType(item.league) !== "Chopped"
+  ) {
+    return false;
+  }
+
+  const eliminated =
+    item.myRoster.settings?.eliminated;
+
+  return (
+    typeof eliminated === "number" &&
+    Number.isInteger(eliminated) &&
+    eliminated > 0
+  );
+}
+
+function renderWeeklyFantasyCoverage() {
+  const container = $("weeklyFantasyCoverage");
+
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (
+    !loadedUsername ||
+    $("loadButton").disabled ||
+    $("refreshScores").disabled ||
+    !hasSelectedNFLWeek() ||
+    scoreWeek !== Number($("gameWeek").value)
+  ) {
+    return;
+  }
+
+  const selected = selectedLeagues();
+
+  const selectedIds = new Set(
+    selected.map(item =>
+      String(item.league.league_id)
+    )
+  );
+
+  function hasWeeklyRecord(item) {
+    const match = weeklyData.get(
+      String(item.league.league_id)
+    );
+
+    return (
+      !!match &&
+      Array.isArray(match.players) &&
+      Array.isArray(match.starters)
+    );
+  }
+
+  const available = selected.filter(
+    hasWeeklyRecord
+  );
+
+  const selectedMissing =
+    selected.length - available.length;
+
+  const coverageRow = append(
+    container,
+    "div",
+    "",
+    "weekly-data-coverage-row"
+  );
+
+  append(
+    coverageRow,
+    "span",
+    "Selected league records available"
+  );
+
+  append(
+    coverageRow,
+    "strong",
+    `${available.length} of ${selected.length}`,
+    !selected.length
+      ? ""
+      : selectedMissing === 0
+        ? "green"
+        : "yellow"
+  );
+
+  if (!selected.length) {
+    append(
+      container,
+      "p",
+      "No leagues selected by your filters.",
+      "status"
+    );
+
+  } else if (selectedMissing === 0) {
+    append(
+      container,
+      "p",
+      "All selected league records available.",
+      "green"
+    );
+
+  } else {
+    append(
+      container,
+      "p",
+      `${selectedMissing} selected ` +
+        `${selectedMissing === 1 ? "league has" : "leagues have"} ` +
+        "unavailable weekly data.",
+      "yellow"
+    );
+  }
+
+  const unavailable = leagueData.filter(item =>
+    !item.failed &&
+    item.myRoster &&
+    !hasWeeklyRecord(item)
+  );
+
+  const selectedWithoutRoster = selected.filter(
+    item => !item.myRoster
+  );
+
+  const missing = [
+    ...unavailable,
+    ...selectedWithoutRoster
+  ];
+
+  if (!missing.length) return;
+
+  missing.sort((a, b) => {
+    const aIncluded = selectedIds.has(
+      String(a.league.league_id)
+    );
+
+    const bIncluded = selectedIds.has(
+      String(b.league.league_id)
+    );
+
+    return (
+      Number(bIncluded) - Number(aIncluded) ||
+      (a.league.name || "").localeCompare(
+        b.league.name || ""
+      )
+    );
+  });
+
+  const heading = append(
+    container,
+    "div",
+    `Unavailable weekly data · ${missing.length} ` +
+      `${missing.length === 1 ? "league" : "leagues"}`,
+    "weekly-data-missing-heading"
+  );
+
+  if (selectedMissing > 0) {
+    heading.classList.add("yellow");
+  }
+
+  for (const item of missing) {
+    const id = String(item.league.league_id);
+
+    const included = selectedIds.has(id);
+
+    const row = append(
+      container,
+      "div",
+      "",
+      "weekly-data-missing-league"
+    );
+
+    append(
+      row,
+      "strong",
+      item.league.name || "Unnamed league",
+      included ? "yellow" : ""
+    );
+
+    const reason = !item.myRoster
+      ? "Current roster record unavailable."
+      : weeklyDataFailures.get(id) ||
+        "Weekly roster record unavailable.";
+
+    append(
+      row,
+      "p",
+      reason,
+      "status"
+    );
+
+    if (!included) {
+      const emptyExcluded =
+        $("excludeEmptyLeagues").checked &&
+        item.empty;
+
+      append(
+        row,
+        "p",
+        emptyExcluded
+          ? "Excluded by your filters · Empty league"
+          : "Excluded by your current league filters",
+        "status"
+      );
+
+    } else {
+      append(
+        row,
+        "p",
+        "Included in your selected leagues.",
+        "status yellow"
+      );
+    }
+  }
+
+  if (
+    selected.length > 0 &&
+    selectedMissing === 0
+  ) {
+    append(
+      container,
+      "p",
+      "These unavailable records do not affect " +
+        "your selected leagues.",
+      "status"
+    );
+  }
+}
+
+
+function renderCurrentRosterCoverage() {
+  const container = $("currentRosterCoverage");
+  const retrieved = $("currentRosterRetrieved");
+
+  if (!container || !retrieved) return;
+
+  container.replaceChildren();
+
+  retrieved.textContent =
+    "Current rosters not yet retrieved.";
+
+  if ($("loadButton")?.disabled) {
+    container.textContent =
+      "Retrieving league and roster data...";
+    return;
+  }
+
+  if (!loadedUsername) {
+    container.textContent =
+      "Load your leagues to check roster availability.";
+    return;
+  }
+
+  const items = selectedLeagues();
+
+  const eliminated = items.filter(
+    isEliminatedChoppedRoster
+  );
+
+  const expected = items.filter(item =>
+    !isEliminatedChoppedRoster(item)
+  );
+
+  const available = expected.filter(item =>
+    !item.failed &&
+    item.myRoster &&
+    Array.isArray(item.myRoster.players) &&
+    Array.isArray(item.myRoster.starters)
+  );
+
+  const successful = leagueData.filter(
+    item => !item.failed
+  ).length;
+
+  function coverageRow(label, value, color = "") {
+    const row = append(
+      container,
+      "div",
+      "",
+      "weekly-data-coverage-row"
+    );
+
+    append(row, "span", label);
+    append(row, "strong", value, color);
+  }
+
+  coverageRow(
+    "Leagues successfully retrieved",
+    `${successful} of ${leagueData.length}`,
+    successful === leagueData.length
+      ? "green"
+      : "yellow"
+  );
+
+  coverageRow(
+    "Leagues included by filters",
+    items.length
+  );
+
+  coverageRow(
+    "Active rosters available",
+    `${available.length} of ${expected.length}`,
+    !expected.length
+      ? ""
+      : available.length === expected.length
+        ? "green"
+        : "yellow"
+  );
+
+  coverageRow(
+    "Eliminated Guillotine teams",
+    eliminated.length
+  );
+
+  if (eliminated.length) {
+    append(
+      container,
+      "p",
+      "Eliminated teams do not count as missing " +
+        "current rosters. Historical records may " +
+        "still be available.",
+      "status"
+    );
+  }
+
+  
+  const failedLeagues = leagueData.filter(
+    item => item.failed
+  );
+
+  const missingRosters = expected.filter(
+    item =>
+      !item.failed &&
+      (
+        !item.myRoster ||
+        !Array.isArray(item.myRoster.players) ||
+        !Array.isArray(item.myRoster.starters)
+      )
+  );
+
+  function renderUnavailableLeagues(
+    heading,
+    affected,
+    getReason
+  ) {
+    if (!affected.length) return;
+
+    append(
+      container,
+      "div",
+      `${heading} · ${affected.length} ` +
+        `${affected.length === 1 ? "league" : "leagues"}`,
+      "weekly-data-missing-heading yellow"
+    );
+
+    const sorted = [...affected].sort((a, b) =>
+      (a.league?.name || "").localeCompare(
+        b.league?.name || ""
+      )
+    );
+
+    for (const item of sorted) {
+      const row = append(
+        container,
+        "div",
+        "",
+        "weekly-data-missing-league"
+      );
+
+      append(
+        row,
+        "strong",
+        item.league?.name || "Unnamed league",
+        "yellow"
+      );
+
+      append(
+        row,
+        "p",
+        getReason(item),
+        "status"
+      );
+    }
+  }
+
+  renderUnavailableLeagues(
+    "League retrieval failures",
+    failedLeagues,
+    () =>
+      "League roster request failed. " +
+      "Use Load My Leagues to retry."
+  );
+
+  renderUnavailableLeagues(
+    "Unavailable current rosters",
+    missingRosters,
+    item =>
+      !item.myRoster
+        ? "No matching roster was identified."
+        : "Current player or starting lineup " +
+          "records are unavailable."
+  );
+
+  if (portfolioLastLoaded) {
+    retrieved.textContent =
+      "Current rosters last retrieved: " +
+      portfolioLastLoaded.toLocaleString();
+  }
+
+}
+
+function renderWeeklyFantasyData() {
+  renderCurrentRosterCoverage();
+  renderWeeklyFantasyCoverage();
+
+  const summary = $("weeklyFantasyDataSummary");
+  const note = $("modeNote");
+  const selector = $("gameWeek");
+
+  if (!summary || !note || !selector) return;
+
+  const week = Number(selector.value);
+
+  const validWeek =
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18;
+
+  const weekLabel = validWeek
+    ? `Week ${week}`
+    : "Week unverified";
+
+  const current = rosterMode === "current";
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const defaultView =
+    current &&
+    !manualWeekSelection &&
+    currentDataReady &&
+    resolvedWeek !== null &&
+    week === resolvedWeek;
+
+  let rosterStatus = "";
+  let summaryState = "neutral";
+
+  if ($("loadButton")?.disabled) {
+    rosterStatus = "Loading Rosters...";
+
+  } else if (!loadedUsername) {
+    rosterStatus = "Load your leagues to get started";
+
+  } else {
+        const items = selectedLeagues();
+
+    const coverageItems = current
+      ? items.filter(item =>
+          !isEliminatedChoppedRoster(item)
+        )
+      : items;
+
+    const currentAvailable = coverageItems.filter(item =>
+      !item.failed &&
+      item.myRoster &&
+      (
+        !current ||
+        (
+          Array.isArray(item.myRoster.players) &&
+          Array.isArray(item.myRoster.starters)
+        )
+      )
+    );
+
+    const expected = coverageItems.length;
+
+        if (!items.length) {
+      rosterStatus = "No Leagues Selected";
+      summaryState = "attention";
+
+    } else if (!expected) {
+      rosterStatus = "No Active Current Rosters";
+      summaryState = "neutral";
+
+    } else if (current) {
+      if (!currentAvailable.length) {
+        rosterStatus = "Current Rosters Unavailable";
+        summaryState = "attention";
+
+      } else if (currentAvailable.length < expected) {
+        rosterStatus = "Current Rosters Partially Loaded";
+        summaryState = "attention";
+
+      } else {
+        rosterStatus = "Current Rosters Loaded";
+
+        summaryState = defaultView
+          ? "ready"
+          : "attention";
+      }
+
+    } else if ($("refreshScores")?.disabled) {
+      rosterStatus = "Loading Weekly Rosters...";
+
+    } else {
+      const available =
+        validWeek &&
+        scoreWeek === week &&
+        weeklyData instanceof Map
+          ? currentAvailable.filter(item => {
+              const match = weeklyData.get(
+                String(item.league.league_id)
+              );
+
+              return (
+                match &&
+                Array.isArray(match.players) &&
+                Array.isArray(match.starters)
+              );
+            }).length
+          : 0;
+
+      if (!available) {
+        rosterStatus = "Weekly Rosters Unavailable";
+
+      } else if (available < expected) {
+        rosterStatus = "Weekly Rosters Partially Loaded";
+
+      } else {
+        rosterStatus = "Weekly Rosters Loaded";
+      }
+
+      summaryState = "attention";
+    }
+  }
+
+  summary.textContent =
+    `${weekLabel} · ${rosterStatus}`;
+
+  summary.classList.toggle(
+    "weekly-data-summary-ready",
+    summaryState === "ready"
+  );
+
+  summary.classList.toggle(
+    "weekly-data-summary-attention",
+    summaryState === "attention"
+  );
+
+  const scoreLabel = validWeek
+    ? `Week ${week}`
+    : "the selected week";
+
+  note.textContent = current
+    ? "Shows your latest loaded roster assignments " +
+      `with fantasy scores from ${scoreLabel}. ` +
+      "Recommended for everyday lineup management. " +
+      "Use Load My Leagues to update current rosters."
+    : "Shows roster membership and starting lineups " +
+      `recorded by Sleeper for ${scoreLabel}. ` +
+      "Use this view to review weekly roster assignments. " +
+      "Injury designations remain current. " +
+      "Historical IR and Taxi assignments are unavailable.";
+}
+
 
 
 function renderNFLWeekSelection() {
@@ -1507,19 +2077,24 @@ function renderNFLWeekSelection() {
     resolvedWeek === null
   );
 
-  if (manualWeekSelection) {
-    mode.textContent = "Manual week selection";
+    if (manualWeekSelection) {
+    mode.textContent =
+      "Viewing a manually selected week";
   } else if (resolvedWeek === null) {
-    mode.textContent = "Current week unverified";
+    mode.textContent =
+      "Current NFL week could not be verified";
   } else if (selectedWeek !== resolvedWeek) {
     mode.textContent =
-      "Retaining last automatic selection";
+      "Keeping the previously selected week";
   } else {
-    mode.textContent = "Following current week";
+    mode.textContent =
+      "Automatically follows the current NFL week";
   }
 
-  returnButton.hidden = !manualWeekSelection;
+    returnButton.hidden = !manualWeekSelection;
   returnButton.disabled = resolvedWeek === null;
+
+  renderWeeklyFantasyData();
 }
 
 
@@ -1604,10 +2179,9 @@ async function loadSelectedSchedule(version) {
     selectedSchedule = games;
     selectedScheduleWeek = week;
 
-    text("scheduleStatus",
-      `Week ${week}: ${games.size/2} games loaded.`
+        text("scheduleStatus",
+      `Week ${week}: ${games.size/2} NFL games retrieved.`
     );
-
   } catch(error) {
     if (version !== historyVersion) return;
 
@@ -1676,15 +2250,21 @@ async function loadScores(version) {
     x => !x.failed && x.myRoster
   );
 
-  weeklyData = new Map();
+    weeklyData = new Map();
+  weeklyDataFailures = new Map();
   scoreWeek = null;
 
   $("refreshScores").disabled = true;
 
-  text("scoreStatus",
-    `Loading Week ${week} matchups...`
+    text("scoreStatus",
+    `Retrieving Week ${week} fantasy scores and weekly rosters...`
   );
-  text("scoreUpdated","Scores not yet refreshed.");
+
+  text("scoreUpdated",
+    "Fantasy data retrieval in progress."
+  );
+
+  renderWeeklyFantasyData();
 
   try {
     const results = await Promise.allSettled(
@@ -1723,24 +2303,53 @@ async function loadScores(version) {
       account !== accountVersion
     ) return;
 
-    const next = new Map();
+        const next = new Map();
+    const failures = new Map();
 
-    for (const result of results) {
+    results.forEach((result, index) => {
       if (result.status === "fulfilled") {
         next.set(...result.value);
+      } else {
+        const item = items[index];
+
+        const reason =
+          result.reason?.message || "";
+
+        const description =
+          reason === "Weekly roster unavailable"
+            ? "Weekly roster record unavailable."
+            : reason === "Invalid matchups"
+              ? "Invalid weekly matchup response."
+              : "Weekly data request failed.";
+
+        failures.set(
+          String(item.league.league_id),
+          description
+        );
       }
-    }
+    });
 
     weeklyData = next;
+    weeklyDataFailures = failures;
     scoreWeek = week;
+
+        const missing = items.length - next.size;
 
     text("scoreStatus",
       `Week ${week}: ${next.size} of ` +
-      `${items.length} weekly rosters loaded.`
+      `${items.length} weekly league records available.` +
+      (
+        missing > 0
+          ? ` ${missing} unavailable.`
+          : ""
+      )
     );
 
     text("scoreUpdated",
-      `Last refreshed: ${new Date().toLocaleString()}`
+      next.size > 0
+        ? "Fantasy data last retrieved: " +
+          new Date().toLocaleString()
+        : "No usable fantasy data retrieved."
     );
 
   } catch(error) {
@@ -2017,13 +2626,11 @@ function lineupSlots(item) {
 
 function buildSuggestions(item) {
   if (
-    rosterMode !== "current" ||
     !currentDataReady ||
     isBestBall(item.league) ||
     !item.myRoster ||
     !playerDatabase
   ) return [];
-
   const roster = item.myRoster;
   const slots = lineupSlots(item).map(s => ({...s}));
   const originalSlots = slots.map(s => ({...s}));
@@ -2352,8 +2959,9 @@ function resetDashboard() {
   leagueData = [];
   seasonPprRanks = new Map();
   seasonRanksStatus = "Not loaded";
-  ++weeklyPprGeneration;
+    ++weeklyPprGeneration;
   weeklyData = new Map();
+  weeklyDataFailures = new Map();
   scoreWeek = null;
   portfolioLastLoaded = null;
 
@@ -2380,7 +2988,17 @@ function resetDashboard() {
   ]) {
     text(`count${type}`,"(—)");
   }
+  $("refreshScores").disabled = false;
 
+  text("scoreStatus",
+    "Load your leagues to retrieve fantasy scores and weekly rosters."
+  );
+
+  text("scoreUpdated",
+    "Fantasy data not yet retrieved."
+  );
+
+  renderWeeklyFantasyData();
   // A new load starts with the Questionable card closed.
   $("questionableSection").open = false;
 
@@ -2409,9 +3027,11 @@ async function loadLeagues() {
   loadedUsername = "";
   resetDashboard();
 
-  $("loadButton").disabled = true;
+    $("loadButton").disabled = true;
   text("loadButton","Loading...");
   text("status",`Looking up ${username}...`);
+
+  renderWeeklyFantasyData();
 
   try {
     const user = await getData(
@@ -2565,10 +3185,12 @@ trackEvent("load_leagues", {
     resetDashboard();
     text("status",`Error: ${error.message}`);
 
-  } finally {
+    } finally {
     if (request === accountVersion) {
       $("loadButton").disabled = false;
       text("loadButton","Load My Leagues");
+
+      renderWeeklyFantasyData();
     }
   }
 }
@@ -4916,16 +5538,7 @@ function renderSuggestions(items) {
 
   container.replaceChildren();
 
-  if (rosterMode !== "current") {
-    text("suggestionStatus",
-      "Switch to Current Roster for suggestions."
-    );
 
-    text("suggestionsSectionSummary",
-      "Current-week suggestions · Current Roster required"
-    );
-    return;
-  }
 
   if (!currentDataReady || !playerDatabase) {
     text("suggestionStatus",
@@ -5773,13 +6386,7 @@ function setRosterMode(mode) {
     current ? "Bench" : "Not Starting"
   );
 
-  text(
-    "modeNote",
-    current
-      ? "Latest roster assignments. Scores follow selected week."
-      : "Selected-week historical lineups. Suggestions disabled. " +
-        "Injury designations remain current."
-  );
+    
 
   renderDashboard();
 }
@@ -5965,7 +6572,23 @@ for (const id of [
     renderDashboard
   );
 }
+// Player Exposure - Clear player search
+$("clearPlayerSearch")?.addEventListener(
+  "click",
+  () => {
+    const search = $("playerSearch");
 
+    if (!search) return;
+
+    search.value = "";
+
+    search.dispatchEvent(
+      new Event("input", {bubbles: true})
+    );
+
+    search.focus();
+  }
+);
 // v7.7.6 — Refresh exposure when positions change
 for (const checkbox of document.querySelectorAll(
   ".position-filter"

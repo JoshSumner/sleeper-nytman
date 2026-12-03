@@ -39,29 +39,168 @@
 
   <!-- INTRODUCTION -->
 
+ 
   <section class="help-hero">
     <h1>🏈 Intelligent Lineup Suggestions</h1>
 
     <div class="help-tagline">
-      Optimize your starting lineups.
-      Make every roster decision count.
+      Find meaningful lineup improvements.
+      Focus on the leagues that need attention.
     </div>
 
     <p>
       Command Center evaluates your current starting
-      lineups across your fantasy football leagues
-      to identify availability concerns, meaningful
-      scoring improvements and opportunities to
-      preserve lineup flexibility.
-    </p>
-
-    <p>
-      Rather than requiring you to manually review
-      every roster, Command Center identifies
-      actionable lineup decisions and prioritizes
-      the leagues that need your attention most.
+      lineups to identify unavailable starters,
+      projected scoring improvements and opportunities
+      to preserve lineup flexibility.
     </p>
   </section>
+
+  <!-- QUICK START -->
+
+  <section class="help-card">
+    <h2>⚡ Quick Start</h2>
+
+    <ol>
+      <li>
+        <strong>Load My Leagues.</strong>
+        Retrieve your latest roster assignments.
+      </li>
+
+      <li>
+        <strong>Expand Lineup Suggestions.</strong>
+        Review the leagues and players requiring attention.
+      </li>
+
+      <li>
+        <strong>Review recommended actions.</strong>
+        Make appropriate lineup changes directly in Sleeper.
+      </li>
+    </ol>
+
+    <h3>Understanding recommendation labels</h3>
+
+    <div class="help-example-panel">
+
+      <div class="help-example-player"
+        style="color:var(--red)">
+        REPLACE
+      </div>
+      <p>
+        An eligible replacement is available
+        for a bye-week starter.
+      </p>
+
+      <div class="help-example-player"
+        style="color:var(--red)">
+        ALERT
+      </div>
+      <p>
+        Review an unresolved availability concern.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        QUESTIONABLE
+      </div>
+      <p>
+        Monitor player availability before kickoff.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        FLEX
+      </div>
+      <p>
+        Rearrange starting positions to preserve
+        later-game lineup flexibility.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        POINTS
+      </div>
+      <p>
+        Consider a projected scoring improvement
+        of at least 2.5 PPR.
+      </p>
+
+      <div class="help-example-player help-yellow">
+        Q
+      </div>
+      <p>
+        A player involved in the recommendation
+        is Questionable.
+      </p>
+
+    </div>
+
+    <p class="help-note">
+      Recommendations always evaluate your latest
+      loaded current starting lineups using current
+      NFL reporting-week information, even when
+      you are reviewing historical rosters.
+    </p>
+  </section>
+
+  <!-- ACTION GUIDANCE -->
+
+  <section class="help-card">
+    <h2>🎯 When Should I Take Action?</h2>
+
+    <h3 style="color:var(--red)">
+      Availability concerns
+    </h3>
+
+    <p>
+      Prioritize confirmed bye-week starters
+      and players who are unavailable.
+      Review Doubtful players before kickoff.
+    </p>
+
+    <h3 class="help-yellow">
+      Questionable players
+    </h3>
+
+    <p>
+      Monitor injury updates and consider
+      Auto-Sub protection where supported.
+      A Questionable designation does not
+      automatically require a replacement.
+    </p>
+
+    <h3 class="help-yellow">
+      FLEX and projected-points improvements
+    </h3>
+
+    <p>
+      Consider these optional improvements
+      alongside your own fantasy football judgment.
+    </p>
+
+    <h3>When Is No Action Necessary?</h3>
+
+    <ul>
+      <li>
+        Current-week data is ready and no
+        qualifying recommendations are identified.
+      </li>
+
+      <li>
+        You have already addressed the
+        recommended lineup changes in Sleeper.
+      </li>
+
+      <li>
+        You prefer your existing starters
+        despite an optional projected improvement.
+      </li>
+    </ul>
+
+    <p class="help-note">
+      No suggestions does not guarantee a perfect
+      lineup. Check data availability and monitor
+      player news before kickoff.
+    </p>
+  </section>
+
 
   <!-- AVAILABILITY -->
 
@@ -832,16 +971,10 @@
   <section class="help-card">
     <h2>📋 Intelligent League Prioritization</h2>
 
-    <p>
-      When managing multiple fantasy leagues,
-      knowing which team requires attention
-      first can be just as valuable as the
-      recommendations themselves.
-    </p>
-
-    <p>
-      Command Center sorts league cards using
-      the following priority order:
+        <p>
+      Command Center displays leagues requiring
+      the most attention first, using the
+      following priority order:
     </p>
 
     <ol>
@@ -915,10 +1048,12 @@
     </p>
 
     <ul>
-      <li>
-        <strong>Current Roster only:</strong>
-        Historical roster views do not
-        generate current-week suggestions.
+            <li>
+        <strong>Current-week intelligence:</strong>
+        Recommendations always evaluate your latest
+        loaded current starting lineups. Changing
+        the displayed NFL week or roster source
+        does not disable Lineup Suggestions.
       </li>
 
       <li>
@@ -993,112 +1128,38 @@
   <!-- DASHBOARD -->
 
   <section class="help-card">
-    <h2>📱 Actionable Dashboard</h2>
+    <h2>📱 Understanding Your League Cards</h2>
 
     <p>
-      Each league card provides a compact
-      overview of your team's performance
-      and recommended lineup decisions.
+      Expand a league to review its recommended
+      lineup changes and team performance.
     </p>
 
     <ul>
-      <li>League name and team record.</li>
-
-      <li>Estimated league standing.</li>
-
-      <li>Points For ranking.</li>
-
       <li>
-        Reverse Max PF ranking for
-        applicable dynasty leagues.
-      </li>
-
-      <li>Total lineup suggestions.</li>
-
-      <li>
-        Individual suggestion counts for
-        Bye / Injury, Questionable,
-        FLEX and Projected Points.
+        <strong>Team performance:</strong>
+        Record, estimated standings, Points For
+        ranking and Reverse Max PF ranking
+        for applicable dynasty leagues.
       </li>
 
       <li>
-        Player names, proposed roster
-        positions and recommended actions.
+        <strong>Suggestion counts:</strong>
+        Bye / Injury, Questionable, FLEX
+        and Projected Points.
       </li>
 
       <li>
-        Projected PPR points, potential
-        scoring gains and relevant
-        game times.
+        <strong>Recommended actions:</strong>
+        Players, roster positions, projected
+        points, potential gains and game times.
       </li>
     </ul>
 
-    <h3>Understanding recommendation labels</h3>
-
-    <div class="help-slot">
-      <strong style="color:var(--red)">
-        REPLACE
-      </strong>
-
-      <div class="help-note">
-        An eligible replacement has been
-        identified for a bye-week starter.
-      </div>
-    </div>
-
-    <div class="help-slot">
-      <strong style="color:var(--red)">
-        ALERT
-      </strong>
-
-      <div class="help-note">
-        An availability concern requires
-        your attention.
-      </div>
-    </div>
-
-    <div class="help-slot">
-      <strong class="help-yellow">
-        QUESTIONABLE
-      </strong>
-
-      <div class="help-note">
-        Monitor the player's injury status
-        before kickoff.
-      </div>
-    </div>
-
-    <div class="help-slot">
-      <strong class="help-yellow">
-        FLEX
-      </strong>
-
-      <div class="help-note">
-        Rearrange existing starters to
-        preserve later-game flexibility.
-      </div>
-    </div>
-
-    <div class="help-slot">
-      <strong class="help-yellow">
-        POINTS
-      </strong>
-
-      <div class="help-note">
-        A qualifying projected-points
-        improvement has been identified.
-      </div>
-    </div>
-
-    <div class="help-slot">
-      <strong class="help-yellow">Q</strong>
-
-      <div class="help-note">
-        A player involved in the recommendation
-        has a questionable injury designation.
-      </div>
-    </div>
-
+    <p class="help-note">
+      See Quick Start above for an explanation
+      of each recommendation label.
+    </p>
   </section>
 
   <!-- REAL WORLD EXAMPLE -->
@@ -1241,38 +1302,16 @@
       ✓ All actionable recommendations preserved.
     </p>
 
-    <h3>Broader validation</h3>
-
-    <div class="help-result-row">
-      <span class="help-muted">
-        Leagues evaluated
-      </span>
-
-      <strong>26</strong>
-    </div>
-
-    <div class="help-result-row">
-      <span class="help-muted">
-        Bye-week replacement recommendations
-      </span>
-
-      <strong>15</strong>
-    </div>
-
-    <div class="help-result-row">
-      <span class="help-muted">
-        Remaining duplicate bye alerts detected
-      </span>
-
-      <strong class="help-green">0</strong>
-    </div>
+        <p class="help-note">
+      Historical testing across 26 leagues
+      identified 15 bye-week replacements
+      with no remaining duplicate bye alerts.
+    </p>
 
     <p class="help-note">
-      These are historical testing examples,
-      not current player recommendations.
-      Projected scoring improvements are
-      estimates and do not represent
-      guaranteed fantasy points.
+      These examples are not current player
+      recommendations. Projected scoring gains
+      are estimates, not guaranteed fantasy points.
     </p>
   </section>
 
@@ -1344,70 +1383,45 @@
     </a>
   </section>
 
-  <!-- OBJECTIVE -->
-
-  <section class="help-objective">
-    <h2>🎯 The Objective</h2>
-
-    <p class="help-green">
-      Maximize potential fantasy points.
-    </p>
-
-    <p class="help-purple">
-      Minimize unnecessary lineup management.
-    </p>
-
-    <p>
-      Provide actionable information.
-    </p>
-  </section>
-
-  <p>
-    Command Center does the analysis so
-    you can spend less time searching
-    across your leagues and more time
-    making meaningful lineup decisions.
-  </p>
-
   <!-- LIMITATIONS -->
 
-  <section class="help-limitations">
-    <strong>Important information</strong>
+  <section class="help-card">
+    <h2>🛡️ Data Sources, Safeguards &amp; Limitations</h2>
 
     <ul>
       <li>
-        Recommendations are advisory and
-        must be completed manually in Sleeper.
+        Sleeper provides roster assignments,
+        player injury designations and
+        available fantasy projections.
       </li>
 
       <li>
-        Projections currently use generic
-        PPR scoring rather than individual
-        league scoring.
+        ESPN provides NFL schedule and
+        game status information.
       </li>
 
       <li>
-        Dedicated availability replacement
-        selection currently applies to
-        bye-week starters.
+        Projections use generic PPR scoring,
+        not individual league scoring settings.
       </li>
 
       <li>
+        Dedicated availability replacements
+        currently apply to bye-week starters.
         Injury alerts depend on recognized
-        player injury designations.
+        player designations.
       </li>
 
       <li>
-        Recommendations are selected
-        sequentially and do not guarantee
-        a globally optimal lineup.
+        Recommendations are selected sequentially.
+        They do not guarantee a globally
+        optimal lineup.
       </li>
 
       <li>
-        FLEX optimization preserves
-        positional flexibility but cannot
-        guarantee that a later replacement
-        will be available.
+        FLEX optimization preserves flexibility
+        but cannot guarantee an eligible
+        later-game replacement.
       </li>
 
       <li>
@@ -1427,13 +1441,103 @@
       </li>
     </ul>
 
-    <p>
-      Always confirm final lineup eligibility
-      and player availability in Sleeper.
+    <p class="help-note">
+      Recommendations are advisory.
+      Confirm player availability and lineup
+      eligibility directly in Sleeper before
+      completing any changes.
     </p>
   </section>
 
+  <!-- OBJECTIVE -->
+
+  <section class="help-objective">
+    <h2>🎯 Our Objective</h2>
+
+    <p class="help-green">
+      Better lineup decisions.
+    </p>
+
+    <p class="help-purple">
+      Less unnecessary lineup management.
+    </p>
+  </section>
+
+  
+  <!-- RELATED FEATURE NAVIGATION -->
+
+  <section class="help-card">
+    <h2>🔗 Explore Related Features</h2>
+
+    <p>
+      Learn how Command Center's features
+      work together.
+    </p>
+
+    <nav class="help-related-nav"
+      aria-label="Related feature guides">
+
+      <a class="help-related-link"
+        href="lineup-alerts.html">
+        <span class="help-related-icon"
+          aria-hidden="true">🚨</span>
+        <span class="help-related-content">
+          <span class="help-related-title">
+            Intelligent Lineup Alerts
+          </span>
+          <span class="help-related-description">
+            Identify availability concerns in
+            your current starting lineups.
+          </span>
+        </span>
+        <span class="help-related-arrow"
+          aria-hidden="true">›</span>
+      </a>
+
+      <a class="help-related-link"
+        href="auto-subs.html">
+        <span class="help-related-icon"
+          aria-hidden="true">🛡️</span>
+        <span class="help-related-content">
+          <span class="help-related-title">
+            Intelligent Auto-Subs
+          </span>
+          <span class="help-related-description">
+            Protect eligible Questionable
+            or Doubtful starters.
+          </span>
+        </span>
+        <span class="help-related-arrow"
+          aria-hidden="true">›</span>
+      </a>
+
+      <a class="help-related-link"
+        href="data-controls.html">
+        <span class="help-related-icon"
+          aria-hidden="true">⚙️</span>
+        <span class="help-related-content">
+          <span class="help-related-title">
+            Command Center Data Controls
+          </span>
+          <span class="help-related-description">
+            Understand roster sources, week
+            selection and refresh controls.
+          </span>
+        </span>
+        <span class="help-related-arrow"
+          aria-hidden="true">›</span>
+      </a>
+
+    </nav>
+
+    <a class="help-related-return"
+      href="../index.html">
+      ← Return to Command Center
+    </a>
+  </section>
+
   <footer class="help-footer">
+
     Sleeper Command Center
     · Lineup Suggestions Feature Guide
   </footer>

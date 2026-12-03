@@ -498,7 +498,142 @@ summary{cursor:pointer}
   flex-wrap:wrap;
   margin:0 0 10px;
 }
+
 .search{width:min(100%,360px)!important}
+
+/* =========================================
+   PLAYER EXPOSURE - PROMINENT SEARCH
+   ========================================= */
+
+.exposure-search-panel {
+  background: var(--panel);
+  border: 1px solid #7969db;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 18px;
+  box-shadow: inset 0 0 0 1px rgba(169,155,255,.08);
+}
+
+.exposure-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #a99bff;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0 0 8px;
+  cursor: text;
+}
+
+.exposure-search-icon {
+  flex-shrink: 0;
+}
+
+.exposure-search-description {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+
+.exposure-search-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+#playerSearch.search {
+  width: 100% !important;
+  min-width: 0;
+  flex: 1;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #a99bff;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+
+#playerSearch.search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+#playerSearch.search:focus {
+  outline: 2px solid #a99bff;
+  outline-offset: 2px;
+}
+
+#playerSearch::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.exposure-search-clear {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: #a99bff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exposure-search-clear:hover {
+  background: rgba(169,155,255,.1);
+  border-color: #a99bff;
+}
+
+.exposure-search-clear:focus-visible {
+  outline: 2px solid #a99bff;
+  outline-offset: 2px;
+}
+
+.exposure-search-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+}
+
+.exposure-search-examples {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+
+.exposure-filter-heading {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 9px;
+}
+
+@media (max-width: 480px) {
+  .exposure-search-panel {
+    padding: 12px;
+    margin-bottom: 16px;
+  }
+
+  .exposure-search-heading {
+    font-size: 18px;
+  }
+
+  #playerSearch.search {
+    padding: 11px 10px;
+  }
+
+  .exposure-search-clear {
+    padding: 10px;
+  }
+}
+
 .table-wrap{
   overflow-x:auto;
   border:1px solid var(--border);
@@ -1957,6 +2092,164 @@ button.nfl-week-return:focus-visible {
   outline-offset: 3px;
 }
 
+
+/* =========================================
+   WEEKLY FANTASY DATA
+   ========================================= */
+
+#weeklyFantasyDataSection .section-content {
+  min-width: 0;
+}
+
+#weeklyFantasyDataSummary.weekly-data-summary-ready {
+  color: var(--green);
+}
+
+#weeklyFantasyDataSummary.weekly-data-summary-attention {
+  color: var(--yellow);
+}
+
+.weekly-data-guidance {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.weekly-data-guidance strong {
+  font-size: 13px;
+}
+
+.weekly-data-guidance .status {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.weekly-data-group {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-group:last-child {
+  padding-bottom: 0;
+}
+
+.weekly-data-subheading {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-coverage {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.weekly-data-coverage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.weekly-data-coverage-row strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.weekly-data-coverage-row strong.green {
+  color: var(--green);
+}
+
+.weekly-data-coverage-row strong.yellow {
+  color: var(--yellow);
+}
+
+.weekly-data-missing-heading {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
+
+.weekly-data-missing-league {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.weekly-data-missing-league strong {
+  font-size: 13px;
+}
+
+.weekly-data-missing-league .status {
+  margin: 5px 0 0;
+}
+
+.weekly-data-group h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.weekly-data-group .status {
+  line-height: 1.5;
+  margin: 8px 0;
+}
+
+.weekly-data-group .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.weekly-data-group select {
+  width: 100%;
+}
+
+.weekly-data-control {
+  margin-top: 14px;
+}
+
+.weekly-data-control button {
+  width: 100%;
+}
+
+.weekly-data-use {
+  color: var(--blue);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch {
+  margin-bottom: 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch button {
+  min-width: 0;
+  white-space: normal;
+}
+
+@media (max-width: 600px) {
+  .weekly-data-group {
+    padding: 14px 0;
+  }
+
+  .weekly-data-guidance {
+    padding: 10px;
+  }
+
+  #weeklyFantasyDataSection .mode-switch button {
+    font-size: 13px;
+  }
+}
   
 </style>
 </head>
@@ -1985,19 +2278,245 @@ button.nfl-week-return:focus-visible {
   </p>
 </section>
 
-<section class="panel">
-  <h2>Roster view</h2>
-  <div class="mode-switch">
-    <button id="modeCurrent" class="active"
-      aria-pressed="true">Current Roster</button>
-    <button id="modeWeekly" aria-pressed="false">
-      Selected Week
-    </button>
+
+<!-- Weekly Fantasy Data -->
+<details id="weeklyFantasyDataSection"
+  class="dashboard-section">
+
+  <summary class="section-toggle">
+    <div>
+          <span class="section-title">
+        Command Center Data Controls
+        <a
+          class="section-help-link"
+          href="help/data-controls.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
+          title="How Command Center Data Controls work"
+          onclick="event.stopPropagation()"
+        >?</a>
+      </span>
+
+      <span id="weeklyFantasyDataSummary"
+        class="section-description">
+        Checking current NFL week...
+      </span>
+    </div>
+
+    <span class="section-chevron"
+      aria-hidden="true">⌄</span>
+  </summary>
+
+  <div class="section-content">
+
+    <div class="weekly-data-guidance">
+            <strong class="green">
+        For everyday lineup management
+      </strong>
+
+      <p class="status">
+        Keep the current NFL week and Current Rosters
+        selected. Command Center automatically advances
+        the week when appropriate. No manual week
+        changes are necessary.
+      </p>
+
+      <p class="status">
+        Use these controls when reviewing another week,
+        analyzing previous rosters or requesting newer
+        information. These controls do not change your
+        actual fantasy lineups in Sleeper.
+      </p>
+    </div>
+
+    <!-- Fantasy week selection -->
+    <div class="weekly-data-group">
+
+      <div class="field">
+        <div class="nfl-week-label-row">
+                    <label for="gameWeek">Week to Display</label>
+
+          <span
+            id="nflCurrentWeekIndicator"
+            class="nfl-current-week"
+            aria-live="polite"
+          >
+            Checking current week...
+          </span>
+        </div>
+
+        <select id="gameWeek"></select>
+
+        <div class="nfl-week-mode-row">
+          <span
+            id="nflWeekSelectionMode"
+            class="nfl-week-mode"
+            aria-live="polite"
+          >
+            Automatic selection
+          </span>
+
+          <button
+            id="returnToCurrentWeek"
+            class="nfl-week-return"
+            type="button"
+            hidden
+          >
+            Return to current week
+          </button>
+        </div>
+      </div>
+
+      <p class="status">
+        Select another week to review fantasy scores,
+        NFL game information and weekly roster records.
+      </p>
+
+      <p class="status">
+        Changing this week does not change the
+        reporting week used for current lineup
+        recommendations.
+      </p>
+    </div>
+
+    <!-- Roster source -->
+    <div class="weekly-data-group">
+
+           <h3>Rosters to Display</h3>
+
+      <div class="mode-switch">
+        <button id="modeCurrent"
+          type="button"
+          class="active"
+          aria-pressed="true">
+          Current Rosters
+        </button>
+
+        <button id="modeWeekly"
+          type="button"
+          aria-pressed="false">
+          Weekly Rosters
+        </button>
+      </div>
+
+      <p id="modeNote" class="status">
+        Shows your latest loaded roster assignments
+        with fantasy scores from the selected week.
+        Recommended for everyday use.
+      </p>
+
+      <p class="status">
+        This setting controls Player Exposure roster
+        analysis. Current-week lineup recommendations
+        remain independent.
+      </p>
+    </div>
+
+    <!-- Manual data refresh controls -->
+    <div class="weekly-data-group">
+
+            <h3>Refresh Data</h3>
+
+      <p class="status">
+        Refresh manually when you need newer data.
+        Repeated refreshes are not necessary for
+        automatic week selection.
+      </p>
+
+      <div class="weekly-data-control">
+        <button id="refreshSchedule" type="button">
+          Refresh NFL Data
+        </button>
+
+        <p class="status">
+          Updates NFL schedules, kickoff times,
+          game status and current-week projections.
+        </p>
+
+        <p class="weekly-data-use">
+          Use before lineup decisions when newer
+          NFL information is needed.
+        </p>
+      </div>
+
+      <div class="weekly-data-control">
+        <button id="refreshScores" type="button">
+          Refresh Fantasy Scores
+        </button>
+
+        <p class="status">
+          Retrieves the latest available fantasy
+          points and weekly roster records from
+          Sleeper for the selected week.
+        </p>
+
+        <p class="weekly-data-use">
+          Use during or after games to update
+          fantasy scoring.
+        </p>
+
+        <p class="status">
+          Scores update on demand, not continuously.
+        </p>
+      </div>
+
+      <p class="status">
+        To update current roster membership after
+        trades, waiver claims or lineup changes,
+        use Load My Leagues.
+      </p>
+    </div>
+
+    <!-- Data availability and freshness -->
+    <div class="weekly-data-group">
+
+                  <h3>Data Availability &amp; Freshness</h3>
+
+      <h4 class="weekly-data-subheading">
+        Current Rosters
+      </h4>
+
+      <div id="currentRosterCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+        Load your leagues to check roster availability.
+      </div>
+
+      <p id="currentRosterRetrieved"
+        class="status">
+        Current rosters not yet retrieved.
+      </p>
+
+      <h4 class="weekly-data-subheading">
+        NFL Schedule
+      </h4>
+
+            <p id="scheduleStatus" class="status"></p>
+
+      <h4 class="weekly-data-subheading">
+        Fantasy Scores &amp; Weekly Rosters
+      </h4>
+
+            <p id="scoreStatus" class="status"></p>
+
+      <div id="weeklyFantasyCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+      </div>
+      <p id="scoreUpdated" class="status"></p>
+
+      <p class="status">
+        Fantasy scoring and weekly roster analysis
+        may be incomplete when league data is
+        unavailable.
+      </p>
+
+    </div>
+
   </div>
-  <p id="modeNote" class="status">
-    Latest roster assignments. Scores follow selected week.
-  </p>
-</section>
+</details>
+
 
 <!-- Portfolio Summary -->
 <details id="portfolioSection" class="dashboard-section">
@@ -2094,7 +2613,17 @@ button.nfl-week-return:focus-visible {
 
 <!-- Lineup Alerts -->
 <section class="panel">
-  <h2>Lineup Alerts</h2>
+    <h2>
+    Lineup Alerts
+    <a
+      class="section-help-link"
+      href="help/lineup-alerts.html"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Lineup Alerts feature guide (opens in a new tab)"
+      title="How Lineup Alerts work"
+    >?</a>
+  </h2>
   <p class="status">
     Red: Bye, Out, IR, Doubtful.
     Orange: Questionable.
@@ -2158,56 +2687,8 @@ button.nfl-week-return:focus-visible {
   <p id="alertStatus" class="status"></p>
 </section>
 
-<!-- Schedule and scoring -->
-<section class="panel">
-  <h2>NFL Schedule & Scoring</h2>
-  <div class="account">
-    
-<div class="field">
-  <div class="nfl-week-label-row">
-    <label for="gameWeek">NFL week</label>
 
-    <span
-      id="nflCurrentWeekIndicator"
-      class="nfl-current-week"
-      aria-live="polite"
-    >
-      Checking current week...
-    </span>
-  </div>
 
-  <select id="gameWeek"></select>
-
-  <div class="nfl-week-mode-row">
-    <span
-      id="nflWeekSelectionMode"
-      class="nfl-week-mode"
-      aria-live="polite"
-    >
-      Automatic selection
-    </span>
-
-    <button
-      id="returnToCurrentWeek"
-      class="nfl-week-return"
-      type="button"
-      hidden
-    >
-      Return to current week
-    </button>
-  </div>
-</div>
-    <button id="refreshSchedule" type="button">
-      Refresh Schedule
-    </button>
-    <button id="refreshScores" type="button">
-      Refresh Scores
-    </button>
-  </div>
-  <p id="scheduleStatus" class="status"></p>
-  <p id="scoreStatus" class="status"></p>
-  <p id="scoreUpdated" class="status"></p>
-</section>
 
 <!-- Lineup Suggestions -->
 <details id="suggestionsSection" class="dashboard-section">
@@ -2404,15 +2885,76 @@ button.nfl-week-return:focus-visible {
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
-    <div class="toolbar">
-      <input id="playerSearch" class="search" type="text"
-        placeholder="Search players, positions or teams"
-        aria-label="Search players">
+    
+    <!-- Prominent Player Exposure Search -->
+    <div class="exposure-search-panel">
+
+      <label for="playerSearch"
+        class="exposure-search-heading">
+
+        <svg
+          class="exposure-search-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m16 16 5 5"></path>
+        </svg>
+
+        Find a Player
+      </label>
+
+      <p class="exposure-search-description">
+        Quickly find players across your fantasy leagues.
+      </p>
+
+      <div class="exposure-search-input-row">
+
+        <input
+          id="playerSearch"
+          class="search"
+          type="search"
+          placeholder="Enter a player name..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="playerSearchHelp"
+        >
+
+        <button
+          id="clearPlayerSearch"
+          class="exposure-search-clear"
+          type="button"
+        >
+          Clear
+        </button>
+
+      </div>
+
+      <p id="playerSearchHelp"
+        class="exposure-search-help">
+        Search by player name, position or NFL team.
+      </p>
+
+      <p class="exposure-search-examples">
+        Examples: Jefferson, RB, PHI
+      </p>
+
     </div>
+
 
 <!-- v7.7.6 — Player Exposure Filters -->
 
 <div class="exposure-filters">
+
+  <div class="exposure-filter-heading">
+    Filter by Position
+  </div>
 
   <!-- Position filters: all selected by default -->
   <div class="position-filter-grid">
@@ -2462,7 +3004,7 @@ button.nfl-week-return:focus-visible {
       <input
         id="lineupAlertsOnly"
         type="checkbox">
-      <span>Lineup Alerts Only</span>
+              <span>Current Lineup Alerts Only</span>
     </label>
 
     <label class="filter-tile filter-starters">
@@ -2475,6 +3017,13 @@ button.nfl-week-return:focus-visible {
   </div>
 
 </div>
+
+        <p class="status">
+      Current Lineup Alerts Only filters players using
+      alerts from your latest loaded starting lineups,
+      regardless of the week or roster source selected.
+      Starters Only follows the selected roster source.
+    </p>
 
     <p id="playerStatus" class="status"></p>
     <div class="table-wrap">
