@@ -163,11 +163,13 @@ async function prepare(page, options = {}) {
       });
     }
 
-    if (url.hostname === "api.sleeper.app") {
       if (path === "/v1/state/nfl") {
         return json({
           season: "2026",
-          week: 13,
+          week:
+            typeof options.getNFLWeek === "function"
+              ? options.getNFLWeek()
+              : 13,
           season_type: "regular"
         });
       }
@@ -188,7 +190,10 @@ async function prepare(page, options = {}) {
         return json({ "123": player });
       }
 
-      if (path === "/v1/league/100/matchups/13") {
+      if (
+        /^\/v1\/league\/100\/matchups\/(12|13|14)$/
+          .test(path)
+      ) {
         return json([{
           roster_id: 1,
           matchup_id: 1,
@@ -206,10 +211,14 @@ async function prepare(page, options = {}) {
 
     if (url.hostname === "api.sleeper.com") {
       if (path.startsWith("/projections/nfl/")) {
+        const requestedWeek = Number(
+          path.split("/").pop()
+        );
+
         return json([{
           player_id: "123",
           season: "2026",
-          week: 13,
+          week: requestedWeek,
           category: "proj",
           stats: { pts_ppr: 15 }
         }]);
@@ -224,6 +233,27 @@ async function prepare(page, options = {}) {
       url.hostname === "site.api.espn.com" &&
       path.endsWith("/scoreboard")
     ) {
+      const requestedWeek = Number(
+        url.searchParams.get("week")
+      );
+
+      if (requestedWeek === 14) {
+        const nextSchedule =
+          JSON.parse(JSON.stringify(schedule));
+
+        nextSchedule.events[0].id = "301";
+
+        nextSchedule.events[0].date =
+          "2026-12-13T18:00:00Z";
+
+        nextSchedule.events[0]
+          .competitions[0]
+          .competitors[1]
+          .team.abbreviation = "NYG";
+
+        return json(nextSchedule);
+      }
+
       return json(schedule);
     }
 
@@ -260,13 +290,23 @@ async function prepare(page, options = {}) {
           });
         }
 
-        return json(
+        const snapshot =
           typeof options.getStagingSnapshot === "function"
             ? options.getStagingSnapshot()
             : stagingSnapshot(
                 options.snapshotWeek ?? 13
-              )
-        );
+              );
+
+        if (
+          typeof options.beforeStagingResponse ===
+            "function"
+        ) {
+          await options.beforeStagingResponse(
+            snapshot
+          );
+        }
+
+        return json(snapshot);
       }
 
       if (path === "/nfl_injuries_combined.json") {
@@ -1147,6 +1187,54 @@ test("staging refresh recovers after a temporary retrieval failure", async ({ pa
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+function nextWeekStagingSnapshot() {
+  const snapshot = stagingSnapshot(14);
+
+  snapshot.generated_at =
+    "2026-12-10T15:00:00Z";
+
+  snapshot.team_calendars.PHI.game_id =
+    "301";
+
+  snapshot.team_calendars.PHI.reports = [
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11"
+  ].map(date => ({
+    date,
+    practice_report_expected: true,
+    expected_by: date + "T21:00:00Z"
+  }));
+
+  const event = snapshot.events[0];
+
+  event.game_id = "301";
+  event.practice_date = "2026-12-09";
+  event.status = "FP";
+
+  event.observations[0].game_id = "301";
+
+  event.observations[0].practice_date =
+    "2026-12-09";
+
+  event.observations[0].injury = "Knee";
+
+  return snapshot;
+}
+
+function deferredResponse() {
+  let resolve;
+
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+
+  return {
+    promise,
+    resolve
+  };
+}
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
