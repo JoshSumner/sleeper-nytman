@@ -29,6 +29,20 @@ jobs:
         run: |
           python -m pip install beautifulsoup4 tzdata
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check NFL staging JavaScript syntax
+        run: |
+          node --check build_nfl_injury_staging.js
+          node --check test_nfl_injury_staging.js
+
+      - name: Test NFL injury staging snapshot
+        run: |
+          node --test test_nfl_injury_staging.js
+
       - name: Check Python syntax
         run: |
           python -m py_compile nfl_reporting_calendar.py
