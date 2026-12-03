@@ -120,6 +120,15 @@ jobs:
         run: |
           python -m unittest test_nfl_positive_verification -v
 
+      - name: Check official NFL page evidence syntax
+        run: |
+          python -m py_compile nfl_page_evidence.py
+          python -m py_compile test_nfl_page_evidence.py
+
+      - name: Test official NFL page evidence
+        run: |
+          python -m unittest test_nfl_page_evidence -v
+
       - name: Diagnose live NFL injury source retrieval
         timeout-minutes: 30
         run: |
