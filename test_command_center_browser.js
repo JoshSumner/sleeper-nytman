@@ -390,6 +390,59 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     card.locator(".practice-trend")
   ).toHaveText("Next expected report: Thursday");
 
+  const reportDetails = card.locator(
+    ".practice-source-details"
+  );
+
+  const reportToggle = reportDetails.locator(
+    "summary"
+  );
+
+  await expect(reportToggle)
+    .toHaveText("Report details");
+
+  await expect(reportDetails)
+    .not.toHaveAttribute("open", "");
+
+  await expect(
+    reportDetails.locator(".practice-explanation")
+  ).not.toBeVisible();
+
+  await reportToggle.click();
+
+  await expect(reportDetails)
+    .toHaveAttribute("open", "");
+
+  await expect(
+    reportDetails.locator(".practice-explanation")
+  ).toBeVisible();
+
+  await expect(reportDetails)
+    .toContainText("Sleeper");
+
+  await expect(reportDetails)
+    .toContainText("ESPN");
+
+  await expect(reportDetails)
+    .toContainText("NFL staging snapshot");
+
+  await expect(
+    reportDetails.locator(".practice-report-detail")
+  ).toHaveCount(3);
+
+  await expect(
+    reportDetails.locator(".practice-report-detail").first()
+  ).toContainText("Participation: Unverified");
+
+  await expect(reportDetails)
+    .toContainText("Expected by:");
+
+  await reportToggle.click();
+
+  await expect(
+    reportDetails.locator(".practice-explanation")
+  ).not.toBeVisible();
+  
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 
