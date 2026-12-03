@@ -137,7 +137,17 @@ class TestDatedArticleCandidates(unittest.TestCase):
                 ('SF', 'Second Player', 'LP'),
             ]
         )
-
+    def test_expected_reporting_context_preserved(self):
+        records = self.candidates()
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record['season'], self.schedule['season'])
+        self.assertEqual(record['week'], self.schedule['week'])
+        self.assertEqual(record['season_type'], self.schedule['season_type'])
+        self.assertEqual(record['reporting_context_basis'], 'EXPECTED_SCHEDULE')
+        self.assertEqual(record['verification_status'], 'UNVERIFIED_PERIOD')
+        self.assertIs(record['article_supported'], False)
+        self.assertIs(record['production_eligible'], False)
     def test_explicit_practice_date_preserved(self):
         records = self.candidates()
         self.assertEqual(len(records), 1)
