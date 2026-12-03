@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "teams": {
+    "ARI": {
+      "name": "Arizona Cardinals",
+      "domain": "https://www.azcardinals.com"
+    },
+    "ATL": {
+      "name": "Atlanta Falcons",
+      "domain": "https://www.atlantafalcons.com"
+    },
+    "BAL": {
+      "name": "Baltimore Ravens",
+      "domain": "https://www.baltimoreravens.com"
+    },
+    "BUF": {
+      "name": "Buffalo Bills",
+      "domain": "https://www.buffalobills.com"
+    },
+    "CAR": {
+      "name": "Carolina Panthers",
+      "domain": "https://www.panthers.com"
+    },
+    "CHI": {
+      "name": "Chicago Bears",
+      "domain": "https://www.chicagobears.com"
+    },
+    "CIN": {
+      "name": "Cincinnati Bengals",
+      "domain": "https://www.bengals.com"
+    },
+    "CLE": {
+      "name": "Cleveland Browns",
+      "domain": "https://www.clevelandbrowns.com"
+    },
+    "DAL": {
+      "name": "Dallas Cowboys",
+      "domain": "https://www.dallascowboys.com"
+    },
+    "DEN": {
+      "name": "Denver Broncos",
+      "domain": "https://www.denverbroncos.com"
+    },
+    "DET": {
+      "name": "Detroit Lions",
+      "domain": "https://www.detroitlions.com"
+    },
+    "GB": {
+      "name": "Green Bay Packers",
+      "domain": "https://www.packers.com"
+    },
+    "HOU": {
+      "name": "Houston Texans",
+      "domain": "https://www.houstontexans.com"
+    },
+    "IND": {
+      "name": "Indianapolis Colts",
+      "domain": "https://www.colts.com"
+    },
+    "JAX": {
+      "name": "Jacksonville Jaguars",
+      "domain": "https://www.jaguars.com"
+    },
+    "KC": {
+      "name": "Kansas City Chiefs",
+      "domain": "https://www.chiefs.com"
+    },
+    "LAC": {
+      "name": "Los Angeles Chargers",
+      "domain": "https://www.chargers.com"
+    },
+    "LAR": {
+      "name": "Los Angeles Rams",
+      "domain": "https://www.therams.com"
+    },
+    "LV": {
+      "name": "Las Vegas Raiders",
+      "domain": "https://www.raiders.com"
+    },
+    "MIA": {
+      "name": "Miami Dolphins",
+      "domain": "https://www.miamidolphins.com"
+    },
+    "MIN": {
+      "name": "Minnesota Vikings",
+      "domain": "https://www.vikings.com"
+    },
+    "NE": {
+      "name": "New England Patriots",
+      "domain": "https://www.patriots.com"
+    },
+    "NO": {
+      "name": "New Orleans Saints",
+      "domain": "https://www.neworleanssaints.com"
+    },
+    "NYG": {
+      "name": "New York Giants",
+      "domain": "https://www.giants.com"
+    },
+    "NYJ": {
+      "name": "New York Jets",
+      "domain": "https://www.newyorkjets.com"
+    },
+    "PHI": {
+      "name": "Philadelphia Eagles",
+      "domain": "https://www.philadelphiaeagles.com"
+    },
+    "PIT": {
+      "name": "Pittsburgh Steelers",
+      "domain": "https://www.steelers.com"
+    },
+    "SEA": {
+      "name": "Seattle Seahawks",
+      "domain": "https://www.seahawks.com"
+    },
+    "SF": {
+      "name": "San Francisco 49ers",
+      "domain": "https://www.49ers.com"
+    },
+    "TB": {
+      "name": "Tampa Bay Buccaneers",
+      "domain": "https://www.buccaneers.com"
+    },
+    "TEN": {
+      "name": "Tennessee Titans",
+      "domain": "https://www.tennesseetitans.com"
+    },
+    "WAS": {
+      "name": "Washington Commanders",
+      "domain": "https://www.commanders.com"
+    }
+  }
+}
