@@ -98,9 +98,11 @@ def extract(html, source_url=None):
         ]
 
         
+        # Practice reports may be published before
+        # official game status designations are issued.
         if not all(
             k in normalized
-            for k in ('player', 'injury', 'game status')
+            for k in ('player', 'injury')
         ):
 
             continue
