@@ -5682,8 +5682,9 @@ function renderPracticeCard(container, player, leagues) {
       }
 
       trendElement.textContent =
+        result.report_summary ||
         result.trend ||
-        "Insufficient verified data";
+        "Practice reporting information unavailable";
 
       trendElement.style.color = "#a0a7b5";
 
