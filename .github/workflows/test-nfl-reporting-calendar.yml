@@ -334,8 +334,92 @@ jobs:
           )
           PY
 
+      - name: Preserve NFL practice history and attach calendars
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        run: |
+          previous="-"
+
+          if [ -f previous-staging/nfl_injuries_staging.json ]; then
+            previous="previous-staging/nfl_injuries_staging.json"
+          fi
+
+          node persist_nfl_injury_staging.js \
+            nfl_injuries_staging.json \
+            nfl-report-evidence/manifest.json \
+            "$previous" \
+            nfl_injuries_staging.json
+
+      - name: Validate persistent NFL staging safeguards
+        if: github.ref == 'refs/heads/injury-report-testing'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          snapshot = json.loads(
+              Path("nfl_injuries_staging.json")
+              .read_text(encoding="utf-8")
+          )
+
+          if snapshot.get("staging_only") is not True:
+              raise ValueError("Missing staging safeguard")
+
+          if snapshot.get("production_verified") != 0:
+              raise ValueError("Unexpected production approval")
+
+          calendars = snapshot.get("team_calendars")
+
+          if not isinstance(calendars, dict) or not calendars:
+              raise ValueError("Missing team reporting calendars")
+
+          preservation = snapshot.get("preservation")
+
+          if not isinstance(preservation, dict):
+              raise ValueError("Missing preservation summary")
+
+          for event in snapshot["events"]:
+              if event.get("production_eligible") is not False:
+                  raise ValueError(
+                      "Unexpected production-eligible event"
+                  )
+
+              if event.get("calendar_status") not in {
+                  "EXPECTED_DATE",
+                  "ADDITIONAL_DATE_UNVERIFIED",
+                  "UNVERIFIED_GAME"
+              }:
+                  raise ValueError(
+                      "Missing or invalid event calendar status"
+                  )
+
+              if event.get("preservation_status") not in {
+                  "NEW",
+                  "REFRESHED",
+                  "RETAINED",
+                  "CONFLICT"
+              }:
+                  raise ValueError(
+                      "Missing or invalid preservation status"
+                  )
+
+              if (
+                  event["preservation_status"] == "CONFLICT"
+                  and event.get("status") is not None
+              ):
+                  raise ValueError(
+                      "Conflicting participation was not withheld"
+                  )
+
+          print("\nPERSISTENT STAGING VALIDATION PASSED")
+          print(f"Team calendars: {len(calendars)}")
+          print(f"Practice events: {len(snapshot['events'])}")
+          print(json.dumps(preservation, indent=2))
+          PY
+
       - name: Validate NFL injury staging snapshot
         run: |
+
           python - <<'PY'
           import json
           from pathlib import Path
