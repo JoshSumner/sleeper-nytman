@@ -44,6 +44,16 @@ jobs:
         run: |
           python -c "from injury_report_extractor import extract; print('Extractor import successful')"
 
+      - name: Test early-week injury report extraction
+        run: |
+          python -m py_compile test_injury_report_extractor.py
+          python -m unittest test_injury_report_extractor -v
+
+      - name: Test dated-list injury report extraction
+        run: |
+          python -m py_compile injury_dated_list_parser.py
+          python -m py_compile test_injury_dated_list_parser.py
+          python -m unittest test_injury_dated_list_parser -v
 
       - name: Check retrieval script
         run: |

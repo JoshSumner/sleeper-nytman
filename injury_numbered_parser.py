@@ -10,9 +10,15 @@ from injury_parsing_utils import (
     parse_player_entry,
 )
 
+from nfl_team_identity import (
+    TEAM_FULL_NAMES,
+    TEAM_NICKNAMES,
+)
+
+
 TEAM_NAMES = {
-    "pittsburgh steelers": "Pittsburgh Steelers",
-    "denver broncos": "Denver Broncos",
+    **TEAM_FULL_NAMES,
+    **TEAM_NICKNAMES,
 }
 
 DAYS = (

@@ -1,0 +1,63 @@
+name: Test Command Center Browser
+
+on:
+  push:
+    branches:
+      - injury-report-testing
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: command-center-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate application syntax
+        run: |
+          node --check app.js
+          node --check nfl_staging_practice_adapter.js
+          node --check test_command_center_browser.js
+          node --check playwright.config.js
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.51.1
+          npx playwright install --with-deps chromium
+
+      - name: Run Command Center browser regression tests
+        run: |
+          npx playwright test --config=playwright.config.js
+
+      - name: Upload browser test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-center-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,528 @@
+name: Test NFL Reporting Calendar
+
+on:
+  push:
+    branches:
+      - injury-report-testing
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nfl-reporting-calendar-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-reporting-calendar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install beautifulsoup4 tzdata
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check Command Center application syntax
+        run: |
+          node --check app.js
+          node --check nfl_practice_adapter.js
+          node --check nfl_staging_practice_adapter.js
+          node --check nfl_injury_matching.js
+          node --check nfl_report_period.js
+
+      - name: Check NFL staging JavaScript syntax
+        run: |
+          node --check build_nfl_injury_staging.js
+          node --check test_nfl_injury_staging.js
+
+      - name: Test NFL injury staging snapshot
+        run: |
+          node --test test_nfl_injury_staging.js
+
+      - name: Check NFL staging preservation syntax
+        run: |
+          node --check nfl_staging_preservation.js
+          node --check test_nfl_staging_preservation.js
+
+      - name: Test NFL staging preservation
+        run: |
+          node --test test_nfl_staging_preservation.js
+
+      - name: Check persistent NFL staging syntax
+        run: |
+          node --check persist_nfl_injury_staging.js
+          node --check test_nfl_staging_integration.js
+
+      - name: Test persistent NFL staging integration
+        run: |
+          node --test test_nfl_staging_integration.js
+
+      - name: Check dynamic NFL practice adapter syntax
+        run: |
+          node --check nfl_staging_practice_adapter.js
+          node --check test_nfl_staging_practice_adapter.js
+
+      - name: Test dynamic NFL practice adapter
+        run: |
+          node --test test_nfl_staging_practice_adapter.js
+
+      - name: Check NFL staging injury details test syntax
+        run: |
+          node --check test_nfl_staging_injury_details.js
+
+      - name: Test NFL staging injury details
+        run: |
+          node --test test_nfl_staging_injury_details.js
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile nfl_reporting_calendar.py
+          python -m py_compile test_nfl_reporting_calendar.py
+          python -m py_compile injury_report_extractor.py
+          python -m py_compile test_injury_report_extractor.py
+
+      - name: Test NFL reporting calendar
+        run: |
+          python -m unittest test_nfl_reporting_calendar -v
+
+      - name: Test early-week practice report extraction
+        run: |
+          python -m unittest test_injury_report_extractor -v
+
+      - name: Test dated-list practice report extraction
+        run: |
+          python -m py_compile injury_dated_list_parser.py
+          python -m py_compile test_injury_dated_list_parser.py
+          python -m unittest test_injury_dated_list_parser -v
+
+      - name: Check NFL schedule module syntax
+        run: |
+          python -m py_compile nfl_schedule.py
+          python -m py_compile test_nfl_schedule.py
+
+      - name: Test NFL schedule discovery
+        run: |
+          python -m unittest test_nfl_schedule -v
+
+      - name: Check injury source discovery syntax
+        run: |
+          python -m py_compile discover_nfl_injury_sources.py
+          python -m py_compile test_nfl_injury_source_discovery.py
+
+      - name: Test NFL injury source discovery
+        run: |
+          python -m unittest test_nfl_injury_source_discovery -v
+
+      - name: Diagnose live NFL reporting calendar
+        run: |
+          python nfl_schedule.py
+
+      - name: Diagnose live NFL injury source candidates
+        run: |
+          python discover_nfl_injury_sources.py
+
+      - name: Check NFL source retrieval syntax
+        run: |
+          python -m py_compile nfl_injury_source_retrieval.py
+          python -m py_compile test_nfl_injury_source_retrieval.py
+          python -m py_compile diagnose_nfl_injury_sources.py
+
+      - name: Test NFL source retrieval
+        run: |
+          python -m unittest test_nfl_injury_source_retrieval -v
+
+      - name: Check generalized NFL parser syntax
+        run: |
+          python -m py_compile nfl_team_identity.py
+          python -m py_compile injury_daily_parser.py
+          python -m py_compile injury_list_parser.py
+          python -m py_compile injury_numbered_parser.py
+          python -m py_compile test_nfl_team_identity.py
+
+      - name: Test generalized NFL team identities and parsers
+        run: |
+          python -m unittest test_nfl_team_identity -v
+
+      - name: Check NFL report verification syntax
+        run: |
+          python -m py_compile nfl_injury_report_verification.py
+          python -m py_compile test_nfl_injury_report_verification.py
+          python -m py_compile diagnose_nfl_practice_reports.py
+
+      - name: Test NFL injury report verification
+        run: |
+          python -m unittest test_nfl_injury_report_verification -v
+
+      - name: Check NFL evidence validation syntax
+        run: |
+          python -m py_compile nfl_report_evidence_validation.py
+          python -m py_compile test_nfl_report_evidence_validation.py
+
+      - name: Test NFL report evidence validation
+        run: |
+          python -m unittest test_nfl_report_evidence_validation -v
+
+      - name: Check positive NFL verification syntax
+        run: |
+          python -m py_compile nfl_positive_verification.py
+          python -m py_compile test_nfl_positive_verification.py
+
+      - name: Test positive NFL report verification
+        run: |
+          python -m unittest test_nfl_positive_verification -v
+
+      - name: Check official NFL page evidence syntax
+        run: |
+          python -m py_compile nfl_page_evidence.py
+          python -m py_compile test_nfl_page_evidence.py
+
+      - name: Test official NFL page evidence
+        run: |
+          python -m unittest test_nfl_page_evidence -v
+
+      - name: Diagnose live NFL injury source retrieval
+        timeout-minutes: 30
+        run: |
+          python diagnose_nfl_injury_sources.py --teams KC PHI NYG DAL
+
+      - name: Diagnose live NFL practice report extraction
+        timeout-minutes: 30
+        run: |
+          python diagnose_nfl_practice_reports.py --teams KC PHI NYG DAL
+
+      - name: Capture live evidence for all scheduled NFL teams
+        timeout-minutes: 30
+        run: |
+          python capture_nfl_report_evidence.py --teams ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS
+          python -m zipfile -c nfl-report-evidence.zip nfl-report-evidence/*
+
+      - name: Evaluate positive NFL practice report evidence
+        run: |
+          python nfl_positive_verification.py nfl-report-evidence.zip
+
+      - name: Evaluate official NFL injury page evidence
+        run: |
+          python nfl_page_evidence.py nfl-report-evidence.zip
+
+      - name: Retrieve previous NFL staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          current_run = int(os.environ["GITHUB_RUN_ID"])
+          branch = "injury-report-testing"
+
+          def api(endpoint):
+              response = subprocess.run(
+                  ["gh", "api", endpoint],
+                  check=True,
+                  capture_output=True,
+                  text=True
+              )
+              return json.loads(response.stdout)
+
+          endpoint = (
+              f"repos/{repository}/actions/workflows/"
+              "test-nfl-reporting-calendar.yml/runs"
+              f"?branch={branch}&status=success&per_page=100"
+          )
+
+          runs = api(endpoint)["workflow_runs"]
+
+          previous = next(
+              (
+                  run for run in runs
+                  if run["id"] != current_run
+                  and run["head_branch"] == branch
+                  and run["conclusion"] == "success"
+                  and run["head_repository"]["full_name"]
+                      == repository
+              ),
+              None
+          )
+
+          if previous is None:
+              print(
+                  "No previous successful staging workflow found."
+              )
+              raise SystemExit(0)
+
+          run_id = previous["id"]
+
+          artifacts = api(
+              f"repos/{repository}/actions/runs/"
+              f"{run_id}/artifacts?per_page=100"
+          )["artifacts"]
+
+          matches = [
+              artifact for artifact in artifacts
+              if artifact["name"]
+                  == "nfl-injury-staging-snapshot"
+          ]
+
+          if len(matches) != 1:
+              raise RuntimeError(
+                  "Previous successful run does not contain "
+                  "exactly one staging artifact"
+              )
+
+          if matches[0]["expired"]:
+              raise RuntimeError(
+                  "Previous staging artifact has expired"
+              )
+
+          destination = Path("previous-staging")
+          destination.mkdir(exist_ok=True)
+
+          subprocess.run(
+              [
+                  "gh", "run", "download",
+                  str(run_id),
+                  "--repo", repository,
+                  "--name", "nfl-injury-staging-snapshot",
+                  "--dir", str(destination)
+              ],
+              check=True
+          )
+
+          snapshot = (
+              destination / "nfl_injuries_staging.json"
+          )
+
+          if not snapshot.is_file():
+              raise RuntimeError(
+                  "Previous staging snapshot is missing"
+              )
+
+          print(
+              f"Previous staging snapshot retrieved "
+              f"from workflow run {run_id}"
+          )
+          PY
+
+      - name: Generate NFL injury staging snapshot
+        timeout-minutes: 5
+
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          manifest = json.loads(
+              Path("nfl-report-evidence/manifest.json")
+              .read_text(encoding="utf-8")
+          )
+
+          schedule = manifest["schedule"]
+
+          season = schedule["season"]
+          week = schedule["week"]
+          season_type = schedule["season_type"]
+
+          print(
+              f"Staging reporting period: "
+              f"{season} {season_type} Week {week}",
+              flush=True
+          )
+
+          subprocess.run(
+              [
+                  "node",
+                  "build_nfl_injury_staging.js",
+                  "page-evidence.json",
+                  "nfl_injuries_staging.json",
+                  str(season),
+                  str(week),
+                  season_type
+              ],
+              check=True
+          )
+          PY
+
+      - name: Preserve NFL practice history and attach calendars
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        run: |
+          previous="-"
+
+          if [ -f previous-staging/nfl_injuries_staging.json ]; then
+            previous="previous-staging/nfl_injuries_staging.json"
+          fi
+
+          node persist_nfl_injury_staging.js \
+            nfl_injuries_staging.json \
+            nfl-report-evidence/manifest.json \
+            "$previous" \
+            nfl_injuries_staging.json
+
+      - name: Validate persistent NFL staging safeguards
+        if: github.ref == 'refs/heads/injury-report-testing'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          snapshot = json.loads(
+              Path("nfl_injuries_staging.json")
+              .read_text(encoding="utf-8")
+          )
+
+          if snapshot.get("staging_only") is not True:
+              raise ValueError("Missing staging safeguard")
+
+          if snapshot.get("production_verified") != 0:
+              raise ValueError("Unexpected production approval")
+
+          calendars = snapshot.get("team_calendars")
+
+          if not isinstance(calendars, dict) or not calendars:
+              raise ValueError("Missing team reporting calendars")
+
+          preservation = snapshot.get("preservation")
+
+          if not isinstance(preservation, dict):
+              raise ValueError("Missing preservation summary")
+
+          for event in snapshot["events"]:
+              if event.get("production_eligible") is not False:
+                  raise ValueError(
+                      "Unexpected production-eligible event"
+                  )
+
+              if event.get("calendar_status") not in {
+                  "EXPECTED_DATE",
+                  "ADDITIONAL_DATE_UNVERIFIED",
+                  "UNVERIFIED_GAME"
+              }:
+                  raise ValueError(
+                      "Missing or invalid event calendar status"
+                  )
+
+              if event.get("preservation_status") not in {
+                  "NEW",
+                  "REFRESHED",
+                  "RETAINED",
+                  "CONFLICT"
+              }:
+                  raise ValueError(
+                      "Missing or invalid preservation status"
+                  )
+
+              if (
+                  event["preservation_status"] == "CONFLICT"
+                  and event.get("status") is not None
+              ):
+                  raise ValueError(
+                      "Conflicting participation was not withheld"
+                  )
+
+          print("\nPERSISTENT STAGING VALIDATION PASSED")
+          print(f"Team calendars: {len(calendars)}")
+          print(f"Practice events: {len(snapshot['events'])}")
+          print(json.dumps(preservation, indent=2))
+          PY
+
+      - name: Validate NFL injury staging snapshot
+        run: |
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          snapshot = json.loads(
+              Path("nfl_injuries_staging.json")
+              .read_text(encoding="utf-8")
+          )
+
+          if snapshot.get("staging_only") is not True:
+              raise ValueError("Missing staging safeguard")
+
+          if snapshot.get("production_verified") != 0:
+              raise ValueError("Unexpected production approval")
+
+          events = snapshot["events"]
+
+          for event in events:
+              if event.get("production_eligible") is not False:
+                  raise ValueError(
+                      "Unexpected production-eligible event"
+                  )
+
+          print("\nNFL INJURY STAGING SUMMARY")
+
+          for key in (
+              "season",
+              "week",
+              "season_type",
+              "generated_at",
+              "staging_only",
+              "production_verified"
+          ):
+              print(f"{key}: {snapshot[key]}")
+
+          print(f"Total practice events: {len(events)}")
+
+          print("\nSLEEPER IDENTITY RESULTS")
+
+          print(json.dumps(
+              snapshot["identity_counts"],
+              indent=2
+          ))
+
+          print("\nFOCUS PLAYER RESULTS")
+
+          focus = [
+              event for event in events
+              if event["player"].casefold() in {
+                  "saquon barkley",
+                  "cam skattebo"
+              }
+          ]
+
+          print(json.dumps(focus, indent=2))
+          PY
+
+      - name: Upload positive verification diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: positive-verification-diagnostics
+          path: |
+            positive-verification.json
+            page-evidence.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload NFL injury staging snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-injury-staging-snapshot
+          path: nfl_injuries_staging.json
+          if-no-files-found: error
+          retention-days: 7

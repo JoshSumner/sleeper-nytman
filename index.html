@@ -1294,8 +1294,105 @@ th{color:var(--muted)}
 
 .practice-card .practice-days {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 85px), 1fr)
+  );
   gap: 9px;
+}
+
+.practice-card .practice-day-date {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 11px;
+  margin: -5px 0 8px;
+}
+
+.practice-card .practice-day-verification {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-top: 6px;
+}
+
+.practice-card .practice-day.practice-upcoming,
+.practice-card .practice-day.practice-awaiting,
+.practice-card .practice-day.practice-conflict {
+  background: #303238;
+}
+
+.practice-card .practice-upcoming {
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-awaiting {
+  color: var(--practice-limited);
+}
+
+.practice-card .practice-conflict {
+  color: var(--practice-red);
+}
+
+.practice-card .practice-source-details {
+  color: var(--practice-muted);
+  font-size: 12px;
+  margin-top: 12px;
+  line-height: 1.6;
+}
+
+.practice-card .practice-source-details summary {
+  cursor: pointer;
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-source-details p {
+  margin: 8px 0;
+}
+
+.practice-card .practice-source-details {
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-details > summary {
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.practice-card .practice-source-details > summary:hover {
+  color: var(--practice-text);
+}
+
+.practice-card .practice-source-details .practice-explanation {
+  margin: 8px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.practice-card .practice-source-details strong {
+  color: var(--practice-text);
+  font-size: 12px;
+}
+
+.practice-card .practice-report-metadata {
+  margin: 10px 0 14px;
+}
+
+.practice-card .practice-report-detail {
+  border-top: 1px solid var(--practice-border);
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.practice-card .practice-report-detail > strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+#questionableList .practice-card + .practice-card {
+  margin-top: 12px;
 }
 
 .practice-card .practice-day {
@@ -1373,6 +1470,134 @@ th{color:var(--muted)}
   margin-bottom: 12px;
 }
 
+.practice-card .practice-header > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.practice-card .practice-header > div:last-child {
+  flex: 0 1 auto;
+  max-width: 44%;
+  text-align: right;
+}
+
+.practice-card .practice-player-name {
+  overflow-wrap: break-word;
+}
+
+.practice-card .practice-injury {
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 600px) {
+  #questionableList .practice-card {
+    padding: 12px;
+  }
+
+  .practice-card .practice-sample-label {
+    font-size: 10px;
+    letter-spacing: .2px;
+    margin-bottom: 10px;
+  }
+
+  .practice-card .practice-header {
+    gap: 8px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 19px;
+    line-height: 1.15;
+  }
+
+  .practice-card .practice-player-meta {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-game-badge {
+    font-size: 10px;
+    padding: 5px 7px;
+    border-radius: 8px;
+  }
+
+  .practice-card .practice-injury {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 6px;
+  }
+
+  .practice-card .practice-lineups {
+    font-size: 12px;
+    margin: 12px 0;
+  }
+
+  .practice-card .practice-lineup-number {
+    font-size: 21px;
+    margin-right: 4px;
+  }
+
+  .practice-card .practice-days {
+    gap: 6px;
+    grid-template-columns: repeat(
+      auto-fit, minmax(min(100%, 72px), 1fr)
+    );
+  }
+
+  .practice-card .practice-day {
+    padding: 9px 3px;
+    border-radius: 9px;
+  }
+
+  .practice-card .practice-day-label {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .practice-card .practice-day-date {
+    font-size: 10px;
+    margin: 0 0 5px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-day-verification {
+    font-size: 10px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-trend {
+    font-size: 13px;
+    margin-top: 12px;
+  }
+
+  .practice-card .practice-explanation {
+    font-size: 12px;
+    line-height: 1.45;
+    margin: 6px 0 10px;
+  }
+
+  .practice-card .practice-divider {
+    margin: 12px 0;
+  }
+
+  .practice-card .alert-league-list {
+    gap: 4px;
+  }
+
+  .practice-card .alert-league-item {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .practice-card .practice-footer {
+    font-size: 11px;
+    line-height: 1.4;
+    margin-top: 8px;
+  }
+}
+
 .practice-card .alert-league-list {
   margin-top: 14px;
 }
@@ -1408,7 +1633,164 @@ th{color:var(--muted)}
     font-size: 13px;
   }
 }
+/* ========================================
+   QUESTIONABLE CARD — FINAL RESPONSIVE DESIGN
+   ======================================== */
 
+#questionableList .practice-card {
+  min-width: 0;
+  padding: 18px;
+}
+
+.practice-card .practice-player-name {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-header {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.practice-card .practice-header > div:last-child {
+  min-width: 0;
+}
+
+.practice-card .practice-lineups {
+  margin: 12px 0;
+}
+
+.practice-card .practice-lineup-count {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.practice-card .practice-lineup-number {
+  margin-right: 0;
+}
+
+.practice-card .practice-matchup {
+  min-width: 0;
+}
+
+.practice-card .practice-opponent {
+  white-space: nowrap;
+}
+
+.practice-card .practice-kickoff {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.practice-card .practice-days {
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 104px), 1fr)
+  );
+  gap: 8px;
+}
+
+.practice-card .practice-day {
+  min-width: 0;
+  padding: 12px 6px;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-day-label {
+  font-size: 12px;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.practice-card .practice-day-value {
+  font-size: 15px;
+}
+
+.practice-card .practice-trend {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.practice-card .practice-divider {
+  margin: 12px 0;
+}
+
+.practice-card .alert-league-list {
+  margin-top: 4px;
+  gap: 5px;
+}
+
+.practice-card .alert-league-item {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-footer {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-details {
+  margin-top: 6px;
+}
+
+@media (max-width: 600px) {
+  #questionableList .practice-card {
+    padding: 12px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 24px;
+  }
+
+  .practice-card .practice-header {
+    gap: 8px;
+  }
+
+  .practice-card .practice-lineups {
+    font-size: 12px;
+    margin: 10px 0;
+  }
+
+  .practice-card .practice-opponent {
+    font-size: 12px;
+  }
+
+  .practice-card .practice-kickoff {
+    font-size: 11px;
+  }
+
+  .practice-card .practice-days {
+    grid-template-columns: repeat(
+      auto-fit, minmax(min(100%, 76px), 1fr)
+    );
+    gap: 5px;
+  }
+
+  .practice-card .practice-day {
+    padding: 9px 3px;
+  }
+
+  .practice-card .practice-day-label {
+    font-size: 10px;
+    margin-bottom: 5px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-day-verification {
+    font-size: 10px;
+  }
+
+  .practice-card .alert-league-item {
+    font-size: 12px;
+  }
+}
 /* ========================================
    AUTO-SUBS SECTION STYLING
    ======================================== */
@@ -3052,6 +3434,7 @@ button.nfl-week-return:focus-visible {
 
 <script src="nfl_injury_matching.js"></script>
 <script src="nfl_practice_adapter.js"></script>
+<script src="nfl_staging_practice_adapter.js"></script>
 <script src="nfl_report_period.js"></script>
 <script src="nfl_auto_subs.js"></script>
 <script src="nfl_auto_sub_recommendations.js"></script>

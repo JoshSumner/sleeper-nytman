@@ -1,0 +1,425 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  mergeStagingSnapshots
+} = require("./nfl_staging_preservation.js");
+
+function event(
+  date = "2026-12-02",
+  status = "LP",
+  week = 13
+) {
+  return {
+    player: "Example Player",
+    team: "PHI",
+    game_id: "100",
+    practice_date: date,
+    status,
+    sleeper_id: "123",
+    identity_status: "MATCHED",
+    production_eligible: false,
+    observations: [{
+      season: 2026,
+      week,
+      season_type: "REG",
+      team: "PHI",
+      game_id: "100",
+      practice_date: date,
+      status,
+      estimated: false
+    }]
+  };
+}
+
+function snapshot(
+  events,
+  week = 13,
+  generatedAt = "2026-12-03T01:00:00Z"
+) {
+  return {
+    season: 2026,
+    week,
+    season_type: "REG",
+    generated_at: generatedAt,
+    staging_only: true,
+    production_verified: 0,
+    events
+  };
+}
+
+test("first collection adds new events", () => {
+  const result = mergeStagingSnapshots(
+    null,
+    snapshot([event()])
+  );
+
+  assert.equal(result.events.length, 1);
+  assert.equal(result.preservation.added, 1);
+  assert.equal(
+    result.events[0].preservation_status,
+    "NEW"
+  );
+});
+
+test("missing report retains previous event", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([])
+  );
+
+  assert.equal(result.events.length, 1);
+  assert.equal(result.preservation.retained, 1);
+  assert.equal(
+    result.events[0].preservation_status,
+    "RETAINED"
+  );
+});
+
+test("additional practice date preserves history", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([
+      event("2026-12-03", "FP")
+    ])
+  );
+
+  assert.equal(result.events.length, 2);
+  assert.equal(result.preservation.added, 1);
+  assert.equal(result.preservation.retained, 1);
+});
+
+test("identical report refreshes existing event", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([event()])
+  );
+
+  assert.equal(result.events.length, 1);
+  assert.equal(result.preservation.refreshed, 1);
+});
+
+test("different participation statuses flag conflict", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([
+      event("2026-12-02", "DNP")
+    ])
+  );
+
+  assert.equal(result.preservation.conflicts, 1);
+  assert.equal(result.events[0].status, null);
+  assert.equal(
+    result.events[0].preservation_status,
+    "CONFLICT"
+  );
+});
+
+test("different Sleeper identities flag conflict", () => {
+  const changed = {
+    ...event(),
+    sleeper_id: "456"
+  };
+
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([changed])
+  );
+
+  assert.equal(result.preservation.conflicts, 1);
+  assert.equal(
+    result.events[0].conflict_details.identity,
+    true
+  );
+});
+
+test("estimated participation disagreement flags conflict", () => {
+  const changed = event();
+
+  changed.observations[0].estimated = true;
+
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([changed])
+  );
+
+  assert.equal(result.preservation.conflicts, 1);
+  assert.equal(
+    result.events[0].conflict_details.estimated,
+    true
+  );
+});
+
+test("unresolved conflicts remain isolated", () => {
+  const first = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([
+      event("2026-12-02", "DNP")
+    ])
+  );
+
+  const result = mergeStagingSnapshots(
+    first,
+    snapshot([
+      event("2026-12-02", "DNP")
+    ])
+  );
+
+  assert.equal(
+    result.events[0].preservation_status,
+    "CONFLICT"
+  );
+
+  assert.equal(result.events[0].status, null);
+});
+
+test("weekly rollover removes previous-week events", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot(
+      [event("2026-12-09", "FP", 14)],
+      14,
+      "2026-12-10T01:00:00Z"
+    )
+  );
+
+  assert.equal(result.events.length, 1);
+  assert.equal(result.preservation.period_reset, true);
+  assert.equal(
+    result.events[0].practice_date,
+    "2026-12-09"
+  );
+});
+
+test("mixed reporting periods are rejected", () => {
+  assert.throws(() =>
+    mergeStagingSnapshots(
+      null,
+      snapshot([event()], 14)
+    )
+  );
+});
+
+test("older collection cannot overwrite newer snapshot", () => {
+  assert.throws(() =>
+    mergeStagingSnapshots(
+      snapshot(
+        [event()],
+        13,
+        "2026-12-03T02:00:00Z"
+      ),
+      snapshot([event()])
+    )
+  );
+});
+
+test("production safeguards remain enforced", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot([])
+  );
+
+  assert.equal(result.staging_only, true);
+  assert.equal(result.production_verified, 0);
+  assert.equal(
+    result.events[0].production_eligible,
+    false
+  );
+});
+
+test("duplicate staging events are rejected", () => {
+  assert.throws(() =>
+    mergeStagingSnapshots(
+      null,
+      snapshot([event(), event()])
+    )
+  );
+});
+
+test("retained events preserve last observed timestamp", () => {
+  const result = mergeStagingSnapshots(
+    snapshot([event()]),
+    snapshot(
+      [],
+      13,
+      "2026-12-03T05:00:00Z"
+    )
+  );
+
+  assert.equal(
+    result.events[0].last_seen_at,
+    "2026-12-03T01:00:00Z"
+  );
+});
+
+function datedEvent(changes = {}) {
+  const base = event();
+  const record = {
+    ...base.observations[0], player: base.player,
+    position: "RB", injury: "Ankle", estimated: null,
+    source_url: "https://www.philadelphiaeagles.com/news/test",
+    source_metadata: { html_sha256: "a".repeat(64) },
+    captured_at: "2026-12-03T00:00:00Z",
+    verification_status: "UNVERIFIED_PERIOD",
+    article_supported: false, production_eligible: false,
+    ...changes
+  };
+  const assessment = { production_eligible: false, article_supported: false };
+  base.dated_evidence = {
+    observations: [record],
+    latest_comparison: {
+      team: base.team, player: base.player, game_id: base.game_id,
+      practice_date: base.practice_date, dated_candidate_count: 1,
+      comparison_status: "AGREEMENT_WITH_UNCERTAINTY",
+      baseline_assessment: { ...assessment },
+      combined_assessment: { ...assessment }, production_eligible: false
+    },
+    production_eligible: false
+  };
+  return base;
+}
+
+function mergeDated(old, fresh) {
+  return mergeStagingSnapshots(
+    old === null ? null : snapshot([old]),
+    snapshot(fresh === null ? [] : [fresh], 13, "2026-12-03T05:00:00Z")
+  ).events[0];
+}
+
+test("dated evidence is new on first collection", () => {
+  const d = mergeDated(null, datedEvent()).dated_evidence;
+  assert.equal(d.preservation_status, "NEW");
+  assert.equal(d.observations.length, 1);
+});
+
+test("identical dated evidence deduplicates", () => {
+  const d = mergeDated(datedEvent(), datedEvent()).dated_evidence;
+  assert.equal(d.observations.length, 1);
+  assert.equal(d.preservation_status, "REFRESHED");
+});
+
+test("dated capture timestamps accumulate", () => {
+  const d = mergeDated(datedEvent(), datedEvent({ captured_at: "2026-12-03T04:00:00Z" })).dated_evidence;
+  assert.deepEqual(d.observations[0].capture_timestamps, ["2026-12-03T00:00:00Z", "2026-12-03T04:00:00Z"]);
+  assert.equal(d.first_seen_at, "2026-12-03T00:00:00Z");
+  assert.equal(d.last_seen_at, "2026-12-03T04:00:00Z");
+});
+
+test("accumulated dated capture history survives", () => {
+  const old = datedEvent({ capture_timestamps: ["2026-12-03T00:30:00Z"] });
+  const d = mergeDated(old, datedEvent()).dated_evidence;
+  assert.equal(d.observations[0].capture_timestamps.length, 2);
+  assert.ok(d.observations[0].capture_timestamps.includes("2026-12-03T00:30:00Z"));
+});
+
+test("distinct dated source URLs survive", () => {
+  assert.equal(mergeDated(datedEvent(), datedEvent({ source_url: "https://www.azcardinals.com/news/test" })).dated_evidence.observations.length, 2);
+});
+
+test("changed dated HTML digest survives", () => {
+  assert.equal(mergeDated(datedEvent(), datedEvent({ source_metadata: { html_sha256: "b".repeat(64) } })).dated_evidence.observations.length, 2);
+});
+
+test("changed dated participation survives without changing primary status", () => {
+  const result = mergeDated(datedEvent(), datedEvent({ status: "FP" }));
+  assert.deepEqual(result.dated_evidence.observations.map(r => r.status), ["LP", "FP"]);
+  assert.equal(result.status, "LP");
+});
+
+test("changed dated injury description survives", () => {
+  assert.deepEqual(mergeDated(datedEvent(), datedEvent({ injury: "Knee" })).dated_evidence.observations.map(r => r.injury), ["Ankle", "Knee"]);
+});
+
+test("unavailable article retains dated evidence", () => {
+  const d = mergeDated(datedEvent(), event()).dated_evidence;
+  assert.equal(d.preservation_status, "RETAINED");
+  assert.equal(d.observations.length, 1);
+  assert.equal(d.latest_comparison, null);
+});
+
+test("entire missing event retains dated evidence", () => {
+  const result = mergeDated(datedEvent(), null);
+  assert.equal(result.preservation_status, "RETAINED");
+  assert.equal(result.dated_evidence.preservation_status, "RETAINED");
+  assert.equal(result.dated_evidence.observations.length, 1);
+  assert.equal(result.dated_evidence.latest_comparison, null);
+});
+
+test("retained conflicted event keeps dated history", () => {
+  const old = datedEvent();
+  old.preservation_status = "CONFLICT";
+  old.status = null;
+  const result = mergeDated(old, null);
+  assert.equal(result.preservation_status, "CONFLICT");
+  assert.equal(result.status, null);
+  assert.equal(result.dated_evidence.preservation_status, "RETAINED");
+  assert.equal(result.dated_evidence.observations.length, 1);
+});
+
+test("missing current comparison clears prior comparison", () => {
+  const fresh = datedEvent();
+  delete fresh.dated_evidence.latest_comparison;
+  const d = mergeDated(datedEvent(), fresh).dated_evidence;
+  assert.equal(d.latest_comparison, null);
+  assert.equal(d.comparison_scope, null);
+});
+
+test("dated evidence does not cross reporting periods", () => {
+  const result = mergeStagingSnapshots(snapshot([datedEvent()]), snapshot([event("2026-12-09", "FP", 14)], 14, "2026-12-10T01:00:00Z"));
+  assert.equal(result.preservation.period_reset, true);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].dated_evidence, undefined);
+});
+
+test("dated preservation leaves primary event and inputs unchanged", () => {
+  const old = datedEvent();
+  const fresh = datedEvent();
+  const original = structuredClone([old, fresh]);
+  const { dated_evidence, ...primary } = mergeDated(old, fresh);
+  assert.deepEqual(primary, mergeDated(event(), event()));
+  assert.deepEqual([old, fresh], original);
+  assert.equal(dated_evidence.production_eligible, false);
+});
+
+test("incorrect historical reporting context is rejected", () => {
+  for (const changes of [{ season: 2025 }, { week: 12 }, { season_type: "POST" }]) {
+    assert.equal(mergeDated(datedEvent(changes), event()).dated_evidence, undefined);
+  }
+});
+
+test("incorrect historical event identity is rejected", () => {
+  for (const changes of [{ player: "Example Player Jr." }, { team: "ARI" }, { game_id: "200" }, { practice_date: "2026-12-01" }]) {
+    assert.equal(mergeDated(datedEvent(changes), event()).dated_evidence, undefined);
+  }
+});
+
+test("malformed dated observations are safely excluded", () => {
+  for (const observations of [null, {}, [null, 7, []], [datedEvent({ capture_timestamps: {} }).dated_evidence.observations[0]]]) {
+    const old = datedEvent();
+    old.dated_evidence.observations = observations;
+    assert.equal(mergeDated(old, event()).dated_evidence, undefined);
+  }
+});
+
+test("unauthorized dated verification flags are rejected", () => {
+  for (const changes of [{ production_eligible: true }, { article_supported: true }, { verification_status: "ARTICLE_SUPPORTED" }]) {
+    assert.equal(mergeDated(datedEvent(changes), event()).dated_evidence, undefined);
+  }
+  const fresh = datedEvent();
+  fresh.dated_evidence.latest_comparison.combined_assessment.production_eligible = true;
+  assert.equal(mergeDated(null, fresh).dated_evidence.latest_comparison, null);
+});
+
+test("latest comparison explicitly covers current collection only", () => {
+  const d = mergeDated(datedEvent(), datedEvent({ source_metadata: { html_sha256: "b".repeat(64) } })).dated_evidence;
+  assert.equal(d.observations.length, 2);
+  assert.equal(d.latest_comparison.dated_candidate_count, 1);
+  assert.equal(d.comparison_scope, "CURRENT_COLLECTION_ONLY");
+});
+
+test("repeated dated preservation does not grow evidence history", () => {
+  const fresh = datedEvent();
+  const first = mergeDated(datedEvent(), fresh);
+  const second = mergeDated(first, fresh);
+  assert.deepEqual(second.dated_evidence, first.dated_evidence);
+});

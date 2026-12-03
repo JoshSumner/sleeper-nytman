@@ -4,7 +4,8 @@ name: Test NFL Injury Integration
 on:
   push:
     branches:
-      - nfl-injury-integration
+      - injury-report-testing
+      - main
   workflow_dispatch:
 
 permissions:

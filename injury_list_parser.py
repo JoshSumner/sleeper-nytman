@@ -5,9 +5,15 @@
 import re
 from bs4 import BeautifulSoup
 
+from nfl_team_identity import (
+    TEAM_FULL_NAMES,
+    TEAM_NICKNAMES,
+)
+
+
 TEAM_LABELS = {
-    "buccaneers": "Tampa Bay Buccaneers",
-    "panthers": "Carolina Panthers",
+    **TEAM_FULL_NAMES,
+    **TEAM_NICKNAMES,
 }
 
 DAY_ALIASES = {

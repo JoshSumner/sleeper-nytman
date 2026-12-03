@@ -1,0 +1,109 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { buildStaging } = require("./build_nfl_injury_staging.js");
+const period = { season: 2026, week: 13, season_type: "REG" };
+const event = { player: "Example Player", team: "PHI", game_id: "1",
+  practice_date: "2026-12-02", observations: [{ ...period, team: "PHI",
+  game_id: "1", practice_date: "2026-12-02", position: "RB" }] };
+const player = { full_name: "Example Player", team: "PHI", position: "RB" };
+const build = roster => buildStaging({ events: [event] }, roster, period);
+test("unique match remains staging only", () => {
+  const result = build({ a: player });
+  assert.equal(result.events[0].sleeper_id, "a");
+  assert.equal(result.events[0].production_eligible, false);
+});
+test("ambiguous IDs withheld", () => {
+  assert.equal(build({ a: player, b: player }).events[0].identity_status, "AMBIGUOUS");
+});
+test("wrong team withheld", () => {
+  assert.equal(build({ a: { ...player, team: "NYG" } }).events[0].identity_status, "UNMATCHED");
+});
+test("wrong position withheld", () => {
+  assert.equal(build({ a: { ...player, position: "WR" } }).events[0].sleeper_id, null);
+});
+test("wrong week rejected", () => {
+  assert.throws(() => buildStaging({ events: [event] }, {}, { ...period, week: 14 }));
+});
+
+function datedFixture() {
+  const candidate = { ...period, team: event.team, player: event.player,
+    game_id: event.game_id, practice_date: event.practice_date,
+    position: "RB", status: "LP", estimated: null,
+    source_url: "https://www.philadelphiaeagles.com/news/test",
+    captured_at: "2026-12-03T02:00:00Z",
+    capture_timestamps: ["2026-12-03T02:00:00Z", "2026-12-03T02:05:00Z"],
+    source_metadata: { html_sha256: "a".repeat(64) },
+    verification_status: "UNVERIFIED_PERIOD", article_supported: false,
+    production_eligible: false };
+  const association = { team: event.team, player: event.player,
+    game_id: event.game_id, practice_date: event.practice_date,
+    association_status: "MATCHED", matching_event_count: 1, candidate };
+  const comparison = { team: event.team, player: event.player,
+    game_id: event.game_id, practice_date: event.practice_date,
+    dated_candidate_count: 1, comparison_status: "AGREEMENT_WITH_UNCERTAINTY",
+    production_eligible: false };
+  return { events: [event], dated_associations: [association],
+    dated_comparisons: [comparison] };
+}
+
+test("dated evidence attaches without changing primary event", () => {
+  const input = datedFixture();
+  const original = structuredClone(input);
+  const result = buildStaging(input, { a: player }, period);
+  const { dated_evidence, ...primary } = result.events[0];
+  assert.deepEqual(primary, build({ a: player }).events[0]);
+  assert.deepEqual(dated_evidence.observations, [input.dated_associations[0].candidate]);
+  assert.deepEqual(dated_evidence.latest_comparison, input.dated_comparisons[0]);
+  assert.equal(dated_evidence.first_seen_at, "2026-12-03T02:00:00Z");
+  assert.equal(dated_evidence.last_seen_at, "2026-12-03T02:05:00Z");
+  assert.equal(dated_evidence.production_eligible, false);
+  assert.equal(result.production_verified, 0);
+  assert.deepEqual(input, original);
+});
+
+test("unassociated and ambiguous dated evidence excluded", () => {
+  for (const status of ["UNASSOCIATED", "AMBIGUOUS"]) {
+    const input = datedFixture();
+    input.dated_associations[0].association_status = status;
+    assert.equal(buildStaging(input, {}, period).events[0].dated_evidence, undefined);
+  }
+});
+
+test("wrong reporting context and elevated verification excluded", () => {
+  for (const changes of [{ week: 14 }, { season: 2025 }, { season_type: "POST" },
+    { production_eligible: true }, { article_supported: true },
+    { verification_status: "ARTICLE_SUPPORTED" }]) {
+    const input = datedFixture();
+    Object.assign(input.dated_associations[0].candidate, changes);
+    assert.equal(buildStaging(input, {}, period).events[0].dated_evidence, undefined);
+  }
+});
+
+test("dated association identity must match candidate and event", () => {
+  for (const changes of [{ team: "ARI" }, { game_id: "2" },
+    { practice_date: "2026-12-03" }, { player: "Example Player Jr." }]) {
+    const input = datedFixture();
+    Object.assign(input.dated_associations[0].candidate, changes);
+    assert.equal(buildStaging(input, {}, period).events[0].dated_evidence, undefined);
+  }
+});
+
+test("dated evidence name whitespace and case normalized", () => {
+  const input = datedFixture();
+  input.dated_associations[0].candidate.player = " EXAMPLE   PLAYER ";
+  assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.observations.length, 1);
+});
+
+test("duplicate event keys prevent dated evidence attachment", () => {
+  const input = datedFixture();
+  input.events.push(structuredClone(event));
+  assert.ok(buildStaging(input, {}, period).events.every(e => !e.dated_evidence));
+});
+
+test("missing or ambiguous comparison is not fabricated", () => {
+  const input = datedFixture();
+  input.dated_comparisons.push(structuredClone(input.dated_comparisons[0]));
+  assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
+  input.dated_comparisons = [];
+  assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
+});
