@@ -15,7 +15,107 @@ from nfl_report_evidence_validation import classify, inspect_source, local_date,
 
 def norm(value):
     return ' '.join(str(value or '').casefold().split())
+REPORTING_PERIOD_POLICY_VERSION = '1.0'
 
+REPORTING_PERIOD_GATES = (
+    'SOURCE_PROVENANCE',
+    'CAPTURE_INTEGRITY',
+    'REPORTING_WEEK',
+    'MATCHUP',
+    'PRACTICE_DATE',
+    'PUBLICATION_TIMING',
+    'SEASON_CONTEXT',
+    'CONFLICT_RESOLUTION',
+)
+
+
+def assess_reporting_period(expected_context, gate_results):
+    """Evaluate reporting-period gates without approving production use."""
+    valid_context = (
+        isinstance(expected_context, dict)
+        and type(expected_context.get('season')) is int
+        and expected_context['season'] > 0
+        and type(expected_context.get('week')) is int
+        and expected_context['week'] > 0
+        and expected_context.get('season_type') in ('PRE', 'REG', 'POST')
+    )
+
+    context = {
+        field: expected_context.get(field)
+        for field in ('season', 'week', 'season_type')
+    } if isinstance(expected_context, dict) else {}
+
+    result = {
+        'status': 'UNVERIFIED_PERIOD',
+        'policy_version': REPORTING_PERIOD_POLICY_VERSION,
+        'expected_context': context,
+        'verified_context': None,
+        'gate_results': {},
+        'passed_gates': [],
+        'failed_gates': [],
+        'missing_evidence': [],
+        'unresolved_conflicts': [],
+        'resolved_conflicts': [],
+        'reason_codes': [],
+        'production_eligible': False,
+    }
+
+    if not valid_context:
+        result['status'] = 'REJECTED_PERIOD'
+        result['reason_codes'].append('INVALID_EXPECTED_CONTEXT')
+        return result
+
+    if not isinstance(gate_results, dict):
+        result['status'] = 'PERIOD_REVIEW_REQUIRED'
+        result['reason_codes'].append('INVALID_GATE_RESULTS')
+        return result
+
+    unknown_gates = set(gate_results) - set(REPORTING_PERIOD_GATES)
+
+    if unknown_gates:
+        result['reason_codes'].append('UNKNOWN_VERIFICATION_GATE')
+
+    for gate in REPORTING_PERIOD_GATES:
+        outcome = gate_results.get(gate, 'MISSING')
+
+        if outcome not in ('PASS', 'MISSING', 'CONFLICT', 'REVIEW'):
+            outcome = 'REVIEW'
+            result['reason_codes'].append(
+                f'{gate}_INVALID_OUTCOME'
+            )
+
+        result['gate_results'][gate] = outcome
+
+        if outcome == 'PASS':
+            result['passed_gates'].append(gate)
+
+        elif outcome == 'MISSING':
+            result['missing_evidence'].append(gate)
+            result['reason_codes'].append(f'{gate}_MISSING')
+
+        elif outcome == 'CONFLICT':
+            result['failed_gates'].append(gate)
+            result['unresolved_conflicts'].append(gate)
+            result['reason_codes'].append(f'{gate}_CONFLICT')
+
+        elif outcome == 'REVIEW':
+            result['unresolved_conflicts'].append(gate)
+            result['reason_codes'].append(f'{gate}_REVIEW_REQUIRED')
+
+    if result['failed_gates']:
+        result['status'] = 'REJECTED_PERIOD'
+
+    elif result['unresolved_conflicts'] or unknown_gates:
+        result['status'] = 'PERIOD_REVIEW_REQUIRED'
+
+    elif result['missing_evidence']:
+        result['status'] = 'UNVERIFIED_PERIOD'
+
+    elif len(result['passed_gates']) == len(REPORTING_PERIOD_GATES):
+        result['status'] = 'VERIFIED_PERIOD'
+        result['verified_context'] = dict(context)
+
+    return result
 def dated_article_metadata(html, soup, article, source_url):
     """Preserve article metadata without treating it as verified evidence."""
     title = article.select_one('h1.nfl-c-article__title')
