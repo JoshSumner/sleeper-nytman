@@ -531,5 +531,405 @@ class TestDatedArticleMetadata(unittest.TestCase):
         self.assertIs(record['article_supported'], False)
         self.assertIs(record['production_eligible'], False)
 
+class TestDatedEvidenceDeduplication(unittest.TestCase):
+
+    def candidate(self, **changes):
+        record = {
+            'team': 'NYG',
+            'player': 'Test Player',
+            'position': 'RB',
+            'game_id': '1',
+            'week': 13,
+            'practice_date': '2026-12-02',
+            'day': 'wednesday',
+            'status': 'LP',
+            'injury': 'Ankle',
+            'estimated': None,
+            'source_url': 'https://www.giants.com/news/test',
+            'captured_at': '2026-12-03T02:00:00Z',
+            'source_metadata': {
+                'html_sha256': 'a' * 64,
+                'extraction_method': 'DATED_LIST',
+            },
+            'verification_status': 'UNVERIFIED_PERIOD',
+            'article_supported': False,
+            'production_eligible': False,
+        }
+        record.update(changes)
+        return record
+
+    def deduplicate(self, *records):
+        from nfl_positive_verification import deduplicate_dated_candidates
+
+        return deduplicate_dated_candidates(list(records))
+
+    def assert_distinct(self, **changes):
+        records = self.deduplicate(
+            self.candidate(),
+            self.candidate(**changes)
+        )
+        self.assertEqual(len(records), 2)
+        return records
+
+    def test_identical_observations_deduplicated(self):
+        original = self.candidate()
+        records = self.deduplicate(
+            original,
+            self.candidate()
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(
+            records[0]['capture_timestamps'],
+            [original['captured_at']]
+        )
+        self.assertNotIn('capture_timestamps', original)
+        self.assertEqual(
+            records[0]['source_metadata'],
+            original['source_metadata']
+        )
+
+    def test_repeated_captures_preserve_timestamps(self):
+        records = self.deduplicate(
+            self.candidate(),
+            self.candidate(
+                captured_at='2026-12-03T02:05:00Z'
+            )
+        )
+        self.assertEqual(len(records), 1)
+        self.assertEqual(
+            records[0]['capture_timestamps'],
+            [
+                '2026-12-03T02:00:00Z',
+                '2026-12-03T02:05:00Z',
+            ]
+        )
+
+    def test_different_source_urls_preserved(self):
+        self.assert_distinct(
+            source_url='https://www.49ers.com/news/test'
+        )
+
+    def test_changed_html_digest_preserved(self):
+        self.assert_distinct(
+            source_metadata={
+                'html_sha256': 'b' * 64,
+                'extraction_method': 'DATED_LIST',
+            }
+        )
+
+    def test_changed_participation_preserved(self):
+        records = self.assert_distinct(status='FP')
+        self.assertEqual(
+            [r['status'] for r in records],
+            ['LP', 'FP']
+        )
+
+    def test_changed_injury_description_preserved(self):
+        records = self.assert_distinct(injury='Knee')
+        self.assertEqual(
+            [r['injury'] for r in records],
+            ['Ankle', 'Knee']
+        )
+
+    def test_changed_estimated_status_preserved(self):
+        records = self.assert_distinct(estimated=False)
+        self.assertIsNone(records[0]['estimated'])
+        self.assertIs(records[1]['estimated'], False)
+
+    def test_different_practice_dates_preserved(self):
+        self.assert_distinct(
+            practice_date='2026-12-03',
+            day='thursday'
+        )
+
+    def test_different_teams_preserved(self):
+        self.assert_distinct(team='SF')
+
+    def test_different_game_ids_preserved(self):
+        self.assert_distinct(game_id='2')
+
+    def test_missing_source_url_preserved_separately(self):
+        records = self.deduplicate(
+            self.candidate(source_url=None),
+            self.candidate(source_url=None)
+        )
+        self.assertEqual(len(records), 2)
+
+    def test_missing_html_digest_preserved_separately(self):
+        records = self.deduplicate(
+            self.candidate(source_metadata={}),
+            self.candidate(source_metadata={})
+        )
+        self.assertEqual(len(records), 2)
+
+    def test_accumulated_capture_history_preserved(self):
+        first = self.candidate(
+            capture_timestamps=[
+                '2026-12-03T02:00:00Z',
+                '2026-12-03T02:05:00Z',
+            ]
+        )
+        second = self.candidate(
+            captured_at='2026-12-03T02:10:00Z',
+            capture_timestamps=[
+                '2026-12-03T02:05:00Z',
+                '2026-12-03T02:10:00Z',
+            ]
+        )
+
+        records = self.deduplicate(first, second)
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(
+            records[0]['capture_timestamps'],
+            [
+                '2026-12-03T02:00:00Z',
+                '2026-12-03T02:05:00Z',
+                '2026-12-03T02:10:00Z',
+            ]
+        )
+        self.assertEqual(
+            first['capture_timestamps'],
+            [
+                '2026-12-03T02:00:00Z',
+                '2026-12-03T02:05:00Z',
+            ]
+        )
+
+    def test_repeated_deduplication_preserves_history(self):
+        first_pass = self.deduplicate(
+            self.candidate(),
+            self.candidate(
+                captured_at='2026-12-03T02:05:00Z'
+            )
+        )
+
+        second_pass = self.deduplicate(*first_pass)
+
+        self.assertEqual(first_pass, second_pass)
+
+
+class TestCandidateConflictEvaluation(unittest.TestCase):
+
+    def candidate(self, **changes):
+        record = {
+            'team': 'NYG',
+            'player': 'Test Player',
+            'position': 'RB',
+            'game_id': '1',
+            'practice_date': '2026-12-02',
+            'status': 'LP',
+            'estimated': False,
+            'verification_status': 'UNVERIFIED_PERIOD',
+            'article_supported': False,
+            'production_eligible': False,
+        }
+        record.update(changes)
+        return record
+
+    def evaluate(self, *records):
+        from nfl_positive_verification import evaluate_candidate_conflicts
+
+        return evaluate_candidate_conflicts(list(records))
+
+    def assert_participation_conflict(self, first, second):
+        result = self.evaluate(
+            self.candidate(status=first),
+            self.candidate(status=second)
+        )
+        self.assertTrue(result['participation_conflict'])
+        self.assertFalse(result['estimated_conflict'])
+        self.assertIsNone(result['status'])
+        self.assertEqual(
+            result['verification_status'],
+            'CONFLICT'
+        )
+        self.assertIn(
+            'PARTICIPATION_CONFLICT',
+            result['conflict_reasons']
+        )
+
+    def test_identical_participation_agreement(self):
+        result = self.evaluate(
+            self.candidate(),
+            self.candidate()
+        )
+        self.assertEqual(result['observation_count'], 2)
+        self.assertEqual(result['status'], 'LP')
+        self.assertIs(result['estimated'], False)
+        self.assertFalse(result['estimated_uncertain'])
+        self.assertEqual(result['conflict_reasons'], [])
+        self.assertEqual(
+            result['verification_status'],
+            'UNVERIFIED_PERIOD'
+        )
+
+    def test_dnp_versus_limited_conflict(self):
+        self.assert_participation_conflict('DNP', 'LP')
+
+    def test_limited_versus_full_conflict(self):
+        self.assert_participation_conflict('LP', 'FP')
+
+    def test_dnp_versus_full_conflict(self):
+        self.assert_participation_conflict('DNP', 'FP')
+
+    def test_unknown_versus_false_estimated_status(self):
+        result = self.evaluate(
+            self.candidate(estimated=None),
+            self.candidate(estimated=False)
+        )
+        self.assertEqual(result['status'], 'LP')
+        self.assertIsNone(result['estimated'])
+        self.assertTrue(result['estimated_uncertain'])
+        self.assertFalse(result['estimated_conflict'])
+        self.assertEqual(result['conflict_reasons'], [])
+
+    def test_unknown_versus_true_estimated_status(self):
+        result = self.evaluate(
+            self.candidate(estimated=None),
+            self.candidate(estimated=True)
+        )
+        self.assertEqual(result['status'], 'LP')
+        self.assertIsNone(result['estimated'])
+        self.assertTrue(result['estimated_uncertain'])
+        self.assertFalse(result['estimated_conflict'])
+        self.assertEqual(result['conflict_reasons'], [])
+
+    def test_true_versus_false_estimated_conflict(self):
+        result = self.evaluate(
+            self.candidate(estimated=True),
+            self.candidate(estimated=False)
+        )
+        self.assertTrue(result['estimated_conflict'])
+        self.assertFalse(result['participation_conflict'])
+        self.assertIsNone(result['status'])
+        self.assertIsNone(result['estimated'])
+        self.assertEqual(
+            result['verification_status'],
+            'CONFLICT'
+        )
+        self.assertIn(
+            'ESTIMATED_CONFLICT',
+            result['conflict_reasons']
+        )
+
+    def test_all_estimated_statuses_unknown(self):
+        result = self.evaluate(
+            self.candidate(estimated=None),
+            self.candidate(estimated=None)
+        )
+        self.assertEqual(result['status'], 'LP')
+        self.assertIsNone(result['estimated'])
+        self.assertTrue(result['estimated_uncertain'])
+        self.assertFalse(result['estimated_conflict'])
+        self.assertEqual(result['conflict_reasons'], [])
+
+    def test_incompatible_positions_conflict(self):
+        result = self.evaluate(
+            self.candidate(position='RB'),
+            self.candidate(position='WR')
+        )
+        self.assertTrue(result['position_conflict'])
+        self.assertIsNone(result['status'])
+        self.assertEqual(
+            result['verification_status'],
+            'CONFLICT'
+        )
+        self.assertIn(
+            'POSITION_CONFLICT',
+            result['conflict_reasons']
+        )
+
+    def test_compatible_positions_agree(self):
+        result = self.evaluate(
+            self.candidate(position='LB'),
+            self.candidate(position='OLB')
+        )
+        self.assertFalse(result['position_conflict'])
+        self.assertEqual(result['status'], 'LP')
+        self.assertEqual(result['conflict_reasons'], [])
+
+    def test_empty_observation_collection(self):
+        result = self.evaluate()
+        self.assertEqual(result['observation_count'], 0)
+        self.assertTrue(result['invalid_evidence'])
+        self.assertIsNone(result['status'])
+        self.assertIn(
+            'NO_OBSERVATIONS',
+            result['conflict_reasons']
+        )
+        self.assertIs(result['production_eligible'], False)
+
+    def test_mixed_player_events_rejected(self):
+        for changes in (
+            {'player': 'Another Player'},
+            {'team': 'SF'},
+            {'game_id': '2'},
+            {'practice_date': '2026-12-03'},
+        ):
+            with self.subTest(changes=changes):
+                result = self.evaluate(
+                    self.candidate(),
+                    self.candidate(**changes)
+                )
+                self.assertTrue(result['invalid_evidence'])
+                self.assertIsNone(result['status'])
+                self.assertIn(
+                    'MIXED_PLAYER_EVENTS',
+                    result['conflict_reasons']
+                )
+                self.assertIs(
+                    result['production_eligible'],
+                    False
+                )
+
+    def test_invalid_evidence_values_rejected(self):
+        for changes in (
+            {'status': 'Questionable'},
+            {'status': None},
+            {'estimated': 'false'},
+            {'estimated': 0},
+            {'position': None},
+            {'position': ''},
+        ):
+            with self.subTest(changes=changes):
+                result = self.evaluate(
+                    self.candidate(**changes)
+                )
+                self.assertTrue(result['invalid_evidence'])
+                self.assertIsNone(result['status'])
+                self.assertEqual(
+                    result['verification_status'],
+                    'CONFLICT'
+                )
+                self.assertIn(
+                    'INVALID_EVIDENCE',
+                    result['conflict_reasons']
+                )
+
+    def test_production_eligibility_remains_disabled(self):
+        for estimated in (True, False, None):
+            with self.subTest(estimated=estimated):
+                result = self.evaluate(
+                    self.candidate(
+                        estimated=estimated,
+                        article_supported=True,
+                        production_eligible=True
+                    )
+                )
+                self.assertEqual(result['status'], 'LP')
+                self.assertEqual(
+                    result['verification_status'],
+                    'UNVERIFIED_PERIOD'
+                )
+                self.assertIs(
+                    result['article_supported'],
+                    False
+                )
+                self.assertIs(
+                    result['production_eligible'],
+                    False
+                )
+
 if __name__ == '__main__':
     unittest.main()
