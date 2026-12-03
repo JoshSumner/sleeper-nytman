@@ -5390,6 +5390,11 @@ function renderPracticeCard(container, player, leagues) {
 
   card.dataset.playerId = String(player.id);
 
+  practiceCardContext.set(card, {
+    ...player,
+    leagues: [...leagues]
+  });
+
   const notice = append(
     card, "div",
     "LOADING OFFICIAL PRACTICE SNAPSHOT",
@@ -6187,10 +6192,49 @@ function renderPracticeCard(container, player, leagues) {
   });
 }
 
+const practiceCardContext = new WeakMap();
+
 let practiceRefreshInProgress = false;
 let practiceRefreshLastAttempt = null;
 let practiceRefreshSignature = null;
+function buildPracticeRefreshSignature(
+  data,
+  period,
+  players,
+  now = new Date()
+) {
+  const adapter =
+    globalThis.NFLStagingPracticeAdapter;
 
+  const reportingStates =
+    NFL_STAGING_PREVIEW &&
+    typeof adapter?.buildStagingPracticeCard ===
+      "function"
+      ? players.map(player => ({
+          id: String(player.id),
+          report: adapter.buildStagingPracticeCard(
+            {
+              player_id: player.id,
+              name: player.name,
+              team: normalizeTeam(player.team)
+            },
+            data,
+            period,
+            now
+          )
+        }))
+      : null;
+
+  return JSON.stringify({
+    period,
+    data,
+    players,
+    reportingStates,
+    refreshError: NFL_STAGING_PREVIEW
+      ? stagingPracticeRefreshError
+      : null
+  });
+}
 async function refreshPracticeReports() {
   const container = $("questionableList");
 
@@ -6240,18 +6284,33 @@ async function refreshPracticeReports() {
       return false;
     }
 
-    const signature = JSON.stringify({
-      period,
-      data
-    });
+    if (
+      !$("loadButton") ||
+      $("loadButton").disabled
+    ) {
+      return false;
+    }
 
-    const players = [
-      ...collectLineupAlerts(
-        selectedLeagues()
-      ).questionable.values()
-    ].sort((a, b) =>
-      b.leagues.length - a.leagues.length ||
-      a.name.localeCompare(b.name)
+    const cards = [
+      ...container.querySelectorAll(".practice-card")
+    ];
+
+    const players = cards.map(
+      card => practiceCardContext.get(card)
+    );
+
+    if (
+      !players.length ||
+      players.some(player => !player)
+    ) {
+      return false;
+    }
+
+    const signature = buildPracticeRefreshSignature(
+      data,
+      period,
+      players,
+      new Date()
     );
 
     if (signature === practiceRefreshSignature) {
@@ -6263,7 +6322,6 @@ async function refreshPracticeReports() {
     practiceRefreshSignature = signature;
 
     return true;
-
   } catch (error) {
     console.warn(
       "Automatic practice report refresh failed:",
