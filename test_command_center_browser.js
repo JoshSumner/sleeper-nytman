@@ -1368,8 +1368,10 @@ test("historical roster selection survives practice refresh and NFL week rollove
   const card = await loadDashboard(page, base + "/?injuryPreview=1");
   await expect(card.locator(".practice-injury")).toContainText("Ankle");
 
+  await page.locator("#weeklyFantasyDataSection > summary").click();
+  await expect(page.locator("#gameWeek")).toBeVisible();
   await page.locator("#gameWeek").selectOption("12");
-  await page.evaluate(() => setRosterMode("weekly"));
+  await page.locator("#modeWeekly").click();
   await expect(page.locator("#weeklyFantasyDataSummary")).toContainText("Week 12 · Weekly Rosters Loaded");
   await expect(page.locator("#modeWeekly")).toHaveAttribute("aria-pressed", "true");
 
