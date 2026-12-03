@@ -5817,7 +5817,7 @@ function renderPracticeCard(container, player, leagues) {
   append(
     reportDetails, "p",
     NFL_STAGING_PREVIEW
-      ? "NFL staging snapshot — reporting calendar and collected practice observations. Not approved for production."
+      ? "NFL practice reports — reporting calendar and collected practice observations. Beta information has not completed automated verification."
       : "NFL injury snapshot — practice participation information, subject to reporting-period validation."
   );
 
@@ -5849,8 +5849,10 @@ function renderPracticeCard(container, player, leagues) {
    
   // Development-only dynamic practice preview.
   if (NFL_STAGING_PREVIEW) {
-    notice.textContent =
-      "STAGING · UNVERIFIED DATA";
+      notice.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING · UNVERIFIED DATA"
+          : "BETA · UNVERIFIED PRACTICE DATA";
 
     injuryElement.textContent =
       "Checking injury details...";
@@ -6168,17 +6170,24 @@ function renderPracticeCard(container, player, leagues) {
       daysContainer.replaceChildren();
 
       notice.textContent =
-        "STAGING PRACTICE DATA UNAVAILABLE";
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING PRACTICE DATA UNAVAILABLE"
+          : "BETA PRACTICE DATA UNAVAILABLE";
 
       trendElement.textContent =
         "Practice participation unavailable";
 
       explanationElement.textContent =
-        "Check that nfl_injuries_staging.json " +
-        "is in the local application folder.";
+        NFL_LOCAL_DEVELOPMENT
+          ? "Check that nfl_injuries_staging.json " +
+            "is in the local application folder."
+          : "Practice reports are temporarily unavailable. " +
+            "Check back after the next report update.";
 
       footer.textContent =
-        error.message;
+        NFL_LOCAL_DEVELOPMENT
+          ? error.message
+          : "Practice report snapshot unavailable";
     });
 
     return;
