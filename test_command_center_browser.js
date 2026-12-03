@@ -1236,6 +1236,102 @@ function deferredResponse() {
     resolve
   };
 }
+test("NFL week rollover invalidates previous-week injury snapshots", async ({ page }) => {
+  let week = 13;
+  let snapshot = stagingSnapshot();
+  const diagnostics = await prepare(page, {
+    getNFLWeek: () => week,
+    getStagingSnapshot: () => snapshot
+  });
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+  await expect(card.locator(".practice-injury")).toContainText("Ankle");
+  const generation = await page.evaluate(() => practiceSnapshotGeneration);
+
+  week = 14;
+  await page.clock.setFixedTime(new Date("2026-12-10T15:00:00Z"));
+  await page.evaluate(() => checkNFLWeekRollover());
+  await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 14");
+  await expect(page.locator("#gameWeek")).toHaveValue("14");
+  await expect(card.locator(".practice-sample-label")).toHaveText("STAGING REPORT PERIOD UNVERIFIED");
+  await expect(card.locator(".practice-day")).toHaveCount(0);
+  await expect(card.locator(".practice-injury")).not.toContainText("Ankle");
+  const state = await page.evaluate(() => ({
+    generation: practiceSnapshotGeneration,
+    retained: stagingPracticeLastGoodSnapshot
+  }));
+  expect(state.generation).toBeGreaterThan(generation);
+  expect(state.retained).toBeNull();
+
+  snapshot = nextWeekStagingSnapshot();
+  await refreshStagingAt(page, "2026-12-10T15:05:01Z");
+  await expect(card.locator(".practice-injury")).toContainText("Knee");
+  await expect(card.locator(".practice-day-value").first()).toHaveText("Full");
+  await expect(card.locator(".practice-footer")).toContainText("Week 14");
+  await expect(card.locator(".practice-opponent")).toHaveText("vs. NYG");
+  await expect(card.locator(".practice-sample-label")).toHaveText("STAGING · UNVERIFIED DATA");
+  expect(await page.evaluate(() => stagingPracticeLastGoodSnapshot?.week)).toBe(14);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("superseded staging response cannot overwrite the current reporting period", async ({ page }) => {
+  let week = 13;
+  let snapshot = stagingSnapshot();
+  let holdResponse = false;
+  const started = deferredResponse();
+  const release = deferredResponse();
+  const diagnostics = await prepare(page, {
+    getNFLWeek: () => week,
+    getStagingSnapshot: () => snapshot,
+    beforeStagingResponse: async data => {
+      if (holdResponse && data.week === 13) {
+        started.resolve();
+        await release.promise;
+      }
+    }
+  });
+  const card = await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+  await expect(card.locator(".practice-injury")).toContainText("Ankle");
+  holdResponse = true;
+  await page.clock.setFixedTime(new Date(Date.parse(fixedDate) + 300001));
+  try {
+    await page.evaluate(() => {
+      window.pendingSnapshotTest = getStagingPracticeSnapshot().then(
+        data => ({ accepted: true, week: data.week }),
+        error => ({ accepted: false, message: error.message })
+      );
+    });
+    await started.promise;
+    week = 14;
+    snapshot = nextWeekStagingSnapshot();
+    await page.clock.setFixedTime(new Date("2026-12-10T15:00:00Z"));
+    await page.evaluate(() => checkNFLWeekRollover());
+    await expect(card.locator(".practice-injury")).toContainText("Knee");
+    await expect(card.locator(".practice-footer")).toContainText("Week 14");
+  } finally {
+    release.resolve();
+  }
+  const oldResponse = await page.evaluate(() => window.pendingSnapshotTest);
+  expect(oldResponse.accepted).toBe(false);
+  expect(oldResponse.message).toContain("superseded");
+  const cacheState = await page.evaluate(async () => ({
+    cachedWeek: (await getStagingPracticeSnapshot()).week,
+    retainedWeek: stagingPracticeLastGoodSnapshot?.week,
+    error: stagingPracticeRefreshError
+  }));
+  expect(cacheState.cachedWeek).toBe(14);
+  expect(cacheState.retainedWeek).toBe(14);
+  expect(cacheState.error).toBeNull();
+  await expect(card.locator(".practice-injury")).toContainText("Knee");
+  await expect(card.locator(".practice-injury")).not.toContainText("Ankle");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
