@@ -16,6 +16,106 @@ from nfl_report_evidence_validation import classify, inspect_source, local_date,
 def norm(value):
     return ' '.join(str(value or '').casefold().split())
 
+def dated_article_candidates(html, entry, schedule, directory):
+    """Extract dated article candidates without granting verification."""
+    from injury_dated_list_parser import extract_dated_list
+
+    if entry.get('source_type') != 'NEWS_ARTICLE':
+        return []
+
+    if schedule.get('season_type') != 'REG':
+        return []
+
+    teams = entry.get('teams', [])
+    if len(teams) != 2 or len(set(teams)) != 2:
+        return []
+
+    if any(team not in directory for team in teams):
+        return []
+
+    url = entry.get('final_url', '')
+    parsed = urlsplit(url)
+    hosts = {
+        urlsplit(directory[team]['domain']).hostname
+        for team in teams
+    }
+
+    if (
+        parsed.scheme != 'https'
+        or parsed.hostname not in hosts
+        or parsed.username
+        or parsed.password
+        or parsed.port is not None
+    ):
+        return []
+
+    game_id = entry.get('game_id')
+    if not game_id:
+        return []
+
+    if any(
+        schedule['teams'].get(team, {}).get('game_id') != game_id
+        for team in teams
+    ):
+        return []
+
+    try:
+        captured = local_date(entry['captured_at'])
+    except (KeyError, ValueError, TypeError):
+        return []
+
+    soup = BeautifulSoup(html, 'html.parser')
+    articles = soup.select('article.nfl-c-article')
+
+    if len(articles) != 1:
+        return []
+
+    names = {
+        norm(directory[team]['name']): team
+        for team in teams
+    }
+
+    candidates = []
+    for record in extract_dated_list(
+        str(articles[0]),
+        captured.year
+    ):
+        team = names.get(norm(record['team']))
+
+        if not team or record['week'] != schedule['week']:
+            continue
+
+        calendar = schedule['teams'][team]
+
+        if calendar.get('calendar_status') != 'EXPECTED':
+            continue
+
+        practice_date = record['practice_date']
+
+        if practice_date > captured.isoformat():
+            continue
+
+        reports = [
+            report for report in calendar['reports']
+            if report['date'] == practice_date
+        ]
+
+        if len(reports) != 1:
+            continue
+
+        candidates.append({
+            **record,
+            'team': team,
+            'game_id': game_id,
+            'day': reports[0]['day'],
+            'source_url': url,
+            'captured_at': entry['captured_at'],
+            'verification_status': 'UNVERIFIED_PERIOD',
+            'article_supported': False,
+            'production_eligible': False,
+        })
+
+    return candidates
 
 def article_rows(html, entry, schedule, directory):
     """Return report-bound rows only for a supported, dated regular-season article."""
