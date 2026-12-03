@@ -142,6 +142,11 @@ def deduplicate_dated_candidates(candidates):
             }
 
         timestamps = unique[key]['capture_timestamps']
+        previous_timestamps = record.get('capture_timestamps') or []
+
+        for timestamp in previous_timestamps:
+            if timestamp and timestamp not in timestamps:
+                timestamps.append(timestamp)
 
         if captured_at and captured_at not in timestamps:
             timestamps.append(captured_at)
