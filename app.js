@@ -5098,6 +5098,106 @@ function collectLineupAlerts(items) {
 
 let practiceSnapshotPromise = null;
 
+// Development-only staging snapshot.
+let stagingPracticeSnapshotPromise = null;
+
+function getStagingPracticeSnapshot() {
+  if (!NFL_STAGING_PREVIEW) {
+    return Promise.reject(
+      new Error("Staging preview is disabled")
+    );
+  }
+
+  if (!stagingPracticeSnapshotPromise) {
+    stagingPracticeSnapshotPromise = fetch(
+      "./nfl_injuries_staging.json",
+      { cache: "no-store" }
+    ).then(async response => {
+      if (!response.ok) {
+        throw new Error(
+          `Staging snapshot HTTP ${response.status}`
+        );
+      }
+
+      const data = await response.json();
+
+      if (
+        !data ||
+        data.staging_only !== true ||
+        data.production_verified !== 0 ||
+        !Number.isInteger(data.season) ||
+        !Number.isInteger(data.week) ||
+        !["REG", "PRE", "POST"].includes(
+          data.season_type
+        ) ||
+        !Number.isFinite(
+          Date.parse(data.generated_at)
+        ) ||
+        !Array.isArray(data.events) ||
+        !data.team_calendars ||
+        typeof data.team_calendars !== "object" ||
+        Array.isArray(data.team_calendars) ||
+        !Array.isArray(data.teams_without_games) ||
+        data.events.some(
+          event =>
+            !event ||
+            event.production_eligible !== false
+        )
+      ) {
+        throw new Error(
+          "Invalid NFL staging snapshot"
+        );
+      }
+
+      return data;
+
+    }).catch(error => {
+      stagingPracticeSnapshotPromise = null;
+      throw error;
+    });
+  }
+
+  return stagingPracticeSnapshotPromise;
+}
+
+function getStagingReportingPeriod() {
+  const period = currentNFLReportingPeriod;
+
+  if (!period) return null;
+
+  const seasonType = ({
+    regular: "REG",
+    reg: "REG",
+    preseason: "PRE",
+    pre: "PRE",
+    postseason: "POST",
+    post: "POST"
+  })[
+    String(period.season_type)
+      .trim()
+      .toLowerCase()
+  ];
+
+  const season = Number(period.season);
+  const week = Number(period.week);
+
+  if (
+    !seasonType ||
+    !Number.isInteger(season) ||
+    season < 2000 ||
+    !Number.isInteger(week) ||
+    week < 1
+  ) {
+    return null;
+  }
+
+  return {
+    season,
+    week,
+    season_type: seasonType
+  };
+}
+
 function getPracticeSnapshot() {
   if (!practiceSnapshotPromise) {
     practiceSnapshotPromise = fetch(
