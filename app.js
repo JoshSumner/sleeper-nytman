@@ -5115,6 +5115,8 @@ const PRACTICE_SNAPSHOT_TTL = 5 * 60 * 1000;
 
 let practiceSnapshotPromise = null;
 let practiceSnapshotLoadedAt = null;
+let practiceLastGoodSnapshot = null;
+let practiceSnapshotRefreshError = null;
 
 // Development-only staging snapshot.
 let stagingPracticeSnapshotPromise = null;
@@ -5128,6 +5130,8 @@ function invalidatePracticeSnapshotCaches() {
 
   practiceSnapshotPromise = null;
   practiceSnapshotLoadedAt = null;
+  practiceLastGoodSnapshot = null;
+  practiceSnapshotRefreshError = null;
 
   stagingPracticeSnapshotPromise = null;
   stagingPracticeSnapshotLoadedAt = null;
@@ -5315,7 +5319,49 @@ function getStagingReportingPeriod() {
     season_type: seasonType
   };
 }
+function isValidPracticeSnapshot(data) {
+  return Boolean(
+    data &&
+    Number.isInteger(data.season) &&
+    Number.isInteger(data.week) &&
+    data.week >= 1 &&
+    ["REG", "PRE", "POST"].includes(
+      data.season_type
+    ) &&
+    typeof data.generated_at === "string" &&
+    Number.isFinite(
+      Date.parse(data.generated_at)
+    ) &&
+    Array.isArray(data.teams) &&
+    data.coverage &&
+    typeof data.coverage === "object" &&
+    !Array.isArray(data.coverage) &&
+    data.teams.every(team =>
+      team &&
+      typeof team.team === "string" &&
+      Array.isArray(team.players) &&
+      team.players.every(player =>
+        player &&
+        typeof player.player === "string" &&
+        player.practice &&
+        typeof player.practice === "object" &&
+        !Array.isArray(player.practice)
+      )
+    )
+  );
+}
 
+function practiceSnapshotMatchesCurrentPeriod(data) {
+  const period = getStagingReportingPeriod();
+
+  return Boolean(
+    isValidPracticeSnapshot(data) &&
+    period &&
+    data.season === period.season &&
+    data.week === period.week &&
+    data.season_type === period.season_type
+  );
+}
 function getPracticeSnapshot() {
   if (
     practiceSnapshotLoadedAt !== null &&
@@ -5340,7 +5386,7 @@ function getPracticeSnapshot() {
 
       const data = await response.json();
 
-      if (!Array.isArray(data.teams)) {
+      if (!isValidPracticeSnapshot(data)) {
         throw new Error("Invalid injury JSON");
       }
 
@@ -5350,23 +5396,70 @@ function getPracticeSnapshot() {
         );
       }
 
+      const previous =
+        practiceSnapshotMatchesCurrentPeriod(
+          practiceLastGoodSnapshot
+        )
+          ? practiceLastGoodSnapshot
+          : null;
+
+      if (previous) {
+        if (!practiceSnapshotMatchesCurrentPeriod(data)) {
+          throw new Error(
+            "Practice snapshot reporting period mismatch"
+          );
+        }
+
+        if (
+          Date.parse(data.generated_at) <
+          Date.parse(previous.generated_at)
+        ) {
+          throw new Error(
+            "Older practice snapshot rejected"
+          );
+        }
+      }
+
+      if (practiceSnapshotMatchesCurrentPeriod(data)) {
+        practiceLastGoodSnapshot = data;
+      }
+
+      practiceSnapshotRefreshError = null;
       practiceSnapshotLoadedAt = Date.now();
 
       return data;
+
     }).catch(error => {
       if (generation !== practiceSnapshotGeneration) {
         throw error;
       }
 
+      practiceSnapshotRefreshError = error.message;
+
+      if (
+        practiceSnapshotMatchesCurrentPeriod(
+          practiceLastGoodSnapshot
+        )
+      ) {
+        console.warn(
+          "Practice refresh failed. Current-period snapshot retained:",
+          error.message
+        );
+
+        practiceSnapshotLoadedAt = Date.now();
+
+        return practiceLastGoodSnapshot;
+      }
+
       practiceSnapshotPromise = null;
       practiceSnapshotLoadedAt = null;
+
       throw error;
     });
   }
 
   return practiceSnapshotPromise;
 }
-
 /* =========================================
    Practice Participation Card — Preview
    ========================================= */
@@ -6232,7 +6325,7 @@ function buildPracticeRefreshSignature(
     reportingStates,
     refreshError: NFL_STAGING_PREVIEW
       ? stagingPracticeRefreshError
-      : null
+      : practiceSnapshotRefreshError
   });
 }
 async function refreshPracticeReports() {
