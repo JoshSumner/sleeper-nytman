@@ -386,6 +386,10 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     card.locator(".practice-footer")
   ).toContainText("Week 13");
 
+  await expect(
+    card.locator(".practice-trend")
+  ).toHaveText("Next expected report: Thursday");
+
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 
