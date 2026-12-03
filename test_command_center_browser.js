@@ -311,14 +311,39 @@ async function prepare(page, options = {}) {
       }
 
       if (path === "/nfl_injuries_combined.json") {
-        return json({
-          season: 2026,
-          week: 13,
-          season_type: "REG",
-          generated_at: fixedDate,
-          coverage: { total_players: 0 },
-          teams: []
-        });
+        const failure =
+          typeof options.getProductionFailure === "function"
+            ? options.getProductionFailure()
+            : null;
+
+        if (failure === "HTTP_503") {
+          return route.fulfill({
+            status: 503,
+            contentType: "text/plain",
+            body: "Service temporarily unavailable"
+          });
+        }
+
+        if (failure === "MALFORMED_JSON") {
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: '{"invalid":'
+          });
+        }
+
+        return json(
+          typeof options.getProductionSnapshot === "function"
+            ? options.getProductionSnapshot()
+            : {
+                season: 2026,
+                week: 13,
+                season_type: "REG",
+                generated_at: fixedDate,
+                coverage: { total_players: 0 },
+                teams: []
+              }
+        );
       }
 
       if (path === "/favicon.ico") {
@@ -1457,6 +1482,351 @@ test("pending practice refresh cannot repopulate a cleared account", async ({ pa
     refreshInProgress: false,
     leagueCount: 0
   });
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+function productionSnapshot(
+  status = "LP",
+  generatedAt = fixedDate
+) {
+  return {
+    season: 2026,
+    week: 13,
+    season_type: "REG",
+    generated_at: generatedAt,
+    coverage: { total_players: 1 },
+    teams: [{
+      team: "PHI",
+      freshness: { status: "CURRENT" },
+      players: [{
+        player: "Example Player",
+        position: "WR",
+        injury: "Ankle",
+        game_status: "Questionable",
+        practice: {
+          wednesday: {
+            status,
+            estimated: true
+          }
+        }
+      }]
+    }]
+  };
+}
+
+async function prepareProductionRecoveryTest(page) {
+  let snapshot = productionSnapshot();
+  let failure = null;
+  let productionRequests = 0;
+  let stagingRequests = 0;
+
+  const diagnostics = await prepare(page, {
+    getProductionSnapshot: () => snapshot,
+    getProductionFailure: () => failure
+  });
+
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+
+    if (path === "/nfl_injuries_combined.json") {
+      productionRequests++;
+    }
+
+    if (path === "/nfl_injuries_staging.json") {
+      stagingRequests++;
+    }
+  });
+
+  const card = await loadDashboard(page, base);
+
+  await expect(
+    card.locator(".practice-sample-label")
+  ).toHaveText("OFFICIAL NFL PRACTICE DATA · SNAPSHOT");
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Estimated");
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toHaveText("Ankle");
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toContainText("Historical snapshot — not live");
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeHidden();
+
+  expect(await page.evaluate(
+    () => NFL_STAGING_PREVIEW
+  )).toBe(false);
+
+  return {
+    card,
+    diagnostics,
+
+    setSnapshot(value) {
+      snapshot = value;
+    },
+
+    setFailure(value) {
+      failure = value;
+    },
+
+    getProductionRequests() {
+      return productionRequests;
+    },
+
+    getStagingRequests() {
+      return stagingRequests;
+    }
+  };
+}
+
+async function expectRetainedProductionData(
+  card,
+  originalFooter
+) {
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Estimated");
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toHaveText("Ankle");
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toHaveText(originalFooter);
+
+  await expect(
+    card.locator(".practice-sample-label")
+  ).toHaveText("OFFICIAL NFL PRACTICE DATA · SNAPSHOT");
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeVisible();
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toHaveText(
+    "Refresh unavailable · Previous snapshot retained"
+  );
+}
+
+test("production refresh preserves valid data during retrieval failures and older snapshots", async ({ page }) => {
+  const context = await prepareProductionRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getProductionRequests();
+
+  await card.locator(
+    ".practice-source-details summary"
+  ).click();
+
+  context.setFailure("HTTP_503");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedProductionData(card, originalFooter);
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).toContainText("Injury JSON HTTP 503");
+
+  expect(context.getProductionRequests())
+    .toBe(initialRequests + 1);
+
+  context.setFailure("MALFORMED_JSON");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 600002
+  );
+
+  await expectRetainedProductionData(card, originalFooter);
+
+  const malformedError = await page.evaluate(
+    () => practiceSnapshotRefreshError
+  );
+
+  expect(typeof malformedError).toBe("string");
+  expect(malformedError.length).toBeGreaterThan(0);
+  expect(malformedError).not.toContain("HTTP 503");
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).toContainText(malformedError);
+
+  expect(context.getProductionRequests())
+    .toBe(initialRequests + 2);
+
+  context.setFailure(null);
+
+  context.setSnapshot(
+    productionSnapshot(
+      "DNP",
+      new Date(Date.parse(fixedDate) - 60000).toISOString()
+    )
+  );
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 900003
+  );
+
+  await expectRetainedProductionData(card, originalFooter);
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).toContainText("Older practice snapshot rejected");
+
+  expect(context.getProductionRequests())
+    .toBe(initialRequests + 3);
+
+  const retained = await page.evaluate(() => ({
+    timestamp: practiceLastGoodSnapshot?.generated_at,
+    status: practiceLastGoodSnapshot?.teams[0]
+      .players[0].practice.wednesday.status
+  }));
+
+  expect(retained).toEqual({
+    timestamp: fixedDate,
+    status: "LP"
+  });
+
+  await expect(
+    card.locator(".practice-source-details")
+  ).toHaveAttribute("open", "");
+
+  await expect(
+    page.locator("#status")
+  ).toContainText("Loaded 1 of 1 leagues");
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("1");
+
+  expect(context.getStagingRequests()).toBe(0);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("production refresh recovers and preserves snapshot transparency", async ({ page }) => {
+  const context = await prepareProductionRecoveryTest(page);
+  const { card, diagnostics } = context;
+
+  const originalFooter = await card.locator(
+    ".practice-footer"
+  ).textContent();
+
+  const initialRequests = context.getProductionRequests();
+
+  await card.locator(
+    ".practice-source-details summary"
+  ).click();
+
+  context.setFailure("HTTP_503");
+
+  await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  await expectRetainedProductionData(card, originalFooter);
+
+  const newer = productionSnapshot(
+    "FP",
+    new Date(Date.parse(fixedDate) + 540000).toISOString()
+  );
+
+  context.setSnapshot(newer);
+  context.setFailure(null);
+
+  const recovered = await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 600002
+  );
+
+  expect(recovered).toBe(true);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Full");
+
+  await expect(
+    card.locator(".practice-day").first()
+  ).toContainText("Estimated");
+
+  await expect(
+    card.locator(".practice-injury")
+  ).toHaveText("Ankle");
+
+  await expect(
+    card.locator(".practice-refresh-warning")
+  ).toBeHidden();
+
+  await expect(
+    card.locator(".practice-footer")
+  ).not.toHaveText(originalFooter);
+
+  await expect(
+    card.locator(".practice-footer")
+  ).toContainText("Historical snapshot — not live");
+
+  await expect(
+    card.locator(".practice-sample-label")
+  ).toHaveText("OFFICIAL NFL PRACTICE DATA · SNAPSHOT");
+
+  await expect(
+    card.locator(".practice-source-details")
+  ).toHaveAttribute("open", "");
+
+  await expect(
+    card.locator(".practice-report-metadata")
+  ).not.toContainText("Refresh detail:");
+
+  const recoveryState = await page.evaluate(() => ({
+    error: practiceSnapshotRefreshError,
+    timestamp: practiceLastGoodSnapshot?.generated_at,
+    status: practiceLastGoodSnapshot?.teams[0]
+      .players[0].practice.wednesday.status,
+    staging: NFL_STAGING_PREVIEW
+  }));
+
+  expect(recoveryState).toEqual({
+    error: null,
+    timestamp: newer.generated_at,
+    status: "FP",
+    staging: false
+  });
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("1");
+
+  expect(context.getProductionRequests())
+    .toBe(initialRequests + 2);
+
+  expect(context.getStagingRequests()).toBe(0);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
