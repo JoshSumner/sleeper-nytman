@@ -76,12 +76,101 @@ function samePeriod(first, second) {
   );
 }
 
-function copyEvent(event, fields) {
+function mergeDatedEvidence(previous, current) {
+  const observations = new Map();
+
+  for (const evidence of [previous, current]) {
+    for (const record of evidence?.observations || []) {
+      const digest = record.source_metadata?.html_sha256;
+
+      const key = record.source_url && digest
+        ? JSON.stringify([
+            record.season,
+            record.week,
+            record.season_type,
+            record.team,
+            record.game_id,
+            String(record.player || "").trim().toLowerCase().replace(/\s+/g, " "),
+            record.practice_date,
+            record.source_url,
+            digest,
+            record.position,
+            record.status,
+            record.injury,
+            record.estimated
+          ])
+        : JSON.stringify(["UNIDENTIFIED_EVIDENCE", observations.size]);
+
+      if (!observations.has(key)) {
+        observations.set(key, {
+          ...structuredClone(record),
+          capture_timestamps: [],
+          production_eligible: false
+        });
+      }
+
+      const stored = observations.get(key);
+
+      const timestamps = [
+        ...stored.capture_timestamps,
+        ...(record.capture_timestamps || []),
+        record.captured_at
+      ].filter(value =>
+        typeof value === "string" &&
+        Number.isFinite(Date.parse(value))
+      );
+
+      stored.capture_timestamps = [...new Set(timestamps)]
+        .sort((a, b) => Date.parse(a) - Date.parse(b));
+    }
+  }
+
+  if (!observations.size) return undefined;
+
+  const records = [...observations.values()];
+
+  const timestamps = records
+    .flatMap(record => record.capture_timestamps)
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+
+  const hasPrevious = Boolean(previous?.observations?.length);
+  const hasCurrent = Boolean(current?.observations?.length);
+
   return {
+    observations: records,
+    latest_comparison: hasCurrent && current.latest_comparison
+      ? structuredClone(current.latest_comparison)
+      : null,
+    first_seen_at: timestamps[0] || null,
+    last_seen_at: timestamps[timestamps.length - 1] || null,
+    preservation_status: hasCurrent
+      ? (hasPrevious ? "REFRESHED" : "NEW")
+      : "RETAINED",
+    production_eligible: false
+  };
+}
+
+function copyEvent(event, fields, previousDatedEvidence) {
+  const result = {
     ...structuredClone(event),
     ...fields,
     production_eligible: false
   };
+
+  const retained = fields.preservation_status === "RETAINED";
+
+  const datedEvidence = mergeDatedEvidence(
+    retained ? event.dated_evidence : previousDatedEvidence,
+    retained ? undefined : event.dated_evidence
+  );
+
+  if (datedEvidence) {
+    result.dated_evidence = datedEvidence;
+  } else {
+    delete result.dated_evidence;
+  }
+
+  return result;
 }
 
 function mergeStagingSnapshots(previous, current) {
@@ -199,7 +288,7 @@ function mergeStagingSnapshots(previous, current) {
           estimated: estimatedConflict,
           previously_unresolved: unresolvedConflict
         }
-      }));
+      }, old.dated_evidence));
 
       continue;
     }
@@ -213,7 +302,7 @@ function mergeStagingSnapshots(previous, current) {
         old.first_seen_at ||
         previous.generated_at,
       last_seen_at: current.generated_at
-    }));
+    }, old.dated_evidence));
   }
 
   for (const event of priorEvents.values()) {
@@ -226,7 +315,10 @@ function mergeStagingSnapshots(previous, current) {
       preservation.conflicts++;
     }
 
-    events.push(copyEvent(event, {
+    const retainedEvent = structuredClone(event);
+    delete retainedEvent.dated_evidence;
+
+    events.push(copyEvent(retainedEvent, {
       preservation_status:
         conflicted ? "CONFLICT" : "RETAINED",
       first_seen_at:
@@ -235,7 +327,7 @@ function mergeStagingSnapshots(previous, current) {
       last_seen_at:
         event.last_seen_at ||
         previous.generated_at
-    }));
+    }, event.dated_evidence));
   }
 
   events.sort((first, second) =>
