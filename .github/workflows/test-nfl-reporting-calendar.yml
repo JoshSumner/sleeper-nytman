@@ -106,6 +106,12 @@ jobs:
         run: |
           python -m unittest test_injury_report_extractor -v
 
+      - name: Test dated-list practice report extraction
+        run: |
+          python -m py_compile injury_dated_list_parser.py
+          python -m py_compile test_injury_dated_list_parser.py
+          python -m unittest test_injury_dated_list_parser -v
+
       - name: Check NFL schedule module syntax
         run: |
           python -m py_compile nfl_schedule.py
