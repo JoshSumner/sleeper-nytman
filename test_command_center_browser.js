@@ -1407,6 +1407,60 @@ test("historical roster selection survives practice refresh and NFL week rollove
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("pending practice refresh cannot repopulate a cleared account", async ({ page }) => {
+  let holdResponse = false;
+  let snapshot = stagingSnapshot();
+  const started = deferredResponse();
+  const release = deferredResponse();
+  const diagnostics = await prepare(page, {
+    getStagingSnapshot: () => snapshot,
+    beforeStagingResponse: async () => {
+      if (holdResponse) {
+        started.resolve();
+        await release.promise;
+      }
+    }
+  });
+  const card = await loadDashboard(page, base + "/?injuryPreview=1");
+  await expect(card.locator(".practice-injury")).toContainText("Ankle");
+
+  snapshot = stagingSnapshot();
+  snapshot.generated_at = new Date(Date.parse(fixedDate) + 120000).toISOString();
+  snapshot.events[0].status = "FP";
+  holdResponse = true;
+  await page.clock.setFixedTime(new Date(Date.parse(fixedDate) + 300001));
+
+  try {
+    await page.evaluate(() => {
+      window.pendingRefreshTest = refreshPracticeReports();
+    });
+    await started.promise;
+    expect(await page.evaluate(() => practiceRefreshInProgress)).toBe(true);
+    await page.locator("#sleeperUsername").fill("another-account");
+    await expect(page.locator("#status")).toContainText("Username changed. Load the new account.");
+    await expect(card).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
+
+  const refreshed = await page.evaluate(() => window.pendingRefreshTest);
+  expect(refreshed).toBe(false);
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("#questionableCount")).toHaveText("--");
+  const accountState = await page.evaluate(() => ({
+    username: loadedUsername,
+    refreshInProgress: practiceRefreshInProgress,
+    leagueCount: leagueData.length
+  }));
+  expect(accountState).toEqual({
+    username: "",
+    refreshInProgress: false,
+    leagueCount: 0
+  });
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
