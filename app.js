@@ -5179,7 +5179,7 @@ function getStagingPracticeSnapshot() {
       }
 
       const previous =
-        stagingPracticeSnapshotMatchesCurrentPeriod(
+     stagingSnapshotMatchesCurrentPeriod(
           stagingPracticeLastGoodSnapshot
         )
           ? stagingPracticeLastGoodSnapshot
