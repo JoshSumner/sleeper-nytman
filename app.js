@@ -5388,11 +5388,6 @@ function renderPracticeCard(container, player, leagues) {
 
   // Development-only dynamic practice preview.
   if (NFL_STAGING_PREVIEW) {
-      notice.textContent =
-        "STAGING · UNVERIFIED DATA";
-
-  // Development-only dynamic practice preview.
-  if (NFL_STAGING_PREVIEW) {
     notice.textContent =
       "STAGING · UNVERIFIED DATA";
 
