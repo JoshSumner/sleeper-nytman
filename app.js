@@ -5400,10 +5400,23 @@ function renderPracticeCard(container, player, leagues) {
 
   trendElement.style.color = "#a0a7b5";
 
+  const reportDetails = document.createElement("details");
+  reportDetails.className = "practice-source-details";
+
+  append(
+    reportDetails, "summary",
+    "Report details"
+  );
+
   const explanationElement = append(
-    card, "p",
+    reportDetails, "p",
     "Checking the official injury snapshot.",
     "practice-explanation"
+  );
+
+  const reportMetadata = append(
+    reportDetails, "div", "",
+    "practice-report-metadata"
   );
 
   append(
@@ -5487,6 +5500,57 @@ function renderPracticeCard(container, player, leagues) {
     "practice-footer"
   );
 
+
+  card.appendChild(reportDetails);
+
+  append(
+    reportDetails, "strong",
+    "Data sources"
+  );
+
+  append(
+    reportDetails, "p",
+    "Sleeper — current injury designation and starting lineups."
+  );
+
+  append(
+    reportDetails, "p",
+    "ESPN — NFL matchup and kickoff information."
+  );
+
+  append(
+    reportDetails, "p",
+    NFL_STAGING_PREVIEW
+      ? "NFL staging snapshot — reporting calendar and collected practice observations. Not approved for production."
+      : "NFL injury snapshot — practice participation information, subject to reporting-period validation."
+  );
+
+  append(
+    reportDetails, "strong",
+    "Participation definitions"
+  );
+
+  for (const definition of [
+    "DNP — Did not participate.",
+    "Limited — Limited participation.",
+    "Full — Full participation.",
+    "Estimated — Estimated practice participation.",
+    "Upcoming — Expected reporting deadline has not passed.",
+    "Awaiting Report — Expected reporting deadline has passed without a collected report.",
+    "Unverified — Collected information has not been approved for production.",
+    "Conflict — Conflicting information requires resolution."
+  ]) {
+    append(
+      reportDetails, "div",
+      definition
+    );
+  }
+
+  append(
+    reportDetails, "p",
+    "*Place is estimated from record and points scored."
+  );
+   
   // Development-only dynamic practice preview.
   if (NFL_STAGING_PREVIEW) {
     notice.textContent =
@@ -5693,6 +5757,82 @@ function renderPracticeCard(container, player, leagues) {
         "schedule. Collected participation is " +
         "unverified and is not used for lineup decisions.";
 
+      reportMetadata.replaceChildren();
+
+      append(
+        reportMetadata, "strong",
+        "Reporting information"
+      );
+
+      for (const day of result.days) {
+        const reportRow = append(
+          reportMetadata, "div", "",
+          "practice-report-detail"
+        );
+
+        append(
+          reportRow, "strong",
+          `${day.date} · ${day.candidate_label || day.label}`
+        );
+
+        if (day.status === "UNVERIFIED") {
+          append(
+            reportRow, "div",
+            "Participation: Unverified"
+          );
+        }
+
+        const deadline = Date.parse(
+          day.expected_by || ""
+        );
+
+        if (Number.isFinite(deadline)) {
+          append(
+            reportRow, "div",
+            "Expected by: " +
+              new Date(deadline).toLocaleString(
+                "en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                  timeZoneName: "short"
+                }
+              )
+          );
+        }
+
+        if (day.verification_status) {
+          append(
+            reportRow, "div",
+            "Verification: " +
+              day.verification_status.replace(/_/g, " ")
+          );
+        }
+
+        if (day.preservation_status === "RETAINED") {
+          append(
+            reportRow, "div",
+            "Previously collected observation retained."
+          );
+        }
+
+        if (day.estimated === true) {
+          append(
+            reportRow, "div",
+            "Participation was reported as estimated."
+          );
+        }
+      }
+
+      if (result.additional_candidates?.length) {
+        append(
+          reportMetadata, "p",
+          "Additional unverified reporting dates: " +
+            result.additional_candidates.join(", ")
+        );
+      }
+       
       const generated = new Date(
         data.generated_at
       );
