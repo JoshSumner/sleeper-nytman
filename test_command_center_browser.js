@@ -163,6 +163,7 @@ async function prepare(page, options = {}) {
       });
     }
 
+    if (url.hostname === "api.sleeper.app") {
       if (path === "/v1/state/nfl") {
         return json({
           season: "2026",
