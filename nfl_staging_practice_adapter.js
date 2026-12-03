@@ -17,7 +17,98 @@
     LP: 1,
     FP: 2
   };
+  function resolveStagingInjury(events, period, now) {
+    const eligible = events.filter(event =>
+      event.calendar_status === "EXPECTED_DATE" &&
+      typeof event.practice_date === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(event.practice_date) &&
+      Date.parse(event.practice_date + "T00:00:00Z") <=
+        new Date(now).getTime()
+    );
 
+    if (!eligible.length) {
+      return {
+        injury: null,
+        injury_status: "UNAVAILABLE",
+        injury_date: null
+      };
+    }
+
+    const latestDate = eligible
+      .map(event => event.practice_date)
+      .sort()
+      .at(-1);
+
+    const latest = eligible.filter(
+      event => event.practice_date === latestDate
+    );
+
+    const conflict = latest.some(event =>
+      event.preservation_status === "CONFLICT" ||
+      event.participation_agrees === false ||
+      event.verification_status === "CONFLICT" ||
+      event.diagnostic_class === "POSITION_CONFLICT"
+    );
+
+    if (conflict || latest.length !== 1) {
+      return {
+        injury: null,
+        injury_status: "CONFLICT",
+        injury_date: latestDate
+      };
+    }
+
+    const event = latest[0];
+
+    const observations = (
+      event.observations || []
+    ).filter(observation =>
+      observation.season === period.season &&
+      observation.week === period.week &&
+      observation.season_type === period.season_type &&
+      observation.team === event.team &&
+      String(observation.game_id) ===
+        String(event.game_id) &&
+      observation.practice_date === latestDate
+    );
+
+    const descriptions = new Map();
+
+    for (const observation of observations) {
+      const injury = String(
+        observation.injury || ""
+      ).trim().replace(/\s+/g, " ");
+
+      if (
+        !injury ||
+        /^(unknown|unspecified|not specified|n\/a|none|-|—)$/i
+          .test(injury)
+      ) {
+        continue;
+      }
+
+      descriptions.set(
+        injury.toLowerCase(),
+        injury
+      );
+    }
+
+    if (descriptions.size !== 1) {
+      return {
+        injury: null,
+        injury_status: descriptions.size > 1
+          ? "CONFLICT"
+          : "UNAVAILABLE",
+        injury_date: latestDate
+      };
+    }
+
+    return {
+      injury: descriptions.values().next().value,
+      injury_status: "UNVERIFIED",
+      injury_date: latestDate
+    };
+  }
   function buildStagingPracticeCard(
     player,
     snapshot,
