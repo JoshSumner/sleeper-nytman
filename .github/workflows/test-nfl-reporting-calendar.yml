@@ -9,6 +9,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: nfl-reporting-calendar-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test-reporting-calendar:
