@@ -80,6 +80,18 @@ jobs:
         run: |
           python -m unittest test_nfl_injury_source_retrieval -v
 
+      - name: Check generalized NFL parser syntax
+        run: |
+          python -m py_compile nfl_team_identity.py
+          python -m py_compile injury_daily_parser.py
+          python -m py_compile injury_list_parser.py
+          python -m py_compile injury_numbered_parser.py
+          python -m py_compile test_nfl_team_identity.py
+
+      - name: Test generalized NFL team identities and parsers
+        run: |
+          python -m unittest test_nfl_team_identity -v
+
       - name: Diagnose live NFL injury source retrieval
         timeout-minutes: 30
         run: |
