@@ -5391,28 +5391,13 @@ function renderPracticeCard(container, player, leagues) {
       notice.textContent =
         "STAGING · UNVERIFIED DATA";
 
-      if (
-        result.injury &&
-        result.injury_status === "UNVERIFIED"
-      ) {
-        injuryElement.textContent = result.injury;
-
-        append(
-          injuryElement,
-          "small",
-          "Unverified",
-          "practice-day-verification"
-        );
-      } else {
-        injuryElement.textContent =
-          result.injury_status === "CONFLICT"
-            ? "Injury details conflict"
-            : "Injury not reported";
-      }
+  // Development-only dynamic practice preview.
+  if (NFL_STAGING_PREVIEW) {
+    notice.textContent =
+      "STAGING · UNVERIFIED DATA";
 
     injuryElement.textContent =
-      "Current injury details unverified";
-
+      "Checking injury details...";
     daysContainer.replaceChildren();
 
     trendElement.textContent =
@@ -5471,7 +5456,26 @@ function renderPracticeCard(container, player, leagues) {
       }
 
       notice.textContent =
-        "DEVELOPMENT PREVIEW · UNVERIFIED DATA";
+        "STAGING · UNVERIFIED DATA";
+
+      if (
+        result.injury &&
+        result.injury_status === "UNVERIFIED"
+      ) {
+        injuryElement.textContent = result.injury;
+
+        append(
+          injuryElement,
+          "small",
+          "Unverified",
+          "practice-day-verification"
+        );
+      } else {
+        injuryElement.textContent =
+          result.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+      }
 
       const stagingStyles = {
         UPCOMING: "practice-upcoming",
