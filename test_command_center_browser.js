@@ -375,6 +375,14 @@ test("staging mode renders injury and practice details", async ({ page }) => {
   ).toHaveCount(3);
 
   await expect(
+    card.locator(".practice-day-label")
+  ).toHaveText([
+    "Wed · Dec 2",
+    "Thu · Dec 3",
+    "Fri · Dec 4"
+  ]);
+
+  await expect(
     card.locator(".practice-day").first()
   ).toContainText("Limited");
 
