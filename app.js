@@ -5132,6 +5132,15 @@ function getPracticeSnapshot() {
 
 const PRACTICE_CARD_PREVIEW = true;
 
+// Dynamic injury reporting — local development only.
+const NFL_STAGING_PREVIEW =
+  ["localhost", "127.0.0.1", "[::1]"].includes(
+    window.location.hostname
+  ) &&
+  new URLSearchParams(
+    window.location.search
+  ).get("injuryPreview") === "1";
+
 
 function renderPracticeCard(container, player, leagues) {
   const card = append(
