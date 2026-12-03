@@ -532,7 +532,10 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     .toContainText("ESPN");
 
   await expect(reportDetails)
-    .toContainText("NFL staging snapshot");
+    .toContainText("NFL practice reports");
+
+  await expect(reportDetails)
+    .toContainText("Beta information has not completed automated verification.");
 
   await expect(
     reportDetails.locator(".practice-report-detail")
