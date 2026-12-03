@@ -1,6 +1,51 @@
 const fs = require("node:fs");
 const { matchInjuryPlayer } = require("./nfl_injury_matching.js");
+function datedEventKey(record) {
+  return JSON.stringify([record.team, record.game_id,
+    String(record.player || "").trim().toLowerCase().replace(/\s+/g, " "),
+    record.practice_date]);
+}
 
+function attachDatedEvidence(events, evidence, period) {
+  const index = new Map();
+  for (const event of events) {
+    const key = datedEventKey(event);
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(event);
+  }
+  const groups = new Map();
+  for (const association of evidence.dated_associations || []) {
+    if (association.association_status !== "MATCHED" ||
+        association.matching_event_count !== 1) continue;
+    const candidate = association.candidate;
+    if (!candidate || candidate.season !== period.season ||
+        candidate.week !== period.week || candidate.season_type !== period.season_type ||
+        candidate.production_eligible !== false || candidate.article_supported !== false ||
+        candidate.verification_status !== "UNVERIFIED_PERIOD" ||
+        datedEventKey(candidate) !== datedEventKey(association)) continue;
+    const key = datedEventKey(candidate);
+    if (index.get(key)?.length !== 1) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(structuredClone(candidate));
+  }
+  for (const [key, observations] of groups) {
+    const comparisons = (evidence.dated_comparisons || []).filter(item =>
+      datedEventKey(item) === key && item.production_eligible === false);
+    const comparison = comparisons.length === 1 &&
+      comparisons[0].dated_candidate_count === observations.length ? comparisons[0] : null;
+    const timestamps = observations.flatMap(o =>
+      [o.captured_at, ...(o.capture_timestamps || [])]).filter(t =>
+        typeof t === "string" && Number.isFinite(Date.parse(t)))
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+    index.get(key)[0].dated_evidence = {
+      observations,
+      latest_comparison: comparison ? structuredClone(comparison) : null,
+      first_seen_at: timestamps[0] || null,
+      last_seen_at: timestamps[timestamps.length - 1] || null,
+      production_eligible: false
+    };
+  }
+}
 function buildStaging(evidence, roster, period) {
   if (!Number.isInteger(period.season) || !Number.isInteger(period.week) ||
       !["REG", "POST", "PRE"].includes(period.season_type)) {
@@ -37,6 +82,7 @@ function buildStaging(evidence, roster, period) {
       candidate_ids: candidates.map(p => p.id),
       production_eligible: false };
   });
+  attachDatedEvidence(events, evidence, period);
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
   return { ...period, generated_at: new Date().toISOString(),
