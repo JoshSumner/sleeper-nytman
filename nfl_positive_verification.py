@@ -325,6 +325,249 @@ def evaluate_article_reporting_week(metadata, expected_context):
         )
 
     return result
+def evaluate_article_matchup(metadata, entry, schedule, directory):
+    """Evaluate explicit matchup evidence without granting production use."""
+    from nfl_team_identity import TEAM_ALIASES
+
+    result = {
+        'gate': 'MATCHUP',
+        'outcome': 'MISSING',
+        'expected_teams': [],
+        'source_team': None,
+        'expected_opponent': None,
+        'headline_opponents': [],
+        'description_opponents': [],
+        'evidence': [],
+        'reason_codes': [],
+    }
+
+    if not all(isinstance(value, dict) for value in (
+        entry, schedule, directory
+    )):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_MATCHUP_CONTEXT')
+        return result
+
+    teams = entry.get('teams')
+    game_id = entry.get('game_id')
+    calendar = schedule.get('teams')
+
+    if (
+        not isinstance(teams, list)
+        or len(teams) != 2
+        or not all(isinstance(team, str) for team in teams)
+        or len(set(teams)) != 2
+        or not game_id
+        or not isinstance(calendar, dict)
+    ):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_EXPECTED_MATCHUP')
+        return result
+
+    result['expected_teams'] = sorted(teams)
+
+    if any(team not in directory for team in teams):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('UNKNOWN_EXPECTED_TEAM')
+        return result
+
+    if any(
+        not isinstance(calendar.get(team), dict)
+        or calendar[team].get('game_id') != game_id
+        for team in teams
+    ):
+        result['outcome'] = 'CONFLICT'
+        result['reason_codes'].append('SCHEDULE_MATCHUP_CONFLICT')
+        return result
+
+    url = entry.get('final_url')
+
+    if not isinstance(url, str) or not url.strip():
+        result['reason_codes'].append('SOURCE_URL_MISSING')
+        return result
+
+    try:
+        parsed = urlsplit(url)
+
+        if (
+            parsed.scheme != 'https'
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port is not None
+        ):
+            result['outcome'] = 'CONFLICT'
+            result['reason_codes'].append('INVALID_MATCHUP_SOURCE_URL')
+            return result
+
+        source_teams = [
+            team for team in teams
+            if parsed.hostname
+            == urlsplit(directory[team]['domain']).hostname
+        ]
+
+    except (KeyError, ValueError, TypeError, AttributeError):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('INVALID_TEAM_SOURCE_DIRECTORY')
+        return result
+
+    if not source_teams:
+        result['outcome'] = 'CONFLICT'
+        result['reason_codes'].append('SOURCE_TEAM_CONFLICT')
+        return result
+
+    if len(source_teams) != 1:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('AMBIGUOUS_SOURCE_TEAM')
+        return result
+
+    source_team = source_teams[0]
+    opponent = next(team for team in teams if team != source_team)
+
+    result['source_team'] = source_team
+    result['expected_opponent'] = opponent
+
+    if not isinstance(metadata, dict):
+        result['reason_codes'].append('ARTICLE_METADATA_MISSING')
+        return result
+
+    metadata_status = metadata.get('article_metadata_status')
+
+    if metadata_status == 'AMBIGUOUS':
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('ARTICLE_METADATA_AMBIGUOUS')
+        return result
+
+    if metadata_status != 'MATCHED':
+        result['reason_codes'].append('ARTICLE_METADATA_UNVERIFIED')
+        return result
+
+    names_to_codes = {
+        norm(item['name']): code
+        for code, item in directory.items()
+        if isinstance(item, dict)
+        and isinstance(item.get('name'), str)
+        and item['name'].strip()
+    }
+
+    aliases = {
+        norm(label): names_to_codes[norm(name)]
+        for label, name in TEAM_ALIASES.items()
+        if norm(name) in names_to_codes
+    }
+
+    cities = defaultdict(set)
+
+    for name, code in names_to_codes.items():
+        city = name.rsplit(' ', 1)[0]
+        cities[city].add(code)
+
+    ambiguous_labels = set()
+
+    for city, codes in cities.items():
+        if len(codes) == 1:
+            aliases.setdefault(city, next(iter(codes)))
+        else:
+            ambiguous_labels.add(city)
+
+    labels = sorted(
+        set(aliases) | ambiguous_labels,
+        key=lambda label: (-len(label), label)
+    )
+
+    if not labels:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('TEAM_ALIASES_UNAVAILABLE')
+        return result
+
+    label_pattern = '|'.join(
+        re.escape(label) for label in labels
+    )
+
+    headline_pattern = (
+        r'\b(?:vs\.?|versus|against|at)\s+'
+        r'(?:the\s+)?(' + label_pattern + r')\b'
+    )
+
+    description_pattern = (
+        r'\b(?:matchup|game|contest)\s+'
+        r'(?:with|against|versus|vs\.?|at)\s+'
+        r'(?:the\s+)?(' + label_pattern + r')\b'
+    )
+
+    def extract_opponents(text, pattern, source):
+        found = set()
+        ambiguous = set()
+
+        if not isinstance(text, str):
+            return found, ambiguous
+
+        for match in re.finditer(pattern, norm(text)):
+            label = match.group(1)
+
+            if label in ambiguous_labels:
+                ambiguous.add(label)
+                continue
+
+            found.add(aliases[label])
+
+        if found or ambiguous:
+            result['evidence'].append({
+                'source': source,
+                'text': text,
+                'teams': sorted(found),
+                'ambiguous_labels': sorted(ambiguous),
+            })
+
+        return found, ambiguous
+
+    headline_teams, headline_ambiguity = extract_opponents(
+        metadata.get('article_headline'),
+        headline_pattern,
+        'ARTICLE_HEADLINE'
+    )
+
+    description_teams, description_ambiguity = extract_opponents(
+        metadata.get('article_description'),
+        description_pattern,
+        'ARTICLE_DESCRIPTION'
+    )
+
+    result['headline_opponents'] = sorted(headline_teams)
+    result['description_opponents'] = sorted(description_teams)
+
+    if headline_ambiguity or len(headline_teams) > 1:
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('AMBIGUOUS_HEADLINE_MATCHUP')
+
+    elif headline_teams and headline_teams != {opponent}:
+        result['outcome'] = 'CONFLICT'
+        result['reason_codes'].append('HEADLINE_OPPONENT_CONFLICT')
+
+    elif (
+        description_ambiguity
+        or len(description_teams) > 1
+        or (
+            description_teams
+            and description_teams != {opponent}
+        )
+    ):
+        result['outcome'] = 'REVIEW'
+        result['reason_codes'].append('DESCRIPTION_MATCHUP_CONFLICT')
+
+    elif headline_teams == {opponent}:
+        result['outcome'] = 'PASS'
+        result['reason_codes'].append('HEADLINE_MATCHUP_MATCH')
+
+    elif description_teams == {opponent}:
+        result['reason_codes'].append(
+            'DESCRIPTION_MATCHUP_WITHOUT_HEADLINE_CONFIRMATION'
+        )
+
+    else:
+        result['reason_codes'].append('MATCHUP_EVIDENCE_MISSING')
+
+    return result
+
 def dated_article_metadata(html, soup, article, source_url):
     """Preserve article metadata without treating it as verified evidence."""
     title = article.select_one('h1.nfl-c-article__title')
