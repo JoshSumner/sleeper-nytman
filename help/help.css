@@ -318,7 +318,102 @@ body {
   text-align: center;
 }
 
+
+/* Related feature navigation */
+
+.help-related-nav {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.help-related-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color .15s ease,
+    background .15s ease;
+}
+
+.help-related-link:hover {
+  border-color: var(--purple);
+  background: rgba(169,155,255,.05);
+}
+
+.help-related-icon {
+  flex-shrink: 0;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.help-related-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.help-related-title {
+  display: block;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.help-related-description {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.help-related-arrow {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 22px;
+}
+
+.help-related-return {
+  display: inline-block;
+  color: var(--blue);
+  font-size: 13px;
+  text-decoration: none;
+  margin-top: 16px;
+}
+
+.help-related-return:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .help-related-link {
+    padding: 11px;
+    gap: 9px;
+  }
+
+  .help-related-title {
+    font-size: 13px;
+  }
+
+  .help-related-icon {
+    font-size: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-related-link {
+    transition: none;
+  }
+}
+
 /* Accessibility */
+
 
 a:focus-visible {
   outline: 2px solid var(--purple);
