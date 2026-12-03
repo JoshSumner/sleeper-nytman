@@ -111,6 +111,15 @@ jobs:
         run: |
           python -m unittest test_nfl_report_evidence_validation -v
 
+      - name: Check positive NFL verification syntax
+        run: |
+          python -m py_compile nfl_positive_verification.py
+          python -m py_compile test_nfl_positive_verification.py
+
+      - name: Test positive NFL report verification
+        run: |
+          python -m unittest test_nfl_positive_verification -v
+
       - name: Diagnose live NFL injury source retrieval
         timeout-minutes: 30
         run: |
