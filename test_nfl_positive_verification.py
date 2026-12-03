@@ -1683,6 +1683,308 @@ class TestReportingPeriodAssessment(unittest.TestCase):
                 self.assertEqual(context, original_context)
                 self.assertEqual(gates, original_gates)
 
+class TestArticleSourceGates(unittest.TestCase):
+
+    def setUp(self):
+        self.url = 'https://www.azcardinals.com/news/test-injury-report'
+        self.headline = 'Injury Report: Week 13 vs Eagles'
+        self.directory = {
+            'ARI': {
+                'domain': 'https://www.azcardinals.com',
+            },
+            'PHI': {
+                'domain': 'https://www.philadelphiaeagles.com',
+            },
+        }
+
+    def metadata(self):
+        return {
+            '@type': 'NewsArticle',
+            'url': self.url,
+            'headline': self.headline,
+            'datePublished': '2026-12-02T23:32:00Z',
+            'description': 'Week 13 matchup with the Eagles',
+        }
+
+    def make_html(self, metadata_count=1):
+        import json
+
+        scripts = ''.join(
+            '<script type="application/ld+json">'
+            + json.dumps(self.metadata())
+            + '</script>'
+            for _ in range(metadata_count)
+        )
+
+        return (
+            '<html><head>'
+            + scripts
+            + '</head><body>'
+            + '<article class="nfl-c-article">'
+            + '<h1 class="nfl-c-article__title">'
+            + self.headline
+            + '</h1>'
+            + '<p>Wednesday, December 2</p>'
+            + '</article></body></html>'
+        )
+
+    def entry(self, html, **changes):
+        import hashlib
+
+        entry = {
+            'source_type': 'NEWS_ARTICLE',
+            'teams': ['ARI', 'PHI'],
+            'final_url': self.url,
+            'sha256': hashlib.sha256(
+                html.encode('utf-8')
+            ).hexdigest(),
+        }
+        entry.update(changes)
+        return entry
+
+    def evaluate(self, html, entry):
+        from nfl_positive_verification import (
+            evaluate_article_source_gates,
+        )
+
+        return evaluate_article_source_gates(
+            html,
+            entry,
+            self.directory
+        )
+
+    def test_approved_article_and_matching_digest(self):
+        html = self.make_html()
+        result = self.evaluate(html, self.entry(html))
+
+        self.assertEqual(result, {
+            'SOURCE_PROVENANCE': 'PASS',
+            'CAPTURE_INTEGRITY': 'PASS',
+        })
+
+    def test_changed_html_content_rejected(self):
+        html = self.make_html()
+        entry = self.entry(html)
+
+        changed = html.replace(
+            'Wednesday, December 2',
+            'Thursday, December 3'
+        )
+
+        result = self.evaluate(changed, entry)
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'PASS'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'CONFLICT'
+        )
+
+    def test_missing_digest_remains_unverified(self):
+        html = self.make_html()
+        entry = self.entry(html)
+        del entry['sha256']
+
+        result = self.evaluate(html, entry)
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'PASS'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'MISSING'
+        )
+
+    def test_malformed_digest_requires_review(self):
+        html = self.make_html()
+
+        for digest in (
+            '',
+            'invalid',
+            'a' * 63,
+            'g' * 64,
+            123,
+            [],
+            {},
+        ):
+            with self.subTest(digest=digest):
+                result = self.evaluate(
+                    html,
+                    self.entry(html, sha256=digest)
+                )
+
+                self.assertEqual(
+                    result['SOURCE_PROVENANCE'],
+                    'PASS'
+                )
+                self.assertEqual(
+                    result['CAPTURE_INTEGRITY'],
+                    'REVIEW'
+                )
+
+    def test_unapproved_source_domain_rejected(self):
+        for url in (
+            'https://example.com/news/test',
+            'https://www.azcardinals.com.example.com/news/test',
+            'https://fake-azcardinals.com/news/test',
+        ):
+            with self.subTest(url=url):
+                self.url = url
+                html = self.make_html()
+
+                result = self.evaluate(
+                    html,
+                    self.entry(html)
+                )
+
+                self.assertEqual(
+                    result['SOURCE_PROVENANCE'],
+                    'CONFLICT'
+                )
+                self.assertEqual(
+                    result['CAPTURE_INTEGRITY'],
+                    'PASS'
+                )
+
+    def test_insecure_http_source_rejected(self):
+        self.url = self.url.replace('https://', 'http://')
+        html = self.make_html()
+
+        result = self.evaluate(html, self.entry(html))
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'CONFLICT'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'PASS'
+        )
+
+    def test_embedded_url_credentials_rejected(self):
+        for credentials in (
+            'username@',
+            'username:password@',
+        ):
+            with self.subTest(credentials=credentials):
+                self.url = (
+                    'https://'
+                    + credentials
+                    + 'www.azcardinals.com/news/test'
+                )
+                html = self.make_html()
+
+                result = self.evaluate(
+                    html,
+                    self.entry(html)
+                )
+
+                self.assertEqual(
+                    result['SOURCE_PROVENANCE'],
+                    'CONFLICT'
+                )
+                self.assertEqual(
+                    result['CAPTURE_INTEGRITY'],
+                    'PASS'
+                )
+
+    def test_explicit_url_port_rejected(self):
+        for port in (443, 8443):
+            with self.subTest(port=port):
+                self.url = (
+                    f'https://www.azcardinals.com:{port}'
+                    '/news/test'
+                )
+                html = self.make_html()
+
+                result = self.evaluate(
+                    html,
+                    self.entry(html)
+                )
+
+                self.assertEqual(
+                    result['SOURCE_PROVENANCE'],
+                    'CONFLICT'
+                )
+                self.assertEqual(
+                    result['CAPTURE_INTEGRITY'],
+                    'PASS'
+                )
+
+    def test_incorrect_source_type_rejected(self):
+        html = self.make_html()
+
+        result = self.evaluate(
+            html,
+            self.entry(
+                html,
+                source_type='INJURY_TABLE'
+            )
+        )
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'CONFLICT'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'PASS'
+        )
+
+    def test_missing_article_metadata_remains_unverified(self):
+        html = self.make_html(metadata_count=0)
+
+        result = self.evaluate(html, self.entry(html))
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'MISSING'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'PASS'
+        )
+
+    def test_ambiguous_article_metadata_requires_review(self):
+        html = self.make_html(metadata_count=2)
+
+        result = self.evaluate(html, self.entry(html))
+
+        self.assertEqual(
+            result['SOURCE_PROVENANCE'],
+            'REVIEW'
+        )
+        self.assertEqual(
+            result['CAPTURE_INTEGRITY'],
+            'PASS'
+        )
+
+    def test_source_and_integrity_evaluated_independently(self):
+        from copy import deepcopy
+
+        self.url = 'https://example.com/news/test'
+        html = self.make_html()
+        entry = self.entry(html, sha256='0' * 64)
+
+        original_entry = deepcopy(entry)
+        original_directory = deepcopy(self.directory)
+
+        result = self.evaluate(html, entry)
+
+        self.assertEqual(result, {
+            'SOURCE_PROVENANCE': 'CONFLICT',
+            'CAPTURE_INTEGRITY': 'CONFLICT',
+        })
+
+        self.assertEqual(entry, original_entry)
+        self.assertEqual(
+            self.directory,
+            original_directory
+        )
+
 if __name__ == '__main__':
     unittest.main()
 
