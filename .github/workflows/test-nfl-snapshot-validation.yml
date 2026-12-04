@@ -58,3 +58,9 @@ jobs:
           node --check nfl_staging_publication_changes.js
           node --check test_nfl_staging_publication_changes.js
           node --test test_nfl_staging_publication_changes.js
+
+      - name: Test NFL snapshot command-line utilities
+        run: |
+          node --check evaluate_nfl_staging_publication.js
+          node --check test_nfl_staging_publication_cli.js
+          node --test test_nfl_staging_publication_cli.js
