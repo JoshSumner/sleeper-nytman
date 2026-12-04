@@ -52,3 +52,9 @@ jobs:
       - name: Test NFL snapshot publication coverage
         run: |
           node --test test_nfl_staging_publication_coverage.js
+
+      - name: Test NFL snapshot meaningful changes
+        run: |
+          node --check nfl_staging_publication_changes.js
+          node --check test_nfl_staging_publication_changes.js
+          node --test test_nfl_staging_publication_changes.js
