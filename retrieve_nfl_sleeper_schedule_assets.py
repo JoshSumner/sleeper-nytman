@@ -20,7 +20,10 @@ WORKFLOW_NAME = "test-nfl-reporting-calendar.yml"
 
 ARTIFACT_NAME = "nfl-sleeper-schedule-assets"
 
-ALLOWED_BRANCH = "injury-report-testing"
+ALLOWED_BRANCHES = frozenset({
+    "injury-report-testing",
+    "main"
+})
 
 REQUEST_TIMEOUT = 60
 
@@ -100,9 +103,9 @@ def find_previous_successful_run(
 
     validate_repository(repository)
 
-    if branch != ALLOWED_BRANCH:
+    if branch not in ALLOWED_BRANCHES:
         raise ScheduleAssetRetrievalError(
-            "Schedule recovery is restricted to the development branch"
+            "Schedule recovery is restricted to authorized branches"
         )
 
     if (
