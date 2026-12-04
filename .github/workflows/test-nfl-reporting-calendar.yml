@@ -263,14 +263,14 @@ jobs:
         run: |
           python -m py_compile retrieve_nfl_sleeper_schedule_assets.py
           python -u retrieve_nfl_sleeper_schedule_assets.py \
-            --output-directory previous-schedule-data
+            --output-directory nfl-schedule-data
 
       - name: Upload recovered Sleeper schedule assets
         if: github.ref == 'refs/heads/injury-report-testing'
         uses: actions/upload-artifact@v4
         with:
           name: nfl-sleeper-recovered-schedule-assets
-          path: previous-schedule-data/
+          path: nfl-schedule-data/
           if-no-files-found: error
           retention-days: 7
 
