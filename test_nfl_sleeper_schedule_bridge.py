@@ -1107,7 +1107,7 @@ class ConsistencyRetryTests(unittest.TestCase):
         )
 
         sleep_patcher = patch(
-            "nfl_sleeper_schedule_bridge.time.sleep"
+            "nfl_sleeper_schedule_bridge.consistency_sleep"
         )
 
         self.fetch = fetch_patcher.start()
@@ -1567,7 +1567,7 @@ class ReportingPeriodIntegrationTests(unittest.TestCase):
         )
 
         sleep_patcher = patch(
-            "nfl_sleeper_schedule_bridge.time.sleep"
+            "nfl_sleeper_schedule_bridge.consistency_sleep"
         )
 
         self.fetch = fetch_patcher.start()
