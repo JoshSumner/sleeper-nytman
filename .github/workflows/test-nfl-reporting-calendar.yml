@@ -255,6 +255,24 @@ jobs:
           )
           PY
 
+      - name: Collect live shared Sleeper NFL schedule
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        run: |
+          python -m py_compile collect_nfl_sleeper_schedule.py
+          python -u collect_nfl_sleeper_schedule.py \
+            --previous-snapshot previous-staging/nfl_injuries_staging.json \
+            --output sleeper-schedule/nfl_schedule_collection.json
+
+      - name: Upload validated Sleeper schedule collection
+        if: github.ref == 'refs/heads/injury-report-testing'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-collection
+          path: sleeper-schedule/nfl_schedule_collection.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Diagnose live NFL reporting calendar
         run: |
           python nfl_schedule.py
