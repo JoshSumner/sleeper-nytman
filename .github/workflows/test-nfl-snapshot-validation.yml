@@ -124,3 +124,9 @@ jobs:
           python3 -m py_compile persist_nfl_sleeper_schedule.py
           python3 -m py_compile test_persist_nfl_sleeper_schedule.py
           python3 -m unittest -v test_persist_nfl_sleeper_schedule
+
+      - name: Test Sleeper NFL schedule asset recovery
+        run: |
+          python3 -m py_compile retrieve_nfl_sleeper_schedule_assets.py
+          python3 -m py_compile test_retrieve_nfl_sleeper_schedule_assets.py
+          python3 -m unittest -v test_retrieve_nfl_sleeper_schedule_assets
