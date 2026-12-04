@@ -179,22 +179,61 @@ class ScheduleAssetRetrievalTests(unittest.TestCase):
                         repository
                     )
 
-    def test_rejects_non_development_branch(self):
+    def test_rejects_unauthorized_branch(self):
         with patch.object(
             retrieval,
             "github_api"
         ) as api:
             with self.assertRaisesRegex(
                 retrieval.ScheduleAssetRetrievalError,
-                "restricted to the development branch"
+                "restricted to authorized branches"
+            ):
+                retrieval.find_previous_successful_run(
+                    REPOSITORY,
+                    CURRENT_RUN,
+                    "feature-test"
+                )
+
+        api.assert_not_called()
+
+    def test_selects_production_run_without_cross_branch_recovery(self):
+        production = {
+            **self.run,
+            "id": 101,
+            "head_branch": "main"
+        }
+
+        with patch.object(
+            retrieval,
+            "github_api",
+            return_value={"workflow_runs": [self.run, production]}
+        ) as api:
+            self.assertEqual(
+                retrieval.find_previous_successful_run(
+                    REPOSITORY,
+                    CURRENT_RUN,
+                    "main"
+                ),
+                101
+            )
+
+        self.assertIn("?branch=main&", api.call_args.args[0])
+
+    def test_rejects_testing_history_for_production(self):
+        with patch.object(
+            retrieval,
+            "github_api",
+            return_value={"workflow_runs": [self.run]}
+        ):
+            with self.assertRaisesRegex(
+                retrieval.ScheduleAssetRetrievalError,
+                "No previous successful schedule workflow found"
             ):
                 retrieval.find_previous_successful_run(
                     REPOSITORY,
                     CURRENT_RUN,
                     "main"
                 )
-
-        api.assert_not_called()
 
     def test_selects_previous_successful_run(self):
         self.assertEqual(
