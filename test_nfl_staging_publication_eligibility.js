@@ -41,11 +41,14 @@ function snapshot(
 }
 
 function publishedSnapshot() {
-  return snapshot(
+  const published = snapshot(
     "2026-12-04T01:43:00.000Z"
   );
-}
 
+  published.events[0].status = "DNP";
+
+  return published;
+}
 function evaluationOptions(changes = {}) {
   return {
     expectedPeriod: {
@@ -715,6 +718,216 @@ test("publication eligibility does not evaluate coverage after foundational fail
     false
   );
 });
+
+test("publication eligibility skips timestamp-only snapshot updates", () => {
+  const published = publishedSnapshot();
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "SKIP",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("publication eligibility skips operational metadata-only changes", () => {
+  const published = publishedSnapshot();
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  candidate.schedule_generated_at =
+    "2026-12-04T03:00:00.000Z";
+
+  candidate.identity_counts = {
+    MATCHED: 1
+  };
+
+  candidate.preservation = {
+    refreshed_events: 1
+  };
+
+  candidate.events[0].last_seen_at =
+    "2026-12-04T04:00:00.000Z";
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "SKIP",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("publication eligibility skips event ordering-only changes", () => {
+  const published = publishedSnapshot();
+
+  published.events.push({
+    ...published.events[0],
+    practice_date: "2026-12-02"
+  });
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  candidate.events.reverse();
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "SKIP",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("publication eligibility continues validation for meaningful participation changes", () => {
+  assert.deepEqual(evaluate(), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("publication eligibility continues validation for new injury descriptions", () => {
+  const published = publishedSnapshot();
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  candidate.events[0].observations = [
+    {
+      status: "DNP",
+      injury: "Ankle"
+    }
+  ];
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "CONTINUE_VALIDATION",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("publication eligibility blocks historical losses despite meaningful changes", () => {
+  const candidate = snapshot();
+
+  candidate.events = [];
+
+  assertBlocked(
+    evaluate(candidate),
+    "MISSING_PUBLISHED_EVENT",
+    "candidate.events"
+  );
+});
+
+test("publication eligibility blocks older snapshots even without meaningful changes", () => {
+  const published = publishedSnapshot();
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T01:00:00.000Z";
+
+  assertBlocked(
+    evaluate(candidate, published),
+    "OLDER_CANDIDATE_SNAPSHOT",
+    "candidate.generated_at"
+  );
+});
+
+test("publication eligibility blocks identical timestamps before change detection", () => {
+  const published = publishedSnapshot();
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  assertBlocked(
+    evaluate(candidate, published),
+    "UNCHANGED_CANDIDATE_TIMESTAMP",
+    "candidate.generated_at"
+  );
+});
+
+test("publication eligibility never authorizes publication after change detection", () => {
+  const published = publishedSnapshot();
+
+  const unchanged = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  unchanged.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  for (const result of [
+    evaluate(),
+    evaluate(unchanged, published)
+  ]) {
+    assert.equal(result.eligible, false);
+    assert.notEqual(result.decision, "PUBLISH");
+  }
+});
+
+test("publication eligibility isolates skip and meaningful change decisions", () => {
+  const published = publishedSnapshot();
+
+  const unchanged = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  unchanged.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  assert.equal(
+    evaluate(unchanged, published).decision,
+    "SKIP"
+  );
+
+  assert.equal(
+    evaluate().decision,
+    "CONTINUE_VALIDATION"
+  );
+
+  assert.equal(
+    evaluate(unchanged, published).decision,
+    "SKIP"
+  );
+});
+
 test("does not retain errors between eligibility evaluations", () => {
   const invalid = snapshot();
 
