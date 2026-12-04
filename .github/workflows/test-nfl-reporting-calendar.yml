@@ -255,6 +255,25 @@ jobs:
           )
           PY
 
+      - name: Retrieve previous validated Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile retrieve_nfl_sleeper_schedule_assets.py
+          python -u retrieve_nfl_sleeper_schedule_assets.py \
+            --output-directory previous-schedule-data
+
+      - name: Upload recovered Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-recovered-schedule-assets
+          path: previous-schedule-data/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Collect live shared Sleeper NFL schedule
         if: github.ref == 'refs/heads/injury-report-testing'
         timeout-minutes: 5
