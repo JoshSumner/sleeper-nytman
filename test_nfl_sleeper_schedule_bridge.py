@@ -1552,5 +1552,552 @@ class ConsistencyRetryTests(unittest.TestCase):
         self.sleep.assert_called_once_with(5)
 
 
+class ReportingPeriodIntegrationTests(unittest.TestCase):
+
+    def setUp(self):
+        self.payload = fixtures()
+
+        self.previous = historical_snapshot(
+            self.payload
+        )
+
+        fetch_patcher = patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule"
+        )
+
+        sleep_patcher = patch(
+            "nfl_sleeper_schedule_bridge.time.sleep"
+        )
+
+        self.fetch = fetch_patcher.start()
+        self.sleep = sleep_patcher.start()
+
+        self.addCleanup(fetch_patcher.stop)
+        self.addCleanup(sleep_patcher.stop)
+
+        self.fetch.return_value = self.payload
+
+    def evaluate(
+        self,
+        previous_snapshot=None,
+        week=13
+    ):
+        return bridge.get_validated_sleeper_schedule(
+            2026,
+            week,
+            "REG",
+            previous_snapshot=previous_snapshot
+        )
+
+    def next_week_payload(self):
+        payload = copy.deepcopy(self.payload)
+
+        payload["expected_period"]["week"] = 14
+
+        weekly = []
+
+        for game in payload["season_schedule"]:
+            if game["week"] != 14:
+                continue
+
+            original = next(
+                item
+                for item in self.payload["weekly_scores"]
+                if (
+                    item["metadata"]["home_team"]
+                    == game["home"]
+                    and item["metadata"]["away_team"]
+                    == game["away"]
+                )
+            )
+
+            updated = copy.deepcopy(original)
+
+            kickoff = datetime.fromisoformat(
+                original["metadata"]["date_time"]
+            ) + timedelta(days=7)
+
+            updated.update({
+                "game_id": game["game_id"],
+                "provider_id":
+                    f"provider-{game['game_id']}",
+                "week": 14,
+                "date": game["date"],
+                "start_time": int(
+                    kickoff.timestamp() * 1000
+                )
+            })
+
+            updated["metadata"].update({
+                "game_key": game["game_id"],
+                "week": 14,
+                "day": game["date"],
+                "date_time": kickoff.isoformat()
+            })
+
+            weekly.append(updated)
+
+        payload["weekly_scores"] = weekly
+
+        payload["collection"]["weekly_scores"].update({
+            "url":
+                "https://api.sleeper.app/"
+                "scores/nfl/regular/2026/14",
+
+            "record_count": len(weekly)
+        })
+
+        payload["collection"]["started_at"] = (
+            "2026-12-11T14:00:00.000Z"
+        )
+
+        payload["collection"]["completed_at"] = (
+            "2026-12-11T14:00:02.000Z"
+        )
+
+        payload["collection"]["season_schedule"][
+            "retrieved_at"
+        ] = "2026-12-11T14:00:01.000Z"
+
+        payload["collection"]["weekly_scores"][
+            "retrieved_at"
+        ] = "2026-12-11T14:00:02.000Z"
+
+        return payload
+
+    def test_initial_collection_assigns_sleeper_ids(self):
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["transition"]["type"],
+            "INITIAL_SCHEDULE"
+        )
+
+        self.assertIsNone(
+            result["transition"]["previous_period"]
+        )
+
+        for game in result["schedule"]["games"]:
+            self.assertEqual(
+                game["game_id"],
+                game["sleeper_game_id"]
+            )
+
+        for identity in result["identities"]:
+            self.assertIsNone(
+                identity["legacy_game_id"]
+            )
+
+    def test_same_week_preserves_historical_ids(self):
+        result = self.evaluate(
+            previous_snapshot=self.previous
+        )
+
+        self.assertEqual(
+            result["transition"]["type"],
+            "SAME_PERIOD"
+        )
+
+        self.assertTrue(
+            result["transition"][
+                "preserve_existing_game_ids"
+            ]
+        )
+
+        expected = {
+            game["game_id"]
+            for game in self.previous["games"]
+        }
+
+        actual = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        self.assertEqual(actual, expected)
+
+    def test_next_week_initializes_new_sleeper_ids(self):
+        self.fetch.return_value = (
+            self.next_week_payload()
+        )
+
+        result = self.evaluate(
+            previous_snapshot=self.previous,
+            week=14
+        )
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["transition"]["type"],
+            "NEXT_REPORTING_WEEK"
+        )
+
+        self.assertEqual(
+            result["transition"]["previous_period"],
+            {
+                "season": 2026,
+                "week": 13,
+                "season_type": "REG"
+            }
+        )
+
+        self.assertEqual(
+            result["transition"]["current_period"],
+            {
+                "season": 2026,
+                "week": 14,
+                "season_type": "REG"
+            }
+        )
+
+        self.assertTrue(
+            result["transition"][
+                "initialize_new_game_ids"
+            ]
+        )
+
+        self.assertFalse(
+            result["transition"][
+                "preserve_existing_game_ids"
+            ]
+        )
+
+        self.assertEqual(
+            result["schedule"]["week"],
+            14
+        )
+
+        self.assertEqual(
+            result["schedule"]["game_count"],
+            16
+        )
+
+        for game in result["schedule"]["games"]:
+            self.assertEqual(
+                game["game_id"],
+                game["sleeper_game_id"]
+            )
+
+        self.fetch.assert_called_once_with(
+            2026, 14, "REG"
+        )
+
+    def test_repeated_new_week_collection_preserves_ids(self):
+        self.fetch.return_value = (
+            self.next_week_payload()
+        )
+
+        first = self.evaluate(
+            previous_snapshot=self.previous,
+            week=14
+        )
+
+        second = self.evaluate(
+            previous_snapshot=first["schedule"],
+            week=14
+        )
+
+        self.assertEqual(
+            second["transition"]["type"],
+            "SAME_PERIOD"
+        )
+
+        self.assertEqual(
+            first["schedule"],
+            second["schedule"]
+        )
+
+        self.assertEqual(
+            first["identities"],
+            second["identities"]
+        )
+
+    def test_rejects_backward_reporting_week(self):
+        self.previous["week"] = 14
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "BACKWARD_REPORTING_PERIOD"
+        ):
+            self.evaluate(
+                previous_snapshot=self.previous
+            )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_rejects_skipped_reporting_week(self):
+        self.previous["week"] = 11
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "SKIPPED_REPORTING_PERIOD"
+        ):
+            self.evaluate(
+                previous_snapshot=self.previous
+            )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_rejects_unsupported_season_transition(self):
+        self.previous["season"] = 2025
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "SEASON_TRANSITION_REQUIRES_VALIDATION"
+        ):
+            self.evaluate(
+                previous_snapshot=self.previous
+            )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_rejects_unsupported_postseason_transition(self):
+        self.previous["season_type"] = "POST"
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "INVALID_PREVIOUS_TRANSITION_PERIOD"
+        ):
+            self.evaluate(
+                previous_snapshot=self.previous
+            )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_recovers_from_inconsistency_during_transition(self):
+        valid = self.next_week_payload()
+
+        incomplete = copy.deepcopy(valid)
+
+        incomplete["weekly_scores"].pop()
+
+        self.fetch.side_effect = [
+            incomplete,
+            valid
+        ]
+
+        result = self.evaluate(
+            previous_snapshot=self.previous,
+            week=14
+        )
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["transition"]["type"],
+            "NEXT_REPORTING_WEEK"
+        )
+
+        self.assertEqual(
+            result["consistency"]["attempt_count"],
+            2
+        )
+
+        self.assertTrue(
+            result["consistency"]["recovered"]
+        )
+
+        self.assertEqual(
+            result["schedule"]["game_count"],
+            16
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_preserves_previous_week_practice_observations(self):
+        original = copy.deepcopy(
+            self.previous
+        )
+
+        self.fetch.return_value = (
+            self.next_week_payload()
+        )
+
+        result = self.evaluate(
+            previous_snapshot=self.previous,
+            week=14
+        )
+
+        self.assertEqual(
+            self.previous,
+            original
+        )
+
+        self.assertNotIn(
+            "events",
+            result["schedule"]
+        )
+
+        self.assertFalse(
+            result["transition"][
+                "carry_forward_practice_events"
+            ]
+        )
+
+        previous_ids = {
+            game["game_id"]
+            for game in self.previous["games"]
+        }
+
+        current_ids = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        self.assertTrue(
+            previous_ids.isdisjoint(current_ids)
+        )
+
+    def test_preserves_enrichment_during_week_transition(self):
+        payload = self.next_week_payload()
+
+        self.fetch.return_value = payload
+
+        result = self.evaluate(
+            previous_snapshot=self.previous,
+            week=14
+        )
+
+        enrichment = result["enrichment"]
+
+        self.assertEqual(
+            enrichment["week"],
+            14
+        )
+
+        self.assertEqual(
+            len(enrichment["games"]),
+            16
+        )
+
+        for game in enrichment["games"]:
+            self.assertEqual(
+                game["broadcast"]["channel"],
+                "FOX"
+            )
+
+            self.assertEqual(
+                game["weather"]["wind_speed"],
+                10
+            )
+
+            self.assertEqual(
+                game["venue"]["stadium_details"]["name"],
+                "Example Stadium"
+            )
+
+        self.assertEqual(
+            result["diagnostics"]["raw_weekly_scores"],
+            payload["weekly_scores"]
+        )
+
+        self.assertEqual(
+            result["diagnostics"]["raw_season_schedule"],
+            payload["season_schedule"]
+        )
+
+        self.assertEqual(
+            result["collection"],
+            payload["collection"]
+        )
+
+    def test_rejects_missing_transition_output(self):
+        result = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        result.pop("transition", None)
+
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "validate_sleeper_collection",
+            return_value=result
+        ):
+            with self.assertRaisesRegex(
+                bridge.SleeperScheduleBridgeError,
+                "reporting-period transition information"
+            ):
+                self.evaluate()
+
+        self.sleep.assert_not_called()
+
+    def test_rejects_inconsistent_transition_period(self):
+        result = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        result["transition"]["current_period"][
+            "week"
+        ] = 14
+
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "validate_sleeper_collection",
+            return_value=result
+        ):
+            with self.assertRaisesRegex(
+                bridge.SleeperScheduleBridgeError,
+                "inconsistent reporting-period"
+            ):
+                self.evaluate()
+
+        self.sleep.assert_not_called()
+
+    def test_rejects_inconsistent_identity_flags(self):
+        result = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        result["transition"][
+            "preserve_existing_game_ids"
+        ] = True
+
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "validate_sleeper_collection",
+            return_value=result
+        ):
+            with self.assertRaisesRegex(
+                bridge.SleeperScheduleBridgeError,
+                "inconsistent game identity"
+            ):
+                self.evaluate()
+
+        self.sleep.assert_not_called()
+
+    def test_rejects_unsafe_publication_or_carry_forward_flags(self):
+        for field in [
+            "publication_authorized",
+            "carry_forward_practice_events"
+        ]:
+            with self.subTest(field=field):
+                result = bridge.validate_sleeper_collection(
+                    self.payload
+                )
+
+                result["transition"][field] = True
+
+                with patch(
+                    "nfl_sleeper_schedule_bridge."
+                    "validate_sleeper_collection",
+                    return_value=result
+                ):
+                    with self.assertRaisesRegex(
+                        bridge.SleeperScheduleBridgeError,
+                        "injury publication safeguards"
+                    ):
+                        self.evaluate()
+
+        self.sleep.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
