@@ -1,5 +1,7 @@
 "use strict";
 
+(function () {
+
 /*
  * Sleeper NFL regular-season schedule validation.
  *
@@ -354,8 +356,15 @@ function validateSleeperSchedule(
   return result(weeklySchedule);
 }
 
-module.exports = {
+const api = {
   NFL_TEAMS,
   normalizeTeam,
   validateSleeperSchedule
 };
+
+if (typeof module === "object" && module.exports) {
+  module.exports = api;
+} else {
+  globalThis.NFL_SleeperScheduleValidation = api;
+}
+})();
