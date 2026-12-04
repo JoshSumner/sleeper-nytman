@@ -540,5 +540,677 @@ class SchedulePersistenceTests(unittest.TestCase):
         )
 
 
+    def write_json(self, path, value):
+        path.write_text(
+            json.dumps(value),
+            encoding="utf-8"
+        )
+
+    def validate_manifest(self):
+        return persistence.validate_stored_manifest(
+            self.output_directory
+        )
+
+    def assert_manifest_rejected(self, field, value, message):
+        manifest = self.persist()
+
+        manifest[field] = value
+
+        self.write_json(
+            self.manifest_path,
+            manifest
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            message
+        ):
+            self.validate_manifest()
+
+    def reporting_period(
+        self,
+        week=13,
+        season=2026,
+        season_type="REG"
+    ):
+        return {
+            "season": season,
+            "week": week,
+            "season_type": season_type
+        }
+
+    def transition_metadata(
+        self,
+        previous,
+        current,
+        transition_type="SAME_PERIOD"
+    ):
+        return {
+            "type": transition_type,
+            "previous_period": previous,
+            "current_period": current,
+            "publication_authorized": False,
+            "carry_forward_practice_events": False
+        }
+
+    # Enrichment identity validation
+
+    def test_rejects_duplicate_enrichment_identity(self):
+        games = self.collection["enrichment"]["games"]
+
+        games[1]["sleeper_game_id"] = (
+            games[0]["sleeper_game_id"]
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Duplicate enrichment game identity"
+        ):
+            self.build()
+
+    def test_rejects_missing_enrichment_identity(self):
+        del self.collection["enrichment"]["games"][0][
+            "sleeper_game_id"
+        ]
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Invalid enrichment game identity"
+        ):
+            self.build()
+
+    def test_rejects_unexpected_enrichment_identity(self):
+        self.collection["enrichment"]["games"][0][
+            "sleeper_game_id"
+        ] = "unexpected-game"
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Schedule enrichment game identity mismatch"
+        ):
+            self.build()
+
+    def test_rejects_invalid_enrichment_record(self):
+        self.collection["enrichment"]["games"][0] = None
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Invalid schedule enrichment game"
+        ):
+            self.build()
+
+    def test_accepts_reordered_enrichment_records(self):
+        self.collection["enrichment"]["games"].reverse()
+
+        manifest = self.persist()
+
+        asset = self.read_asset(
+            manifest,
+            "enrichment"
+        )
+
+        self.assertEqual(
+            asset["enrichment"],
+            self.collection["enrichment"]
+        )
+
+        self.assertEqual(
+            self.validate_manifest(),
+            manifest
+        )
+
+    def test_accepts_unavailable_optional_enrichment(self):
+        game = self.collection["enrichment"]["games"][0]
+
+        game["broadcast"] = None
+        game["venue"] = None
+        game["weather"] = None
+
+        manifest = self.persist()
+
+        asset = self.read_asset(
+            manifest,
+            "enrichment"
+        )
+
+        saved = asset["enrichment"]["games"][0]
+
+        self.assertIsNone(saved["broadcast"])
+        self.assertIsNone(saved["venue"])
+        self.assertIsNone(saved["weather"])
+
+        self.assertEqual(
+            self.validate_manifest(),
+            manifest
+        )
+
+    # Stored manifest integrity validation
+
+    def test_validates_complete_stored_manifest(self):
+        manifest = self.persist()
+
+        self.assertEqual(
+            self.validate_manifest(),
+            manifest
+        )
+
+        self.assertEqual(
+            manifest["schema_version"],
+            2
+        )
+
+        self.assertEqual(
+            set(manifest["asset_hashes"]),
+            {
+                "schedule",
+                "enrichment",
+                "diagnostics"
+            }
+        )
+
+        for name in manifest["assets"]:
+            with self.subTest(asset=name):
+                asset = self.read_asset(
+                    manifest,
+                    name
+                )
+
+                self.assertEqual(
+                    manifest["asset_hashes"][name],
+                    hashlib.sha256(
+                        persistence.canonical_json(asset)
+                    ).hexdigest()
+                )
+
+    def test_rejects_missing_stored_manifest(self):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Stored schedule manifest is missing"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_unsupported_stored_schema(self):
+        self.assert_manifest_rejected(
+            "schema_version",
+            1,
+            "Unsupported stored schedule schema version"
+        )
+
+    def test_rejects_unexpected_stored_provider(self):
+        self.assert_manifest_rejected(
+            "source",
+            "Unknown",
+            "Unexpected stored schedule provider"
+        )
+
+    def test_rejects_invalid_stored_collection_id(self):
+        self.assert_manifest_rejected(
+            "collection_id",
+            "invalid-collection-id",
+            "Invalid stored schedule collection ID"
+        )
+
+    def test_rejects_unsafe_stored_asset_paths(self):
+        manifest = self.persist()
+
+        manifest["assets"]["schedule"] = (
+            "../nfl_schedule.json"
+        )
+
+        self.write_json(
+            self.manifest_path,
+            manifest
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Invalid stored schedule asset paths"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_missing_stored_asset(self):
+        manifest = self.persist()
+
+        path = (
+            self.output_directory
+            / manifest["assets"]["enrichment"]
+        )
+
+        path.unlink()
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Stored schedule asset is missing"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_invalid_stored_asset_hash(self):
+        manifest = self.persist()
+
+        manifest["asset_hashes"]["schedule"] = (
+            "invalid-hash"
+        )
+
+        self.write_json(
+            self.manifest_path,
+            manifest
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Invalid stored schedule asset hashes"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_modified_enrichment_content(self):
+        manifest = self.persist()
+
+        path = (
+            self.output_directory
+            / manifest["assets"]["enrichment"]
+        )
+
+        asset = self.read_json(path)
+
+        asset["enrichment"]["games"][0][
+            "weather"
+        ] = None
+
+        asset["test_corruption"] = True
+
+        self.write_json(path, asset)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Stored schedule asset differs"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_modified_diagnostic_content(self):
+        manifest = self.persist()
+
+        path = (
+            self.output_directory
+            / manifest["assets"]["diagnostics"]
+        )
+
+        asset = self.read_json(path)
+
+        asset["diagnostics"][
+            "test_corruption"
+        ] = True
+
+        self.write_json(path, asset)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Stored schedule asset differs"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_inconsistent_asset_metadata(self):
+        manifest = self.persist()
+
+        path = (
+            self.output_directory
+            / manifest["assets"]["schedule"]
+        )
+
+        asset = self.read_json(path)
+
+        asset["week"] = 14
+
+        self.write_json(path, asset)
+
+        manifest["asset_hashes"]["schedule"] = (
+            persistence.asset_content_hash(asset)
+        )
+
+        self.write_json(
+            self.manifest_path,
+            manifest
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Stored schedule asset metadata mismatch"
+        ):
+            self.validate_manifest()
+
+    def test_rejects_unsafe_stored_publication_flags(self):
+        for field in [
+            "live_scoring_feed",
+            "injury_publication_authorized"
+        ]:
+            with self.subTest(field=field):
+                manifest = self.persist()
+
+                modified = copy.deepcopy(manifest)
+
+                modified[field] = True
+
+                self.write_json(
+                    self.manifest_path,
+                    modified
+                )
+
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "Invalid stored schedule publication safeguards"
+                ):
+                    self.validate_manifest()
+
+                self.write_json(
+                    self.manifest_path,
+                    manifest
+                )
+
+    # Reporting-period progression safeguards
+
+    def test_accepts_valid_same_period_progression(self):
+        period = self.reporting_period()
+
+        persistence.validate_reporting_period_progression(
+            period,
+            period,
+            self.transition_metadata(
+                period,
+                period
+            )
+        )
+
+    def test_accepts_same_week_during_injury_snapshot_rollover(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=14)
+
+        persistence.validate_reporting_period_progression(
+            current,
+            current,
+            self.transition_metadata(
+                previous,
+                current,
+                "NEXT_REPORTING_WEEK"
+            )
+        )
+
+    def test_accepts_valid_next_reporting_week(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=14)
+
+        persistence.validate_reporting_period_progression(
+            previous,
+            current,
+            self.transition_metadata(
+                previous,
+                current,
+                "NEXT_REPORTING_WEEK"
+            )
+        )
+
+    def test_rejects_backward_reporting_period(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=12)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Cannot replace a newer reporting period"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                self.transition_metadata(
+                    previous,
+                    current
+                )
+            )
+
+    def test_rejects_skipped_reporting_week(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=15)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Cannot skip an unverified reporting week"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                self.transition_metadata(
+                    previous,
+                    current,
+                    "NEXT_REPORTING_WEEK"
+                )
+            )
+
+    def test_rejects_unsupported_season_transition(self):
+        previous = self.reporting_period(
+            week=18,
+            season=2026
+        )
+
+        current = self.reporting_period(
+            week=1,
+            season=2027
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Unsupported schedule season transition"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                self.transition_metadata(
+                    previous,
+                    current,
+                    "NEXT_REPORTING_WEEK"
+                )
+            )
+
+    def test_rejects_unsupported_postseason_transition(self):
+        previous = self.reporting_period(week=18)
+
+        current = self.reporting_period(
+            week=1,
+            season_type="POST"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Unsupported schedule season-type transition"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                self.transition_metadata(
+                    previous,
+                    current,
+                    "NEXT_REPORTING_WEEK"
+                )
+            )
+
+    def test_rejects_incorrect_transition_current_period(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=14)
+
+        transition = self.transition_metadata(
+            previous,
+            self.reporting_period(week=15),
+            "NEXT_REPORTING_WEEK"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Schedule transition current period mismatch"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                transition
+            )
+
+    def test_rejects_incorrect_transition_previous_period(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=14)
+
+        transition = self.transition_metadata(
+            self.reporting_period(week=12),
+            current,
+            "NEXT_REPORTING_WEEK"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Schedule transition previous period mismatch"
+        ):
+            persistence.validate_reporting_period_progression(
+                previous,
+                current,
+                transition
+            )
+
+    def test_rejects_invalid_transition_type_or_flags(self):
+        previous = self.reporting_period(week=13)
+        current = self.reporting_period(week=14)
+
+        for field, value, message in [
+            (
+                "type",
+                "SAME_PERIOD",
+                "Next reporting week requires a validated transition"
+            ),
+            (
+                "publication_authorized",
+                True,
+                "Invalid schedule transition safeguards"
+            ),
+            (
+                "carry_forward_practice_events",
+                True,
+                "Invalid schedule transition safeguards"
+            )
+        ]:
+            with self.subTest(field=field):
+                transition = self.transition_metadata(
+                    previous,
+                    current,
+                    "NEXT_REPORTING_WEEK"
+                )
+
+                transition[field] = value
+
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    message
+                ):
+                    persistence.validate_reporting_period_progression(
+                        previous,
+                        current,
+                        transition
+                    )
+
+    # Last known good protection
+
+    def test_preserves_previous_generation_after_invalid_enrichment(self):
+        previous = self.persist()
+
+        original_manifest = (
+            self.manifest_path.read_bytes()
+        )
+
+        original_assets = {
+            name: (
+                self.output_directory / relative_path
+            ).read_bytes()
+            for name, relative_path
+            in previous["assets"].items()
+        }
+
+        self.collection["enrichment"]["games"][0][
+            "sleeper_game_id"
+        ] = "unexpected-game"
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Schedule enrichment game identity mismatch"
+        ):
+            self.persist()
+
+        self.assertEqual(
+            self.manifest_path.read_bytes(),
+            original_manifest
+        )
+
+        for name, relative_path in previous["assets"].items():
+            self.assertEqual(
+                (
+                    self.output_directory / relative_path
+                ).read_bytes(),
+                original_assets[name]
+            )
+
+        self.assertEqual(
+            self.validate_manifest(),
+            previous
+        )
+
+    def test_accepts_newer_same_week_collection_and_preserves_history(self):
+        self.set_collection_time(
+            "2026-12-04T01:00:00Z",
+            "2026-12-04T01:00:02Z"
+        )
+
+        previous = self.persist()
+
+        original_assets = {
+            name: (
+                self.output_directory / relative_path
+            ).read_bytes()
+            for name, relative_path
+            in previous["assets"].items()
+        }
+
+        self.set_collection_time(
+            "2026-12-04T17:00:00Z",
+            "2026-12-04T17:00:02Z"
+        )
+
+        current = self.persist()
+
+        self.assertNotEqual(
+            previous["collection_id"],
+            current["collection_id"]
+        )
+
+        self.assertEqual(
+            previous["week"],
+            current["week"]
+        )
+
+        self.assertEqual(
+            self.validate_manifest(),
+            current
+        )
+
+        for name, relative_path in previous["assets"].items():
+            self.assertEqual(
+                (
+                    self.output_directory / relative_path
+                ).read_bytes(),
+                original_assets[name]
+            )
+
+        generations = list(
+            (
+                self.output_directory / "collections"
+            ).iterdir()
+        )
+
+        self.assertEqual(
+            len(generations),
+            2
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
