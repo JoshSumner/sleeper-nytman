@@ -279,22 +279,43 @@ jobs:
               f"{run_id}/artifacts?per_page=100"
           )["artifacts"]
 
+          preferred_name = (
+              "nfl-injury-publishable-snapshot"
+          )
+
+          legacy_name = (
+              "nfl-injury-staging-snapshot"
+          )
+
           matches = [
               artifact for artifact in artifacts
-              if artifact["name"]
-                  == "nfl-injury-staging-snapshot"
+              if artifact["name"] == preferred_name
           ]
+
+          if not matches:
+              matches = [
+                  artifact for artifact in artifacts
+                  if artifact["name"] == legacy_name
+              ]
 
           if len(matches) != 1:
               raise RuntimeError(
                   "Previous successful run does not contain "
-                  "exactly one staging artifact"
+                  "exactly one eligible staging artifact"
               )
 
           if matches[0]["expired"]:
               raise RuntimeError(
                   "Previous staging artifact has expired"
               )
+
+          artifact_name = matches[0]["name"]
+
+          print(
+              f"Selected historical artifact: "
+              f"{artifact_name}",
+              flush=True
+          )
 
           destination = Path("previous-staging")
           destination.mkdir(exist_ok=True)
@@ -304,7 +325,7 @@ jobs:
                   "gh", "run", "download",
                   str(run_id),
                   "--repo", repository,
-                  "--name", "nfl-injury-staging-snapshot",
+                  "--name", artifact_name,
                   "--dir", str(destination)
               ],
               check=True
