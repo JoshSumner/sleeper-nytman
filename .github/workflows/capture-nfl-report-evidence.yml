@@ -183,11 +183,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Activate validated Sleeper schedule provider
+      - name: Verify shared Sleeper schedule availability
         run: |
           test -s sleeper-schedule/nfl_schedule_collection.json
-          echo "NFL_SCHEDULE_PROVIDER=Sleeper" >> "$GITHUB_ENV"
-          echo "Sleeper activated as operational NFL schedule provider"
+          echo "Validated shared Sleeper schedule is available"
 
       - name: Verify operational Sleeper schedule
         run: |
