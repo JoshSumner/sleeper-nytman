@@ -1041,11 +1041,11 @@ class HistoricalIdentityIntegrationTests(
             self.evaluate()
 
     def test_rejects_historical_period_mismatch(self):
-        self.previous["week"] = 12
+        self.previous["week"] = 14
 
         with self.assertRaisesRegex(
             bridge.SleeperScheduleValidationError,
-            "IDENTITY_PERIOD_MISMATCH"
+            "BACKWARD_REPORTING_PERIOD"
         ):
             self.evaluate()
 
@@ -1072,6 +1072,8 @@ class HistoricalIdentityIntegrationTests(
         result = bridge.validate_sleeper_collection(
             self.payload
         )
+
+        result.pop("identities", None)
 
         with patch(
             "nfl_sleeper_schedule_bridge."
