@@ -1028,7 +1028,201 @@ class HistoricalIdentityIntegrationTests(
             "CONFLICTING_SLEEPER_GAME_ID"
         ):
             self.evaluate()
+    def test_accepts_verified_kickoff_rescheduling(self):
+        original = self.payload["weekly_scores"][0]
+        previous = self.previous["games"][0]
 
+        previous["sleeper_game_id"] = original["game_id"]
+
+        updated_kickoff = datetime.fromisoformat(
+            original["metadata"]["date_time"]
+        ) + timedelta(hours=3)
+
+        original["start_time"] = int(
+            updated_kickoff.timestamp() * 1000
+        )
+
+        original["metadata"]["date_time"] = (
+            updated_kickoff.isoformat()
+        )
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        game = next(
+            item
+            for item in result["schedule"]["games"]
+            if item["sleeper_game_id"]
+            == original["game_id"]
+        )
+
+        self.assertEqual(
+            game["game_id"],
+            previous["game_id"]
+        )
+
+        self.assertEqual(
+            game["sleeper_game_id"],
+            original["game_id"]
+        )
+
+        self.assertEqual(
+            datetime.fromisoformat(
+                game["kickoff"].replace("Z", "+00:00")
+            ),
+            updated_kickoff
+        )
+
+        self.assertEqual(
+            result["transition"]["type"],
+            "SAME_PERIOD"
+        )
+
+        self.assertEqual(
+            result["consistency"]["retry_count"],
+            0
+        )
+
+    def test_preserves_event_references_during_rescheduling(self):
+        original = self.payload["weekly_scores"][0]
+
+        self.previous["games"][0]["sleeper_game_id"] = (
+            original["game_id"]
+        )
+
+        updated_kickoff = datetime.fromisoformat(
+            original["metadata"]["date_time"]
+        ) + timedelta(hours=3)
+
+        original["start_time"] = int(
+            updated_kickoff.timestamp() * 1000
+        )
+
+        original["metadata"]["date_time"] = (
+            updated_kickoff.isoformat()
+        )
+
+        original_previous = copy.deepcopy(
+            self.previous
+        )
+
+        result = self.evaluate()
+
+        operational_ids = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        for event in self.previous["events"]:
+            self.assertIn(
+                event["game_id"],
+                operational_ids
+            )
+
+        self.assertEqual(
+            self.previous,
+            original_previous
+        )
+
+        self.assertFalse(
+            result["transition"][
+                "publication_authorized"
+            ]
+        )
+
+        self.assertFalse(
+            result["transition"][
+                "carry_forward_practice_events"
+            ]
+        )
+
+    def test_rejects_rescheduling_with_conflicting_sleeper_id(self):
+        original = self.payload["weekly_scores"][0]
+
+        self.previous["games"][0]["sleeper_game_id"] = (
+            "conflicting-id"
+        )
+
+        updated_kickoff = datetime.fromisoformat(
+            original["metadata"]["date_time"]
+        ) + timedelta(hours=3)
+
+        original["start_time"] = int(
+            updated_kickoff.timestamp() * 1000
+        )
+
+        original["metadata"]["date_time"] = (
+            updated_kickoff.isoformat()
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "CONFLICTING_SLEEPER_GAME_ID"
+        ):
+            self.evaluate()
+
+    def test_rejects_rescheduling_after_previous_game_started(self):
+        original = self.payload["weekly_scores"][0]
+        previous = self.previous["games"][0]
+
+        previous["sleeper_game_id"] = original["game_id"]
+        previous["game_state"] = "LIVE"
+
+        updated_kickoff = datetime.fromisoformat(
+            original["metadata"]["date_time"]
+        ) + timedelta(hours=3)
+
+        original["start_time"] = int(
+            updated_kickoff.timestamp() * 1000
+        )
+
+        original["metadata"]["date_time"] = (
+            updated_kickoff.isoformat()
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "IDENTITY_KICKOFF_MISMATCH"
+        ):
+            self.evaluate()
+
+    def test_supports_repeated_collection_after_rescheduling(self):
+        original = self.payload["weekly_scores"][0]
+
+        self.previous["games"][0]["sleeper_game_id"] = (
+            original["game_id"]
+        )
+
+        updated_kickoff = datetime.fromisoformat(
+            original["metadata"]["date_time"]
+        ) + timedelta(hours=3)
+
+        original["start_time"] = int(
+            updated_kickoff.timestamp() * 1000
+        )
+
+        original["metadata"]["date_time"] = (
+            updated_kickoff.isoformat()
+        )
+
+        first = self.evaluate()
+
+        self.previous["games"] = copy.deepcopy(
+            first["schedule"]["games"]
+        )
+
+        second = self.evaluate()
+
+        self.assertEqual(
+            first["schedule"],
+            second["schedule"]
+        )
+
+        self.assertEqual(
+            first["identities"],
+            second["identities"]
+        )
     def test_rejects_changed_historical_kickoff(self):
         self.previous["games"][0][
             "kickoff"
