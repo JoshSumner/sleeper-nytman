@@ -271,8 +271,43 @@ jobs:
         run: |
           python -m unittest test_nfl_injury_source_discovery -v
 
+      - name: Prepare initial production historical snapshot
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.initialize_production_schedule == true
+        timeout-minutes: 5
+        run: |
+          node validate_nfl_staging_snapshot.js nfl_injuries_staging.json
+
+          python - <<'PY'
+          import shutil
+          from pathlib import Path
+
+          source = Path("nfl_injuries_staging.json")
+
+          destination = Path(
+              "previous-staging/nfl_injuries_staging.json"
+          )
+
+          if destination.parent.exists():
+              raise RuntimeError(
+                  "Production historical snapshot destination already exists"
+              )
+
+          destination.parent.mkdir()
+
+          shutil.copyfile(source, destination)
+
+          if source.read_bytes() != destination.read_bytes():
+              raise RuntimeError(
+                  "Production historical snapshot copy mismatch"
+              )
+
+          print("Production historical snapshot migration: Passed")
+          print("Original historical snapshot preserved")
+          print("Injury publication authorized: No")
+          PY
+
       - name: Retrieve previous NFL staging snapshot
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
@@ -285,7 +320,15 @@ jobs:
 
           repository = os.environ["GITHUB_REPOSITORY"]
           current_run = int(os.environ["GITHUB_RUN_ID"])
-          branch = "injury-report-testing"
+          branch = os.environ["GITHUB_REF_NAME"]
+
+          if branch not in {
+              "main",
+              "injury-report-testing"
+          }:
+              raise RuntimeError(
+                  "Unauthorized historical snapshot branch"
+              )
 
           def api(endpoint):
               response = subprocess.run(
@@ -317,6 +360,11 @@ jobs:
           )
 
           if previous is None:
+              if branch == "main":
+                  raise RuntimeError(
+                      "Previous production staging history is unavailable"
+                  )
+
               print(
                   "No previous successful staging workflow found."
               )
