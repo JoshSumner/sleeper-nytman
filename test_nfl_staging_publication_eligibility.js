@@ -295,7 +295,7 @@ test("rejects invalid candidate generation timestamp", () => {
 
 test("rejects future-dated candidate snapshot", () => {
   const candidate = snapshot(
-    "2026-12-04T05:00:00.001Z"
+    "2026-12-04T05:05:00.001Z"
   );
 
   assertBlocked(
@@ -412,7 +412,7 @@ test("rejects invalid normalized production reporting period", () => {
 
 test("rejects future-dated production baseline", () => {
   const published = snapshot(
-    "2026-12-04T05:01:00.000Z"
+    "2026-12-04T05:05:00.001Z"
   );
 
   assertBlocked(
