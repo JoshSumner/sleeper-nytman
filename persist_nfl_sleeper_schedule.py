@@ -116,6 +116,42 @@ def build_schedule_assets(collection_path):
             "Schedule enrichment game coverage mismatch"
         )
 
+    expected_game_ids = {
+        game["sleeper_game_id"]
+        for game in schedule["games"]
+    }
+
+    enrichment_game_ids = set()
+
+    for game in enrichment_games:
+        if not isinstance(game, dict):
+            raise ValueError(
+                "Invalid schedule enrichment game"
+            )
+
+        sleeper_id = game.get("sleeper_game_id")
+
+        if (
+            not isinstance(sleeper_id, str)
+            or not sleeper_id
+            or sleeper_id != sleeper_id.strip()
+        ):
+            raise ValueError(
+                "Invalid enrichment game identity"
+            )
+
+        if sleeper_id in enrichment_game_ids:
+            raise ValueError(
+                "Duplicate enrichment game identity"
+            )
+
+        enrichment_game_ids.add(sleeper_id)
+
+    if enrichment_game_ids != expected_game_ids:
+        raise ValueError(
+            "Schedule enrichment game identity mismatch"
+        )
+
     collection_id = hashlib.sha256(
         canonical_json(collection)
     ).hexdigest()
