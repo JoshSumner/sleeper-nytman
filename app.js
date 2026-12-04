@@ -2955,7 +2955,9 @@ function buildSuggestions(item) {
         "questionable",
         info.name,
         `QUESTIONABLE · ${displayPosition(slot.slot)}`,
-        shortTime(info.team,currentSchedule)
+        shortTime(info.team,currentSchedule),
+        [],
+        {practicePlayerId:String(slot.id)}
       );
     }
   }
