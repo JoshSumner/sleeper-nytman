@@ -748,7 +748,237 @@ test("simultaneous staging snapshot requests share one retrieval", async ({ page
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("questionable lineup suggestions display schedule-aware practice indicators", async ({ page }) => {
+  const diagnostics = await prepare(page);
 
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const indicators = page.locator(
+    "#suggestionsList .suggestion-practice-indicators"
+  );
+
+  await expect(indicators).toHaveCount(1);
+
+  await expect(indicators).toHaveAttribute(
+    "data-player-id", "123"
+  );
+
+  await expect(
+    indicators.locator(".suggestion-practice-label")
+  ).toHaveText(["Wed", "Thu", "Fri"]);
+
+  await expect(
+    indicators.locator(".suggestion-practice-value")
+  ).toHaveText(["LP", "—", "—"]);
+
+  await expect(
+    indicators.locator(".practice-lp")
+  ).toHaveCount(1);
+
+  await expect(
+    indicators.locator(".practice-upcoming")
+  ).toHaveCount(2);
+
+  await expect(
+    indicators.locator(".suggestion-practice-notice")
+  ).toHaveText("Unverified · Beta");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("lineup practice indicators display all participation styles", async ({ page }) => {
+  const snapshot = stagingSnapshot();
+
+  snapshot.events[0].status = "DNP";
+
+  const thursday = JSON.parse(
+    JSON.stringify(snapshot.events[0])
+  );
+
+  thursday.practice_date = "2026-12-03";
+  thursday.observations[0].practice_date =
+    "2026-12-03";
+  thursday.status = "FP";
+
+  snapshot.events.push(thursday);
+
+  const diagnostics = await prepare(page, {
+    getStagingSnapshot: () => snapshot
+  });
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const indicators = page.locator(
+    "#suggestionsList .suggestion-practice-indicators"
+  );
+
+  await expect(
+    indicators.locator(".suggestion-practice-value")
+  ).toHaveText(["DNP", "FP", "—"]);
+
+  await expect(
+    indicators.locator(".practice-dnp")
+  ).toHaveCount(1);
+
+  await expect(
+    indicators.locator(".practice-fp")
+  ).toHaveCount(1);
+
+  await expect(
+    indicators.locator(".practice-upcoming")
+  ).toHaveCount(1);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("missing practice observations display unknown lineup indicators", async ({ page }) => {
+  const snapshot = stagingSnapshot();
+
+  snapshot.events = [];
+
+  const diagnostics = await prepare(page, {
+    getStagingSnapshot: () => snapshot
+  });
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const indicators = page.locator(
+    "#suggestionsList .suggestion-practice-indicators"
+  );
+
+  await expect(
+    indicators.locator(".suggestion-practice-value")
+  ).toHaveText(["?", "—", "—"]);
+
+  await expect(
+    indicators.locator(".practice-unknown")
+  ).toHaveCount(1);
+
+  await expect(
+    indicators.locator(".practice-upcoming")
+  ).toHaveCount(2);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("unavailable practice snapshot does not disable lineup suggestions", async ({ page }) => {
+  const diagnostics = await prepare(page, {
+    missingSnapshot: true
+  });
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const indicators = page.locator(
+    "#suggestionsList .suggestion-practice-indicators"
+  );
+
+  await expect(
+    page.locator("#suggestionsList .suggestion-name")
+  ).toContainText("Example Player");
+
+  await expect(
+    indicators.locator(".suggestion-practice-value")
+  ).toHaveText(["?", "?", "?"]);
+
+  await expect(
+    indicators.locator(".suggestion-practice-notice")
+  ).toHaveText("Practice data unavailable");
+
+  await expect(
+    page.locator("#suggestionsList .tag.orange")
+  ).toContainText("QUESTIONABLE");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("normal localhost mode does not display lineup practice indicators", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadDashboard(page, base + "/");
+
+  await expect(
+    page.locator("#suggestionsList .suggestion-name")
+  ).toContainText("Example Player");
+
+  await expect(
+    page.locator(
+      "#suggestionsList .suggestion-practice-indicators"
+    )
+  ).toHaveCount(0);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("lineup practice indicators refresh without changing recommendations", async ({ page }) => {
+  let snapshot = stagingSnapshot();
+
+  const diagnostics = await prepare(page, {
+    simulatedClock: true,
+    getStagingSnapshot: () => snapshot
+  });
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const indicators = page.locator(
+    "#suggestionsList .suggestion-practice-indicators"
+  );
+
+  await expect(
+    indicators.locator(".suggestion-practice-value").first()
+  ).toHaveText("LP");
+
+  const suggestionNames = await page.locator(
+    "#suggestionsList .suggestion-name"
+  ).allTextContents();
+
+  const suggestionCounts = await page.locator(
+    "#suggestionsList .suggestion-count"
+  ).allTextContents();
+
+  snapshot = stagingSnapshot();
+
+  snapshot.generated_at = new Date(
+    Date.parse(fixedDate) + 120000
+  ).toISOString();
+
+  snapshot.events[0].status = "FP";
+
+  await page.clock.fastForward(600000);
+
+  await expect(
+    indicators.locator(".suggestion-practice-value").first()
+  ).toHaveText("FP");
+
+  await expect(
+    indicators.locator(".practice-fp")
+  ).toHaveCount(1);
+
+  expect(await page.locator(
+    "#suggestionsList .suggestion-name"
+  ).allTextContents()).toEqual(suggestionNames);
+
+  expect(await page.locator(
+    "#suggestionsList .suggestion-count"
+  ).allTextContents()).toEqual(suggestionCounts);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 test("automatic refresh retrieves and displays a newer staging snapshot", async ({ page }) => {
   let snapshot = stagingSnapshot();
 
