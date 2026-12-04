@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+"""Regression tests for the Sleeper schedule execution bridge."""
+
+import copy
+import json
+import subprocess
+import unittest
+
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import nfl_sleeper_schedule_bridge as bridge
+
+
+TEAMS = [
+    "ARI", "ATL", "BAL", "BUF",
+    "CAR", "CHI", "CIN", "CLE",
+    "DAL", "DEN", "DET", "GB",
+    "HOU", "IND", "JAX", "KC",
+    "LAC", "LAR", "LV", "MIA",
+    "MIN", "NE", "NO", "NYG",
+    "NYJ", "PHI", "PIT", "SEA",
+    "SF", "TB", "TEN", "WAS"
+]
+
+
+def fixtures():
+    """Build deterministic season and weekly responses."""
+
+    season = []
+    weekly = []
+
+    first_date = datetime(
+        2026, 9, 13, 17, 0,
+        tzinfo=timezone.utc
+    )
+
+    for week in range(1, 19):
+        kickoff = first_date + timedelta(
+            weeks=week - 1
+        )
+
+        date = kickoff.date().isoformat()
+
+        for index in range(16):
+            if (
+                (week == 5 and index < 8)
+                or (week == 6 and index >= 8)
+            ):
+                continue
+
+            game_id = f"2026-{week}-{index}"
+
+            home = TEAMS[index * 2]
+            away = TEAMS[index * 2 + 1]
+
+            season.append({
+                "game_id": game_id,
+                "week": week,
+                "home": home,
+                "away": away,
+                "date": date,
+                "status": "pre_game"
+            })
+
+            if week != 13:
+                continue
+
+            weekly.append({
+                "game_id": game_id,
+                "provider_id": f"provider-{game_id}",
+                "season": "2026",
+                "week": week,
+                "season_type": "regular",
+                "sport": "nfl",
+                "date": date,
+                "status": "pre_game",
+                "start_time": int(
+                    kickoff.timestamp() * 1000
+                ),
+
+                "metadata": {
+                    "game_key": game_id,
+                    "season": 2026,
+                    "week": week,
+                    "season_type": 1,
+                    "home_team": home,
+                    "away_team": away,
+                    "day": date,
+                    "date_time": kickoff.isoformat(),
+                    "status": "scheduled",
+                    "canceled": False,
+                    "has_started": False,
+                    "is_in_progress": False,
+                    "is_over": False,
+
+                    "channel": "FOX",
+                    "event_name": "Sunday Football",
+
+                    "stadium_details": {
+                        "name": "Example Stadium",
+                        "playing_surface": "grass"
+                    },
+
+                    "forecast_description": "Clear",
+                    "forecast_temp_high": 60,
+                    "forecast_temp_low": 45,
+                    "forecast_wind_speed": 10,
+
+                    "home_record": "7-5-0",
+                    "away_record": "6-6-0",
+
+                    "future_metadata": {
+                        "nested": [1, 2, 3]
+                    }
+                },
+
+                "reactions": {
+                    "heart": 100
+                },
+
+                "total_views": 1000
+            })
+
+    return {
+        "source": "Sleeper",
+
+        "expected_period": {
+            "season": 2026,
+            "week": 13,
+            "season_type": "REG"
+        },
+
+        "collection": {
+            "started_at":
+                "2026-12-04T14:00:00.000Z",
+
+            "completed_at":
+                "2026-12-04T14:00:02.000Z",
+
+            "season_schedule": {
+                "url":
+                    "https://api.sleeper.app/"
+                    "schedule/nfl/regular/2026",
+
+                "retrieved_at":
+                    "2026-12-04T14:00:01.000Z",
+
+                "record_count": len(season)
+            },
+
+            "weekly_scores": {
+                "url":
+                    "https://api.sleeper.app/"
+                    "scores/nfl/regular/2026/13",
+
+                "retrieved_at":
+                    "2026-12-04T14:00:02.000Z",
+
+                "record_count": len(weekly)
+            }
+        },
+
+        "season_schedule": season,
+        "weekly_scores": weekly
+    }
+
+
+def success_response():
+    """Build a valid bridge response envelope."""
+
+    return {
+        "valid": True,
+        "error_count": 0,
+        "errors": [],
+        "schedule": {},
+        "enrichment": {},
+        "diagnostics": {},
+        "collection": {}
+    }
+
+
+def failure_response():
+    """Build a rejected bridge response envelope."""
+
+    return {
+        "valid": False,
+        "error_count": 1,
+        "errors": [{
+            "code": "EXAMPLE_ERROR",
+            "path": "weeklyScores",
+            "message": "Example validation failure"
+        }],
+        "schedule": None,
+        "enrichment": None,
+        "diagnostics": None,
+        "collection": None
+    }
+
+
+def completed_process(
+    payload,
+    returncode=0,
+    stderr=""
+):
+    """Build a mocked subprocess response."""
+
+    return subprocess.CompletedProcess(
+        args=["node", str(bridge.BRIDGE_PATH)],
+        returncode=returncode,
+        stdout=json.dumps(payload),
+        stderr=stderr
+    )
+
+
+class BridgeExecutionTests(unittest.TestCase):
+
+    def test_executes_actual_javascript_adapter(self):
+        result = bridge.validate_sleeper_collection(
+            fixtures()
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["error_count"], 0)
+        self.assertEqual(result["errors"], [])
+
+        schedule = result["schedule"]
+
+        self.assertEqual(schedule["source"], "Sleeper")
+        self.assertEqual(schedule["season"], 2026)
+        self.assertEqual(schedule["week"], 13)
+        self.assertEqual(schedule["season_type"], "REG")
+        self.assertEqual(schedule["game_count"], 16)
+
+    def test_returns_complete_team_coverage(self):
+        result = bridge.validate_sleeper_collection(
+            fixtures()
+        )
+
+        schedule = result["schedule"]
+
+        self.assertEqual(
+            len(schedule["active_teams"]),
+            32
+        )
+
+        self.assertEqual(
+            schedule["teams_without_games"],
+            []
+        )
+
+    def test_preserves_canonical_game_identity(self):
+        result = bridge.validate_sleeper_collection(
+            fixtures()
+        )
+
+        for game in result["schedule"]["games"]:
+            expected = (
+                f"2026:REG:13:"
+                f"{game['away_team']}:"
+                f"{game['home_team']}"
+            )
+
+            self.assertEqual(
+                game["canonical_game_id"],
+                expected
+            )
+
+    def test_preserves_broadcast_metadata(self):
+        result = bridge.validate_sleeper_collection(
+            fixtures()
+        )
+
+        for game in result["enrichment"]["games"]:
+            self.assertEqual(
+                game["broadcast"]["channel"],
+                "FOX"
+            )
+
+    def test_preserves_weather_and_stadium(self):
+        result = bridge.validate_sleeper_collection(
+            fixtures()
+        )
+
+        game = result["enrichment"]["games"][0]
+
+        self.assertEqual(
+            game["weather"]["wind_speed"],
+            10
+        )
+
+        self.assertEqual(
+            game["venue"]["stadium_details"]["name"],
+            "Example Stadium"
+        )
+
+    def test_preserves_complete_raw_responses(self):
+        payload = fixtures()
+
+        result = bridge.validate_sleeper_collection(
+            payload
+        )
+
+        self.assertEqual(
+            result["diagnostics"]["raw_season_schedule"],
+            payload["season_schedule"]
+        )
+
+        self.assertEqual(
+            result["diagnostics"]["raw_weekly_scores"],
+            payload["weekly_scores"]
+        )
+
+    def test_preserves_collection_metadata(self):
+        payload = fixtures()
+
+        result = bridge.validate_sleeper_collection(
+            payload
+        )
+
+        self.assertEqual(
+            result["collection"],
+            payload["collection"]
+        )
+
+    def test_does_not_modify_original_payload(self):
+        payload = fixtures()
+        original = copy.deepcopy(payload)
+
+        bridge.validate_sleeper_collection(payload)
+
+        self.assertEqual(payload, original)
+
+    def test_accepts_missing_optional_metadata(self):
+        payload = fixtures()
+
+        for game in payload["weekly_scores"]:
+            game["metadata"].pop("channel")
+            game["metadata"].pop("stadium_details")
+            game["metadata"].pop("forecast_wind_speed")
+
+        result = bridge.validate_sleeper_collection(
+            payload
+        )
+
+        self.assertTrue(result["valid"])
+
+        game = result["enrichment"]["games"][0]
+
+        self.assertIsNone(game["broadcast"]["channel"])
+        self.assertIsNone(
+            game["venue"]["stadium_details"]
+        )
+        self.assertIsNone(
+            game["weather"]["wind_speed"]
+        )
+
+    def test_rejects_incomplete_weekly_schedule(self):
+        payload = fixtures()
+        payload["weekly_scores"].pop()
+
+        with self.assertRaises(
+            bridge.SleeperScheduleValidationError
+        ) as context:
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+        codes = {
+            error["code"]
+            for error in context.exception.errors
+        }
+
+        self.assertIn(
+            "WEEKLY_GAME_COUNT_MISMATCH",
+            codes
+        )
+
+        self.assertIn(
+            "MISSING_WEEKLY_GAME",
+            codes
+        )
+
+    def test_rejects_incomplete_season_schedule(self):
+        payload = fixtures()
+        payload["season_schedule"].pop()
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "INVALID_SEASON_GAME_COUNT"
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+    def test_rejects_conflicting_kickoff(self):
+        payload = fixtures()
+
+        payload["weekly_scores"][0][
+            "start_time"
+        ] += 60000
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "KICKOFF_TIMESTAMP_MISMATCH"
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+    def test_rejects_unexpected_source(self):
+        payload = fixtures()
+        payload["source"] = "Unknown"
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "INVALID_BRIDGE_SOURCE"
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+    def test_rejects_missing_collection_metadata(self):
+        payload = fixtures()
+        del payload["collection"]
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "INVALID_COLLECTION_METADATA"
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+    def test_javascript_rejects_malformed_json(self):
+        completed = subprocess.run(
+            ["node", str(bridge.BRIDGE_PATH)],
+            input="not valid JSON",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=False
+        )
+
+        result = json.loads(completed.stdout)
+
+        self.assertEqual(completed.returncode, 1)
+        self.assertFalse(result["valid"])
+
+        self.assertEqual(
+            result["errors"][0]["code"],
+            "INVALID_BRIDGE_JSON"
+        )
+
+    def test_javascript_rejects_nonobject_payload(self):
+        completed = subprocess.run(
+            ["node", str(bridge.BRIDGE_PATH)],
+            input="[]",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=False
+        )
+
+        result = json.loads(completed.stdout)
+
+        self.assertEqual(completed.returncode, 1)
+
+        self.assertEqual(
+            result["errors"][0]["code"],
+            "INVALID_BRIDGE_PAYLOAD"
+        )
+
+
+class BridgeResponseTests(unittest.TestCase):
+
+    def test_accepts_valid_response_envelope(self):
+        result = success_response()
+
+        self.assertEqual(
+            bridge.validate_bridge_result(result, 0),
+            result
+        )
+
+    def test_preserves_structured_validation_errors(self):
+        result = failure_response()
+
+        with self.assertRaises(
+            bridge.SleeperScheduleValidationError
+        ) as context:
+            bridge.validate_bridge_result(result, 1)
+
+        self.assertEqual(
+            context.exception.errors,
+            result["errors"]
+        )
+
+    def test_rejects_nonobject_response(self):
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result([], 0)
+
+    def test_rejects_invalid_validation_status(self):
+        result = success_response()
+        result["valid"] = "true"
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(result, 0)
+
+    def test_rejects_invalid_error_count(self):
+        result = success_response()
+        result["error_count"] = 1
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(result, 0)
+
+    def test_rejects_malformed_error_information(self):
+        result = failure_response()
+        result["errors"] = ["invalid error"]
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(result, 1)
+
+    def test_rejects_failure_without_errors(self):
+        result = failure_response()
+        result["errors"] = []
+        result["error_count"] = 0
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(result, 1)
+
+    def test_rejects_success_with_nonzero_exit_code(self):
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(
+                success_response(), 1
+            )
+
+    def test_rejects_failure_with_zero_exit_code(self):
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(
+                failure_response(), 0
+            )
+
+    def test_rejects_success_containing_errors(self):
+        result = success_response()
+        result["errors"] = [{"code": "ERROR"}]
+        result["error_count"] = 1
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_bridge_result(result, 0)
+
+    def test_rejects_missing_success_output(self):
+        for field in [
+            "schedule",
+            "enrichment",
+            "diagnostics",
+            "collection"
+        ]:
+            with self.subTest(field=field):
+                result = success_response()
+                del result[field]
+
+                with self.assertRaises(
+                    bridge.SleeperScheduleBridgeError
+                ):
+                    bridge.validate_bridge_result(
+                        result, 0
+                    )
+
+    def test_rejects_failure_containing_usable_output(self):
+        for field in [
+            "schedule",
+            "enrichment",
+            "diagnostics",
+            "collection"
+        ]:
+            with self.subTest(field=field):
+                result = failure_response()
+                result[field] = {}
+
+                with self.assertRaisesRegex(
+                    bridge.SleeperScheduleBridgeError,
+                    "unexpected"
+                ):
+                    bridge.validate_bridge_result(
+                        result, 1
+                    )
+
+
+class BridgeProcessTests(unittest.TestCase):
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_uses_configured_process_timeout(self, run):
+        run.return_value = completed_process(
+            success_response()
+        )
+
+        bridge.validate_sleeper_collection(fixtures())
+
+        self.assertEqual(
+            run.call_args.kwargs["timeout"],
+            bridge.BRIDGE_TIMEOUT
+        )
+
+        self.assertEqual(
+            run.call_args.args[0],
+            ["node", str(bridge.BRIDGE_PATH)]
+        )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_handles_missing_node_runtime(self, run):
+        run.side_effect = FileNotFoundError("node")
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "Node.js is required"
+        ):
+            bridge.validate_sleeper_collection(
+                fixtures()
+            )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_handles_process_timeout(self, run):
+        run.side_effect = subprocess.TimeoutExpired(
+            cmd=["node"],
+            timeout=15
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "exceeded"
+        ):
+            bridge.validate_sleeper_collection(
+                fixtures()
+            )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_handles_process_execution_error(self, run):
+        run.side_effect = OSError(
+            "Execution unavailable"
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "Unable to execute"
+        ):
+            bridge.validate_sleeper_collection(
+                fixtures()
+            )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_rejects_invalid_process_json(self, run):
+        run.return_value = subprocess.CompletedProcess(
+            args=["node"],
+            returncode=1,
+            stdout="not valid JSON",
+            stderr="Example diagnostic"
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "invalid JSON"
+        ):
+            bridge.validate_sleeper_collection(
+                fixtures()
+            )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_rejects_nonserializable_payload(self, run):
+        payload = fixtures()
+        payload["invalid"] = object()
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "Unable to serialize"
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+        run.assert_not_called()
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_rejects_nonfinite_json_values(self, run):
+        payload = fixtures()
+        payload["invalid"] = float("nan")
+
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_sleeper_collection(
+                payload
+            )
+
+        run.assert_not_called()
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.subprocess.run"
+    )
+    def test_rejects_nonobject_input(self, run):
+        with self.assertRaises(
+            bridge.SleeperScheduleBridgeError
+        ):
+            bridge.validate_sleeper_collection([])
+
+        run.assert_not_called()
+
+    @patch(
+        "nfl_sleeper_schedule_bridge.BRIDGE_PATH"
+    )
+    def test_handles_missing_bridge_file(self, path):
+        path.is_file.return_value = False
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleBridgeError,
+            "JavaScript bridge not found"
+        ):
+            bridge.validate_sleeper_collection(
+                fixtures()
+            )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge."
+        "fetch_sleeper_schedule"
+    )
+    def test_connects_retrieval_to_actual_adapter(self, fetch):
+        fetch.return_value = fixtures()
+
+        result = bridge.get_validated_sleeper_schedule(
+            2026, 13, "REG"
+        )
+
+        fetch.assert_called_once_with(
+            2026, 13, "REG"
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(
+            result["schedule"]["game_count"],
+            16
+        )
+
+    @patch(
+        "nfl_sleeper_schedule_bridge."
+        "fetch_sleeper_schedule"
+    )
+    def test_propagates_retrieval_failure(self, fetch):
+        fetch.side_effect = RuntimeError(
+            "Sleeper unavailable"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Sleeper unavailable"
+        ):
+            bridge.get_validated_sleeper_schedule(
+                2026, 13, "REG"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
