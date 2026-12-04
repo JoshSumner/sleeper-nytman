@@ -30,6 +30,11 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Validate snapshot module syntax
         run: |
           node --check nfl_report_period.js
@@ -82,3 +87,9 @@ jobs:
           node --check nfl_game_identity_compatibility.js
           node --check test_nfl_game_identity_compatibility.js
           node --test test_nfl_game_identity_compatibility.js
+
+      - name: Test Sleeper NFL schedule retrieval
+        run: |
+          python3 -m py_compile nfl_sleeper_schedule_fetch.py
+          python3 -m py_compile test_nfl_sleeper_schedule_fetch.py
+          python3 -m unittest -v test_nfl_sleeper_schedule_fetch
