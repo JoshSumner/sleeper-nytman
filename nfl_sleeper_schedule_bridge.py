@@ -322,20 +322,99 @@ def get_validated_sleeper_schedule(
 
             continue
 
-        if previous_snapshot is not None:
-            identities = result.get("identities")
-            games = result["schedule"].get("games")
+        identities = result.get("identities")
+        games = result["schedule"].get("games")
+        transition = result.get("transition")
 
-            if (
-                not isinstance(identities, list)
-                or not isinstance(games, list)
-                or not identities
-                or len(identities) != len(games)
-            ):
-                raise SleeperScheduleBridgeError(
-                    "Bridge response is missing valid "
-                    "historical game identity mappings"
+        if (
+            not isinstance(identities, list)
+            or not isinstance(games, list)
+            or not identities
+            or len(identities) != len(games)
+        ):
+            raise SleeperScheduleBridgeError(
+                "Bridge response is missing valid "
+                "historical game identity mappings"
+            )
+
+        if not isinstance(transition, dict):
+            raise SleeperScheduleBridgeError(
+                "Bridge response is missing valid "
+                "reporting-period transition information"
+            )
+
+        current_period = {
+            "season": season,
+            "week": week,
+            "season_type": season_type
+        }
+
+        if previous_snapshot is None:
+            expected_transition = "INITIAL_SCHEDULE"
+            previous_period = None
+        else:
+            previous_period = {
+                "season": previous_snapshot.get("season"),
+                "week": previous_snapshot.get("week"),
+                "season_type": previous_snapshot.get(
+                    "season_type"
                 )
+            }
+
+            if previous_period == current_period:
+                expected_transition = "SAME_PERIOD"
+            elif (
+                previous_period["season"] == season
+                and previous_period["season_type"]
+                == season_type
+                and type(previous_period["week"]) is int
+                and previous_period["week"] + 1 == week
+            ):
+                expected_transition = "NEXT_REPORTING_WEEK"
+            else:
+                raise SleeperScheduleBridgeError(
+                    "Bridge accepted an unsupported "
+                    "reporting-period transition"
+                )
+
+        if (
+            transition.get("type") != expected_transition
+            or transition.get("current_period")
+            != current_period
+            or "previous_period" not in transition
+            or transition["previous_period"]
+            != previous_period
+        ):
+            raise SleeperScheduleBridgeError(
+                "Bridge returned inconsistent "
+                "reporting-period transition information"
+            )
+
+        preserve_existing = (
+            expected_transition == "SAME_PERIOD"
+        )
+
+        if (
+            transition.get("preserve_existing_game_ids")
+            is not preserve_existing
+            or transition.get("initialize_new_game_ids")
+            is not (not preserve_existing)
+        ):
+            raise SleeperScheduleBridgeError(
+                "Bridge returned inconsistent "
+                "game identity initialization flags"
+            )
+
+        if (
+            transition.get("publication_authorized")
+            is not False
+            or transition.get("carry_forward_practice_events")
+            is not False
+        ):
+            raise SleeperScheduleBridgeError(
+                "Schedule transition violates "
+                "injury publication safeguards"
+            )
 
         return {
             **result,
