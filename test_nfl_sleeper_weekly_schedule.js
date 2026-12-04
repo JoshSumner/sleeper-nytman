@@ -1,0 +1,885 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  NFL_TEAMS
+} = require("./nfl_sleeper_schedule_validation.js");
+
+const {
+  adaptSleeperWeeklySchedule
+} = require("./nfl_sleeper_weekly_schedule.js");
+
+const PERIOD = Object.freeze({
+  season: 2026,
+  week: 5,
+  season_type: "REG"
+});
+
+function fixtures() {
+  const season = [];
+
+  for (let week = 1; week <= 18; week++) {
+    const date = new Date(
+      Date.UTC(2026, 8, 13 + (week - 1) * 7)
+    ).toISOString().slice(0, 10);
+
+    for (let index = 0; index < 16; index++) {
+      if (
+        (week === 5 && index < 8) ||
+        (week === 6 && index >= 8)
+      ) {
+        continue;
+      }
+
+      season.push({
+        game_id: `2026-${week}-${index}`,
+        week,
+        home: NFL_TEAMS[index * 2],
+        away: NFL_TEAMS[index * 2 + 1],
+        date,
+        status: "pre_game"
+      });
+    }
+  }
+
+  const weekly = season
+    .filter(game => game.week === PERIOD.week)
+    .map(game => {
+      const kickoff = Date.parse(
+        `${game.date}T17:00:00Z`
+      );
+
+      return {
+        game_id: game.game_id,
+        provider_id: `provider-${game.game_id}`,
+        season: "2026",
+        week: PERIOD.week,
+        season_type: "regular",
+        sport: "nfl",
+        date: game.date,
+        status: "pre_game",
+        start_time: kickoff,
+        updated_at: kickoff - 3600000,
+        last_updated: kickoff - 3600000,
+
+        metadata: {
+          game_key: game.game_id,
+          season: 2026,
+          week: PERIOD.week,
+          season_type: 1,
+          home_team: game.home,
+          away_team: game.away,
+          day: game.date,
+          date_time: new Date(kickoff).toISOString(),
+          status: "scheduled",
+          canceled: false,
+          has_started: false,
+          is_in_progress: false,
+          is_over: false,
+
+          channel: "NBC/Peacock",
+          event_name: "Sunday Night Football",
+
+          stadium_details: {
+            name: "Example Stadium",
+            city: "Example City",
+            state: "PA",
+            country: "USA",
+            capacity: 68400,
+            playing_surface: "artificial",
+            type: "outdoor"
+          },
+
+          geo_lat: "40.446653",
+          geo_long: "-80.015844",
+
+          forecast_description: "Moderate Rain",
+          forecast_temp_high: 61,
+          forecast_temp_low: 50,
+          forecast_wind_speed: 16,
+
+          home_record: "7-4-0",
+          away_record: "5-6-0",
+
+          quarter: "",
+          quarter_num: "",
+          is_overtime: false,
+
+          sportradar_game_id: "example-sportradar",
+          genius_id: "123456",
+          fantasydata_id: 19646
+        },
+
+        reactions: {
+          heart: 100
+        },
+
+        total_views: 1000
+      };
+    });
+
+  return {
+    season,
+    weekly,
+    period: { ...PERIOD }
+  };
+}
+
+function evaluate(f) {
+  return adaptSleeperWeeklySchedule(
+    f.season,
+    f.weekly,
+    f.period
+  );
+}
+
+function assertValid(f = fixtures()) {
+  const result = evaluate(f);
+
+  assert.equal(
+    result.valid,
+    true,
+    JSON.stringify(result.errors)
+  );
+
+  assert.equal(result.error_count, 0);
+  assert.deepEqual(result.errors, []);
+  assert.ok(result.schedule);
+  assert.ok(result.enrichment);
+  assert.ok(result.diagnostics);
+
+  return result;
+}
+
+function assertInvalid(f, code) {
+  const result = evaluate(f);
+
+  assert.equal(result.valid, false);
+  assert.equal(result.schedule, null);
+  assert.equal(result.enrichment, null);
+  assert.equal(result.diagnostics, null);
+
+  assert.equal(
+    result.error_count,
+    result.errors.length
+  );
+
+  assert.ok(
+    result.errors.some(
+      error => error.code === code
+    ),
+    `Expected ${code}: ` +
+      JSON.stringify(result.errors)
+  );
+
+  return result;
+}
+
+function setStatus(f, status, metadata) {
+  const game = f.weekly[0];
+
+  game.status = status;
+
+  Object.assign(
+    game.metadata,
+    metadata
+  );
+
+  f.season.find(
+    item => item.game_id === game.game_id
+  ).status = status;
+}
+
+test("accepts complete reconciled weekly schedule", () => {
+  const result = assertValid();
+
+  assert.equal(result.schedule.source, "Sleeper");
+  assert.equal(result.schedule.season, 2026);
+  assert.equal(result.schedule.week, 5);
+  assert.equal(result.schedule.season_type, "REG");
+  assert.equal(result.schedule.game_count, 8);
+  assert.equal(result.schedule.games.length, 8);
+});
+
+test("derives bye teams from validated season schedule", () => {
+  const result = assertValid();
+
+  assert.deepEqual(
+    result.schedule.teams_without_games,
+    NFL_TEAMS.slice(0, 16)
+  );
+
+  assert.equal(
+    result.schedule.active_teams.length,
+    16
+  );
+});
+
+test("creates provider-independent canonical game identities", () => {
+  const result = assertValid();
+
+  for (const game of result.schedule.games) {
+    assert.equal(
+      game.canonical_game_id,
+      `2026:REG:5:${game.away_team}:${game.home_team}`
+    );
+  }
+});
+
+test("preserves Sleeper game identifiers", () => {
+  const f = fixtures();
+  const result = assertValid(f);
+
+  assert.deepEqual(
+    result.schedule.games
+      .map(game => game.sleeper_game_id)
+      .sort(),
+    f.weekly
+      .map(game => game.game_id)
+      .sort()
+  );
+});
+
+test("rejects incomplete full-season schedule", () => {
+  const f = fixtures();
+
+  f.season.pop();
+
+  assertInvalid(
+    f,
+    "INVALID_SEASON_GAME_COUNT"
+  );
+});
+
+test("rejects incomplete weekly response", () => {
+  const f = fixtures();
+
+  f.weekly.pop();
+
+  const result = assertInvalid(
+    f,
+    "WEEKLY_GAME_COUNT_MISMATCH"
+  );
+
+  assert.ok(
+    result.errors.some(
+      error => error.code === "MISSING_WEEKLY_GAME"
+    )
+  );
+});
+
+test("rejects unexpected weekly game", () => {
+  const f = fixtures();
+
+  f.weekly[0].game_id = "unexpected";
+
+  assertInvalid(
+    f,
+    "UNEXPECTED_WEEKLY_GAME"
+  );
+});
+
+test("rejects duplicate weekly game identifiers", () => {
+  const f = fixtures();
+
+  f.weekly[1].game_id =
+    f.weekly[0].game_id;
+
+  assertInvalid(
+    f,
+    "DUPLICATE_WEEKLY_GAME_ID"
+  );
+});
+
+test("rejects missing weekly game identifier", () => {
+  const f = fixtures();
+
+  delete f.weekly[0].game_id;
+
+  assertInvalid(
+    f,
+    "INVALID_WEEKLY_GAME_ID"
+  );
+});
+
+test("rejects nonarray weekly response", () => {
+  const f = fixtures();
+
+  f.weekly = {};
+
+  assertInvalid(
+    f,
+    "INVALID_WEEKLY_SCORES"
+  );
+});
+
+test("rejects malformed weekly game", () => {
+  const f = fixtures();
+
+  f.weekly[0] = null;
+
+  assertInvalid(
+    f,
+    "INVALID_WEEKLY_GAME"
+  );
+});
+
+test("rejects missing game metadata", () => {
+  const f = fixtures();
+
+  delete f.weekly[0].metadata;
+
+  assertInvalid(
+    f,
+    "INVALID_WEEKLY_GAME"
+  );
+});
+
+test("rejects unsupported postseason period", () => {
+  const f = fixtures();
+
+  f.period.season_type = "POST";
+
+  assertInvalid(
+    f,
+    "INVALID_EXPECTED_PERIOD"
+  );
+});
+
+test("rejects incorrect weekly season", () => {
+  const f = fixtures();
+
+  f.weekly[0].season = "2025";
+
+  assertInvalid(
+    f,
+    "WEEKLY_PERIOD_MISMATCH"
+  );
+});
+
+test("rejects incorrect weekly reporting week", () => {
+  const f = fixtures();
+
+  f.weekly[0].week = 6;
+
+  assertInvalid(
+    f,
+    "WEEKLY_PERIOD_MISMATCH"
+  );
+});
+
+test("rejects incorrect metadata reporting period", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.season_type = 2;
+
+  assertInvalid(
+    f,
+    "WEEKLY_PERIOD_MISMATCH"
+  );
+});
+
+test("rejects inconsistent metadata game key", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.game_key = "wrong";
+
+  assertInvalid(
+    f,
+    "WEEKLY_GAME_KEY_MISMATCH"
+  );
+});
+
+test("rejects incorrect home team", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.home_team = "ARI";
+
+  assertInvalid(
+    f,
+    "WEEKLY_MATCHUP_MISMATCH"
+  );
+});
+
+test("rejects incorrect away team", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.away_team = "ATL";
+
+  assertInvalid(
+    f,
+    "WEEKLY_MATCHUP_MISMATCH"
+  );
+});
+
+test("accepts equivalent team abbreviations", () => {
+  const f = fixtures();
+
+  for (const game of f.weekly) {
+    if (game.metadata.home_team === "LAR") {
+      game.metadata.home_team = "LA";
+    }
+
+    if (game.metadata.away_team === "LAR") {
+      game.metadata.away_team = "LA";
+    }
+  }
+
+  const result = assertValid(f);
+
+  assert.ok(
+    result.schedule.games.some(
+      game =>
+        game.home_team === "LAR" ||
+        game.away_team === "LAR"
+    )
+  );
+});
+
+test("rejects inconsistent game date", () => {
+  const f = fixtures();
+
+  f.weekly[0].date = "2026-10-12";
+
+  assertInvalid(
+    f,
+    "WEEKLY_GAME_DATE_MISMATCH"
+  );
+});
+
+test("rejects missing kickoff timestamp", () => {
+  const f = fixtures();
+
+  delete f.weekly[0].start_time;
+
+  assertInvalid(
+    f,
+    "INVALID_WEEKLY_KICKOFF"
+  );
+});
+
+test("rejects conflicting kickoff representations", () => {
+  const f = fixtures();
+
+  f.weekly[0].start_time += 60000;
+
+  assertInvalid(
+    f,
+    "KICKOFF_TIMESTAMP_MISMATCH"
+  );
+});
+
+test("rejects kickoff on incorrect Eastern calendar date", () => {
+  const f = fixtures();
+
+  const game = f.weekly[0];
+
+  game.start_time += 86400000;
+
+  game.metadata.date_time =
+    new Date(game.start_time).toISOString();
+
+  assertInvalid(
+    f,
+    "KICKOFF_DATE_MISMATCH"
+  );
+});
+
+test("accepts evening kickoff crossing UTC midnight", () => {
+  const f = fixtures();
+
+  const game = f.weekly[0];
+
+  game.start_time = Date.parse(
+    "2026-10-12T00:20:00Z"
+  );
+
+  game.metadata.date_time =
+    new Date(game.start_time).toISOString();
+
+  const result = assertValid(f);
+
+  const normalized = result.schedule.games.find(
+    item => item.sleeper_game_id === game.game_id
+  );
+
+  assert.equal(
+    normalized.game_date,
+    "2026-10-11"
+  );
+
+  assert.equal(
+    normalized.kickoff,
+    "2026-10-12T00:20:00.000Z"
+  );
+});
+
+test("normalizes upcoming games as scheduled", () => {
+  const result = assertValid();
+
+  assert.ok(
+    result.schedule.games.every(
+      game => game.game_state === "SCHEDULED"
+    )
+  );
+});
+
+test("normalizes completed games as final", () => {
+  const f = fixtures();
+
+  setStatus(f, "complete", {
+    status: "closed",
+    has_started: true,
+    is_in_progress: false,
+    is_over: true
+  });
+
+  const result = assertValid(f);
+
+  assert.ok(
+    result.schedule.games.some(
+      game => game.game_state === "FINAL"
+    )
+  );
+});
+
+test("normalizes supported in-progress game state", () => {
+  const f = fixtures();
+
+  setStatus(f, "in_progress", {
+    status: "inprogress",
+    has_started: true,
+    is_in_progress: true,
+    is_over: false
+  });
+
+  const result = assertValid(f);
+
+  assert.ok(
+    result.schedule.games.some(
+      game => game.game_state === "LIVE"
+    )
+  );
+});
+
+test("rejects canceled games", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.canceled = true;
+
+  assertInvalid(
+    f,
+    "UNVERIFIED_WEEKLY_GAME_STATE"
+  );
+});
+
+test("rejects inconsistent game state flags", () => {
+  const f = fixtures();
+
+  f.weekly[0].metadata.is_over = true;
+
+  assertInvalid(
+    f,
+    "UNVERIFIED_WEEKLY_GAME_STATE"
+  );
+});
+
+test("rejects unknown game status", () => {
+  const f = fixtures();
+
+  setStatus(f, "postponed", {
+    status: "postponed"
+  });
+
+  assertInvalid(
+    f,
+    "UNVERIFIED_WEEKLY_GAME_STATE"
+  );
+});
+
+test("rejects conflicting cross-endpoint game status", () => {
+  const f = fixtures();
+
+  const game = f.weekly[0];
+
+  game.status = "complete";
+
+  Object.assign(game.metadata, {
+    status: "closed",
+    has_started: true,
+    is_in_progress: false,
+    is_over: true
+  });
+
+  assertInvalid(
+    f,
+    "CROSS_ENDPOINT_STATUS_MISMATCH"
+  );
+});
+
+test("preserves broadcast and special event information", () => {
+  const result = assertValid();
+
+  assert.deepEqual(
+    result.enrichment.games[0].broadcast,
+    {
+      channel: "NBC/Peacock",
+      event_name: "Sunday Night Football"
+    }
+  );
+});
+
+test("preserves stadium and playing surface information", () => {
+  const result = assertValid();
+
+  const venue = result.enrichment.games[0].venue;
+
+  assert.equal(
+    venue.stadium_details.name,
+    "Example Stadium"
+  );
+
+  assert.equal(
+    venue.stadium_details.playing_surface,
+    "artificial"
+  );
+
+  assert.equal(
+    venue.stadium_details.capacity,
+    68400
+  );
+
+  assert.equal(venue.latitude, "40.446653");
+  assert.equal(venue.longitude, "-80.015844");
+});
+
+test("preserves weather forecast information", () => {
+  const result = assertValid();
+
+  assert.deepEqual(
+    result.enrichment.games[0].weather,
+    {
+      description: "Moderate Rain",
+      temperature_high: 61,
+      temperature_low: 50,
+      wind_speed: 16
+    }
+  );
+});
+
+test("preserves team records", () => {
+  const result = assertValid();
+
+  assert.deepEqual(
+    result.enrichment.games[0].team_records,
+    {
+      home: "7-4-0",
+      away: "5-6-0"
+    }
+  );
+});
+
+test("preserves scores and game progress when available", () => {
+  const f = fixtures();
+
+  Object.assign(f.weekly[0].metadata, {
+    home_score: 17,
+    away_score: 10,
+    quarter: "F",
+    quarter_num: 4,
+    time_remaining: "00:00"
+  });
+
+  setStatus(f, "complete", {
+    status: "closed",
+    has_started: true,
+    is_in_progress: false,
+    is_over: true
+  });
+
+  const result = assertValid(f);
+
+  const game = result.enrichment.games.find(
+    item =>
+      item.sleeper_game_id === f.weekly[0].game_id
+  );
+
+  assert.equal(game.game_progress.home_score, 17);
+  assert.equal(game.game_progress.away_score, 10);
+  assert.equal(game.game_progress.quarter, "F");
+  assert.equal(game.game_progress.quarter_number, 4);
+  assert.equal(game.game_progress.time_remaining, "00:00");
+});
+
+test("preserves provider identifiers and source timestamps", () => {
+  const result = assertValid();
+
+  const game = result.enrichment.games[0];
+
+  assert.ok(game.provider_game_id);
+
+  assert.equal(
+    game.source_metadata.sportradar_game_id,
+    "example-sportradar"
+  );
+
+  assert.equal(
+    game.source_metadata.genius_id,
+    "123456"
+  );
+
+  assert.equal(
+    game.source_metadata.fantasydata_id,
+    19646
+  );
+
+  assert.ok(game.source_metadata.updated_at);
+  assert.ok(game.source_metadata.last_updated);
+});
+
+test("accepts missing optional enrichment fields", () => {
+  const f = fixtures();
+
+  for (const game of f.weekly) {
+    delete game.provider_id;
+
+    for (const field of [
+      "channel",
+      "event_name",
+      "stadium_details",
+      "forecast_description",
+      "forecast_temp_high",
+      "forecast_temp_low",
+      "forecast_wind_speed",
+      "home_record",
+      "away_record",
+      "home_score",
+      "away_score"
+    ]) {
+      delete game.metadata[field];
+    }
+  }
+
+  const result = assertValid(f);
+  const game = result.enrichment.games[0];
+
+  assert.equal(game.provider_game_id, null);
+  assert.equal(game.broadcast.channel, null);
+  assert.equal(game.venue.stadium_details, null);
+  assert.equal(game.weather.temperature_high, null);
+  assert.equal(game.team_records.home, null);
+  assert.equal(game.game_progress.home_score, null);
+});
+
+test("preserves complete raw API responses", () => {
+  const f = fixtures();
+
+  const result = assertValid(f);
+
+  assert.deepEqual(
+    result.diagnostics.raw_season_schedule,
+    f.season
+  );
+
+  assert.deepEqual(
+    result.diagnostics.raw_weekly_scores,
+    f.weekly
+  );
+});
+
+test("keeps enrichment changes separate from core schedule", () => {
+  const f = fixtures();
+
+  const original = assertValid(f);
+
+  f.weekly[0].metadata.forecast_wind_speed = 30;
+  f.weekly[0].metadata.channel = "CBS";
+  f.weekly[0].reactions.heart = 500;
+  f.weekly[0].total_views = 9000;
+
+  const updated = assertValid(f);
+
+  assert.deepEqual(
+    original.schedule,
+    updated.schedule
+  );
+
+  assert.notDeepEqual(
+    original.enrichment,
+    updated.enrichment
+  );
+
+  assert.notDeepEqual(
+    original.diagnostics,
+    updated.diagnostics
+  );
+});
+
+test("does not modify original API responses", () => {
+  const f = fixtures();
+
+  const original = JSON.parse(
+    JSON.stringify(f)
+  );
+
+  assertValid(f);
+
+  assert.deepEqual(f, original);
+});
+
+test("returns detached diagnostic and enrichment objects", () => {
+  const f = fixtures();
+
+  const original = JSON.parse(
+    JSON.stringify(f)
+  );
+
+  const result = assertValid(f);
+
+  result.diagnostics.raw_weekly_scores[0]
+    .metadata.channel = "Changed";
+
+  result.diagnostics.raw_season_schedule[0]
+    .home = "Changed";
+
+  result.enrichment.games[0]
+    .venue.stadium_details.name = "Changed";
+
+  assert.deepEqual(f, original);
+});
+
+test("returns deterministic core schedule and enrichment ordering", () => {
+  const f = fixtures();
+
+  const first = assertValid(f);
+
+  f.season.reverse();
+  f.weekly.reverse();
+
+  const second = assertValid(f);
+
+  assert.deepEqual(
+    first.schedule,
+    second.schedule
+  );
+
+  assert.deepEqual(
+    first.enrichment,
+    second.enrichment
+  );
+});
+
+test("does not retain errors between adapter evaluations", () => {
+  const f = fixtures();
+
+  f.weekly.pop();
+
+  assertInvalid(
+    f,
+    "WEEKLY_GAME_COUNT_MISMATCH"
+  );
+
+  assertValid();
+});
