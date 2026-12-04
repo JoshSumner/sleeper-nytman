@@ -100,3 +100,9 @@ jobs:
           python3 -m py_compile nfl_sleeper_schedule_bridge.py
           python3 -m py_compile test_nfl_sleeper_schedule_bridge.py
           python3 -m unittest -v test_nfl_sleeper_schedule_bridge
+
+      - name: Test NFL schedule reporting-period transitions
+        run: |
+          node --check nfl_schedule_period_transition.js
+          node --check test_nfl_schedule_period_transition.js
+          node --test test_nfl_schedule_period_transition.js
