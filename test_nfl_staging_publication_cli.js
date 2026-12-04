@@ -21,7 +21,9 @@ const publicationScript = path.join(
 );
 
 function snapshot(
-  generatedAt = "2026-12-04T04:00:00.000Z"
+  generatedAt = new Date(
+    Date.now() - 30 * 60 * 1000
+  ).toISOString()
 ) {
   return {
     season: 2026,
@@ -64,7 +66,10 @@ function fixtures(t) {
   const candidate = snapshot();
 
   const published = snapshot(
-    "2026-12-04T01:43:00.000Z"
+    new Date(
+      Date.parse(candidate.generated_at) -
+      60 * 60 * 1000
+    ).toISOString()
   );
 
   function write(filename, value) {
@@ -366,8 +371,10 @@ test("publication CLI blocks invalid production baseline", t => {
 test("publication CLI blocks older candidate snapshots", t => {
   const f = fixtures(t);
 
-  f.candidate.generated_at =
-    "2026-12-04T01:00:00.000Z";
+  f.candidate.generated_at = new Date(
+    Date.parse(f.published.generated_at) -
+    15 * 60 * 1000
+  ).toISOString();
 
   const result = evaluate(
     f.write("candidate.json", f.candidate),
