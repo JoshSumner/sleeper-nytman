@@ -307,18 +307,31 @@ class TestNFLSchedule(unittest.TestCase):
             teams["PHI"]["reports"], []
         )
 
-    @patch("nfl_schedule.fetch_json")
-    def test_current_schedule(self, mock_fetch):
-        mock_fetch.side_effect = [
-            self.state,
-            self.data
-        ]
+    @patch("nfl_schedule.get_shared_operational_schedule")
+    def test_current_schedule(self, mock_reader):
+        games = parse_schedule(
+            self.data,
+            self.period
+        )
+
+        mock_reader.return_value = {
+            "season": 2026,
+            "week": 13,
+            "season_type": "REG",
+            "schedule_source": "Sleeper",
+            "games": games
+        }
 
         result = get_current_schedule()
 
         self.assertEqual(result["season"], 2026)
         self.assertEqual(result["week"], 13)
         self.assertEqual(result["game_count"], 1)
+
+        self.assertEqual(
+            result["schedule_source"],
+            "Sleeper"
+        )
 
         self.assertEqual(
             result["scheduled_team_count"], 2
@@ -334,17 +347,18 @@ class TestNFLSchedule(unittest.TestCase):
             result["teams_without_games"]
         )
 
-        self.assertEqual(
-            mock_fetch.call_count, 2
+        mock_reader.assert_called_once_with()
+        
+    @patch("nfl_schedule.get_shared_operational_schedule")
+    def test_shared_schedule_failure(self, mock_reader):
+        mock_reader.side_effect = RuntimeError(
+            "Shared schedule unavailable"
         )
 
-    @patch("nfl_schedule.fetch_json")
-    def test_api_failure(self, mock_fetch):
-        mock_fetch.side_effect = RuntimeError(
-            "Source unavailable"
-        )
-
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Shared schedule unavailable"
+        ):
             get_current_schedule()
 
 
@@ -402,15 +416,6 @@ class SleeperBackendIntegrationTests(unittest.TestCase):
         )
 
         self.write_collection()
-
-        provider_patcher = patch.dict(
-            os.environ,
-            {"NFL_SCHEDULE_PROVIDER": "Sleeper"}
-        )
-
-        provider_patcher.start()
-
-        self.addCleanup(provider_patcher.stop)
 
         reader_patcher = patch(
             "nfl_schedule.get_shared_operational_schedule",
@@ -675,22 +680,29 @@ class SleeperBackendIntegrationTests(unittest.TestCase):
 
         self.network.assert_not_called()
 
-    def test_rejects_unsupported_provider(self):
+    def test_legacy_provider_setting_cannot_activate_espn(self):
         import os
 
-        with patch.dict(
-            os.environ,
-            {"NFL_SCHEDULE_PROVIDER": "Unknown"}
-        ):
-            with self.assertRaisesRegex(
-                ValueError,
-                "Unsupported NFL schedule provider"
-            ):
-                self.evaluate()
+        for provider in ["ESPN", "Unknown"]:
+            with self.subTest(provider=provider):
+                with patch.dict(
+                    os.environ,
+                    {"NFL_SCHEDULE_PROVIDER": provider}
+                ):
+                    result = self.evaluate()
 
-        self.shared_reader.assert_not_called()
+                    self.assertEqual(
+                        result["schedule_source"],
+                        "Sleeper"
+                    )
+
+        self.assertEqual(
+            self.shared_reader.call_count,
+            2
+        )
+
         self.network.assert_not_called()
-
+        
     def test_sleeper_path_makes_no_network_requests(self):
         with patch(
             "nfl_schedule.fetch_current_period",
