@@ -210,9 +210,22 @@ def validate_sleeper_collection(payload):
 def get_validated_sleeper_schedule(
     season,
     week,
-    season_type="REG"
+    season_type="REG",
+    previous_snapshot=None
 ):
-    """Retrieve and validate a complete Sleeper schedule."""
+    """Retrieve and validate a complete Sleeper schedule.
+
+    When a previous snapshot is supplied, preserve
+    compatible historical operational game identifiers.
+    """
+
+    if (
+        previous_snapshot is not None
+        and not isinstance(previous_snapshot, dict)
+    ):
+        raise SleeperScheduleBridgeError(
+            "Previous snapshot must be a JSON object"
+        )
 
     collection = fetch_sleeper_schedule(
         season,
@@ -220,6 +233,29 @@ def get_validated_sleeper_schedule(
         season_type
     )
 
-    return validate_sleeper_collection(
+    if previous_snapshot is not None:
+        collection = {
+            **collection,
+            "previous_snapshot": previous_snapshot
+        }
+
+    result = validate_sleeper_collection(
         collection
     )
+
+    if previous_snapshot is not None:
+        identities = result.get("identities")
+        games = result["schedule"].get("games")
+
+        if (
+            not isinstance(identities, list)
+            or not isinstance(games, list)
+            or not identities
+            or len(identities) != len(games)
+        ):
+            raise SleeperScheduleBridgeError(
+                "Bridge response is missing valid "
+                "historical game identity mappings"
+            )
+
+    return result
