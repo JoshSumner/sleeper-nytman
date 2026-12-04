@@ -39,8 +39,15 @@ jobs:
         run: |
           node --check app.js
           node --check nfl_staging_practice_adapter.js
+          node --check nfl_staging_snapshot_validation.js
+          node --check test_nfl_staging_snapshot_validation.js
+          node --check validate_nfl_staging_snapshot.js
           node --check test_command_center_browser.js
           node --check playwright.config.js
+
+      - name: Test shared NFL staging snapshot validation
+        run: |
+          node --test test_nfl_staging_snapshot_validation.js
 
       - name: Install Playwright
         run: |
