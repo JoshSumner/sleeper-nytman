@@ -355,6 +355,7 @@ def read_operational_schedule(
 
         games.append({
             "game_id": game_id,
+            "sleeper_game_id": sleeper_id,
             "home_team": home,
             "away_team": away,
             "kickoff": kickoff.isoformat(),
