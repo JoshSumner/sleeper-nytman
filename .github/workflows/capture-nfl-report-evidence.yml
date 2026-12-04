@@ -11,9 +11,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   capture-report-evidence:
+    if: github.ref == 'refs/heads/injury-report-testing'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -32,9 +34,186 @@ jobs:
         run: |
           python -m pip install beautifulsoup4 tzdata
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Check evidence capture syntax
         run: |
           python -m py_compile capture_nfl_report_evidence.py
+          python -m py_compile collect_nfl_sleeper_schedule.py
+          python -m py_compile nfl_sleeper_schedule_reader.py
+
+      - name: Retrieve previous NFL staging snapshot
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          current_run = int(os.environ["GITHUB_RUN_ID"])
+          branch = "injury-report-testing"
+
+          def api(endpoint):
+              response = subprocess.run(
+                  ["gh", "api", endpoint],
+                  check=True,
+                  capture_output=True,
+                  text=True
+              )
+              return json.loads(response.stdout)
+
+          endpoint = (
+              f"repos/{repository}/actions/workflows/"
+              "test-nfl-reporting-calendar.yml/runs"
+              f"?branch={branch}&status=success&per_page=100"
+          )
+
+          runs = api(endpoint)["workflow_runs"]
+
+          previous = next(
+              (
+                  run for run in runs
+                  if run["id"] != current_run
+                  and run["head_branch"] == branch
+                  and run["conclusion"] == "success"
+                  and run["head_repository"]["full_name"]
+                      == repository
+              ),
+              None
+          )
+
+          if previous is None:
+              raise RuntimeError(
+                  "No previous successful staging workflow found"
+              )
+
+          run_id = previous["id"]
+
+          artifacts = api(
+              f"repos/{repository}/actions/runs/"
+              f"{run_id}/artifacts?per_page=100"
+          )["artifacts"]
+
+          preferred_name = (
+              "nfl-injury-publishable-snapshot"
+          )
+
+          legacy_name = (
+              "nfl-injury-staging-snapshot"
+          )
+
+          matches = [
+              artifact for artifact in artifacts
+              if artifact["name"] == preferred_name
+          ]
+
+          if not matches:
+              matches = [
+                  artifact for artifact in artifacts
+                  if artifact["name"] == legacy_name
+              ]
+
+          if len(matches) != 1:
+              raise RuntimeError(
+                  "Previous successful run does not contain "
+                  "exactly one eligible staging artifact"
+              )
+
+          if matches[0]["expired"]:
+              raise RuntimeError(
+                  "Previous staging artifact has expired"
+              )
+
+          artifact_name = matches[0]["name"]
+
+          print(
+              f"Selected historical artifact: "
+              f"{artifact_name}",
+              flush=True
+          )
+
+          destination = Path("previous-staging")
+          destination.mkdir(exist_ok=True)
+
+          subprocess.run(
+              [
+                  "gh", "run", "download",
+                  str(run_id),
+                  "--repo", repository,
+                  "--name", artifact_name,
+                  "--dir", str(destination)
+              ],
+              check=True
+          )
+
+          snapshot = (
+              destination / "nfl_injuries_staging.json"
+          )
+
+          if not snapshot.is_file():
+              raise RuntimeError(
+                  "Previous staging snapshot is missing"
+              )
+
+          print(
+              f"Previous staging snapshot retrieved "
+              f"from workflow run {run_id}"
+          )
+          PY
+
+      - name: Collect live shared Sleeper NFL schedule
+        timeout-minutes: 5
+        run: |
+          python -u collect_nfl_sleeper_schedule.py \
+            --previous-snapshot previous-staging/nfl_injuries_staging.json \
+            --output sleeper-schedule/nfl_schedule_collection.json
+
+      - name: Upload validated Sleeper schedule collection
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-collection
+          path: sleeper-schedule/nfl_schedule_collection.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Activate validated Sleeper schedule provider
+        run: |
+          test -s sleeper-schedule/nfl_schedule_collection.json
+          echo "NFL_SCHEDULE_PROVIDER=Sleeper" >> "$GITHUB_ENV"
+          echo "Sleeper activated as operational NFL schedule provider"
+
+      - name: Verify operational Sleeper schedule
+        run: |
+          python - <<'PY'
+          from nfl_schedule import get_current_schedule
+
+          schedule = get_current_schedule()
+
+          if schedule["schedule_source"] != "Sleeper":
+              raise RuntimeError(
+                  "Unexpected operational schedule provider"
+              )
+
+          print("Operational schedule source: Sleeper")
+          print(
+              f"Reporting period: "
+              f"{schedule['season']} "
+              f"{schedule['season_type']} "
+              f"Week {schedule['week']}"
+          )
+          print(f"Games: {schedule['game_count']}")
+          print(
+              f"Scheduled teams: "
+              f"{schedule['scheduled_team_count']}"
+          )
+          PY
 
       - name: Capture live NFL report evidence
         run: |
