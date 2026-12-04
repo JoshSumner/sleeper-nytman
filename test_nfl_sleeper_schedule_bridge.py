@@ -1094,5 +1094,461 @@ class HistoricalIdentityIntegrationTests(
                 )
 
 
+class ConsistencyRetryTests(unittest.TestCase):
+
+    def setUp(self):
+        self.payload = fixtures()
+
+        fetch_patcher = patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule"
+        )
+
+        sleep_patcher = patch(
+            "nfl_sleeper_schedule_bridge.time.sleep"
+        )
+
+        self.fetch = fetch_patcher.start()
+        self.sleep = sleep_patcher.start()
+
+        self.addCleanup(fetch_patcher.stop)
+        self.addCleanup(sleep_patcher.stop)
+
+        self.fetch.return_value = self.payload
+
+    def evaluate(self, previous_snapshot=None):
+        return bridge.get_validated_sleeper_schedule(
+            2026,
+            13,
+            "REG",
+            previous_snapshot=previous_snapshot
+        )
+
+    def status_mismatch(self):
+        payload = copy.deepcopy(self.payload)
+
+        game = payload["weekly_scores"][0]
+
+        game["status"] = "complete"
+
+        game["metadata"].update({
+            "status": "closed",
+            "has_started": True,
+            "is_in_progress": False,
+            "is_over": True
+        })
+
+        return payload
+
+    def missing_weekly_game(self):
+        payload = copy.deepcopy(self.payload)
+
+        payload["weekly_scores"].pop()
+
+        return payload
+
+    def kickoff_mismatch(self):
+        payload = copy.deepcopy(self.payload)
+
+        payload["weekly_scores"][0][
+            "start_time"
+        ] += 60000
+
+        return payload
+
+    def test_accepts_consistent_schedule_without_retry(self):
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["consistency"],
+            {
+                "attempt_count": 1,
+                "retry_count": 0,
+                "recovered": False,
+                "retry_history": []
+            }
+        )
+
+        self.fetch.assert_called_once_with(
+            2026, 13, "REG"
+        )
+
+        self.sleep.assert_not_called()
+
+    def test_recovers_from_temporary_status_mismatch(self):
+        self.fetch.side_effect = [
+            self.status_mismatch(),
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["consistency"]["attempt_count"],
+            2
+        )
+
+        self.assertTrue(
+            result["consistency"]["recovered"]
+        )
+
+        self.assertEqual(
+            self.fetch.call_count,
+            2
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_recovers_from_missing_weekly_game(self):
+        self.fetch.side_effect = [
+            self.missing_weekly_game(),
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["schedule"]["game_count"],
+            16
+        )
+
+        self.assertEqual(
+            result["consistency"]["retry_count"],
+            1
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_recovers_from_incomplete_season_schedule(self):
+        incomplete = copy.deepcopy(self.payload)
+
+        incomplete["season_schedule"].pop()
+
+        self.fetch.side_effect = [
+            incomplete,
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["consistency"]["attempt_count"],
+            2
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_recovers_from_temporary_kickoff_mismatch(self):
+        self.fetch.side_effect = [
+            self.kickoff_mismatch(),
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["consistency"]["retry_count"],
+            1
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_recovers_on_third_collection_attempt(self):
+        self.fetch.side_effect = [
+            self.status_mismatch(),
+            self.missing_weekly_game(),
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        consistency = result["consistency"]
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(consistency["attempt_count"], 3)
+        self.assertEqual(consistency["retry_count"], 2)
+        self.assertTrue(consistency["recovered"])
+
+        self.assertEqual(
+            self.fetch.call_count,
+            3
+        )
+
+        self.assertEqual(
+            [
+                call.args[0]
+                for call in self.sleep.call_args_list
+            ],
+            [5, 10]
+        )
+
+    def test_rejects_persistent_schedule_inconsistency(self):
+        self.fetch.return_value = (
+            self.status_mismatch()
+        )
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "CROSS_ENDPOINT_STATUS_MISMATCH"
+        ):
+            self.evaluate()
+
+        self.assertEqual(
+            self.fetch.call_count,
+            3
+        )
+
+        self.assertEqual(
+            [
+                call.args[0]
+                for call in self.sleep.call_args_list
+            ],
+            [5, 10]
+        )
+
+    def test_does_not_retry_invalid_reporting_period(self):
+        payload = copy.deepcopy(self.payload)
+
+        payload["expected_period"]["week"] = 19
+
+        self.fetch.return_value = payload
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "INVALID_EXPECTED_PERIOD"
+        ):
+            self.evaluate()
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_does_not_retry_historical_identity_conflict(self):
+        previous = historical_snapshot(
+            self.payload
+        )
+
+        previous["games"][0][
+            "sleeper_game_id"
+        ] = "conflicting-id"
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "CONFLICTING_SLEEPER_GAME_ID"
+        ):
+            self.evaluate(
+                previous_snapshot=previous
+            )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_does_not_retry_mixed_validation_errors(self):
+        payload = self.status_mismatch()
+
+        payload["weekly_scores"][1][
+            "season"
+        ] = "2025"
+
+        self.fetch.return_value = payload
+
+        with self.assertRaises(
+            bridge.SleeperScheduleValidationError
+        ) as context:
+            self.evaluate()
+
+        codes = {
+            error["code"]
+            for error in context.exception.errors
+        }
+
+        self.assertIn(
+            "CROSS_ENDPOINT_STATUS_MISMATCH",
+            codes
+        )
+
+        self.assertIn(
+            "WEEKLY_PERIOD_MISMATCH",
+            codes
+        )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_does_not_retry_exhausted_network_failure(self):
+        from nfl_sleeper_schedule_fetch import (
+            SleeperScheduleFetchError
+        )
+
+        self.fetch.side_effect = (
+            SleeperScheduleFetchError(
+                "Network retries exhausted"
+            )
+        )
+
+        with self.assertRaisesRegex(
+            SleeperScheduleFetchError,
+            "Network retries exhausted"
+        ):
+            self.evaluate()
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_accepts_missing_optional_metadata_without_retry(self):
+        payload = copy.deepcopy(self.payload)
+
+        for game in payload["weekly_scores"]:
+            game["metadata"].pop("channel")
+            game["metadata"].pop("stadium_details")
+            game["metadata"].pop("forecast_wind_speed")
+
+        self.fetch.return_value = payload
+
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            result["consistency"]["attempt_count"],
+            1
+        )
+
+        self.assertEqual(
+            result["consistency"]["retry_count"],
+            0
+        )
+
+        self.fetch.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_preserves_consistency_recovery_diagnostics(self):
+        self.fetch.side_effect = [
+            self.missing_weekly_game(),
+            self.payload
+        ]
+
+        result = self.evaluate()
+
+        self.assertEqual(
+            result["consistency"],
+            {
+                "attempt_count": 2,
+                "retry_count": 1,
+                "recovered": True,
+                "retry_history": [
+                    {
+                        "attempt": 1,
+                        "error_codes": [
+                            "MISSING_WEEKLY_GAME",
+                            "WEEKLY_GAME_COUNT_MISMATCH"
+                        ],
+                        "delay_seconds": 5
+                    }
+                ]
+            }
+        )
+
+    def test_resets_retry_history_between_evaluations(self):
+        self.fetch.side_effect = [
+            self.status_mismatch(),
+            self.payload,
+            self.payload
+        ]
+
+        first = self.evaluate()
+        second = self.evaluate()
+
+        self.assertTrue(
+            first["consistency"]["recovered"]
+        )
+
+        self.assertEqual(
+            second["consistency"],
+            {
+                "attempt_count": 1,
+                "retry_count": 0,
+                "recovered": False,
+                "retry_history": []
+            }
+        )
+
+        self.assertEqual(
+            self.fetch.call_count,
+            3
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+    def test_preserves_historical_snapshot_across_retries(self):
+        previous = historical_snapshot(
+            self.payload
+        )
+
+        original_previous = copy.deepcopy(
+            previous
+        )
+
+        original_payload = copy.deepcopy(
+            self.payload
+        )
+
+        self.fetch.side_effect = [
+            self.status_mismatch(),
+            self.payload
+        ]
+
+        result = self.evaluate(
+            previous_snapshot=previous
+        )
+
+        self.assertTrue(result["valid"])
+
+        self.assertTrue(
+            result["consistency"]["recovered"]
+        )
+
+        expected_ids = {
+            game["game_id"]
+            for game in previous["games"]
+        }
+
+        actual_ids = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        self.assertEqual(
+            actual_ids,
+            expected_ids
+        )
+
+        self.assertEqual(
+            len(result["identities"]),
+            16
+        )
+
+        self.assertEqual(
+            previous,
+            original_previous
+        )
+
+        self.assertEqual(
+            self.payload,
+            original_payload
+        )
+
+        self.sleep.assert_called_once_with(5)
+
+
 if __name__ == "__main__":
     unittest.main()
