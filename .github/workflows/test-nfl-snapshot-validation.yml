@@ -93,3 +93,10 @@ jobs:
           python3 -m py_compile nfl_sleeper_schedule_fetch.py
           python3 -m py_compile test_nfl_sleeper_schedule_fetch.py
           python3 -m unittest -v test_nfl_sleeper_schedule_fetch
+
+      - name: Test Sleeper NFL schedule bridge
+        run: |
+          node --check nfl_sleeper_schedule_bridge.js
+          python3 -m py_compile nfl_sleeper_schedule_bridge.py
+          python3 -m py_compile test_nfl_sleeper_schedule_bridge.py
+          python3 -m unittest -v test_nfl_sleeper_schedule_bridge
