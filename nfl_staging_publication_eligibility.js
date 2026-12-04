@@ -111,11 +111,17 @@ function evaluatePublicationEligibility(
       "options.now",
       "Evaluation time must be a valid timestamp"
     );
-  } else if (candidateTimestamp > now) {
+  } else if (candidateTimestamp > now + 5 * 60 * 1000) {
     addError(
       "FUTURE_CANDIDATE_TIMESTAMP",
       "candidate.generated_at",
-      "Candidate generation timestamp is in the future"
+      "Candidate generation timestamp exceeds the five-minute clock tolerance"
+    );
+  } else if (now - candidateTimestamp > 2 * 60 * 60 * 1000) {
+    addError(
+      "STALE_CANDIDATE_SNAPSHOT",
+      "candidate.generated_at",
+      "Candidate snapshot exceeds the maximum age of two hours"
     );
   }
 
@@ -161,12 +167,12 @@ function evaluatePublicationEligibility(
   if (
     typeof now === "number" &&
     Number.isFinite(now) &&
-    publishedTimestamp > now
+    publishedTimestamp > now + 5 * 60 * 1000
   ) {
     addError(
       "FUTURE_PUBLISHED_TIMESTAMP",
       "published.generated_at",
-      "Published generation timestamp is in the future"
+      "Published generation timestamp exceeds the five-minute clock tolerance"
     );
   }
 
