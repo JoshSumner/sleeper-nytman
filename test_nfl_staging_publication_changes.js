@@ -619,3 +619,25 @@ test("does not modify candidate or published snapshots", () => {
     original
   );
 });
+
+test("ignores nested dated evidence collection timestamps", () => {
+  const published = snapshot();
+  published.events[0].dated_evidence = {
+    first_seen_at: "2026-12-03T01:00:00Z",
+    last_seen_at: "2026-12-03T02:00:00Z",
+    observations: [{
+      status: "LP",
+      captured_at: "2026-12-03T02:00:00Z",
+      capture_timestamps: ["2026-12-03T02:00:00Z"]
+    }]
+  };
+  const candidate = JSON.parse(JSON.stringify(published));
+  const evidence = candidate.events[0].dated_evidence;
+  evidence.first_seen_at = "2026-12-04T01:00:00Z";
+  evidence.last_seen_at = "2026-12-04T02:00:00Z";
+  evidence.observations[0].captured_at = evidence.last_seen_at;
+  evidence.observations[0].capture_timestamps.push(evidence.last_seen_at);
+  assertUnchanged(candidate, published);
+  evidence.observations[0].status = "DNP";
+  assertChanged(candidate, "events", published);
+});
