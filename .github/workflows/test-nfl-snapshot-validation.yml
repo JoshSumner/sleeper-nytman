@@ -70,3 +70,9 @@ jobs:
           node --check nfl_sleeper_schedule_validation.js
           node --check test_nfl_sleeper_schedule_validation.js
           node --test test_nfl_sleeper_schedule_validation.js
+
+      - name: Test Sleeper NFL weekly schedule adapter
+        run: |
+          node --check nfl_sleeper_weekly_schedule.js
+          node --check test_nfl_sleeper_weekly_schedule.js
+          node --test test_nfl_sleeper_weekly_schedule.js
