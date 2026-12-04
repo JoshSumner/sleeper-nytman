@@ -1,4 +1,3 @@
-import copy
 import unittest
 
 from datetime import datetime, timezone
@@ -7,8 +6,7 @@ from unittest.mock import patch
 from nfl_schedule import (
     normalize_team,
     normalize_period,
-    schedule_url,
-    parse_schedule,
+    fetch_current_period,
     build_team_calendars,
     get_current_schedule,
 )
@@ -27,44 +25,16 @@ class TestNFLSchedule(unittest.TestCase):
             self.state
         )
 
-        self.event = {
-            "id": "test-game-1",
-            "date": "2026-12-06T18:00:00Z",
-            "season": {
-                "year": 2026,
-                "type": 2
-            },
-            "week": {
-                "number": 13
-            },
-            "competitions": [{
-                "competitors": [
-                    {
-                        "homeAway": "home",
-                        "team": {
-                            "abbreviation": "PHI"
-                        }
-                    },
-                    {
-                        "homeAway": "away",
-                        "team": {
-                            "abbreviation": "WSH"
-                        }
-                    }
-                ]
-            }],
-            "status": {
-                "type": {
-                    "state": "pre",
-                    "completed": False,
-                    "name": "STATUS_SCHEDULED"
-                }
+        self.games = [
+            {
+                "game_id": "test-game-1",
+                "home_team": "PHI",
+                "away_team": "WAS",
+                "kickoff": "2026-12-06T18:00:00+00:00",
+                "game_state": "SCHEDULED",
+                "source_status": "scheduled"
             }
-        }
-
-        self.data = {
-            "events": [self.event]
-        }
+        ]
 
     def test_normalize_team_aliases(self):
         cases = {
@@ -87,8 +57,7 @@ class TestNFLSchedule(unittest.TestCase):
             {
                 "season": 2026,
                 "week": 13,
-                "season_type": "REG",
-                "espn_season_type": 2
+                "season_type": "REG"
             }
         )
 
@@ -100,11 +69,12 @@ class TestNFLSchedule(unittest.TestCase):
         })
 
         self.assertEqual(
-            period["season_type"], "POST"
-        )
-
-        self.assertEqual(
-            period["espn_season_type"], 3
+            period,
+            {
+                "season": 2026,
+                "week": 1,
+                "season_type": "POST"
+            }
         )
 
     def test_invalid_period(self):
@@ -132,129 +102,29 @@ class TestNFLSchedule(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     normalize_period(state)
 
-    def test_schedule_url(self):
-        url = schedule_url(self.period)
+    @patch("nfl_schedule.fetch_json")
+    def test_fetch_current_period_uses_sleeper(self, mock_fetch):
+        mock_fetch.return_value = self.state
 
-        self.assertIn("dates=2026", url)
-        self.assertIn("seasontype=2", url)
-        self.assertIn("week=13", url)
+        result = fetch_current_period()
 
-    def test_valid_schedule(self):
-        games = parse_schedule(
-            self.data,
+        self.assertEqual(
+            result,
             self.period
         )
 
-        self.assertEqual(len(games), 1)
-
-        game = games[0]
-
-        self.assertEqual(
-            game["home_team"], "PHI"
+        mock_fetch.assert_called_once_with(
+            "https://api.sleeper.app/v1/state/nfl"
         )
-
-        self.assertEqual(
-            game["away_team"], "WAS"
-        )
-
-        self.assertEqual(
-            game["game_state"], "SCHEDULED"
-        )
-
-    def test_wrong_reporting_week(self):
-        self.event["week"]["number"] = 12
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_wrong_reporting_season(self):
-        self.event["season"]["year"] = 2025
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_wrong_season_type(self):
-        self.event["season"]["type"] = 3
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_empty_schedule(self):
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                {"events": []},
-                self.period
-            )
-
-    def test_duplicate_game(self):
-        self.data["events"].append(
-            copy.deepcopy(self.event)
-        )
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_duplicate_team(self):
-        second = copy.deepcopy(self.event)
-        second["id"] = "test-game-2"
-
-        second["competitions"][0][
-            "competitors"
-        ][1]["team"]["abbreviation"] = "DAL"
-
-        self.data["events"].append(second)
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_unknown_team(self):
-        self.event["competitions"][0][
-            "competitors"
-        ][0]["team"]["abbreviation"] = "XYZ"
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
-
-    def test_invalid_kickoff(self):
-        self.event["date"] = "invalid"
-
-        with self.assertRaises(ValueError):
-            parse_schedule(
-                self.data,
-                self.period
-            )
 
     def test_team_calendars(self):
-        games = parse_schedule(
-            self.data,
-            self.period
-        )
-
         now = datetime(
             2026, 12, 2, 23, 0,
             tzinfo=timezone.utc
         )
 
         teams = build_team_calendars(
-            games,
+            self.games,
             now=now
         )
 
@@ -286,40 +156,32 @@ class TestNFLSchedule(unittest.TestCase):
             ["DUE", "UPCOMING", "UPCOMING"]
         )
 
-    def test_postponed_game(self):
-        self.event["status"]["type"][
-            "name"
-        ] = "STATUS_POSTPONED"
+    def test_unverified_game_suppresses_reporting_windows(self):
+        self.games[0]["game_state"] = "UNVERIFIED"
+        self.games[0]["source_status"] = "postponed"
 
-        games = parse_schedule(
-            self.data,
-            self.period
+        teams = build_team_calendars(
+            self.games
         )
 
-        teams = build_team_calendars(games)
+        for team in ("PHI", "WAS"):
+            with self.subTest(team=team):
+                self.assertEqual(
+                    teams[team]["calendar_status"],
+                    "UNVERIFIED"
+                )
 
-        self.assertEqual(
-            teams["PHI"]["calendar_status"],
-            "UNVERIFIED"
-        )
-
-        self.assertEqual(
-            teams["PHI"]["reports"], []
-        )
+                self.assertEqual(
+                    teams[team]["reports"],
+                    []
+                )
 
     @patch("nfl_schedule.get_shared_operational_schedule")
     def test_current_schedule(self, mock_reader):
-        games = parse_schedule(
-            self.data,
-            self.period
-        )
-
         mock_reader.return_value = {
-            "season": 2026,
-            "week": 13,
-            "season_type": "REG",
+            **self.period,
             "schedule_source": "Sleeper",
-            "games": games
+            "games": self.games
         }
 
         result = get_current_schedule()
@@ -347,8 +209,13 @@ class TestNFLSchedule(unittest.TestCase):
             result["teams_without_games"]
         )
 
+        self.assertNotIn(
+            "WAS",
+            result["teams_without_games"]
+        )
+
         mock_reader.assert_called_once_with()
-        
+
     @patch("nfl_schedule.get_shared_operational_schedule")
     def test_shared_schedule_failure(self, mock_reader):
         mock_reader.side_effect = RuntimeError(
@@ -360,8 +227,6 @@ class TestNFLSchedule(unittest.TestCase):
             "Shared schedule unavailable"
         ):
             get_current_schedule()
-
-
 class SleeperBackendIntegrationTests(unittest.TestCase):
 
     def setUp(self):
@@ -723,16 +588,31 @@ class SleeperBackendIntegrationTests(unittest.TestCase):
             )
         ):
             with patch(
-                "nfl_schedule.schedule_url"
-            ) as espn_url:
+                "nfl_schedule.fetch_current_period",
+                side_effect=AssertionError(
+                    "Unexpected State API request"
+                )
+            ) as state:
                 with self.assertRaisesRegex(
                     self.reader.SleeperScheduleReadError,
                     "Collection unavailable"
                 ):
                     self.evaluate()
 
-        espn_url.assert_not_called()
+        state.assert_not_called()
         self.network.assert_not_called()
+
+        self.assertFalse(
+            hasattr(self.backend, "schedule_url")
+        )
+
+        self.assertFalse(
+            hasattr(self.backend, "parse_schedule")
+        )
+
+        self.assertFalse(
+            hasattr(self.backend, "ESPN_SCOREBOARD_URL")
+        )
 
     def test_preserves_shared_collection_file(self):
         original = self.path.read_bytes()
