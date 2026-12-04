@@ -233,9 +233,6 @@ function buildGameIdentityCompatibility(
     const previousKickoff =
       Date.parse(previous.kickoff);
 
-    const previousKickoff =
-      Date.parse(previous.kickoff);
-
     const sleeperKickoff =
       Date.parse(game.kickoff);
 
@@ -283,8 +280,7 @@ function buildGameIdentityCompatibility(
 
         continue;
       }
-    }
-    if (previousKickoff !== sleeperKickoff) {
+    }    if (previousKickoff !== sleeperKickoff) {
       const verifiedRescheduling =
         validId(previous.sleeper_game_id) &&
         previous.sleeper_game_id ===
