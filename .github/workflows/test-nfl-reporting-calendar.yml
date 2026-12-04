@@ -16,6 +16,11 @@ on:
           - none
           - collection_failure
           - invalid_collection
+      initialize_production_schedule:
+        description: 'Authorize first-time production Sleeper schedule initialization'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -48,7 +53,69 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate schedule workflow authorization
+        env:
+          WORKFLOW_BRANCH: ${{ github.ref_name }}
+          WORKFLOW_EVENT: ${{ github.event_name }}
+          FAILURE_TEST: ${{ inputs.schedule_failure_test || 'none' }}
+          INITIALIZATION_REQUESTED: ${{ inputs.initialize_production_schedule == true }}
+        run: |
+          python - <<'PY'
+          import os
 
+          branch = os.environ["WORKFLOW_BRANCH"]
+          event = os.environ["WORKFLOW_EVENT"]
+          failure_test = os.environ["FAILURE_TEST"]
+          initialize = os.environ["INITIALIZATION_REQUESTED"]
+
+          if branch not in {
+              "main",
+              "injury-report-testing"
+          }:
+              raise RuntimeError(
+                  "Unauthorized schedule workflow branch"
+              )
+
+          if failure_test not in {
+              "none",
+              "collection_failure",
+              "invalid_collection"
+          }:
+              raise RuntimeError(
+                  "Unknown schedule failure test"
+              )
+
+          if initialize not in {"true", "false"}:
+              raise RuntimeError(
+                  "Invalid initialization request"
+              )
+
+          if failure_test != "none":
+              if (
+                  branch != "injury-report-testing"
+                  or event != "workflow_dispatch"
+              ):
+                  raise RuntimeError(
+                      "Failure simulation is restricted "
+                      "to manual development workflows"
+                  )
+
+          if initialize == "true":
+              if (
+                  branch != "main"
+                  or event != "workflow_dispatch"
+              ):
+                  raise RuntimeError(
+                      "Production initialization requires "
+                      "manual dispatch on main"
+                  )
+
+          print("Schedule workflow authorization: Passed")
+          print(f"Workflow branch: {branch}")
+          print(f"Workflow event: {event}")
+          print(f"Failure simulation: {failure_test}")
+          print(f"Initialization requested: {initialize}")
+          PY
       - name: Check Command Center application syntax
         run: |
           node --check app.js
