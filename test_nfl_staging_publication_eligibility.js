@@ -31,6 +31,7 @@ function snapshot(
       {
         player: "Example Player",
         team: "SF",
+        game_id: "401873096",
         practice_date: "2026-12-03",
         status: "LP",
         production_eligible: false
@@ -568,7 +569,152 @@ test("does not modify candidate published snapshot or options", () => {
     original
   );
 });
+test("publication eligibility blocks missing historical practice events", () => {
+  const candidate = snapshot();
 
+  candidate.events = [];
+
+  assertBlocked(
+    evaluate(candidate),
+    "MISSING_PUBLISHED_EVENT",
+    "candidate.events"
+  );
+});
+
+test("publication eligibility blocks historical losses despite increased event count", () => {
+  const candidate = snapshot();
+
+  candidate.events = [
+    {
+      ...candidate.events[0],
+      practice_date: "2026-12-04"
+    },
+    {
+      ...candidate.events[0],
+      player: "Another Player"
+    }
+  ];
+
+  assertBlocked(
+    evaluate(candidate),
+    "MISSING_PUBLISHED_EVENT",
+    "candidate.events"
+  );
+});
+
+test("publication eligibility blocks duplicate practice event identities", () => {
+  const candidate = snapshot();
+
+  candidate.events.push({
+    ...candidate.events[0]
+  });
+
+  assertBlocked(
+    evaluate(candidate),
+    "DUPLICATE_COVERAGE_EVENT",
+    "candidate.events[1]"
+  );
+});
+
+test("publication eligibility blocks missing historical team calendars", () => {
+  const published = publishedSnapshot();
+
+  published.team_calendars.NYG = {
+    team: "NYG"
+  };
+
+  assertBlocked(
+    evaluate(snapshot(), published),
+    "MISSING_PUBLISHED_TEAM_CALENDAR",
+    "candidate.team_calendars.NYG"
+  );
+});
+
+test("publication eligibility blocks empty candidate reporting calendars", () => {
+  const candidate = snapshot();
+
+  candidate.team_calendars = {};
+
+  assertBlocked(
+    evaluate(candidate),
+    "EMPTY_CANDIDATE_CALENDARS",
+    "candidate.team_calendars"
+  );
+});
+
+test("publication eligibility blocks unexpected inactive teams", () => {
+  const candidate = snapshot();
+
+  candidate.teams_without_games.push("SF");
+
+  assertBlocked(
+    evaluate(candidate),
+    "UNEXPECTED_INACTIVE_TEAM",
+    "candidate.teams_without_games"
+  );
+});
+
+test("publication eligibility blocks invalid practice event identities", () => {
+  const candidate = snapshot();
+
+  delete candidate.events[0].game_id;
+
+  assertBlocked(
+    evaluate(candidate),
+    "INVALID_COVERAGE_EVENT_IDENTITY",
+    "candidate.events[0]"
+  );
+});
+
+test("publication eligibility accepts additional events when history is preserved", () => {
+  const candidate = snapshot();
+
+  candidate.events.push({
+    ...candidate.events[0],
+    practice_date: "2026-12-04"
+  });
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("publication eligibility permits participation corrections through coverage validation", () => {
+  const candidate = snapshot();
+
+  candidate.events[0].status = "FP";
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("publication eligibility does not evaluate coverage after foundational failure", () => {
+  const candidate = publishedSnapshot();
+
+  candidate.events = [];
+
+  const result = evaluate(candidate);
+
+  assertBlocked(
+    result,
+    "UNCHANGED_CANDIDATE_TIMESTAMP",
+    "candidate.generated_at"
+  );
+
+  assert.equal(
+    result.errors.some(error =>
+      error.code === "MISSING_PUBLISHED_EVENT"
+    ),
+    false
+  );
+});
 test("does not retain errors between eligibility evaluations", () => {
   const invalid = snapshot();
 
