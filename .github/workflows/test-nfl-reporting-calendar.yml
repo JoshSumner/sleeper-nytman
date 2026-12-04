@@ -6,6 +6,16 @@ on:
       - injury-report-testing
       - main
   workflow_dispatch:
+    inputs:
+      schedule_failure_test:
+        description: 'Sleeper schedule failure simulation (development only)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - collection_failure
+          - invalid_collection
 
 permissions:
   contents: read
@@ -274,6 +284,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Simulate Sleeper schedule collection failure
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'collection_failure'
+        run: |
+          test -s nfl-schedule-data/current.json
+          echo "::error::CONTROLLED TEST: Simulated Sleeper schedule collection failure"
+          exit 1
+
       - name: Collect live shared Sleeper NFL schedule
         if: github.ref == 'refs/heads/injury-report-testing'
         timeout-minutes: 5
@@ -298,6 +315,139 @@ jobs:
           test -s sleeper-schedule/nfl_schedule_collection.json
           echo "Validated shared Sleeper schedule is available"
 
+      - name: Simulate invalid Sleeper schedule collection
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'invalid_collection'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          source = Path(
+              "sleeper-schedule/nfl_schedule_collection.json"
+          )
+
+          destination = Path(
+              "sleeper-schedule/invalid_schedule_collection.json"
+          )
+
+          collection = json.loads(
+              source.read_text(encoding="utf-8")
+          )
+
+          collection["enrichment"]["games"][0][
+              "sleeper_game_id"
+          ] = "controlled-test-invalid-game-identity"
+
+          destination.write_text(
+              json.dumps(collection, indent=2),
+              encoding="utf-8"
+          )
+
+          print(
+              "CONTROLLED TEST: Invalid enrichment identity "
+              "introduced into isolated collection copy"
+          )
+          PY
+
+      - name: Verify persistence rejects invalid Sleeper collection
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'invalid_collection'
+        timeout-minutes: 2
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          from persist_nfl_sleeper_schedule import (
+              persist_schedule_assets,
+              validate_stored_manifest
+          )
+
+          directory = Path("nfl-schedule-data")
+
+          previous = validate_stored_manifest(directory)
+
+          original_manifest = (
+              directory / "current.json"
+          ).read_bytes()
+
+          original_assets = {
+              name: (
+                  directory / relative_path
+              ).read_bytes()
+              for name, relative_path
+              in previous["assets"].items()
+          }
+
+          original_generations = set(
+              path.name
+              for path in (
+                  directory / "collections"
+              ).iterdir()
+          )
+
+          try:
+              persist_schedule_assets(
+                  "sleeper-schedule/invalid_schedule_collection.json",
+                  directory
+              )
+
+          except ValueError as error:
+              if str(error) != (
+                  "Schedule enrichment game identity mismatch"
+              ):
+                  raise
+
+              print(
+                  f"Expected persistence rejection: {error}"
+              )
+
+          else:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Invalid collection was accepted"
+              )
+
+          if (
+              directory / "current.json"
+          ).read_bytes() != original_manifest:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Previous manifest changed"
+              )
+
+          for name, relative_path in previous["assets"].items():
+              if (
+                  directory / relative_path
+              ).read_bytes() != original_assets[name]:
+                  raise RuntimeError(
+                      f"SAFETY FAILURE: Previous asset changed: {name}"
+                  )
+
+          current_generations = set(
+              path.name
+              for path in (
+                  directory / "collections"
+              ).iterdir()
+          )
+
+          if current_generations != original_generations:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Stored generations changed"
+              )
+
+          if validate_stored_manifest(directory) != previous:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Previous manifest validation changed"
+              )
+
+          print("Invalid collection rejection: Passed")
+          print("Previous manifest unchanged: Yes")
+          print("Previous assets unchanged: 3/3")
+          print("Stored generations unchanged: Yes")
+          print("Last known good validation: Passed")
+
+          raise SystemExit(
+              "CONTROLLED TEST: Invalid collection safely rejected"
+          )
+          PY
+
       - name: Generate versioned Sleeper schedule assets
         if: github.ref == 'refs/heads/injury-report-testing'
         timeout-minutes: 2
@@ -315,6 +465,45 @@ jobs:
           path: nfl-schedule-data/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Validate last known good schedule after controlled failure
+        if: failure() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && (inputs.schedule_failure_test == 'collection_failure' || inputs.schedule_failure_test == 'invalid_collection')
+        run: |
+          python - <<'PY'
+          from persist_nfl_sleeper_schedule import (
+              validate_stored_manifest
+          )
+
+          manifest = validate_stored_manifest(
+              "nfl-schedule-data"
+          )
+
+          print("Last known good schedule remains valid")
+
+          print(
+              f"Preserved collection ID: "
+              f"{manifest['collection_id']}"
+          )
+
+          print(
+              f"Preserved reporting period: "
+              f"{manifest['season']} "
+              f"{manifest['season_type']} "
+              f"Week {manifest['week']}"
+          )
+
+          print("Asset content hash validation: Passed")
+          print("Injury publication authorized: No")
+          PY
+
+      - name: Upload controlled schedule failure diagnostics
+        if: failure() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && (inputs.schedule_failure_test == 'collection_failure' || inputs.schedule_failure_test == 'invalid_collection')
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-failure-diagnostics
+          path: nfl-schedule-data/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Diagnose live NFL reporting calendar
         run: |
