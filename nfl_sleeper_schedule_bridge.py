@@ -3,6 +3,7 @@
 
 import json
 import subprocess
+import time
 
 from pathlib import Path
 
@@ -17,6 +18,24 @@ BRIDGE_PATH = (
 )
 
 BRIDGE_TIMEOUT = 15
+
+CONSISTENCY_MAX_ATTEMPTS = 3
+
+CONSISTENCY_RETRY_DELAY_SECONDS = 5
+
+RETRYABLE_CONSISTENCY_ERRORS = frozenset({
+    "CROSS_ENDPOINT_STATUS_MISMATCH",
+    "WEEKLY_GAME_COUNT_MISMATCH",
+    "MISSING_WEEKLY_GAME",
+    "UNEXPECTED_WEEKLY_GAME",
+    "WEEKLY_GAME_DATE_MISMATCH",
+    "KICKOFF_TIMESTAMP_MISMATCH",
+    "KICKOFF_DATE_MISMATCH",
+    "INVALID_SEASON_GAME_COUNT",
+    "INVALID_TEAM_GAME_COUNT",
+    "INVALID_TEAM_BYE_COUNT",
+    "MISSING_SCHEDULE_WEEK"
+})
 
 
 class SleeperScheduleBridgeError(RuntimeError):
@@ -207,6 +226,26 @@ def validate_sleeper_collection(payload):
     )
 
 
+def is_retryable_consistency_error(error):
+    """Identify temporary schedule consistency failures."""
+
+    if not isinstance(
+        error,
+        SleeperScheduleValidationError
+    ):
+        return False
+
+    if not error.errors:
+        return False
+
+    return all(
+        isinstance(item, dict)
+        and item.get("code")
+        in RETRYABLE_CONSISTENCY_ERRORS
+        for item in error.errors
+    )
+
+
 def get_validated_sleeper_schedule(
     season,
     week,
@@ -217,6 +256,9 @@ def get_validated_sleeper_schedule(
 
     When a previous snapshot is supplied, preserve
     compatible historical operational game identifiers.
+
+    Retry temporary schedule consistency failures
+    using a fresh collection from both Sleeper endpoints.
     """
 
     if (
@@ -227,35 +269,88 @@ def get_validated_sleeper_schedule(
             "Previous snapshot must be a JSON object"
         )
 
-    collection = fetch_sleeper_schedule(
-        season,
-        week,
-        season_type
-    )
+    retry_history = []
 
-    if previous_snapshot is not None:
-        collection = {
-            **collection,
-            "previous_snapshot": previous_snapshot
-        }
+    for attempt in range(
+        1,
+        CONSISTENCY_MAX_ATTEMPTS + 1
+    ):
+        collection = fetch_sleeper_schedule(
+            season,
+            week,
+            season_type
+        )
 
-    result = validate_sleeper_collection(
-        collection
-    )
+        if previous_snapshot is not None:
+            collection = {
+                **collection,
+                "previous_snapshot": previous_snapshot
+            }
 
-    if previous_snapshot is not None:
-        identities = result.get("identities")
-        games = result["schedule"].get("games")
-
-        if (
-            not isinstance(identities, list)
-            or not isinstance(games, list)
-            or not identities
-            or len(identities) != len(games)
-        ):
-            raise SleeperScheduleBridgeError(
-                "Bridge response is missing valid "
-                "historical game identity mappings"
+        try:
+            result = validate_sleeper_collection(
+                collection
             )
 
-    return result
+        except SleeperScheduleValidationError as error:
+
+            if not is_retryable_consistency_error(
+                error
+            ):
+                raise
+
+            if attempt >= CONSISTENCY_MAX_ATTEMPTS:
+                raise
+
+            delay = (
+                CONSISTENCY_RETRY_DELAY_SECONDS
+                * attempt
+            )
+
+            retry_history.append({
+                "attempt": attempt,
+
+                "error_codes": sorted({
+                    item["code"]
+                    for item in error.errors
+                }),
+
+                "delay_seconds": delay
+            })
+
+            time.sleep(delay)
+
+            continue
+
+        if previous_snapshot is not None:
+            identities = result.get("identities")
+            games = result["schedule"].get("games")
+
+            if (
+                not isinstance(identities, list)
+                or not isinstance(games, list)
+                or not identities
+                or len(identities) != len(games)
+            ):
+                raise SleeperScheduleBridgeError(
+                    "Bridge response is missing valid "
+                    "historical game identity mappings"
+                )
+
+        return {
+            **result,
+
+            "consistency": {
+                "attempt_count": attempt,
+
+                "retry_count": len(retry_history),
+
+                "recovered": bool(retry_history),
+
+                "retry_history": retry_history
+            }
+        }
+
+    raise SleeperScheduleBridgeError(
+        "Schedule consistency attempts exhausted"
+    )
