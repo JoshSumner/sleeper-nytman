@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Connect Sleeper schedule retrieval to JavaScript validation."""
+
+import json
+import subprocess
+
+from pathlib import Path
+
+from nfl_sleeper_schedule_fetch import (
+    fetch_sleeper_schedule
+)
+
+
+BRIDGE_PATH = (
+    Path(__file__).resolve().parent
+    / "nfl_sleeper_schedule_bridge.js"
+)
+
+BRIDGE_TIMEOUT = 15
+
+
+class SleeperScheduleBridgeError(RuntimeError):
+    """Raised when schedule bridge execution fails."""
+
+
+class SleeperScheduleValidationError(
+    SleeperScheduleBridgeError
+):
+    """Raised when the adapter rejects schedule data."""
+
+    def __init__(self, errors):
+        self.errors = errors
+
+        summary = "; ".join(
+            f"{error.get('code', 'UNKNOWN')}: "
+            f"{error.get('message', '')}"
+            for error in errors
+        )
+
+        super().__init__(
+            f"Sleeper schedule validation failed: "
+            f"{summary}"
+        )
+
+
+def validate_bridge_result(result, returncode):
+    """Validate the JavaScript bridge response."""
+
+    if not isinstance(result, dict):
+        raise SleeperScheduleBridgeError(
+            "Bridge response must be a JSON object"
+        )
+
+    valid = result.get("valid")
+    errors = result.get("errors")
+    error_count = result.get("error_count")
+
+    if type(valid) is not bool:
+        raise SleeperScheduleBridgeError(
+            "Bridge response has invalid validation status"
+        )
+
+    if (
+        not isinstance(errors, list)
+        or type(error_count) is not int
+        or error_count != len(errors)
+        or not all(
+            isinstance(error, dict)
+            for error in errors
+        )
+    ):
+        raise SleeperScheduleBridgeError(
+            "Bridge response has invalid error information"
+        )
+
+    if not valid:
+        if not errors:
+            raise SleeperScheduleBridgeError(
+                "Bridge rejected data without errors"
+            )
+
+        if returncode != 1:
+            raise SleeperScheduleBridgeError(
+                "Bridge failure has unexpected exit status"
+            )
+
+        for field in (
+            "schedule",
+            "enrichment",
+            "diagnostics",
+            "collection"
+        ):
+            if (
+                field not in result
+                or result[field] is not None
+            ):
+                raise SleeperScheduleBridgeError(
+                    f"Rejected bridge response contains "
+                    f"unexpected {field}"
+                )
+
+        raise SleeperScheduleValidationError(
+            errors
+        )
+
+    if returncode != 0:
+        raise SleeperScheduleBridgeError(
+            "Bridge returned success with a nonzero exit code"
+        )
+
+    if errors or error_count != 0:
+        raise SleeperScheduleBridgeError(
+            "Successful bridge response contains errors"
+        )
+
+    for field in (
+        "schedule",
+        "enrichment",
+        "diagnostics",
+        "collection"
+    ):
+        if not isinstance(
+            result.get(field),
+            dict
+        ):
+            raise SleeperScheduleBridgeError(
+                f"Bridge response is missing valid {field}"
+            )
+
+    return result
+
+
+def validate_sleeper_collection(payload):
+    """Execute the existing JavaScript schedule adapter."""
+
+    if not isinstance(payload, dict):
+        raise SleeperScheduleBridgeError(
+            "Expected a schedule collection object"
+        )
+
+    if not BRIDGE_PATH.is_file():
+        raise SleeperScheduleBridgeError(
+            f"JavaScript bridge not found: {BRIDGE_PATH}"
+        )
+
+    try:
+        serialized = json.dumps(
+            payload,
+            ensure_ascii=False,
+            allow_nan=False
+        )
+
+    except (TypeError, ValueError) as error:
+        raise SleeperScheduleBridgeError(
+            "Unable to serialize schedule collection"
+        ) from error
+
+    try:
+        completed = subprocess.run(
+            [
+                "node",
+                str(BRIDGE_PATH)
+            ],
+            input=serialized,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=BRIDGE_TIMEOUT,
+            check=False
+        )
+
+    except FileNotFoundError as error:
+        raise SleeperScheduleBridgeError(
+            "Node.js is required to validate Sleeper schedules"
+        ) from error
+
+    except subprocess.TimeoutExpired as error:
+        raise SleeperScheduleBridgeError(
+            f"Schedule validation exceeded "
+            f"{BRIDGE_TIMEOUT} seconds"
+        ) from error
+
+    except (OSError, UnicodeError) as error:
+        raise SleeperScheduleBridgeError(
+            f"Unable to execute JavaScript bridge: {error}"
+        ) from error
+
+    try:
+        result = json.loads(
+            completed.stdout
+        )
+
+    except json.JSONDecodeError as error:
+        diagnostic = (
+            completed.stderr.strip()[:1000]
+        )
+
+        raise SleeperScheduleBridgeError(
+            "JavaScript bridge returned invalid JSON; "
+            f"exit code: {completed.returncode}; "
+            f"diagnostic: {diagnostic}"
+        ) from error
+
+    return validate_bridge_result(
+        result,
+        completed.returncode
+    )
+
+
+def get_validated_sleeper_schedule(
+    season,
+    week,
+    season_type="REG"
+):
+    """Retrieve and validate a complete Sleeper schedule."""
+
+    collection = fetch_sleeper_schedule(
+        season,
+        week,
+        season_type
+    )
+
+    return validate_sleeper_collection(
+        collection
+    )
