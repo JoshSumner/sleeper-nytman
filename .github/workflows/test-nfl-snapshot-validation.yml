@@ -118,3 +118,9 @@ jobs:
           python3 -m py_compile nfl_sleeper_schedule_reader.py
           python3 -m py_compile test_nfl_sleeper_schedule_reader.py
           python3 -m unittest -v test_nfl_sleeper_schedule_reader
+
+      - name: Test persistent Sleeper NFL schedule assets
+        run: |
+          python3 -m py_compile persist_nfl_sleeper_schedule.py
+          python3 -m py_compile test_persist_nfl_sleeper_schedule.py
+          python3 -m unittest -v test_persist_nfl_sleeper_schedule
