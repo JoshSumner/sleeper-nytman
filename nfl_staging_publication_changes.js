@@ -88,6 +88,36 @@ function normalizeEvent(event) {
     }
   }
 
+  if (
+    normalized.dated_evidence &&
+    typeof normalized.dated_evidence === "object" &&
+    !Array.isArray(normalized.dated_evidence)
+  ) {
+    const evidence = Object.fromEntries(
+      Object.entries(normalized.dated_evidence).filter(
+        ([key]) => !ignoredEventFields.has(key)
+      )
+    );
+
+    if (Array.isArray(evidence.observations)) {
+      evidence.observations = sortCollection(
+        evidence.observations.map(observation => {
+          if (!observation || typeof observation !== "object" || Array.isArray(observation)) {
+            return observation;
+          }
+
+          return Object.fromEntries(
+            Object.entries(observation).filter(
+              ([key]) => !["captured_at", "capture_timestamps"].includes(key)
+            )
+          );
+        })
+      );
+    }
+
+    normalized.dated_evidence = evidence;
+  }
+
   return canonicalize(normalized);
 }
 
