@@ -6635,6 +6635,212 @@ if (
 // LINEUP SUGGESTION CARDS
 // ----------------------------------
 
+function renderSuggestionPracticeIndicators(
+  container,
+  playerId
+) {
+  if (!NFL_STAGING_PREVIEW || !playerId) {
+    return;
+  }
+
+  const player = playerInfo(playerId);
+
+  const indicators = append(
+    container,
+    "div",
+    "",
+    "suggestion-practice-indicators"
+  );
+
+  indicators.dataset.playerId = String(playerId);
+
+  const daysContainer = append(
+    indicators,
+    "div",
+    "",
+    "suggestion-practice-days"
+  );
+
+  const notice = append(
+    indicators,
+    "small",
+    "Unverified · Beta",
+    "suggestion-practice-notice"
+  );
+
+  function renderUnknown(message) {
+    daysContainer.replaceChildren();
+
+    for (let index = 0; index < 3; index++) {
+      const tile = append(
+        daysContainer,
+        "div",
+        "",
+        "suggestion-practice-day"
+      );
+
+      append(
+        tile,
+        "span",
+        "—",
+        "suggestion-practice-label"
+      );
+
+      append(
+        tile,
+        "strong",
+        "?",
+        "suggestion-practice-value practice-unknown"
+      );
+
+      tile.title = message;
+    }
+
+    notice.textContent = "Practice data unavailable";
+  }
+
+  renderUnknown("Loading practice reports");
+
+  notice.textContent = "Loading practice reports...";
+
+  getStagingPracticeSnapshot().then(data => {
+    if (!indicators.isConnected) return;
+
+    const adapter =
+      globalThis.NFLStagingPracticeAdapter;
+
+    if (
+      typeof adapter?.buildStagingPracticeCard
+        !== "function"
+    ) {
+      throw new Error(
+        "Dynamic practice adapter unavailable"
+      );
+    }
+
+    const result =
+      adapter.buildStagingPracticeCard(
+        {
+          player_id: player.id,
+          name: player.name,
+          team: normalizeTeam(player.team)
+        },
+        data,
+        getStagingReportingPeriod(),
+        new Date()
+      );
+
+    if (!result?.days?.length) {
+      renderUnknown(
+        "Current reporting calendar unavailable"
+      );
+      return;
+    }
+
+    daysContainer.replaceChildren();
+
+    const participationStyles = {
+      DNP: "practice-dnp",
+      LP: "practice-lp",
+      FP: "practice-fp"
+    };
+
+    for (const day of result.days) {
+      const candidate =
+        day.status === "UNVERIFIED" &&
+        ["DNP", "LP", "FP"].includes(
+          day.candidate_status
+        )
+          ? day.candidate_status
+          : null;
+
+      const upcoming =
+        day.status === "UPCOMING";
+
+      const value = candidate
+        ? candidate
+        : upcoming
+          ? "—"
+          : "?";
+
+      const style = candidate
+        ? participationStyles[candidate]
+        : upcoming
+          ? "practice-upcoming"
+          : "practice-unknown";
+
+      const date = new Date(
+        `${day.date}T12:00:00Z`
+      );
+
+      const weekday =
+        Number.isFinite(date.getTime())
+          ? date.toLocaleDateString("en-US", {
+              weekday: "short",
+              timeZone: "UTC"
+            })
+          : day.day || "—";
+
+      const tile = append(
+        daysContainer,
+        "div",
+        "",
+        "suggestion-practice-day"
+      );
+
+      append(
+        tile,
+        "span",
+        weekday,
+        "suggestion-practice-label"
+      );
+
+      append(
+        tile,
+        "strong",
+        value,
+        `suggestion-practice-value ${style}`
+      );
+
+      const description = [
+        weekday,
+        day.date,
+        candidate
+          ? day.candidate_label || candidate
+          : day.label || "Unknown",
+        candidate ? "Unverified beta data" : "",
+        day.estimated === true ? "Estimated" : "",
+        day.preservation_status === "RETAINED"
+          ? "Previously collected"
+          : ""
+      ].filter(Boolean).join(" · ");
+
+      tile.title = description;
+      tile.setAttribute("aria-label", description);
+    }
+
+    notice.textContent = stagingPracticeRefreshError
+      ? "Unverified · Refresh unavailable"
+      : "Unverified · Beta";
+
+    indicators.title =
+      `Week ${data.week} · Snapshot: ` +
+      new Date(data.generated_at).toLocaleString();
+
+  }).catch(error => {
+    if (!indicators.isConnected) return;
+
+    renderUnknown(
+      "Practice report snapshot unavailable"
+    );
+
+    console.warn(
+      "Suggestion practice indicators unavailable:",
+      error
+    );
+  });
+}
+
 function renderSuggestions(items) {
   const container = $("suggestionsList");
 
