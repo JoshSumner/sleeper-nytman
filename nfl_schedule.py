@@ -2,7 +2,12 @@
 """Retrieve and validate NFL schedules and reporting calendars."""
 
 import json
+import os
 import urllib.request
+
+from nfl_sleeper_schedule_reader import (
+    get_shared_operational_schedule
+)
 
 from datetime import datetime, timezone
 from urllib.parse import urlencode
@@ -348,14 +353,41 @@ def build_team_calendars(games, now=None):
 
 def get_current_schedule():
     """Retrieve the current period and reporting calendars."""
-    period = fetch_current_period()
 
-    url = schedule_url(period)
-
-    games = parse_schedule(
-        fetch_json(url),
-        period
+    provider = os.environ.get(
+        "NFL_SCHEDULE_PROVIDER",
+        "ESPN"
     )
+
+    if provider == "Sleeper":
+        schedule = get_shared_operational_schedule()
+
+        period = {
+            "season": schedule["season"],
+            "week": schedule["week"],
+            "season_type": schedule["season_type"]
+        }
+
+        games = schedule["games"]
+
+        source = schedule["schedule_source"]
+
+    elif provider == "ESPN":
+        period = fetch_current_period()
+
+        url = schedule_url(period)
+
+        games = parse_schedule(
+            fetch_json(url),
+            period
+        )
+
+        source = url
+
+    else:
+        raise ValueError(
+            f"Unsupported NFL schedule provider: {provider}"
+        )
 
     now = datetime.now(timezone.utc)
 
@@ -369,7 +401,7 @@ def get_current_schedule():
         "week": period["week"],
         "season_type": period["season_type"],
         "generated_at": now.isoformat(),
-        "schedule_source": url,
+        "schedule_source": source,
         "game_count": len(games),
         "scheduled_team_count": len(teams),
         "teams_without_games": sorted(
@@ -378,7 +410,6 @@ def get_current_schedule():
         "games": games,
         "teams": teams
     }
-
 
 def main():
     """Print the current reporting calendar."""
