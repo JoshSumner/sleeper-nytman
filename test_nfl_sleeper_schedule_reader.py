@@ -208,22 +208,49 @@ class SharedScheduleReaderTests(unittest.TestCase):
             []
         )
 
-    def test_preserves_six_field_operational_game_contract(self):
+    def test_preserves_seven_field_operational_game_contract(self):
         result = self.read()
 
-        for game in result["games"]:
-            self.assertEqual(
-                set(game),
-                {
-                    "game_id",
-                    "home_team",
-                    "away_team",
-                    "kickoff",
-                    "game_state",
-                    "source_status"
-                }
-            )
+        raw_by_id = {
+            game["game_id"]: game
+            for game in self.collection[
+                "diagnostics"
+            ]["raw_weekly_scores"]
+        }
 
+        identity_by_id = {
+            identity["operational_game_id"]: identity
+            for identity in self.collection["identities"]
+        }
+
+        for game in result["games"]:
+            with self.subTest(game_id=game["game_id"]):
+                self.assertEqual(
+                    set(game),
+                    {
+                        "game_id",
+                        "home_team",
+                        "away_team",
+                        "kickoff",
+                        "game_state",
+                        "source_status",
+                        "sleeper_game_id"
+                    }
+                )
+
+                identity = identity_by_id[
+                    game["game_id"]
+                ]
+
+                self.assertEqual(
+                    game["sleeper_game_id"],
+                    identity["sleeper_game_id"]
+                )
+
+                self.assertIn(
+                    game["sleeper_game_id"],
+                    raw_by_id
+                )
     def test_preserves_all_historical_game_ids(self):
         result = self.read()
 
