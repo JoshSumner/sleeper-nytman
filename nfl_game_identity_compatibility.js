@@ -238,13 +238,12 @@ function buildGameIdentityCompatibility(
 
     if (
       !Number.isFinite(previousKickoff) ||
-      !Number.isFinite(sleeperKickoff) ||
-      previousKickoff !== sleeperKickoff
+      !Number.isFinite(sleeperKickoff)
     ) {
       addError(
         "IDENTITY_KICKOFF_MISMATCH",
         path,
-        "Kickoff change requires separate verification"
+        "Kickoff timestamps must be valid"
       );
 
       continue;
@@ -262,6 +261,25 @@ function buildGameIdentityCompatibility(
       );
 
       continue;
+    }
+
+    if (previousKickoff !== sleeperKickoff) {
+      const verifiedRescheduling =
+        validId(previous.sleeper_game_id) &&
+        previous.sleeper_game_id ===
+          game.sleeper_game_id &&
+        previous.game_state === "SCHEDULED" &&
+        game.game_state === "SCHEDULED";
+
+      if (!verifiedRescheduling) {
+        addError(
+          "IDENTITY_KICKOFF_MISMATCH",
+          path,
+          "Kickoff change requires separate verification"
+        );
+
+        continue;
+      }
     }
 
     const operationalId = previous.game_id;
