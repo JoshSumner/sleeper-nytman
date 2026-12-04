@@ -73,58 +73,55 @@ function processSchedulePayload(payload) {
     payload.expected_period
   );
 
-  if (
-    result.valid &&
-    Object.hasOwn(payload, "previous_snapshot")
-  ) {
-    const {
-      buildGameIdentityCompatibility
-    } = require("./nfl_game_identity_compatibility.js");
-
-    const compatibility =
-      buildGameIdentityCompatibility(
-        payload.previous_snapshot,
-        result.schedule
-      );
-
-    if (!compatibility.valid) {
-      return {
-        valid: false,
-        error_count: compatibility.error_count,
-        errors: compatibility.errors,
-        schedule: null,
-        enrichment: null,
-        diagnostics: null,
-        collection: null,
-        identities: null
-      };
-    }
-
+  if (!result.valid) {
     return {
       ...result,
+      collection: null,
+      identities: null,
+      transition: null
+    };
+  }
 
-      schedule: {
-        ...result.schedule,
-        games: compatibility.games
-      },
+  const {
+    resolveSchedulePeriod
+  } = require("./nfl_schedule_period_transition.js");
 
-      identities: compatibility.identities,
+  const previousSnapshot =
+    Object.hasOwn(payload, "previous_snapshot")
+      ? payload.previous_snapshot
+      : null;
 
-      collection: JSON.parse(
-        JSON.stringify(payload.collection)
-      )
+  const transition = resolveSchedulePeriod(
+    previousSnapshot,
+    result.schedule
+  );
+
+  if (!transition.valid) {
+    return {
+      valid: false,
+      error_count: transition.error_count,
+      errors: transition.errors,
+      schedule: null,
+      enrichment: null,
+      diagnostics: null,
+      collection: null,
+      identities: null,
+      transition: null
     };
   }
 
   return {
     ...result,
 
-    collection:
-      result.valid
-        ? JSON.parse(
-            JSON.stringify(payload.collection)
-          )
-        : null
+    schedule: transition.schedule,
+
+    identities: transition.identities,
+
+    transition: transition.transition,
+
+    collection: JSON.parse(
+      JSON.stringify(payload.collection)
+    )
   };
 }
 
