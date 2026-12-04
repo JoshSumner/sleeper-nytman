@@ -6511,6 +6511,28 @@ async function refreshPracticeReports() {
 
     renderAlertRows(container, players);
 
+    if (NFL_STAGING_PREVIEW) {
+      const indicators = [
+        ...document.querySelectorAll(
+          "#suggestionsList .suggestion-practice-indicators"
+        )
+      ];
+
+      for (const indicator of indicators) {
+        const parent = indicator.parentElement;
+        const playerId = indicator.dataset.playerId;
+
+        if (!parent || !playerId) continue;
+
+        indicator.remove();
+
+        renderSuggestionPracticeIndicators(
+          parent,
+          playerId
+        );
+      }
+    }
+
     practiceRefreshSignature = signature;
 
     return true;
@@ -7100,6 +7122,21 @@ cards.sort((a, b) => {
       if (suggestion.questionableIds?.length) {
         append(
           badges,"span","Q","tag orange"
+        );
+      }
+
+      if (
+        NFL_STAGING_PREVIEW &&
+        suggestion.type === "questionable" &&
+        suggestion.practicePlayerId
+      ) {
+        badges.classList.add(
+          "suggestion-practice-tags"
+        );
+
+        renderSuggestionPracticeIndicators(
+          badges,
+          suggestion.practicePlayerId
         );
       }
 
