@@ -270,7 +270,88 @@ jobs:
       - name: Test NFL injury source discovery
         run: |
           python -m unittest test_nfl_injury_source_discovery -v
+      - name: Verify production schedule initialization history
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.initialize_production_schedule == true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
 
+          repository = os.environ["GITHUB_REPOSITORY"]
+
+          endpoint = (
+              f"repos/{repository}/actions/artifacts"
+              "?name=nfl-sleeper-schedule-assets&per_page=100"
+          )
+
+          response = subprocess.run(
+              ["gh", "api", "--paginate", "--slurp", endpoint],
+              check=True,
+              capture_output=True,
+              text=True,
+              timeout=120
+          )
+
+          pages = json.loads(response.stdout)
+
+          if not isinstance(pages, list) or not pages:
+              raise RuntimeError(
+                  "Invalid production artifact history response"
+              )
+
+          for page in pages:
+              if not isinstance(page, dict):
+                  raise RuntimeError(
+                      "Invalid artifact history page"
+                  )
+
+              artifacts = page.get("artifacts")
+
+              if not isinstance(artifacts, list):
+                  raise RuntimeError(
+                      "Invalid artifact history listing"
+                  )
+
+              for artifact in artifacts:
+                  if not isinstance(artifact, dict):
+                      raise RuntimeError(
+                          "Invalid artifact history record"
+                      )
+
+                  if artifact.get("name") != (
+                      "nfl-sleeper-schedule-assets"
+                  ):
+                      continue
+
+                  workflow = artifact.get("workflow_run")
+
+                  if not isinstance(workflow, dict):
+                      raise RuntimeError(
+                          "Schedule artifact ownership cannot be verified"
+                      )
+
+                  branch = workflow.get("head_branch")
+
+                  if branch == "main":
+                      raise RuntimeError(
+                          "Existing production schedule history detected; "
+                          "reinitialization is prohibited"
+                      )
+
+                  if branch != "injury-report-testing":
+                      raise RuntimeError(
+                          "Unexpected schedule artifact branch"
+                      )
+
+          print("Production artifact history check: Passed")
+          print("No existing production schedule artifacts found")
+          print("Persistent initialization authorization remains required")
+          print("Injury publication authorized: No")
+          PY
       - name: Prepare initial production historical snapshot
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.initialize_production_schedule == true
         timeout-minutes: 5
@@ -445,7 +526,7 @@ jobs:
           PY
 
       - name: Retrieve previous validated Sleeper schedule assets
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
@@ -455,7 +536,7 @@ jobs:
             --output-directory nfl-schedule-data
 
       - name: Upload recovered Sleeper schedule assets
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
         uses: actions/upload-artifact@v4
         with:
           name: nfl-sleeper-recovered-schedule-assets
@@ -471,7 +552,7 @@ jobs:
           exit 1
 
       - name: Collect live shared Sleeper NFL schedule
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 5
         run: |
           python -m py_compile collect_nfl_sleeper_schedule.py
@@ -480,7 +561,7 @@ jobs:
             --output sleeper-schedule/nfl_schedule_collection.json
 
       - name: Upload validated Sleeper schedule collection
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: nfl-sleeper-schedule-collection
@@ -489,7 +570,7 @@ jobs:
           retention-days: 30
 
       - name: Verify shared Sleeper schedule availability
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           test -s sleeper-schedule/nfl_schedule_collection.json
           echo "Validated shared Sleeper schedule is available"
@@ -628,7 +709,7 @@ jobs:
           PY
 
       - name: Generate versioned Sleeper schedule assets
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 2
         run: |
           python -m py_compile persist_nfl_sleeper_schedule.py
@@ -637,7 +718,7 @@ jobs:
             --output-directory nfl-schedule-data
 
       - name: Upload versioned Sleeper schedule assets
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: nfl-sleeper-schedule-assets
@@ -817,7 +898,7 @@ jobs:
           PY
 
       - name: Preserve NFL practice history and attach calendars
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 5
         run: |
           previous="-"
@@ -833,7 +914,7 @@ jobs:
             nfl_injuries_staging.json
 
       - name: Validate persistent NFL staging safeguards
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python - <<'PY'
           import json
@@ -971,27 +1052,18 @@ jobs:
           retention-days: 7
 
       - name: Set up Node.js for deployable snapshot validation
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Validate deployable NFL staging snapshot
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           node validate_nfl_staging_snapshot.js nfl_injuries_staging.json
 
-      - name: Upload raw NFL injury snapshot
-        if: github.ref != 'refs/heads/injury-report-testing'
-        uses: actions/upload-artifact@v4
-        with:
-          name: nfl-injury-raw-snapshot
-          path: nfl_injuries_staging.json
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Upload publishable NFL injury snapshot
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: nfl-injury-publishable-snapshot
