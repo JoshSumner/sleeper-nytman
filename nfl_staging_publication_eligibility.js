@@ -201,6 +201,28 @@ function evaluatePublicationEligibility(
     );
   }
 
+  if (errors.length === 0) {
+    const {
+      evaluatePublicationCoverage
+    } = require("./nfl_staging_publication_coverage.js");
+
+    const coverage =
+      evaluatePublicationCoverage(
+        candidate,
+        published
+      );
+
+    if (!coverage.valid) {
+      for (const error of coverage.errors) {
+        addError(
+          error.code,
+          error.path,
+          error.message
+        );
+      }
+    }
+  }
+
   return result();
 }
 
