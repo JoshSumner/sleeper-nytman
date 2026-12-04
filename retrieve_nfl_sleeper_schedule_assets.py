@@ -92,7 +92,54 @@ def validate_repository(repository):
         raise ScheduleAssetRetrievalError(
             "Invalid GitHub repository identifier"
         )
+def validate_schedule_initialization(
+    branch,
+    event_name,
+    initialization_requested,
+    initialization_state,
+    output_directory=DEFAULT_OUTPUT_DIRECTORY
+):
+    """Authorize explicit first-time production schedule initialization."""
 
+    if branch != "main":
+        raise ScheduleAssetRetrievalError(
+            "Schedule initialization is restricted to production"
+        )
+
+    if event_name != "workflow_dispatch":
+        raise ScheduleAssetRetrievalError(
+            "Schedule initialization requires manual workflow dispatch"
+        )
+
+    if initialization_requested is not True:
+        raise ScheduleAssetRetrievalError(
+            "Explicit schedule initialization authorization is required"
+        )
+
+    if initialization_state not in {
+        "NOT_INITIALIZED",
+        "INITIALIZED"
+    }:
+        raise ScheduleAssetRetrievalError(
+            "Unknown production schedule initialization state"
+        )
+
+    if initialization_state == "INITIALIZED":
+        raise ScheduleAssetRetrievalError(
+            "Production schedule storage is already initialized"
+        )
+
+    output_directory = Path(output_directory)
+
+    if (
+        output_directory.exists()
+        or output_directory.is_symlink()
+    ):
+        raise ScheduleAssetRetrievalError(
+            "Schedule initialization destination already exists"
+        )
+
+    return True
 
 def find_previous_successful_run(
     repository,
