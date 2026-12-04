@@ -223,6 +223,35 @@ function evaluatePublicationEligibility(
     }
   }
 
+  if (errors.length === 0) {
+    const {
+      evaluatePublicationChanges
+    } = require("./nfl_staging_publication_changes.js");
+
+    const changes =
+      evaluatePublicationChanges(
+        candidate,
+        published
+      );
+
+    if (!changes.valid) {
+      for (const error of changes.errors) {
+        addError(
+          error.code,
+          error.path,
+          error.message
+        );
+      }
+    } else if (changes.changed === false) {
+      return {
+        eligible: false,
+        decision: "SKIP",
+        error_count: 0,
+        errors: []
+      };
+    }
+  }
+
   return result();
 }
 
