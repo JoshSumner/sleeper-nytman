@@ -3,7 +3,8 @@
 
 import json
 import subprocess
-import time
+
+from time import sleep as consistency_sleep
 
 from pathlib import Path
 
@@ -318,7 +319,7 @@ def get_validated_sleeper_schedule(
                 "delay_seconds": delay
             })
 
-            time.sleep(delay)
+            consistency_sleep(delay)
 
             continue
 
