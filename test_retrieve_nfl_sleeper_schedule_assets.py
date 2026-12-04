@@ -538,5 +538,189 @@ class ScheduleAssetRetrievalTests(unittest.TestCase):
         )
 
 
+class ScheduleInitializationTests(unittest.TestCase):
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+
+        self.addCleanup(temporary.cleanup)
+
+        self.directory = Path(temporary.name)
+
+        self.destination = (
+            self.directory / "production-schedule"
+        )
+
+    def authorize(self, **overrides):
+        arguments = {
+            "branch": "main",
+            "event_name": "workflow_dispatch",
+            "initialization_requested": True,
+            "initialization_state": "NOT_INITIALIZED",
+            "output_directory": self.destination
+        }
+
+        arguments.update(overrides)
+
+        return retrieval.validate_schedule_initialization(
+            **arguments
+        )
+
+    def test_authorizes_explicit_first_production_initialization(self):
+        self.assertIs(
+            self.authorize(),
+            True
+        )
+
+        self.assertFalse(
+            self.destination.exists()
+        )
+
+    def test_rejects_development_initialization(self):
+        with self.assertRaisesRegex(
+            retrieval.ScheduleAssetRetrievalError,
+            "restricted to production"
+        ):
+            self.authorize(
+                branch="injury-report-testing"
+            )
+
+    def test_rejects_unauthorized_initialization_branch(self):
+        with self.assertRaisesRegex(
+            retrieval.ScheduleAssetRetrievalError,
+            "restricted to production"
+        ):
+            self.authorize(
+                branch="feature-test"
+            )
+
+    def test_rejects_automatic_initialization(self):
+        for event_name in [
+            "push",
+            "schedule",
+            "pull_request"
+        ]:
+            with self.subTest(event_name=event_name):
+                with self.assertRaisesRegex(
+                    retrieval.ScheduleAssetRetrievalError,
+                    "requires manual workflow dispatch"
+                ):
+                    self.authorize(
+                        event_name=event_name
+                    )
+
+    def test_requires_explicit_initialization_authorization(self):
+        for requested in [
+            False,
+            None,
+            "true",
+            1
+        ]:
+            with self.subTest(requested=requested):
+                with self.assertRaisesRegex(
+                    retrieval.ScheduleAssetRetrievalError,
+                    "Explicit schedule initialization authorization"
+                ):
+                    self.authorize(
+                        initialization_requested=requested
+                    )
+
+    def test_rejects_unknown_initialization_state(self):
+        for state in [
+            None,
+            "",
+            "UNKNOWN",
+            "initialized",
+            "false"
+        ]:
+            with self.subTest(state=state):
+                with self.assertRaisesRegex(
+                    retrieval.ScheduleAssetRetrievalError,
+                    "Unknown production schedule initialization state"
+                ):
+                    self.authorize(
+                        initialization_state=state
+                    )
+
+    def test_rejects_reinitialization(self):
+        with self.assertRaisesRegex(
+            retrieval.ScheduleAssetRetrievalError,
+            "already initialized"
+        ):
+            self.authorize(
+                initialization_state="INITIALIZED"
+            )
+
+        self.assertFalse(
+            self.destination.exists()
+        )
+
+    def test_preserves_existing_initialization_destination(self):
+        self.destination.mkdir()
+
+        sentinel = (
+            self.destination / "existing.txt"
+        )
+
+        sentinel.write_text(
+            "preserve existing production data",
+            encoding="utf-8"
+        )
+
+        with self.assertRaisesRegex(
+            retrieval.ScheduleAssetRetrievalError,
+            "initialization destination already exists"
+        ):
+            self.authorize()
+
+        self.assertEqual(
+            sentinel.read_text(encoding="utf-8"),
+            "preserve existing production data"
+        )
+
+    def test_rejects_symbolic_link_initialization_destination(self):
+        target = (
+            self.directory / "missing-target"
+        )
+
+        self.destination.symlink_to(target)
+
+        with self.assertRaisesRegex(
+            retrieval.ScheduleAssetRetrievalError,
+            "initialization destination already exists"
+        ):
+            self.authorize()
+
+        self.assertTrue(
+            self.destination.is_symlink()
+        )
+
+        self.assertFalse(
+            target.exists()
+        )
+
+    def test_initialization_authorization_does_not_retrieve_artifacts(self):
+        with patch.object(
+            retrieval,
+            "github_api"
+        ) as api:
+            with patch.object(
+                retrieval,
+                "download_schedule_artifact"
+            ) as download:
+                self.assertIs(
+                    self.authorize(),
+                    True
+                )
+
+        api.assert_not_called()
+
+        download.assert_not_called()
+
+        self.assertFalse(
+            self.destination.exists()
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
