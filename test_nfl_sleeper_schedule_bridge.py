@@ -789,5 +789,310 @@ class BridgeProcessTests(unittest.TestCase):
             )
 
 
+def historical_snapshot(payload):
+    """Build a compatible historical schedule fixture."""
+
+    games = []
+
+    for index, game in enumerate(
+        payload["weekly_scores"]
+    ):
+        metadata = game["metadata"]
+
+        games.append({
+            "game_id": f"legacy-{index}",
+            "home_team": metadata["home_team"],
+            "away_team": metadata["away_team"],
+            "kickoff": metadata["date_time"],
+            "game_state": "SCHEDULED"
+        })
+
+    return {
+        **payload["expected_period"],
+
+        "games": games,
+
+        "events": [
+            {
+                "game_id": game["game_id"],
+                "team": game["away_team"],
+                "practice_date": "2026-12-02",
+                "status": "LP"
+            }
+            for game in games
+        ]
+    }
+
+
+class HistoricalIdentityIntegrationTests(
+    unittest.TestCase
+):
+
+    def setUp(self):
+        self.payload = fixtures()
+
+        self.previous = historical_snapshot(
+            self.payload
+        )
+
+    def evaluate(self):
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule",
+            return_value=self.payload
+        ):
+            return bridge.get_validated_sleeper_schedule(
+                2026,
+                13,
+                "REG",
+                previous_snapshot=self.previous
+            )
+
+    def test_integrates_historical_identity_mapping(self):
+        result = self.evaluate()
+
+        self.assertTrue(result["valid"])
+
+        self.assertEqual(
+            len(result["identities"]),
+            16
+        )
+
+        self.assertEqual(
+            len(result["schedule"]["games"]),
+            16
+        )
+
+    def test_preserves_all_operational_game_ids(self):
+        result = self.evaluate()
+
+        expected = {
+            game["game_id"]
+            for game in self.previous["games"]
+        }
+
+        actual = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        self.assertEqual(actual, expected)
+
+    def test_preserves_sleeper_game_ids(self):
+        result = self.evaluate()
+
+        expected = {
+            game["game_id"]
+            for game in self.payload["weekly_scores"]
+        }
+
+        actual = {
+            game["sleeper_game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        self.assertEqual(actual, expected)
+
+    def test_preserves_canonical_identity_mappings(self):
+        result = self.evaluate()
+
+        games = {
+            game["canonical_game_id"]: game
+            for game in result["schedule"]["games"]
+        }
+
+        for identity in result["identities"]:
+            game = games[
+                identity["canonical_game_id"]
+            ]
+
+            self.assertEqual(
+                identity["operational_game_id"],
+                game["game_id"]
+            )
+
+            self.assertEqual(
+                identity["sleeper_game_id"],
+                game["sleeper_game_id"]
+            )
+
+            self.assertEqual(
+                identity["legacy_game_id"],
+                game["game_id"]
+            )
+
+    def test_retains_historical_event_references(self):
+        result = self.evaluate()
+
+        operational_ids = {
+            game["game_id"]
+            for game in result["schedule"]["games"]
+        }
+
+        for event in self.previous["events"]:
+            self.assertIn(
+                event["game_id"],
+                operational_ids
+            )
+
+        self.assertEqual(
+            len(self.previous["events"]),
+            16
+        )
+
+    def test_preserves_enrichment_during_migration(self):
+        original = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        migrated = self.evaluate()
+
+        self.assertEqual(
+            migrated["enrichment"],
+            original["enrichment"]
+        )
+
+    def test_preserves_diagnostics_and_collection(self):
+        original = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        migrated = self.evaluate()
+
+        self.assertEqual(
+            migrated["diagnostics"],
+            original["diagnostics"]
+        )
+
+        self.assertEqual(
+            migrated["collection"],
+            original["collection"]
+        )
+
+    def test_does_not_modify_historical_or_source_data(self):
+        original_payload = copy.deepcopy(
+            self.payload
+        )
+
+        original_previous = copy.deepcopy(
+            self.previous
+        )
+
+        self.evaluate()
+
+        self.assertEqual(
+            self.payload,
+            original_payload
+        )
+
+        self.assertEqual(
+            self.previous,
+            original_previous
+        )
+
+    def test_supports_repeated_identity_migration(self):
+        first = self.evaluate()
+
+        self.previous["games"] = copy.deepcopy(
+            first["schedule"]["games"]
+        )
+
+        second = self.evaluate()
+
+        self.assertEqual(
+            first["schedule"],
+            second["schedule"]
+        )
+
+        self.assertEqual(
+            first["identities"],
+            second["identities"]
+        )
+
+    def test_rejects_missing_historical_game(self):
+        self.previous["games"].pop()
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "UNMAPPED_SLEEPER_GAME"
+        ):
+            self.evaluate()
+
+    def test_rejects_conflicting_historical_sleeper_id(self):
+        self.previous["games"][0][
+            "sleeper_game_id"
+        ] = "conflicting-id"
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "CONFLICTING_SLEEPER_GAME_ID"
+        ):
+            self.evaluate()
+
+    def test_rejects_changed_historical_kickoff(self):
+        self.previous["games"][0][
+            "kickoff"
+        ] = "2026-12-06T23:00:00Z"
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "IDENTITY_KICKOFF_MISMATCH"
+        ):
+            self.evaluate()
+
+    def test_rejects_historical_period_mismatch(self):
+        self.previous["week"] = 12
+
+        with self.assertRaisesRegex(
+            bridge.SleeperScheduleValidationError,
+            "IDENTITY_PERIOD_MISMATCH"
+        ):
+            self.evaluate()
+
+    def test_rejects_invalid_snapshot_before_retrieval(self):
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule"
+        ) as fetch:
+
+            with self.assertRaisesRegex(
+                bridge.SleeperScheduleBridgeError,
+                "Previous snapshot must be a JSON object"
+            ):
+                bridge.get_validated_sleeper_schedule(
+                    2026,
+                    13,
+                    "REG",
+                    previous_snapshot=[]
+                )
+
+            fetch.assert_not_called()
+
+    def test_rejects_missing_identity_output(self):
+        result = bridge.validate_sleeper_collection(
+            self.payload
+        )
+
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule",
+            return_value=self.payload
+        ), patch(
+            "nfl_sleeper_schedule_bridge."
+            "validate_sleeper_collection",
+            return_value=result
+        ):
+            with self.assertRaisesRegex(
+                bridge.SleeperScheduleBridgeError,
+                "historical game identity mappings"
+            ):
+                bridge.get_validated_sleeper_schedule(
+                    2026,
+                    13,
+                    "REG",
+                    previous_snapshot=self.previous
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
