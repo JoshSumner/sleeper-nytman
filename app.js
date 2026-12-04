@@ -5185,29 +5185,27 @@ function getStagingPracticeSnapshot() {
 
       const data = await response.json();
 
+      const validator =
+        globalThis.NFLStagingSnapshotValidation;
+
       if (
-        !data ||
-        data.staging_only !== true ||
-        data.production_verified !== 0 ||
-        !Number.isInteger(data.season) ||
-        !Number.isInteger(data.week) ||
-        !["REG", "PRE", "POST"].includes(
-          data.season_type
-        ) ||
-        !Number.isFinite(
-          Date.parse(data.generated_at)
-        ) ||
-        !Array.isArray(data.events) ||
-        !data.team_calendars ||
-        typeof data.team_calendars !== "object" ||
-        Array.isArray(data.team_calendars) ||
-        !Array.isArray(data.teams_without_games) ||
-        data.events.some(
-          event =>
-            !event ||
-            event.production_eligible !== false
-        )
+        typeof validator?.validateStagingSnapshot
+          !== "function"
       ) {
+        throw new Error(
+          "NFL staging snapshot validator unavailable"
+        );
+      }
+
+      const validation =
+        validator.validateStagingSnapshot(data);
+
+      if (!validation.valid) {
+        console.warn(
+          "NFL staging snapshot validation failed:",
+          validation.errors
+        );
+
         throw new Error(
           "Invalid NFL staging snapshot"
         );
