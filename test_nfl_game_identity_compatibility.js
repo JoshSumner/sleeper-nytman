@@ -443,7 +443,255 @@ test("rejects changed kickoff pending verification", () => {
     "IDENTITY_KICKOFF_MISMATCH"
   );
 });
+test("accepts verified later kickoff", () => {
+  const f = fixtures();
 
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  const result = assertValid(f);
+
+  const game = result.games.find(
+    item =>
+      item.sleeper_game_id === "202611323"
+  );
+
+  assert.equal(
+    game.kickoff,
+    "2026-12-06T21:25:00Z"
+  );
+
+  assert.equal(game.game_id, "401873095");
+  assert.equal(game.sleeper_game_id, "202611323");
+  assert.equal(result.games.length, 2);
+});
+
+test("accepts verified earlier kickoff", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T17:00:00Z";
+
+  const result = assertValid(f);
+
+  const game = result.games.find(
+    item =>
+      item.sleeper_game_id === "202611323"
+  );
+
+  assert.equal(
+    game.kickoff,
+    "2026-12-06T17:00:00Z"
+  );
+
+  assert.equal(game.game_id, "401873095");
+});
+
+test("accepts verified kickoff date change", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].game_date =
+    "2026-12-07";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-08T01:15:00Z";
+
+  const result = assertValid(f);
+
+  const game = result.games.find(
+    item =>
+      item.sleeper_game_id === "202611323"
+  );
+
+  assert.equal(game.game_date, "2026-12-07");
+
+  assert.equal(
+    game.kickoff,
+    "2026-12-08T01:15:00Z"
+  );
+
+  assert.equal(game.game_id, "401873095");
+});
+
+test("preserves identity mapping during verified rescheduling", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  const result = assertValid(f);
+
+  const identity = result.identities.find(
+    item =>
+      item.sleeper_game_id === "202611323"
+  );
+
+  assert.deepEqual(identity, {
+    canonical_game_id: "2026:REG:13:SF:NYG",
+    operational_game_id: "401873095",
+    sleeper_game_id: "202611323",
+    legacy_game_id: "401873095"
+  });
+});
+
+test("preserves historical event references during rescheduling", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  const originalEvents = JSON.parse(
+    JSON.stringify(f.previous.events)
+  );
+
+  const result = assertValid(f);
+
+  const operationalIds = new Set(
+    result.games.map(game => game.game_id)
+  );
+
+  for (const event of f.previous.events) {
+    assert.ok(
+      operationalIds.has(event.game_id)
+    );
+  }
+
+  assert.deepEqual(
+    f.previous.events,
+    originalEvents
+  );
+});
+
+test("rejects scheduled kickoff change without established Sleeper ID", () => {
+  const f = fixtures();
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  assertInvalid(
+    f,
+    "IDENTITY_KICKOFF_MISMATCH"
+  );
+});
+
+test("rejects rescheduling with conflicting Sleeper ID", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "conflicting-id";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  assertInvalid(
+    f,
+    "CONFLICTING_SLEEPER_GAME_ID"
+  );
+});
+
+test("rejects rescheduling when previous game has started", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.previous.games[1].game_state =
+    "LIVE";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  assertInvalid(
+    f,
+    "IDENTITY_KICKOFF_MISMATCH"
+  );
+});
+
+test("rejects rescheduling when current game has started", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].game_state =
+    "LIVE";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  assertInvalid(
+    f,
+    "IDENTITY_KICKOFF_MISMATCH"
+  );
+});
+
+test("rejects invalid rescheduled kickoff with matching Sleeper ID", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "invalid";
+
+  assertInvalid(
+    f,
+    "IDENTITY_KICKOFF_MISMATCH"
+  );
+});
+
+test("supports repeated collection after verified rescheduling", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  const first = assertValid(f);
+
+  f.previous.games = JSON.parse(
+    JSON.stringify(first.games)
+  );
+
+  const second = assertValid(f);
+
+  assert.deepEqual(first, second);
+});
+
+test("does not modify inputs during verified rescheduling", () => {
+  const f = fixtures();
+
+  f.previous.games[1].sleeper_game_id =
+    "202611323";
+
+  f.sleeper.games[1].kickoff =
+    "2026-12-06T21:25:00Z";
+
+  const original = JSON.parse(
+    JSON.stringify(f)
+  );
+
+  assertValid(f);
+
+  assert.deepEqual(f, original);
+});
 test("rejects invalid kickoff timestamp", () => {
   const f = fixtures();
 
