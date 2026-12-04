@@ -23,7 +23,7 @@ from nfl_sleeper_schedule_reader import (
 
 DEFAULT_OUTPUT_DIRECTORY = "nfl-schedule-data"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def canonical_json(value):
@@ -229,7 +229,348 @@ def verify_existing_generation(directory, assets):
                 f"Stored schedule asset differs: {filename}"
             )
 
+def asset_content_hash(value):
+    """Calculate the SHA-256 hash of a JSON asset."""
 
+    return hashlib.sha256(
+        canonical_json(value)
+    ).hexdigest()
+
+
+def valid_sha256(value):
+    """Check for a lowercase SHA-256 hexadecimal identifier."""
+
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(
+            character in "0123456789abcdef"
+            for character in value
+        )
+    )
+
+
+def validate_stored_manifest(output_directory):
+    """Validate a stored manifest and its referenced assets."""
+
+    output_directory = Path(output_directory)
+
+    manifest_path = (
+        output_directory / "current.json"
+    )
+
+    if not manifest_path.is_file():
+        raise RuntimeError(
+            "Stored schedule manifest is missing"
+        )
+
+    with manifest_path.open(
+        "r",
+        encoding="utf-8"
+    ) as source:
+        manifest = json.load(source)
+
+    if not isinstance(manifest, dict):
+        raise RuntimeError(
+            "Invalid existing schedule manifest"
+        )
+
+    if (
+        type(manifest.get("schema_version")) is not int
+        or manifest["schema_version"] != SCHEMA_VERSION
+    ):
+        raise RuntimeError(
+            "Unsupported stored schedule schema version"
+        )
+
+    if manifest.get("source") != "Sleeper":
+        raise RuntimeError(
+            "Unexpected stored schedule provider"
+        )
+
+    collection_id = manifest.get("collection_id")
+
+    if not valid_sha256(collection_id):
+        raise RuntimeError(
+            "Invalid stored schedule collection ID"
+        )
+
+    if (
+        manifest.get("live_scoring_feed") is not False
+        or manifest.get("injury_publication_authorized")
+        is not False
+    ):
+        raise RuntimeError(
+            "Invalid stored schedule publication safeguards"
+        )
+
+    period = {
+        "season": manifest.get("season"),
+        "week": manifest.get("week"),
+        "season_type": manifest.get("season_type")
+    }
+
+    if (
+        type(period["season"]) is not int
+        or not 2021 <= period["season"] <= 2100
+        or type(period["week"]) is not int
+        or not 1 <= period["week"] <= 18
+        or period["season_type"] != "REG"
+    ):
+        raise RuntimeError(
+            "Invalid stored schedule reporting period"
+        )
+
+    collected_at = manifest.get("collected_at")
+
+    parse_collection_timestamp(collected_at)
+
+    game_count = manifest.get("game_count")
+
+    if (
+        type(game_count) is not int
+        or not 1 <= game_count <= 16
+    ):
+        raise RuntimeError(
+            "Invalid stored schedule game count"
+        )
+
+    filenames = {
+        "schedule": "nfl_schedule.json",
+        "enrichment": "nfl_schedule_enrichment.json",
+        "diagnostics": "nfl_schedule_diagnostics.json"
+    }
+
+    expected_paths = {
+        name: (
+            f"collections/{collection_id}/{filename}"
+        )
+        for name, filename in filenames.items()
+    }
+
+    if manifest.get("assets") != expected_paths:
+        raise RuntimeError(
+            "Invalid stored schedule asset paths"
+        )
+
+    hashes = manifest.get("asset_hashes")
+
+    if (
+        not isinstance(hashes, dict)
+        or set(hashes) != set(filenames)
+        or not all(
+            valid_sha256(value)
+            for value in hashes.values()
+        )
+    ):
+        raise RuntimeError(
+            "Invalid stored schedule asset hashes"
+        )
+
+    common = {
+        "schema_version": SCHEMA_VERSION,
+        "collection_id": collection_id,
+        "source": "Sleeper",
+        **period,
+        "collected_at": collected_at,
+        "live_scoring_feed": False
+    }
+
+    loaded = {}
+
+    for name, relative_path in expected_paths.items():
+        path = output_directory / relative_path
+
+        if (
+            path.resolve()
+            != output_directory.resolve() / relative_path
+        ):
+            raise RuntimeError(
+                f"Unsafe stored schedule asset path: {name}"
+            )
+
+        if not path.is_file():
+            raise RuntimeError(
+                f"Stored schedule asset is missing: "
+                f"{filenames[name]}"
+            )
+
+        with path.open(
+            "r",
+            encoding="utf-8"
+        ) as source:
+            asset = json.load(source)
+
+        if not isinstance(asset, dict):
+            raise RuntimeError(
+                f"Invalid stored schedule asset: {name}"
+            )
+
+        if asset_content_hash(asset) != hashes[name]:
+            raise RuntimeError(
+                f"Stored schedule asset differs: "
+                f"{filenames[name]}"
+            )
+
+        for field, expected in common.items():
+            if canonical_json(
+                asset.get(field)
+            ) != canonical_json(expected):
+                raise RuntimeError(
+                    f"Stored schedule asset metadata "
+                    f"mismatch: {name}.{field}"
+                )
+
+        loaded[name] = asset
+
+    schedule = loaded["schedule"]
+    enrichment = loaded["enrichment"]
+    diagnostics = loaded["diagnostics"]
+
+    for asset in (schedule, enrichment):
+        if (
+            type(asset.get("game_count")) is not int
+            or asset["game_count"] != game_count
+        ):
+            raise RuntimeError(
+                "Stored schedule asset game count mismatch"
+            )
+
+    if diagnostics.get("publication_authorized") is not False:
+        raise RuntimeError(
+            "Invalid stored diagnostic publication safeguards"
+        )
+
+    if canonical_json(
+        diagnostics.get("validation")
+    ) != canonical_json({
+        "valid": True,
+        "error_count": 0,
+        "errors": []
+    }):
+        raise RuntimeError(
+            "Stored schedule validation is unsuccessful"
+        )
+
+    metadata = diagnostics.get("collection")
+
+    if not isinstance(metadata, dict):
+        raise RuntimeError(
+            "Invalid stored collection metadata"
+        )
+
+    if metadata.get("completed_at") != collected_at:
+        raise RuntimeError(
+            "Stored collection timestamp mismatch"
+        )
+
+    started = parse_collection_timestamp(
+        metadata.get("started_at")
+    )
+
+    completed = parse_collection_timestamp(
+        metadata.get("completed_at")
+    )
+
+    if completed < started:
+        raise RuntimeError(
+            "Stored collection timestamps are inconsistent"
+        )
+
+    reconstructed = {
+        "valid": True,
+        "error_count": 0,
+        "errors": [],
+        "schedule": {
+            "source": "Sleeper",
+            **period,
+            "game_count": game_count,
+            "active_teams": schedule.get("active_teams"),
+            "teams_without_games":
+                schedule.get("teams_without_games"),
+            "games": schedule.get("games")
+        },
+        "identities": schedule.get("identities"),
+        "transition": schedule.get("transition"),
+        "enrichment": enrichment.get("enrichment"),
+        "collection": metadata,
+        "consistency": diagnostics.get("consistency"),
+        "diagnostics": diagnostics.get("diagnostics")
+    }
+
+    operational = read_operational_schedule(
+        reconstructed,
+        expected_period=period
+    )
+
+    if (
+        type(schedule.get("scheduled_team_count"))
+        is not int
+        or schedule["scheduled_team_count"]
+        != operational["scheduled_team_count"]
+    ):
+        raise RuntimeError(
+            "Stored schedule team coverage mismatch"
+        )
+
+    enrichment_data = reconstructed["enrichment"]
+
+    if not isinstance(enrichment_data, dict):
+        raise RuntimeError(
+            "Invalid stored schedule enrichment"
+        )
+
+    if {
+        field: enrichment_data.get(field)
+        for field in period
+    } != period:
+        raise RuntimeError(
+            "Stored enrichment reporting period mismatch"
+        )
+
+    enrichment_games = enrichment_data.get("games")
+
+    if (
+        not isinstance(enrichment_games, list)
+        or len(enrichment_games) != game_count
+    ):
+        raise RuntimeError(
+            "Stored enrichment game coverage mismatch"
+        )
+
+    expected_ids = {
+        game["sleeper_game_id"]
+        for game in reconstructed["schedule"]["games"]
+    }
+
+    actual_ids = set()
+
+    for game in enrichment_games:
+        if not isinstance(game, dict):
+            raise RuntimeError(
+                "Invalid stored enrichment game"
+            )
+
+        sleeper_id = game.get("sleeper_game_id")
+
+        if (
+            not isinstance(sleeper_id, str)
+            or not sleeper_id
+            or sleeper_id != sleeper_id.strip()
+            or sleeper_id in actual_ids
+        ):
+            raise RuntimeError(
+                "Invalid or duplicate stored enrichment identity"
+            )
+
+        actual_ids.add(sleeper_id)
+
+    if actual_ids != expected_ids:
+        raise RuntimeError(
+            "Stored enrichment game identity mismatch"
+        )
+
+    return manifest
 def persist_schedule_assets(
     collection_path,
     output_directory
@@ -262,16 +603,9 @@ def persist_schedule_assets(
     )
 
     if manifest_path.exists():
-        with manifest_path.open(
-            "r",
-            encoding="utf-8"
-        ) as source:
-            previous = json.load(source)
-
-        if not isinstance(previous, dict):
-            raise RuntimeError(
-                "Invalid existing schedule manifest"
-            )
+        previous = validate_stored_manifest(
+            output_directory
+        )
 
         previous_timestamp = parse_collection_timestamp(
             previous.get("collected_at")
@@ -360,6 +694,17 @@ def persist_schedule_assets(
             "diagnostics": (
                 f"collections/{collection_id}/"
                 "nfl_schedule_diagnostics.json"
+            )
+        },
+        "asset_hashes": {
+            "schedule": asset_content_hash(
+                assets["nfl_schedule.json"]
+            ),
+            "enrichment": asset_content_hash(
+                assets["nfl_schedule_enrichment.json"]
+            ),
+            "diagnostics": asset_content_hash(
+                assets["nfl_schedule_diagnostics.json"]
             )
         },
         "injury_publication_authorized": False
