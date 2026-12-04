@@ -571,6 +571,107 @@ def validate_stored_manifest(output_directory):
         )
 
     return manifest
+
+def validate_reporting_period_progression(
+    previous,
+    current,
+    transition
+):
+    """Require a supported progression between stored schedules."""
+
+    previous_period = {
+        "season": previous["season"],
+        "week": previous["week"],
+        "season_type": previous["season_type"]
+    }
+
+    current_period = {
+        "season": current["season"],
+        "week": current["week"],
+        "season_type": current["season_type"]
+    }
+
+    if (
+        previous_period["season_type"] != "REG"
+        or current_period["season_type"] != "REG"
+    ):
+        raise RuntimeError(
+            "Unsupported schedule season-type transition"
+        )
+
+    if (
+        current_period["season"],
+        current_period["week"]
+    ) < (
+        previous_period["season"],
+        previous_period["week"]
+    ):
+        raise RuntimeError(
+            "Cannot replace a newer reporting period"
+        )
+
+    if (
+        current_period["season"]
+        != previous_period["season"]
+    ):
+        raise RuntimeError(
+            "Unsupported schedule season transition"
+        )
+
+    if not isinstance(transition, dict):
+        raise RuntimeError(
+            "Invalid schedule transition metadata"
+        )
+
+    if transition.get("current_period") != current_period:
+        raise RuntimeError(
+            "Schedule transition current period mismatch"
+        )
+
+    if (
+        transition.get("publication_authorized")
+        is not False
+        or transition.get("carry_forward_practice_events")
+        is not False
+    ):
+        raise RuntimeError(
+            "Invalid schedule transition safeguards"
+        )
+
+    if current_period == previous_period:
+        if transition.get("type") not in (
+            "SAME_PERIOD",
+            "NEXT_REPORTING_WEEK"
+        ):
+            raise RuntimeError(
+                "Invalid same-period schedule transition"
+            )
+
+        return
+
+    if (
+        current_period["week"]
+        != previous_period["week"] + 1
+    ):
+        raise RuntimeError(
+            "Cannot skip an unverified reporting week"
+        )
+
+    if (
+        transition.get("type")
+        != "NEXT_REPORTING_WEEK"
+    ):
+        raise RuntimeError(
+            "Next reporting week requires a validated transition"
+        )
+
+    if (
+        transition.get("previous_period")
+        != previous_period
+    ):
+        raise RuntimeError(
+            "Schedule transition previous period mismatch"
+        )
 def persist_schedule_assets(
     collection_path,
     output_directory
@@ -629,20 +730,11 @@ def persist_schedule_assets(
                 "Conflicting schedule collection timestamp"
             )
 
-        previous_period = (
-            previous["season"],
-            previous["week"]
+        validate_reporting_period_progression(
+            previous,
+            common,
+            assets["nfl_schedule.json"]["transition"]
         )
-
-        current_period = (
-            common["season"],
-            common["week"]
-        )
-
-        if current_period < previous_period:
-            raise RuntimeError(
-                "Cannot replace a newer reporting period"
-            )
 
     if destination.exists():
         verify_existing_generation(
