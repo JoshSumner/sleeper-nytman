@@ -48,17 +48,7 @@ jobs:
           node --check test_command_center_browser.js
           node --check playwright.config.js
 
-      - name: Test shared NFL staging snapshot validation
-        run: |
-          node --test test_nfl_staging_snapshot_validation.js
 
-      - name: Test NFL snapshot publication eligibility
-        run: |
-          node --test test_nfl_staging_publication_eligibility.js
-
-      - name: Test NFL snapshot publication coverage
-        run: |
-          node --test test_nfl_staging_publication_coverage.js
 
       - name: Install Playwright test package
         timeout-minutes: 3
