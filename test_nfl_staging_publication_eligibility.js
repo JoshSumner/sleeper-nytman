@@ -549,7 +549,13 @@ test("reports multiple independent publication failures", () => {
     "candidate"
   );
 
-  assert.equal(result.error_count, 3);
+  assertBlocked(
+    result,
+    "STALE_CANDIDATE_SNAPSHOT",
+    "candidate.generated_at"
+  );
+
+  assert.equal(result.error_count, 4);
 });
 
 test("does not modify candidate published snapshot or options", () => {
