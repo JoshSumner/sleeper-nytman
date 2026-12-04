@@ -106,3 +106,9 @@ jobs:
           node --check nfl_schedule_period_transition.js
           node --check test_nfl_schedule_period_transition.js
           node --test test_nfl_schedule_period_transition.js
+
+      - name: Test shared Sleeper NFL schedule collection
+        run: |
+          python3 -m py_compile collect_nfl_sleeper_schedule.py
+          python3 -m py_compile test_collect_nfl_sleeper_schedule.py
+          python3 -m unittest -v test_collect_nfl_sleeper_schedule
