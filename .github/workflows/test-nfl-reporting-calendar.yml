@@ -279,6 +279,24 @@ jobs:
           test -s sleeper-schedule/nfl_schedule_collection.json
           echo "Validated shared Sleeper schedule is available"
 
+      - name: Generate versioned Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing'
+        timeout-minutes: 2
+        run: |
+          python -m py_compile persist_nfl_sleeper_schedule.py
+          python -u persist_nfl_sleeper_schedule.py \
+            --collection sleeper-schedule/nfl_schedule_collection.json \
+            --output-directory nfl-schedule-data
+
+      - name: Upload versioned Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-assets
+          path: nfl-schedule-data/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Diagnose live NFL reporting calendar
         run: |
           python nfl_schedule.py
