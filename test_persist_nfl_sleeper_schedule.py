@@ -124,7 +124,7 @@ class SchedulePersistenceTests(unittest.TestCase):
         )
 
         self.assertEqual(common["source"], "Sleeper")
-        self.assertEqual(common["schema_version"], 1)
+        self.assertEqual(common["schema_version"], 2)
 
     def test_uses_shared_deterministic_collection_identity(self):
         common, assets = self.build()
