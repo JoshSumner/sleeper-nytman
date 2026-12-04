@@ -927,7 +927,224 @@ test("publication eligibility isolates skip and meaningful change decisions", ()
     "SKIP"
   );
 });
+test("accepts candidate exactly two hours old", () => {
+  const candidate = snapshot(
+    "2026-12-04T03:00:00.000Z"
+  );
 
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("blocks candidate exceeding maximum age by one millisecond", () => {
+  const candidate = snapshot(
+    "2026-12-04T02:59:59.999Z"
+  );
+
+  assertBlocked(
+    evaluate(candidate),
+    "STALE_CANDIDATE_SNAPSHOT",
+    "candidate.generated_at"
+  );
+});
+
+test("blocks candidate three hours old", () => {
+  const candidate = snapshot(
+    "2026-12-04T02:00:00.000Z"
+  );
+
+  assertBlocked(
+    evaluate(candidate),
+    "STALE_CANDIDATE_SNAPSHOT",
+    "candidate.generated_at"
+  );
+});
+
+test("accepts candidate generated at evaluation time", () => {
+  const candidate = snapshot(
+    "2026-12-04T05:00:00.000Z"
+  );
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("accepts candidate within future clock tolerance", () => {
+  const candidate = snapshot(
+    "2026-12-04T05:04:00.000Z"
+  );
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("accepts candidate exactly five minutes into future", () => {
+  const candidate = snapshot(
+    "2026-12-04T05:05:00.000Z"
+  );
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("blocks candidate exceeding clock tolerance by one millisecond", () => {
+  const candidate = snapshot(
+    "2026-12-04T05:05:00.001Z"
+  );
+
+  assertBlocked(
+    evaluate(candidate),
+    "FUTURE_CANDIDATE_TIMESTAMP",
+    "candidate.generated_at"
+  );
+});
+
+test("allows recovery from an old published baseline", () => {
+  const published = publishedSnapshot();
+
+  published.generated_at =
+    "2026-12-02T23:00:00.000Z";
+
+  assert.deepEqual(
+    evaluate(snapshot(), published),
+    {
+      eligible: false,
+      decision: "CONTINUE_VALIDATION",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("accepts fresh snapshot containing sixteen-hour-old source evidence", () => {
+  const candidate = snapshot();
+
+  candidate.events[0].observations = [
+    {
+      status: "LP",
+      injury: "Ankle",
+      estimated: false,
+      source_url: "https://example.com/report"
+    }
+  ];
+
+  candidate.events[0].dated_evidence = {
+    first_seen_at: "2026-12-03T13:00:00.000Z",
+    last_seen_at: "2026-12-03T13:00:00.000Z",
+    observations: [
+      {
+        status: "LP",
+        captured_at: "2026-12-03T13:00:00.000Z"
+      }
+    ]
+  };
+
+  assert.deepEqual(evaluate(candidate), {
+    eligible: false,
+    decision: "CONTINUE_VALIDATION",
+    error_count: 0,
+    errors: []
+  });
+});
+
+test("accepts fresh snapshot containing forty-eight-hour-old historical evidence", () => {
+  const published = publishedSnapshot();
+
+  published.events.push({
+    ...published.events[0],
+    practice_date: "2026-12-02",
+    status: "DNP",
+    dated_evidence: {
+      first_seen_at: "2026-12-02T05:00:00.000Z",
+      last_seen_at: "2026-12-02T05:00:00.000Z",
+      observations: [
+        {
+          status: "DNP",
+          captured_at: "2026-12-02T05:00:00.000Z"
+        }
+      ]
+    }
+  });
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  candidate.events[0].status = "LP";
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "CONTINUE_VALIDATION",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("skips fresh snapshots with unchanged historical reports", () => {
+  const published = publishedSnapshot();
+
+  published.events[0].dated_evidence = {
+    first_seen_at: "2026-12-03T13:00:00.000Z",
+    last_seen_at: "2026-12-03T13:00:00.000Z",
+    observations: [
+      {
+        status: "DNP",
+        captured_at: "2026-12-03T13:00:00.000Z"
+      }
+    ]
+  };
+
+  const candidate = JSON.parse(
+    JSON.stringify(published)
+  );
+
+  candidate.generated_at =
+    "2026-12-04T04:00:00.000Z";
+
+  assert.deepEqual(
+    evaluate(candidate, published),
+    {
+      eligible: false,
+      decision: "SKIP",
+      error_count: 0,
+      errors: []
+    }
+  );
+});
+
+test("blocks fresh snapshots that lose historical practice information", () => {
+  const candidate = snapshot();
+
+  candidate.events = [];
+
+  assertBlocked(
+    evaluate(candidate),
+    "MISSING_PUBLISHED_EVENT",
+    "candidate.events"
+  );
+});
 test("does not retain errors between eligibility evaluations", () => {
   const invalid = snapshot();
 
