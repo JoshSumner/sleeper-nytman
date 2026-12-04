@@ -73,6 +73,49 @@ function processSchedulePayload(payload) {
     payload.expected_period
   );
 
+  if (
+    result.valid &&
+    Object.hasOwn(payload, "previous_snapshot")
+  ) {
+    const {
+      buildGameIdentityCompatibility
+    } = require("./nfl_game_identity_compatibility.js");
+
+    const compatibility =
+      buildGameIdentityCompatibility(
+        payload.previous_snapshot,
+        result.schedule
+      );
+
+    if (!compatibility.valid) {
+      return {
+        valid: false,
+        error_count: compatibility.error_count,
+        errors: compatibility.errors,
+        schedule: null,
+        enrichment: null,
+        diagnostics: null,
+        collection: null,
+        identities: null
+      };
+    }
+
+    return {
+      ...result,
+
+      schedule: {
+        ...result.schedule,
+        games: compatibility.games
+      },
+
+      identities: compatibility.identities,
+
+      collection: JSON.parse(
+        JSON.stringify(payload.collection)
+      )
+    };
+  }
+
   return {
     ...result,
 
