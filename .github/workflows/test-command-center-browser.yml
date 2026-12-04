@@ -53,6 +53,10 @@ jobs:
         run: |
           node --test test_nfl_staging_publication_eligibility.js
 
+      - name: Test NFL snapshot publication coverage
+        run: |
+          node --test test_nfl_staging_publication_coverage.js
+
       - name: Install Playwright
         run: |
           npm install --no-save --package-lock=false @playwright/test@1.51.1
