@@ -348,5 +348,398 @@ class TestNFLSchedule(unittest.TestCase):
             get_current_schedule()
 
 
+class SleeperBackendIntegrationTests(unittest.TestCase):
+
+    def setUp(self):
+        import os
+        import copy
+        import tempfile
+        import json
+
+        from pathlib import Path
+
+        import nfl_schedule
+        import nfl_sleeper_schedule_reader as reader
+        import nfl_sleeper_schedule_bridge as bridge
+
+        from test_nfl_sleeper_schedule_bridge import (
+            fixtures,
+            historical_snapshot
+        )
+
+        self.backend = nfl_schedule
+        self.reader = reader
+        self.copy = copy.deepcopy
+        self.json = json
+
+        payload = fixtures()
+
+        self.previous = historical_snapshot(
+            payload
+        )
+
+        with patch(
+            "nfl_sleeper_schedule_bridge."
+            "fetch_sleeper_schedule",
+            return_value=payload
+        ):
+            self.collection = (
+                bridge.get_validated_sleeper_schedule(
+                    2026,
+                    13,
+                    "REG",
+                    previous_snapshot=self.previous
+                )
+            )
+
+        temporary = tempfile.TemporaryDirectory()
+
+        self.addCleanup(temporary.cleanup)
+
+        self.path = (
+            Path(temporary.name)
+            / "nfl_schedule_collection.json"
+        )
+
+        self.write_collection()
+
+        provider_patcher = patch.dict(
+            os.environ,
+            {"NFL_SCHEDULE_PROVIDER": "Sleeper"}
+        )
+
+        provider_patcher.start()
+
+        self.addCleanup(provider_patcher.stop)
+
+        reader_patcher = patch(
+            "nfl_schedule.get_shared_operational_schedule",
+            side_effect=self.read_collection
+        )
+
+        self.shared_reader = reader_patcher.start()
+
+        self.addCleanup(reader_patcher.stop)
+
+        network_patcher = patch(
+            "nfl_schedule.fetch_json",
+            side_effect=AssertionError(
+                "Unexpected network request"
+            )
+        )
+
+        self.network = network_patcher.start()
+
+        self.addCleanup(network_patcher.stop)
+
+    def write_collection(self):
+        self.path.write_text(
+            self.json.dumps(self.collection),
+            encoding="utf-8"
+        )
+
+    def read_collection(self):
+        return self.reader.get_shared_operational_schedule(
+            self.path
+        )
+
+    def evaluate(self):
+        return self.backend.get_current_schedule()
+
+    def test_uses_shared_sleeper_schedule(self):
+        result = self.evaluate()
+
+        self.assertEqual(
+            result["schedule_source"],
+            "Sleeper"
+        )
+
+        self.shared_reader.assert_called_once_with()
+
+    def test_preserves_reporting_period(self):
+        result = self.evaluate()
+
+        self.assertEqual(result["season"], 2026)
+        self.assertEqual(result["week"], 13)
+        self.assertEqual(result["season_type"], "REG")
+
+    def test_preserves_backend_output_contract(self):
+        result = self.evaluate()
+
+        self.assertEqual(
+            set(result),
+            {
+                "season",
+                "week",
+                "season_type",
+                "generated_at",
+                "schedule_source",
+                "game_count",
+                "scheduled_team_count",
+                "teams_without_games",
+                "games",
+                "teams"
+            }
+        )
+
+    def test_preserves_historical_operational_game_ids(self):
+        result = self.evaluate()
+
+        expected = {
+            game["game_id"]
+            for game in self.previous["games"]
+        }
+
+        actual = {
+            game["game_id"]
+            for game in result["games"]
+        }
+
+        self.assertEqual(actual, expected)
+
+    def test_builds_calendars_for_all_scheduled_teams(self):
+        result = self.evaluate()
+
+        self.assertEqual(
+            result["game_count"],
+            16
+        )
+
+        self.assertEqual(
+            result["scheduled_team_count"],
+            32
+        )
+
+        self.assertEqual(
+            len(result["teams"]),
+            32
+        )
+
+    def test_preserves_team_opponents_and_game_references(self):
+        result = self.evaluate()
+
+        for game in result["games"]:
+            home = result["teams"][
+                game["home_team"]
+            ]
+
+            away = result["teams"][
+                game["away_team"]
+            ]
+
+            self.assertEqual(
+                home["opponent"],
+                game["away_team"]
+            )
+
+            self.assertEqual(
+                away["opponent"],
+                game["home_team"]
+            )
+
+            self.assertEqual(
+                home["game_id"],
+                game["game_id"]
+            )
+
+            self.assertEqual(
+                away["game_id"],
+                game["game_id"]
+            )
+
+            self.assertTrue(home["home"])
+            self.assertFalse(away["home"])
+
+    def test_builds_sunday_practice_reporting_windows(self):
+        result = self.evaluate()
+
+        for team in result["teams"].values():
+            self.assertEqual(
+                [
+                    report["day"]
+                    for report in team["reports"]
+                ],
+                [
+                    "wednesday",
+                    "thursday",
+                    "friday"
+                ]
+            )
+
+    def test_builds_thursday_and_monday_reporting_windows(self):
+        for kickoff, expected in [
+            (
+                "2026-12-04T01:15:00Z",
+                ["monday", "tuesday", "wednesday"]
+            ),
+            (
+                "2026-12-08T01:15:00Z",
+                ["thursday", "friday", "saturday"]
+            )
+        ]:
+            with self.subTest(kickoff=kickoff):
+                schedule = self.read_collection()
+
+                schedule["games"][0]["kickoff"] = kickoff
+
+                with patch(
+                    "nfl_schedule."
+                    "get_shared_operational_schedule",
+                    return_value=schedule
+                ):
+                    result = self.evaluate()
+
+                game = schedule["games"][0]
+
+                for name in [
+                    game["home_team"],
+                    game["away_team"]
+                ]:
+                    self.assertEqual(
+                        [
+                            report["day"]
+                            for report in
+                            result["teams"][name]["reports"]
+                        ],
+                        expected
+                    )
+
+    def test_identifies_bye_teams_dynamically(self):
+        schedule = self.read_collection()
+
+        removed = schedule["games"][:2]
+
+        expected_byes = sorted({
+            team
+            for game in removed
+            for team in [
+                game["home_team"],
+                game["away_team"]
+            ]
+        })
+
+        schedule["games"] = schedule["games"][2:]
+
+        schedule["game_count"] = 14
+        schedule["scheduled_team_count"] = 28
+        schedule["teams_without_games"] = expected_byes
+
+        with patch(
+            "nfl_schedule.get_shared_operational_schedule",
+            return_value=schedule
+        ):
+            result = self.evaluate()
+
+        self.assertEqual(
+            result["game_count"],
+            14
+        )
+
+        self.assertEqual(
+            result["scheduled_team_count"],
+            28
+        )
+
+        self.assertEqual(
+            result["teams_without_games"],
+            expected_byes
+        )
+
+        for team in expected_byes:
+            self.assertNotIn(
+                team,
+                result["teams"]
+            )
+
+    def test_rejects_missing_shared_collection(self):
+        self.path.unlink()
+
+        with self.assertRaisesRegex(
+            self.reader.SleeperScheduleReadError,
+            "Shared Sleeper schedule is unavailable"
+        ):
+            self.evaluate()
+
+        self.network.assert_not_called()
+
+    def test_rejects_invalid_shared_collection(self):
+        self.collection["valid"] = False
+
+        self.write_collection()
+
+        with self.assertRaisesRegex(
+            self.reader.SleeperScheduleReadError,
+            "has not passed validation"
+        ):
+            self.evaluate()
+
+        self.network.assert_not_called()
+
+    def test_rejects_unsupported_provider(self):
+        import os
+
+        with patch.dict(
+            os.environ,
+            {"NFL_SCHEDULE_PROVIDER": "Unknown"}
+        ):
+            with self.assertRaisesRegex(
+                ValueError,
+                "Unsupported NFL schedule provider"
+            ):
+                self.evaluate()
+
+        self.shared_reader.assert_not_called()
+        self.network.assert_not_called()
+
+    def test_sleeper_path_makes_no_network_requests(self):
+        with patch(
+            "nfl_schedule.fetch_current_period",
+            side_effect=AssertionError(
+                "Unexpected State API request"
+            )
+        ) as state:
+            self.evaluate()
+
+        state.assert_not_called()
+        self.network.assert_not_called()
+
+    def test_does_not_fall_back_to_espn(self):
+        with patch(
+            "nfl_schedule.get_shared_operational_schedule",
+            side_effect=self.reader.SleeperScheduleReadError(
+                "Collection unavailable"
+            )
+        ):
+            with patch(
+                "nfl_schedule.schedule_url"
+            ) as espn_url:
+                with self.assertRaisesRegex(
+                    self.reader.SleeperScheduleReadError,
+                    "Collection unavailable"
+                ):
+                    self.evaluate()
+
+        espn_url.assert_not_called()
+        self.network.assert_not_called()
+
+    def test_preserves_shared_collection_file(self):
+        original = self.path.read_bytes()
+
+        first = self.evaluate()
+        second = self.evaluate()
+
+        self.assertEqual(
+            first["games"],
+            second["games"]
+        )
+
+        self.assertEqual(
+            self.path.read_bytes(),
+            original
+        )
+
+        self.network.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
