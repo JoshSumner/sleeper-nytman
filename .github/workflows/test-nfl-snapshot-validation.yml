@@ -64,3 +64,9 @@ jobs:
           node --check evaluate_nfl_staging_publication.js
           node --check test_nfl_staging_publication_cli.js
           node --test test_nfl_staging_publication_cli.js
+
+      - name: Test Sleeper NFL full-season schedule validation
+        run: |
+          node --check nfl_sleeper_schedule_validation.js
+          node --check test_nfl_sleeper_schedule_validation.js
+          node --test test_nfl_sleeper_schedule_validation.js
