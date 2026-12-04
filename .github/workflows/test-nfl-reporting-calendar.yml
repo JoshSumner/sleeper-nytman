@@ -116,6 +116,70 @@ jobs:
           print(f"Failure simulation: {failure_test}")
           print(f"Initialization requested: {initialize}")
           PY
+      - name: Enforce production schedule initialization state
+        if: github.ref == 'refs/heads/main'
+        env:
+          PRODUCTION_STATE: ${{ vars.NFL_SCHEDULE_PRODUCTION_STATE }}
+          INITIALIZATION_REQUESTED: ${{ inputs.initialize_production_schedule == true }}
+          WORKFLOW_BRANCH: ${{ github.ref_name }}
+          WORKFLOW_EVENT: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os
+
+          from retrieve_nfl_sleeper_schedule_assets import (
+              validate_schedule_initialization
+          )
+
+          state = os.environ["PRODUCTION_STATE"]
+          requested = os.environ["INITIALIZATION_REQUESTED"]
+          branch = os.environ["WORKFLOW_BRANCH"]
+          event = os.environ["WORKFLOW_EVENT"]
+
+          if state not in {
+              "NOT_INITIALIZED",
+              "INITIALIZED"
+          }:
+              raise RuntimeError(
+                  "Unknown production schedule initialization state"
+              )
+
+          if requested not in {"true", "false"}:
+              raise RuntimeError(
+                  "Invalid production initialization request"
+              )
+
+          if requested == "true":
+              validate_schedule_initialization(
+                  branch=branch,
+                  event_name=event,
+                  initialization_requested=True,
+                  initialization_state=state,
+                  output_directory="nfl-schedule-data"
+              )
+
+              print(
+                  "Production initialization authorization: Passed"
+              )
+
+              print(
+                  "Production artifact history verification required"
+              )
+
+          else:
+              if state != "INITIALIZED":
+                  raise RuntimeError(
+                      "Production schedule storage requires "
+                      "explicit initialization"
+                  )
+
+              print(
+                  "Production schedule recovery authorization: Passed"
+              )
+
+          print(f"Production schedule state: {state}")
+          print("Injury publication authorized: No")
+          PY
       - name: Check Command Center application syntax
         run: |
           node --check app.js
