@@ -7220,18 +7220,18 @@ function renderBenchInjuryMonitoring(
     );
 
     if (!players.length) {
-      if (
+      const currentSnapshot = Boolean(
         snapshot &&
         stagingSnapshotMatchesCurrentPeriod(snapshot)
-      ) {
-        section.remove();
-      } else {
-        append(
-          content,"div",
-          "Practice report monitoring unavailable.",
-          "suggestion-note"
-        );
-      }
+      );
+
+      append(
+        content,"div",
+        currentSnapshot
+          ? "No bench injury entries identified in available data. Report coverage may be incomplete."
+          : "Practice report monitoring unavailable.",
+        "suggestion-note"
+      );
 
       return;
     }
@@ -7350,6 +7350,127 @@ function renderBenchInjuryMonitoring(
     Promise.resolve().then(() => render(null));
   }
 }
+
+function getLineupSuggestionCoverage(item) {
+  const issues = new Set();
+
+  if (
+    !currentDataReady ||
+    !playerDatabase ||
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,currentSchedule
+    )
+  ) {
+    issues.add("Current NFL data unavailable");
+    return [...issues];
+  }
+
+  const roster = item.myRoster;
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(roster?.starters) ||
+    !Array.isArray(item.league.roster_positions)
+  ) {
+    issues.add("Roster data incomplete");
+    return [...issues];
+  }
+
+  const slots = lineupSlots(item);
+
+  const expectedSlots =
+    item.league.roster_positions.filter(
+      position => !["BN","IR","TAXI"].includes(
+        String(position).toUpperCase()
+      )
+    ).length;
+
+  if (
+    !expectedSlots ||
+    slots.length !== expectedSlots ||
+    slots.some(slot => !slot.id || slot.id === "0")
+  ) {
+    issues.add("Starting lineup incomplete");
+  }
+
+  const starters = new Set(
+    roster.starters.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const bench = roster.players.map(String).filter(
+    id =>
+      id &&
+      id !== "0" &&
+      !starters.has(id) &&
+      !reserve.has(id) &&
+      !taxi.has(id)
+  );
+
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+
+    if (!playerDatabase[slot.id]) {
+      issues.add("Starter information unavailable");
+      continue;
+    }
+
+    const state = currentTiming(slot.id);
+
+    if (state === "unknown") {
+      issues.add("Starter kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(slot.id))
+    ) {
+      issues.add("Starter projections incomplete");
+    }
+  }
+
+  for (const id of bench) {
+    if (!playerDatabase[id]) {
+      issues.add("Bench player information unavailable");
+      continue;
+    }
+
+    if (playerAlertPriority(id) === "high") {
+      continue;
+    }
+
+    const eligibleSlots = slots.filter(
+      slot =>
+        eligibleFor(id,slot.slot) &&
+        currentTiming(slot.id) !== "locked"
+    );
+
+    if (!eligibleSlots.length) continue;
+
+    const state = currentTiming(id);
+
+    if (state === "unknown") {
+      issues.add("Bench kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(id))
+    ) {
+      issues.add("Replacement projections incomplete");
+    }
+  }
+
+  return [...issues];
+}
+
 function renderSuggestions(items) {
   const container = $("suggestionsList");
 
@@ -7359,9 +7480,13 @@ function renderSuggestions(items) {
     )].map(card => card.dataset.leagueId)
   );
 
+  const expandedGroups = new Set(
+    [...container.querySelectorAll(
+      ".suggestion-league-group[open]"
+    )].map(group => group.dataset.group)
+  );
+
   container.replaceChildren();
-
-
 
   if (!currentDataReady || !playerDatabase) {
     text("suggestionStatus",
@@ -7385,9 +7510,11 @@ function renderSuggestions(items) {
 
     const suggestions = buildSuggestions(item);
 
-    if (suggestions.length) {
-      cards.push({item,suggestions});
-    }
+    cards.push({
+      item,
+      suggestions,
+      coverageIssues:getLineupSuggestionCoverage(item)
+    });
   }
 
   
@@ -7477,7 +7604,92 @@ cards.sort((a, b) => {
     return;
   }
 
-  for (const {item,suggestions} of cards) {
+  const actionableCards = cards.filter(
+    entry => entry.suggestions.length > 0
+  );
+
+  const clearCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      !entry.coverageIssues.length
+  );
+
+  const incompleteCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      entry.coverageIssues.length > 0
+  );
+
+  function createLeagueGroup(
+    entries,key,title,description,color
+  ) {
+    if (!entries.length) return null;
+
+    const group = append(
+      container,"details","",
+      "suggestion-league-group"
+    );
+
+    group.dataset.group = key;
+    group.open = expandedGroups.has(key);
+
+    const summary = append(
+      group,"summary","",
+      "suggestion-group-summary"
+    );
+
+    const identity = append(
+      summary,"div","","suggestion-group-identity"
+    );
+
+    append(
+      identity,"strong",title,color
+    );
+
+    append(
+      identity,"div",
+      `${entries.length} ` +
+        `${entries.length === 1 ? "league" : "leagues"}` +
+        ` · ${description}`,
+      "suggestion-meta"
+    );
+
+    append(
+      summary,"span","","suggestion-group-chevron"
+    ).setAttribute("aria-hidden","true");
+
+    return append(
+      group,"div","","suggestion-group-content"
+    );
+  }
+
+  const actionableContainer = append(
+    container,"div","","suggestion-group-content"
+  );
+
+  const clearContainer = createLeagueGroup(
+    clearCards,
+    "clear",
+    "No Lineup Changes Needed",
+    "Expand to review leagues and bench injuries",
+    "green"
+  );
+
+  const incompleteContainer = createLeagueGroup(
+    incompleteCards,
+    "incomplete",
+    "Incomplete Lineup Data",
+    "Recommendations cannot be fully evaluated",
+    "yellow"
+  );
+
+  for (const {
+    item,suggestions,coverageIssues
+  } of [
+    ...actionableCards,
+    ...clearCards,
+    ...incompleteCards
+  ]) {
     const ranks = leagueRanks(item);
     const dynasty =
       leagueType(item.league) === "Dynasty";
@@ -7516,6 +7728,52 @@ cards.sort((a, b) => {
       left,"div",item.league.name,
       "league-title"
     );
+
+    left.classList.add("league-compact-identity");
+
+    const compactSummary = append(
+      left,"div","","league-compact-summary"
+    );
+
+    append(
+      compactSummary,"span",
+      suggestions.length
+        ? "Starting lineup recommendations"
+        : coverageIssues.length
+          ? "Lineup data incomplete"
+          : "No lineup suggestions"
+    );
+
+    const compactDots = append(
+      compactSummary,"span","",
+      "league-compact-dots"
+    );
+
+    compactDots.setAttribute(
+      "aria-hidden","true"
+    );
+
+    compactSummary.setAttribute(
+      "aria-label",
+      `${counts.availability} alerts, ` +
+        `${counts.questionable} questionable, ` +
+        `${counts.flex} flex, ` +
+        `${counts.points} points suggestions`
+    );
+
+    for (const [count,color] of [
+      [counts.availability,"red"],
+      [counts.questionable,"orange"],
+      [counts.flex,"yellow"],
+      [counts.points,"yellow"]
+    ]) {
+      for (let i = 0; i < count; i++) {
+        append(
+          compactDots,"span","",
+          `league-action-dot ${color}`
+        );
+      }
+    }
 
     const right = append(
       heading,"div","","suggestion-count"
@@ -7838,7 +8096,32 @@ card.addEventListener("toggle", () => {
   }
 });
 
-    container.appendChild(card);
+    if (coverageIssues.length) {
+      const warning = append(
+        body,"div","","suggestion-coverage-warning"
+      );
+
+      append(
+        warning,"strong",
+        "Lineup data incomplete",
+        "yellow"
+      );
+
+      for (const issue of coverageIssues) {
+        append(
+          warning,"div",issue,
+          "suggestion-note"
+        );
+      }
+    }
+
+    const destination = suggestions.length
+      ? actionableContainer
+      : coverageIssues.length
+        ? incompleteContainer
+        : clearContainer;
+
+    destination.appendChild(card);
   }
 }
 
