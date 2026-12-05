@@ -51,3 +51,26 @@ test("baseline recheck rejects concurrent change",()=>{const {matchesPublishedBa
 test("equivalent kickoff offsets are accepted",()=>{const f=fixture();f.candidate.games[0].kickoff="2026-12-06T13:00:00-05:00";assert.equal(run(f).decision,"DRY_RUN");});
 test("different kickoff instant is blocked",()=>{const f=fixture();f.candidate.games[0].kickoff="2026-12-06T13:01:00-05:00";assert.equal(run(f).code,"SCHEDULE_MISMATCH");});
 test("invalid kickoff is blocked",()=>{const f=fixture();f.candidate.games[0].kickoff="invalid";assert.equal(run(f).decision,"BLOCK");});
+
+test("accepts aggregate event without redundant reporting period", () => {
+  const f = fixture();
+  for (const key of ["season", "week", "season_type"]) delete f.candidate.events[0][key];
+  assert.equal(run(f).decision, "DRY_RUN");
+});
+test("rejects explicit conflicting aggregate reporting period", () => {
+  for (const [key, value] of [["season", 2025], ["week", 12], ["season_type", "POST"], ["week", null]]) {
+    const f = fixture();
+    f.candidate.events[0][key] = value;
+    assert.equal(run(f).code, "EVENT_PERIOD_MISMATCH");
+  }
+});
+test("rejects missing or conflicting observation reporting context", () => {
+  for (const missing of [true, false]) {
+    const f = fixture();
+    const event = f.candidate.events[0];
+    for (const key of ["season", "week", "season_type"]) delete event[key];
+    if (missing) delete event.observations[0].week;
+    else event.observations[0].week = 12;
+    assert.equal(run(f).decision, "BLOCK");
+  }
+});
