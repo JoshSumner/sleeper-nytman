@@ -2445,6 +2445,73 @@ function updatePortfolioLoadedTime() {
   );
 }
 
+function renderPortfolioHealth(ranked) {
+  const indicator = $("portfolioHealthIndicator");
+  const track = $("portfolioHealthTrack");
+
+  track.replaceChildren();
+  indicator.hidden = true;
+
+  const places = ranked
+    .map(league => league.place)
+    .filter(place =>
+      Number.isInteger(place) && place >= 1
+    );
+
+  if (!places.length) {
+    indicator.setAttribute(
+      "aria-label",
+      "No estimated league standings available"
+    );
+    return;
+  }
+
+  const groups = Array.from(
+    {length:12},
+    () => []
+  );
+
+  for (const place of places) {
+    groups[Math.min(place,12)-1].push(place);
+  }
+
+  for (const group of groups) {
+    const rankGroup = document.createElement("span");
+    rankGroup.className = "portfolio-health-rank";
+
+    for (const place of group) {
+      const dot = document.createElement("span");
+
+      dot.className =
+        `portfolio-health-dot ${portfolioRankColor(place)}`;
+
+      rankGroup.appendChild(dot);
+    }
+
+    track.appendChild(rankGroup);
+  }
+
+  const distribution = groups
+    .map((group,index) => {
+      if (!group.length) return "";
+
+      const label = index === 11
+        ? "12th place or lower"
+        : `${ordinal(index+1)} place`;
+
+      return `${label}: ${group.length}`;
+    })
+    .filter(Boolean)
+    .join(", ");
+
+  indicator.setAttribute(
+    "aria-label",
+    `Estimated standings for ${places.length} ranked teams. ${distribution}.`
+  );
+
+  indicator.hidden = false;
+}
+
 function renderPortfolioStandings(items) {
   const container = $("portfolioStandings");
   container.replaceChildren();
@@ -2474,6 +2541,8 @@ function renderPortfolioStandings(items) {
         (b.pf ?? Infinity) ||
       a.name.localeCompare(b.name)
     );
+
+  renderPortfolioHealth(ranked);
 
   const header = append(
     container,"div","","portfolio-standing-row"
@@ -2937,6 +3006,8 @@ function buildSuggestions(item) {
 // ----------------------------------
 
 function resetDashboard() {
+  renderPortfolioHealth([]);
+
   leagueData = [];
   seasonPprRanks = new Map();
   seasonRanksStatus = "Not loaded";

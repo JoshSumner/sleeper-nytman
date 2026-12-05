@@ -433,6 +433,481 @@ async function loadDashboard(page, url) {
   return card;
 }
 
+test("portfolio health follows existing league filters", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await page.goto(base);
+
+  const indicator = page.locator(
+    "#portfolioHealthIndicator"
+  );
+
+  const dots = indicator.locator(
+    ".portfolio-health-dot"
+  );
+
+  await expect(indicator).toBeHidden();
+
+  await loadDashboard(page, base);
+
+  await expect(indicator).toBeVisible();
+  await expect(dots).toHaveCount(1);
+
+  await expect(dots.first())
+    .toHaveClass(/portfolio-rank-elite/);
+
+  await expect(
+    indicator.locator(".portfolio-health-rank")
+  ).toHaveCount(12);
+
+  await expect(
+    indicator.locator(".portfolio-health-rank")
+      .first()
+      .locator(".portfolio-health-dot")
+  ).toHaveCount(1);
+
+  const redraftFilter = page.locator(
+    '#baseFilters input[value="Redraft"]'
+  );
+
+  await redraftFilter.uncheck();
+
+  await expect(indicator).toBeHidden();
+  await expect(dots).toHaveCount(0);
+
+  await redraftFilter.check();
+
+  await expect(indicator).toBeVisible();
+  await expect(dots).toHaveCount(1);
+
+  await page.locator(
+    "#portfolioSection > summary"
+  ).click();
+
+  await expect(
+    page.locator("#portfolioSection")
+  ).toHaveAttribute("open", "");
+
+  await expect(indicator).toBeVisible();
+
+  await page.locator(
+    "#portfolioSection > summary"
+  ).click();
+
+  await expect(indicator).toBeVisible();
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("portfolio health groups valid ranks and clears stale dots", async ({ page }) => {
+  await prepare(page);
+  await page.goto(base);
+
+  const indicator = page.locator(
+    "#portfolioHealthIndicator"
+  );
+
+  const groups = indicator.locator(
+    ".portfolio-health-rank"
+  );
+
+  const dots = indicator.locator(
+    ".portfolio-health-dot"
+  );
+
+  await page.evaluate(() => {
+    renderPortfolioHealth([
+      {place:1},
+      {place:6},
+      {place:6},
+      {place:6},
+      {place:12},
+      {place:14},
+      {place:null},
+      {place:undefined},
+      {place:0},
+      {place:-1},
+      {place:2.5}
+    ]);
+  });
+
+  await expect(indicator).toBeVisible();
+  await expect(groups).toHaveCount(12);
+  await expect(dots).toHaveCount(6);
+
+  await expect(
+    groups.nth(0).locator(".portfolio-health-dot")
+  ).toHaveCount(1);
+
+  await expect(
+    groups.nth(5).locator(".portfolio-health-dot")
+  ).toHaveCount(3);
+
+  await expect(
+    groups.nth(11).locator(".portfolio-health-dot")
+  ).toHaveCount(2);
+
+  await expect(
+    groups.nth(5).locator(".portfolio-health-dot")
+      .first()
+  ).toHaveClass(/portfolio-rank-good/);
+
+  await expect(
+    groups.nth(11).locator(".portfolio-health-dot")
+      .first()
+  ).toHaveClass(/portfolio-rank-bottom/);
+
+  await expect(indicator).toHaveAttribute(
+    "aria-label",
+    /6 ranked teams/
+  );
+
+  await page.evaluate(() => {
+    renderPortfolioHealth([]);
+  });
+
+  await expect(indicator).toBeHidden();
+  await expect(dots).toHaveCount(0);
+});
+
+for (const width of [320,390,430,1440]) {
+  test(`portfolio health fits ${width}px with up to 100 leagues`, async ({ page }) => {
+    await page.setViewportSize({
+      width,
+      height:900
+    });
+
+    await prepare(page);
+    await page.goto(base);
+
+    const indicator = page.locator(
+      "#portfolioHealthIndicator"
+    );
+
+    const dots = indicator.locator(
+      ".portfolio-health-dot"
+    );
+
+    for (const count of [1,10,40,100]) {
+      await page.evaluate(count => {
+        renderPortfolioHealth(
+          Array.from(
+            {length:count},
+            (_,index) => ({
+              place:(index % 12)+1
+            })
+          )
+        );
+      },count);
+
+      await expect(indicator).toBeVisible();
+      await expect(dots).toHaveCount(count);
+
+      const layout = await indicator.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+
+        const rectangles = Array.from(
+          element.querySelectorAll(".portfolio-health-dot"),
+          dot => dot.getBoundingClientRect()
+        );
+
+        const contained = rectangles.every(rect =>
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.left >= bounds.left - 1 &&
+          rect.right <= bounds.right + 1 &&
+          rect.top >= bounds.top - 1 &&
+          rect.bottom <= bounds.bottom + 1
+        );
+
+        const overlaps = rectangles.some((a,index) =>
+          rectangles.slice(index+1).some(b =>
+            a.left < b.right &&
+            a.right > b.left &&
+            a.top < b.bottom &&
+            a.bottom > b.top
+          )
+        );
+
+        return {contained,overlaps};
+      });
+
+      expect(layout.contained).toBe(true);
+      expect(layout.overlaps).toBe(false);
+    }
+  });
+}
+
+test("portfolio health respects league exclusions and restores filtered ranks", async ({ page }) => {
+  await prepare(page);
+  await page.goto(base);
+
+  await page.evaluate(() => {
+    const makeLeague = (id,type,bestBall,empty) => {
+      const myRoster = {
+        roster_id:1,
+        owner_id:"200",
+        players:empty ? [] : ["123"],
+        starters:empty ? [] : ["123"],
+        settings:{
+          wins:8,
+          losses:4,
+          ties:0,
+          fpts:1200,
+          ppts:1400
+        }
+      };
+
+      return {
+        league:{
+          league_id:id,
+          name:`Portfolio Test ${id}`,
+          settings:{
+            type,
+            best_ball:bestBall
+          }
+        },
+        myRoster,
+        rosters:[myRoster],
+        empty,
+        failed:false
+      };
+    };
+
+    leagueData = [
+      makeLeague("101",0,0,false),
+      makeLeague("102",2,1,false),
+      makeLeague("103",1,0,true),
+      makeLeague("104",3,0,false),
+      makeLeague("105",2,0,false)
+    ];
+  });
+
+  const indicator = page.locator(
+    "#portfolioHealthIndicator"
+  );
+
+  const dots = indicator.locator(
+    ".portfolio-health-dot"
+  );
+
+  const render = async () => {
+    await page.evaluate(() => {
+      renderPortfolioStandings(selectedLeagues());
+    });
+  };
+
+  const expectCount = async count => {
+    await expect(dots).toHaveCount(count);
+
+    if (count === 0) {
+      await expect(indicator).toBeHidden();
+    } else {
+      await expect(indicator).toBeVisible();
+    }
+
+    await expect(
+      page.locator(
+        "#portfolioStandings .portfolio-standing-name"
+      )
+    ).toHaveCount(count);
+  };
+
+  const chopped = page.locator(
+    '#baseFilters input[value="Chopped"]'
+  );
+
+  const dynasty = page.locator(
+    '#baseFilters input[value="Dynasty"]'
+  );
+
+  const bestBall = page.locator(
+    "#excludeBestBall"
+  );
+
+  const empty = page.locator(
+    "#excludeEmptyLeagues"
+  );
+
+  await render();
+  await expectCount(3);
+
+  await chopped.uncheck();
+  await render();
+  await expectCount(3);
+
+  await chopped.check();
+  await render();
+  await expectCount(3);
+
+  await bestBall.check();
+  await render();
+  await expectCount(2);
+
+  await bestBall.uncheck();
+  await render();
+  await expectCount(3);
+
+  await empty.uncheck();
+  await render();
+  await expectCount(4);
+
+  await empty.check();
+  await render();
+  await expectCount(3);
+
+  await dynasty.uncheck();
+  await render();
+  await expectCount(1);
+
+  await dynasty.check();
+  await render();
+  await expectCount(3);
+
+  for (const type of [
+    "Dynasty","Redraft","Keeper","Other"
+  ]) {
+    await page.locator(
+      `#baseFilters input[value="${type}"]`
+    ).uncheck();
+  }
+
+  await expect(chopped).toBeChecked();
+
+  await render();
+  await expectCount(0);
+
+  for (const type of [
+    "Dynasty","Redraft","Keeper","Other"
+  ]) {
+    await page.locator(
+      `#baseFilters input[value="${type}"]`
+    ).check();
+  }
+
+  await render();
+  await expectCount(3);
+});
+
+test("portfolio health clears when dashboard resets", async ({ page }) => {
+  await prepare(page);
+  await loadDashboard(page, base);
+
+  const indicator = page.locator(
+    "#portfolioHealthIndicator"
+  );
+
+  const dots = indicator.locator(
+    ".portfolio-health-dot"
+  );
+
+  await expect(indicator).toBeVisible();
+  await expect(dots).toHaveCount(1);
+
+  await page.evaluate(() => {
+    resetDashboard();
+  });
+
+  await expect(indicator).toBeHidden();
+  await expect(dots).toHaveCount(0);
+
+  await expect(
+    page.locator("#portfolioRefreshTime")
+  ).toHaveText("Not loaded yet");
+
+  await expect(
+    page.locator(
+      "#portfolioStandings .portfolio-standing-name"
+    )
+  ).toHaveCount(0);
+});
+
+for (const width of [320,390,430,1440]) {
+  test(`portfolio health handles 100 identical ranks at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({
+      width,
+      height:900
+    });
+
+    await prepare(page);
+    await page.goto(base);
+
+    const indicator = page.locator(
+      "#portfolioHealthIndicator"
+    );
+
+    const groups = indicator.locator(
+      ".portfolio-health-rank"
+    );
+
+    const dots = indicator.locator(
+      ".portfolio-health-dot"
+    );
+
+    for (const place of [1,6,12,16]) {
+      await page.evaluate(place => {
+        renderPortfolioHealth(
+          Array.from(
+            {length:100},
+            () => ({place})
+          )
+        );
+      },place);
+
+      await expect(indicator).toBeVisible();
+      await expect(dots).toHaveCount(100);
+      await expect(groups).toHaveCount(12);
+
+      await expect(
+        groups.nth(Math.min(place,12)-1)
+          .locator(".portfolio-health-dot")
+      ).toHaveCount(100);
+
+      const layout = await indicator.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+
+        const rectangles = Array.from(
+          element.querySelectorAll(".portfolio-health-dot"),
+          dot => dot.getBoundingClientRect()
+        );
+
+        const contained = rectangles.every(rect =>
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.left >= bounds.left - 1 &&
+          rect.right <= bounds.right + 1 &&
+          rect.top >= bounds.top - 1 &&
+          rect.bottom <= bounds.bottom + 1
+        );
+
+        const overlaps = rectangles.some((a,index) =>
+          rectangles.slice(index+1).some(b =>
+            a.left < b.right &&
+            a.right > b.left &&
+            a.top < b.bottom &&
+            a.bottom > b.top
+          )
+        );
+
+        const horizontalOverflow =
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth + 1;
+
+        return {
+          contained,
+          overlaps,
+          horizontalOverflow
+        };
+      });
+
+      expect(layout.contained).toBe(true);
+      expect(layout.overlaps).toBe(false);
+      expect(layout.horizontalOverflow).toBe(false);
+    }
+  });
+}
+
 test("normal mode loads leagues and renders alerts", async ({ page }) => {
   const diagnostics = await prepare(page);
   const card = await loadDashboard(page, base);
