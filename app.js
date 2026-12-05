@@ -2896,11 +2896,21 @@ function buildSuggestions(item) {
     });
   }
 
-  // 1. BYE REPLACEMENTS
+  // 1. PRIORITY AVAILABILITY REPLACEMENTS
   // Positive projection; no 2.5-point threshold.
   for (const slot of slots) {
     if (!slot.id || slot.id === "0") continue;
-    if (currentBye(slot.id) !== "bye") continue;
+
+    const state = currentTiming(slot.id);
+    const confirmedBye = currentBye(slot.id) === "bye";
+
+    if (
+      !confirmedBye &&
+      (
+        state !== "upcoming" ||
+        playerAlertPriority(slot.id) !== "high"
+      )
+    ) continue;
 
     let best = null;
 
@@ -2922,16 +2932,22 @@ function buildSuggestions(item) {
     const outgoing = playerInfo(slot.id);
     const incoming = playerInfo(best.id);
 
+    const availabilityReasons = playerReasons(slot.id);
+
     add(
       "availability",
       `${incoming.name} → ${displayPosition(slot.slot)}`,
-      `Replace ${outgoing.name} (BYE WEEK) ` +
+      `Replace ${outgoing.name} ` +
+        `(${availabilityReasons.join(" + ")}) ` +
         `with ${incoming.name}.`,
       `Projected ${formatPoints(best.points)} PPR · ` +
         shortTime(incoming.team,currentSchedule),
       [best.id,slot.id],
       {
-        reason:"BYE REPLACEMENT",
+        reason:confirmedBye
+          ? "BYE REPLACEMENT"
+          : "AVAILABILITY REPLACEMENT",
+        availabilityReasons:[...availabilityReasons],
         outgoingPlayerId:String(slot.id),
         incomingPlayerId:String(best.id),
         lineupSlot:slot.slot,
@@ -2961,6 +2977,10 @@ function buildSuggestions(item) {
     for (const slot of slots) {
       if (!slot.id || slot.id === "0") continue;
       if (changedSlots.has(slot.index)) continue;
+
+      if (playerAlertPriority(slot.id) === "high") {
+        continue;
+      }
 
       if (currentTiming(slot.id) !== "upcoming") {
         continue;
@@ -8031,7 +8051,10 @@ cards.sort((a, b) => {
       );
 
       const badge =
-        suggestion.reason === "BYE REPLACEMENT"
+        (
+          suggestion.reason === "BYE REPLACEMENT" ||
+          suggestion.reason === "AVAILABILITY REPLACEMENT"
+        )
           ? ["REPLACE","red"]
           : ({
               availability:["ALERT","red"],
