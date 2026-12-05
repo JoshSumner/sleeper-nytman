@@ -22,7 +22,10 @@ function commitApprovedSnapshot({ directory, approval, candidateBytes }) {
   git("commit", "-m", "Publish approved NFL Injury Reports Beta snapshot");
   const commit = git("rev-parse", "HEAD");
   if (git("rev-parse", "HEAD^") !== approval.baseline_commit) throw new Error("Unexpected commit parent");
-  const committedBytes = execFileSync("git", ["show", `HEAD:${filename}`], { cwd: directory });
+  const committedBytes = execFileSync("git", ["show", `HEAD:${filename}`], {
+    cwd: directory,
+    maxBuffer: 64 * 1024 * 1024
+  });
   if (hash(committedBytes) !== approval.candidate_sha256) throw new Error("Committed bytes differ from approval");
   if (git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") !== filename) throw new Error("Unexpected committed changes");
   // Explicit lease makes the remote ref comparison atomic, including a concurrent rewind.
