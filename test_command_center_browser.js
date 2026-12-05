@@ -377,7 +377,26 @@ async function prepare(page, options = {}) {
 
   return { errors, warnings, unexpectedRequests };
 }
+async function loadRecommendationDashboard(page) {
+  await page.goto(base + "/?injuryPreview=1");
 
+  await expect(
+    page.locator("#currentWeekStatus")
+  ).toContainText("Current NFL week: 13");
+
+  await page.locator("#sleeperUsername")
+    .fill("browser-test");
+
+  await page.locator("#loadButton").click();
+
+  await expect(
+    page.locator("#status")
+  ).toContainText("Loaded 1 of 1 leagues");
+
+  await expect(
+    page.locator("#loadButton")
+  ).toBeEnabled();
+}
 async function loadDashboard(page, url) {
   await page.goto(url);
 
@@ -1540,10 +1559,8 @@ test("points recommendations display full player names and projected gains", asy
     }
   });
 
-  await loadDashboard(
-    page,base + "/?injuryPreview=1"
-  );
-
+  await loadRecommendationDashboard(page);
+  
   const section = page.locator(
     "#suggestionsSection"
   );
