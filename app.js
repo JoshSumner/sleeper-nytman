@@ -7241,15 +7241,15 @@ function renderBenchInjuryMonitoring(
         player.designation || ""
       ).toUpperCase();
 
-      if (["IR","OUT"].includes(designation)) {
+      if (["IR","INJURED RESERVE","OUT","O"].includes(designation)) {
         return 0;
       }
 
-      if (designation === "DOUBTFUL") {
+      if (["DOUBTFUL","D"].includes(designation)) {
         return 1;
       }
 
-      if (designation === "QUESTIONABLE") {
+      if (["QUESTIONABLE","Q"].includes(designation)) {
         return 2;
       }
 
@@ -8236,6 +8236,50 @@ card.addEventListener("toggle", () => {
         : clearContainer;
 
     destination.appendChild(card);
+  }
+
+  if (clearContainer && clearCards.length > 1) {
+    const generation = practiceSnapshotGeneration;
+    const period = JSON.stringify(getStagingReportingPeriod());
+
+    function sortClearLeagues(snapshot) {
+      if (
+        !clearContainer.isConnected ||
+        generation !== practiceSnapshotGeneration ||
+        period !== JSON.stringify(getStagingReportingPeriod())
+      ) return;
+
+      const currentSnapshot =
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+          ? snapshot : null;
+
+      const nodes = new Map(
+        [...clearContainer.children].map(card =>
+          [card.dataset.leagueId,card]
+        )
+      );
+
+      const ranked = clearCards.map((entry,index) => ({
+        id:String(entry.item.league.league_id),
+        count:buildBenchInjuryMonitoring(
+          entry.item,entry.suggestions,currentSnapshot
+        ).length,
+        index
+      })).sort((a,b) => b.count-a.count || a.index-b.index);
+
+      for (const entry of ranked) {
+        const card = nodes.get(entry.id);
+        if (card) clearContainer.appendChild(card);
+      }
+    }
+
+    sortClearLeagues(null);
+
+    if (NFL_STAGING_PREVIEW) {
+      getStagingPracticeSnapshot()
+        .then(sortClearLeagues)
+        .catch(() => {});
+    }
   }
 }
 
