@@ -2005,6 +2005,25 @@ function renderWeeklyFantasyData() {
     summaryState === "attention"
   );
 
+  const accountSummary = $(
+    "accountWeeklyFantasyDataSummary"
+  );
+
+  if (accountSummary) {
+    accountSummary.textContent =
+      summary.textContent;
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-ready",
+      summaryState === "ready"
+    );
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-attention",
+      summaryState === "attention"
+    );
+  }
+
   const scoreLabel = validWeek
     ? `Week ${week}`
     : "the selected week";
@@ -2671,7 +2690,138 @@ function lineupSlots(item) {
 // ----------------------------------
 // LINEUP OPTIMIZER
 // ----------------------------------
+function buildBenchInjuryMonitoring(
+  item,
+  suggestions = [],
+  snapshot = null
+) {
+  if (
+    !item?.myRoster ||
+    !playerDatabase ||
+    isBestBall(item.league)
+  ) return [];
 
+  const roster = item.myRoster;
+
+  const starters = new Set(
+    (roster.starters || []).map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const recommended = new Set(
+    suggestions
+      .map(suggestion => suggestion.incomingPlayerId)
+      .filter(Boolean)
+      .map(String)
+  );
+
+  const period = getStagingReportingPeriod();
+
+  const adapter =
+    globalThis.NFLStagingPracticeAdapter;
+
+  const practiceAvailable = Boolean(
+    NFL_STAGING_PREVIEW &&
+    snapshot &&
+    period &&
+    stagingSnapshotMatchesCurrentPeriod(snapshot) &&
+    typeof adapter?.buildStagingPracticeCard ===
+      "function"
+  );
+
+  const bench = [...new Set(
+    (roster.players || []).map(String)
+  )].filter(id =>
+    id &&
+    id !== "0" &&
+    !starters.has(id) &&
+    !reserve.has(id) &&
+    !taxi.has(id) &&
+    !recommended.has(id)
+  );
+
+  const monitored = [];
+
+  for (const id of bench) {
+    const player = playerInfo(id);
+
+    const designation = String(
+      player.injury || ""
+    ).trim();
+
+    const hasDesignation = ![
+      "",
+      "—",
+      "-",
+      "healthy",
+      "active",
+      "none",
+      "n/a"
+    ].includes(designation.toLowerCase());
+
+    let practice = null;
+
+    if (practiceAvailable) {
+      try {
+        practice = adapter.buildStagingPracticeCard(
+          {
+            player_id:player.id,
+            name:player.name,
+            team:normalizeTeam(player.team)
+          },
+          snapshot,
+          period,
+          new Date()
+        );
+      } catch (error) {
+        console.warn(
+          "Bench practice report unavailable:",
+          player.id,
+          error.message
+        );
+      }
+    }
+
+    const hasPracticeReport = Boolean(
+      practice?.days?.some(day =>
+        day.status === "UNVERIFIED" ||
+        day.status === "CONFLICT"
+      )
+    );
+
+    if (!hasDesignation && !hasPracticeReport) {
+      continue;
+    }
+
+    monitored.push({
+      playerId:id,
+      name:player.name,
+      position:player.position,
+      team:player.team,
+      designation:hasDesignation
+        ? designation
+        : null,
+      injury:practice?.injury || null,
+      injuryStatus:
+        practice?.injury_status || "UNAVAILABLE",
+      practice,
+      hasPracticeReport,
+      practiceAvailable,
+      kickoff:scheduleInfo(
+        player.team,currentSchedule
+      ).date || null
+    });
+  }
+
+  return monitored;
+}
 function buildSuggestions(item) {
   if (
     !currentDataReady ||
@@ -2780,7 +2930,16 @@ function buildSuggestions(item) {
       `Projected ${formatPoints(best.points)} PPR · ` +
         shortTime(incoming.team,currentSchedule),
       [best.id,slot.id],
-      {reason:"BYE REPLACEMENT"}
+      {
+        reason:"BYE REPLACEMENT",
+        outgoingPlayerId:String(slot.id),
+        incomingPlayerId:String(best.id),
+        lineupSlot:slot.slot,
+        incomingProjection:best.points,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
     );
 
     
@@ -2854,7 +3013,21 @@ function buildSuggestions(item) {
       `${formatPoints(best.candidate)} vs ` +
         `${formatPoints(best.current)} PPR · ` +
         `+${formatPoints(best.gain)}`,
-      [best.candidateId,best.currentId]
+      [best.candidateId,best.currentId],
+      {
+        outgoingPlayerId:String(best.currentId),
+        incomingPlayerId:String(best.candidateId),
+        lineupSlot:best.slot.slot,
+        outgoingProjection:best.current,
+        incomingProjection:best.candidate,
+        projectedGain:best.gain,
+        outgoingKickoff:scheduleInfo(
+          outgoing.team,currentSchedule
+        ).date || null,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
     );
 
     best.slot.id = best.candidateId;
@@ -2938,7 +3111,21 @@ function buildSuggestions(item) {
         `${displayPosition(best.fixed.slot)}.`,
       `${shortTime(earlier.team,currentSchedule)}` +
         ` → ${shortTime(later.team,currentSchedule)}`,
-      [flex.id,best.fixed.id]
+      [flex.id,best.fixed.id],
+      {
+        earlierPlayerId:String(flex.id),
+        laterPlayerId:String(best.fixed.id),
+        earlierFromSlot:flex.slot,
+        earlierToSlot:best.fixed.slot,
+        laterFromSlot:best.fixed.slot,
+        laterToSlot:flex.slot,
+        earlierKickoff:scheduleInfo(
+          earlier.team,currentSchedule
+        ).date || null,
+        laterKickoff:scheduleInfo(
+          later.team,currentSchedule
+        ).date || null
+      }
     );
 
     usedFlexSlots.add(flex.index);
@@ -2980,7 +3167,16 @@ function buildSuggestions(item) {
           displayPosition(slot.slot),
         gameState === "bye"
           ? "No game this week"
-          : shortTime(info.team,currentSchedule)
+          : shortTime(info.team,currentSchedule),
+        [],
+        {
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          availabilityReasons:[...reasons],
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
       );
 
     } else if (
@@ -2993,7 +3189,14 @@ function buildSuggestions(item) {
         `QUESTIONABLE · ${displayPosition(slot.slot)}`,
         shortTime(info.team,currentSchedule),
         [],
-        {practicePlayerId:String(slot.id)}
+        {
+          practicePlayerId:String(slot.id),
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
       );
     }
   }
@@ -6673,7 +6876,8 @@ if (
 
 function renderSuggestionPracticeIndicators(
   container,
-  playerId
+  playerId,
+  injuryElement = null
 ) {
   if (!NFL_STAGING_PREVIEW || !playerId) {
     return;
@@ -6766,13 +6970,22 @@ function renderSuggestionPracticeIndicators(
         new Date()
       );
 
+    if (injuryElement) {
+      injuryElement.textContent =
+        result?.injury &&
+        result.injury_status === "UNVERIFIED"
+          ? result.injury
+          : result?.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+    }
+
     if (!result?.days?.length) {
       renderUnknown(
         "Current reporting calendar unavailable"
       );
       return;
     }
-
     daysContainer.replaceChildren();
 
     const participationStyles = {
@@ -6876,6 +7089,537 @@ function renderSuggestionPracticeIndicators(
     );
   });
 }
+function buildSuggestionCategorySummary(suggestions,type) {
+  const matching = suggestions.filter(
+    suggestion => suggestion.type === type
+  );
+
+  if (!matching.length) return "";
+
+  function abbreviatedName(id) {
+    const player = playerDatabase?.[String(id)] || {};
+
+    return player.last_name ||
+      playerInfo(id).name;
+  }
+
+  function playerLabel(id) {
+    const info = playerInfo(id);
+
+    return `${info.position} – ${abbreviatedName(id)}`;
+  }
+
+  function uniqueLabels(labels) {
+    return [...new Set(labels)].join(", ");
+  }
+
+  if (type === "availability") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.outgoingPlayerId;
+
+        if (!id) return "";
+
+        const reasons =
+          suggestion.reason === "BYE REPLACEMENT"
+            ? ["BYE"]
+            : (suggestion.availabilityReasons || [])
+                .map(reason =>
+                  reason === "BYE WEEK" ? "BYE" : reason
+                );
+
+        const reasonText = reasons.length
+          ? ` (${reasons.join(" + ")})`
+          : "";
+
+        return playerLabel(id) + reasonText;
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "questionable") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.practicePlayerId;
+
+        return id ? playerLabel(id) : "";
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "flex") {
+    const thursdayPlayers = matching.filter(
+      suggestion => {
+        if (
+          !suggestion.earlierPlayerId ||
+          !suggestion.earlierKickoff
+        ) return false;
+
+        const kickoff = new Date(
+          suggestion.earlierKickoff
+        );
+
+        if (!Number.isFinite(kickoff.getTime())) {
+          return false;
+        }
+
+        const weekday = new Intl.DateTimeFormat(
+          "en-US",
+          {
+            weekday:"short",
+            timeZone:"America/New_York"
+          }
+        ).format(kickoff);
+
+        return weekday === "Thu";
+      }
+    );
+
+    if (!thursdayPlayers.length) return "";
+
+    return "THU – " + uniqueLabels(
+      thursdayPlayers.map(
+        suggestion =>
+          abbreviatedName(suggestion.earlierPlayerId)
+      )
+    );
+  }
+
+  if (type === "points") {
+    const gains = matching.map(
+      suggestion => suggestion.projectedGain
+    );
+
+    if (!gains.every(
+      gain => Number.isFinite(gain)
+    )) return "";
+
+    const total = gains.reduce(
+      (sum,gain) => sum + gain,0
+    );
+
+    return total > 0
+      ? `+${formatPoints(total)} projected PPR`
+      : "";
+  }
+
+  return "";
+}
+
+function renderBenchInjuryMonitoring(
+  container,
+  item,
+  suggestions
+) {
+  const section = append(
+    container,"div","","suggestion-bench-section"
+  );
+
+  append(
+    section,"strong",
+    "Bench — Injury Report",
+    "suggestion-bench-heading"
+  );
+
+  const content = append(
+    section,"div","","suggestion-bench-content"
+  );
+
+  function render(snapshot) {
+    if (!section.isConnected) return;
+
+    content.replaceChildren();
+
+    const players = buildBenchInjuryMonitoring(
+      item,suggestions,snapshot
+    );
+
+    if (!players.length) {
+      const currentSnapshot = Boolean(
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      );
+
+      append(
+        content,"div",
+        currentSnapshot
+          ? "No bench injury entries identified in available data. Report coverage may be incomplete."
+          : "Practice report monitoring unavailable.",
+        "suggestion-note"
+      );
+
+      return;
+    }
+
+    function benchSeverity(player) {
+      const designation = String(
+        player.designation || ""
+      ).toUpperCase();
+
+      if (["IR","INJURED RESERVE","OUT","O"].includes(designation)) {
+        return 0;
+      }
+
+      if (["DOUBTFUL","D"].includes(designation)) {
+        return 1;
+      }
+
+      if (["QUESTIONABLE","Q"].includes(designation)) {
+        return 2;
+      }
+
+      return 3;
+    }
+
+    function benchKickoff(player) {
+      if (!player.kickoff) return Infinity;
+
+      const time =
+        new Date(player.kickoff).getTime();
+
+      return Number.isFinite(time)
+        ? time
+        : Infinity;
+    }
+
+    const sortedPlayers = [...players].sort((a,b) => {
+      const severityDifference =
+        benchSeverity(a) - benchSeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+
+      const aTime = benchKickoff(a);
+      const bTime = benchKickoff(b);
+
+      if (aTime !== bTime) {
+        return aTime - bTime;
+      }
+
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const player of sortedPlayers) {
+      const row = append(
+        content,"div","","suggestion"
+      );
+
+      const head = append(
+        row,"div","","suggestion-head"
+      );
+
+      const identity = append(
+        head,"div","","suggestion-bench-player"
+      );
+
+      append(
+        identity,"div",
+        player.name,
+        "suggestion-name"
+      );
+
+      append(
+        identity,"div",
+        `${player.position} · ${player.team}`,
+        "suggestion-meta"
+      );
+
+      const injury = append(
+        identity,"div",
+        player.injuryStatus === "CONFLICT"
+          ? "Injury details conflict"
+          : player.injuryStatus === "UNVERIFIED" &&
+              player.injury
+            ? player.injury
+            : "Injury not reported",
+        "suggestion-injury-description"
+      );
+
+      const badges = append(
+        head,"div","",
+        "tags suggestion-practice-tags"
+      );
+
+      append(
+        badges,"span","BENCH","tag blue"
+      );
+
+      if (player.designation) {
+        const designation =
+          player.designation.toUpperCase();
+
+        const color = [
+          "OUT","IR","DOUBTFUL"
+        ].includes(designation)
+          ? "red"
+          : "orange";
+
+        append(
+          badges,"span",
+          designation,
+          `tag ${color}`
+        );
+      }
+
+      append(
+        identity,"div",
+        shortTime(player.team,currentSchedule),
+        "suggestion-note"
+      );
+
+      if (
+        NFL_STAGING_PREVIEW &&
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      ) {
+        renderSuggestionPracticeIndicators(
+          badges,
+          player.playerId,
+          injury
+        );
+      } else {
+        append(
+          badges,"small",
+          "Practice data unavailable",
+          "suggestion-practice-notice"
+        );
+      }
+    }
+
+    append(
+      content,"div",
+      "Informational only · Not included in suggestion counts.",
+      "suggestion-note"
+    );
+  }
+
+  append(
+    content,"div",
+    "Checking bench injury reports...",
+    "suggestion-note"
+  );
+
+  if (NFL_STAGING_PREVIEW) {
+    getStagingPracticeSnapshot()
+      .then(snapshot => {
+        render(
+          stagingSnapshotMatchesCurrentPeriod(snapshot)
+            ? snapshot
+            : null
+        );
+      })
+      .catch(() => render(null));
+  } else {
+    Promise.resolve().then(() => render(null));
+  }
+}
+
+function sortLineupSuggestionsForDisplay(suggestions) {
+  const priorities = {
+    availability:0,
+    questionable:1,
+    flex:2,
+    points:3
+  };
+
+  function kickoffTime(value) {
+    if (!value) return Infinity;
+
+    const time = new Date(value).getTime();
+
+    return Number.isFinite(time)
+      ? time
+      : Infinity;
+  }
+
+  function availabilitySeverity(suggestion) {
+    if (
+      suggestion.reason === "BYE REPLACEMENT"
+    ) return 0;
+
+    const reasons = (
+      suggestion.availabilityReasons || []
+    ).map(reason =>
+      String(reason).toUpperCase()
+    );
+
+    if (reasons.some(reason =>
+      ["BYE","BYE WEEK","IR","OUT"].includes(reason)
+    )) return 0;
+
+    if (reasons.includes("DOUBTFUL")) {
+      return 1;
+    }
+
+    return 2;
+  }
+
+  return [...suggestions].sort((a,b) => {
+    const categoryDifference =
+      (priorities[a.type] ?? 99) -
+      (priorities[b.type] ?? 99);
+
+    if (categoryDifference !== 0) {
+      return categoryDifference;
+    }
+
+    if (a.type === "availability") {
+      const severityDifference =
+        availabilitySeverity(a) -
+        availabilitySeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+    }
+
+    if (a.type === "points") {
+      return (b.projectedGain ?? 0) -
+        (a.projectedGain ?? 0);
+    }
+
+    const aKickoff = kickoffTime(
+      a.type === "flex"
+        ? a.earlierKickoff
+        : a.kickoff
+    );
+
+    const bKickoff = kickoffTime(
+      b.type === "flex"
+        ? b.earlierKickoff
+        : b.kickoff
+    );
+
+    return aKickoff === bKickoff
+      ? 0
+      : aKickoff - bKickoff;
+  });
+}
+
+function getLineupSuggestionCoverage(item) {
+  const issues = new Set();
+
+  if (
+    !currentDataReady ||
+    !playerDatabase ||
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,currentSchedule
+    )
+  ) {
+    issues.add("Current NFL data unavailable");
+    return [...issues];
+  }
+
+  const roster = item.myRoster;
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(roster?.starters) ||
+    !Array.isArray(item.league.roster_positions)
+  ) {
+    issues.add("Roster data incomplete");
+    return [...issues];
+  }
+
+  const slots = lineupSlots(item);
+
+  const expectedSlots =
+    item.league.roster_positions.filter(
+      position => !["BN","IR","TAXI"].includes(
+        String(position).toUpperCase()
+      )
+    ).length;
+
+  if (
+    !expectedSlots ||
+    slots.length !== expectedSlots ||
+    slots.some(slot => !slot.id || slot.id === "0")
+  ) {
+    issues.add("Starting lineup incomplete");
+  }
+
+  const starters = new Set(
+    roster.starters.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const bench = roster.players.map(String).filter(
+    id =>
+      id &&
+      id !== "0" &&
+      !starters.has(id) &&
+      !reserve.has(id) &&
+      !taxi.has(id)
+  );
+
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+
+    if (!playerDatabase[slot.id]) {
+      issues.add("Starter information unavailable");
+      continue;
+    }
+
+    const state = currentTiming(slot.id);
+
+    if (state === "unknown") {
+      issues.add("Starter kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(slot.id))
+    ) {
+      issues.add("Starter projections incomplete");
+    }
+  }
+
+  for (const id of bench) {
+    if (!playerDatabase[id]) {
+      issues.add("Bench player information unavailable");
+      continue;
+    }
+
+    if (playerAlertPriority(id) === "high") {
+      continue;
+    }
+
+    const eligibleSlots = slots.filter(
+      slot =>
+        eligibleFor(id,slot.slot) &&
+        currentTiming(slot.id) !== "locked"
+    );
+
+    if (!eligibleSlots.length) continue;
+
+    const state = currentTiming(id);
+
+    if (state === "unknown") {
+      issues.add("Bench kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(id))
+    ) {
+      issues.add("Replacement projections incomplete");
+    }
+  }
+
+  return [...issues];
+}
 
 function renderSuggestions(items) {
   const container = $("suggestionsList");
@@ -6886,9 +7630,13 @@ function renderSuggestions(items) {
     )].map(card => card.dataset.leagueId)
   );
 
+  const expandedGroups = new Set(
+    [...container.querySelectorAll(
+      ".suggestion-league-group[open]"
+    )].map(group => group.dataset.group)
+  );
+
   container.replaceChildren();
-
-
 
   if (!currentDataReady || !playerDatabase) {
     text("suggestionStatus",
@@ -6912,9 +7660,11 @@ function renderSuggestions(items) {
 
     const suggestions = buildSuggestions(item);
 
-    if (suggestions.length) {
-      cards.push({item,suggestions});
-    }
+    cards.push({
+      item,
+      suggestions,
+      coverageIssues:getLineupSuggestionCoverage(item)
+    });
   }
 
   
@@ -6927,59 +7677,35 @@ function suggestionCount(card, type) {
 }
 
 cards.sort((a, b) => {
-  // 1. Bye / Injury — highest first
-  const availabilityDifference =
-    suggestionCount(b, "availability") -
-    suggestionCount(a, "availability");
+  for (const type of [
+    "availability",
+    "questionable",
+    "flex",
+    "points"
+  ]) {
+    const difference =
+      suggestionCount(b,type) -
+      suggestionCount(a,type);
 
-  if (availabilityDifference !== 0) {
-    return availabilityDifference;
+    if (difference !== 0) {
+      return difference;
+    }
   }
 
-  // 2. Flex changes — highest first
-  const flexDifference =
-    suggestionCount(b, "flex") -
-    suggestionCount(a, "flex");
+  const aPlace =
+    leagueRanks(a.item).standing ?? Infinity;
 
-  if (flexDifference !== 0) {
-    return flexDifference;
-  }
-
-  // 3. Projected-points changes — highest first
-  const pointsDifference =
-    suggestionCount(b, "points") -
-    suggestionCount(a, "points");
-
-  if (pointsDifference !== 0) {
-    return pointsDifference;
-  }
-
-  // 4. Questionable — highest first
-  const questionableDifference =
-    suggestionCount(b, "questionable") -
-    suggestionCount(a, "questionable");
-
-  if (questionableDifference !== 0) {
-    return questionableDifference;
-  }
-
-  
-  // 5. Place — best-ranked teams first
-  const aPlace = leagueRanks(a.item).standing ?? Infinity;
-  const bPlace = leagueRanks(b.item).standing ?? Infinity;
+  const bPlace =
+    leagueRanks(b.item).standing ?? Infinity;
 
   if (aPlace !== bPlace) {
     return aPlace - bPlace;
   }
 
-  // 6. Alphabetical tiebreaker
   return a.item.league.name.localeCompare(
     b.item.league.name
   );
-
 });
-
-
   const total = cards.reduce(
     (sum,c) => sum+c.suggestions.length,0
   );
@@ -6990,9 +7716,14 @@ cards.sort((a, b) => {
       `${total} suggestions`
   );
 
+  const leaguesWithSuggestions = cards.filter(
+    card => card.suggestions.length > 0
+  ).length;
+
   text("suggestionStatus",
-    `${cards.length} leagues with ` +
-      `${total} suggestions. Best Ball excluded.`
+    `${cards.length} eligible leagues · ` +
+      `${leaguesWithSuggestions} with suggestions · ` +
+      `${total} total suggestions. Best Ball excluded.`
   );
 
   if (!cards.length) {
@@ -7004,7 +7735,92 @@ cards.sort((a, b) => {
     return;
   }
 
-  for (const {item,suggestions} of cards) {
+  const actionableCards = cards.filter(
+    entry => entry.suggestions.length > 0
+  );
+
+  const clearCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      !entry.coverageIssues.length
+  );
+
+  const incompleteCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      entry.coverageIssues.length > 0
+  );
+
+  function createLeagueGroup(
+    entries,key,title,description,color
+  ) {
+    if (!entries.length) return null;
+
+    const group = append(
+      container,"details","",
+      "suggestion-league-group"
+    );
+
+    group.dataset.group = key;
+    group.open = expandedGroups.has(key);
+
+    const summary = append(
+      group,"summary","",
+      "suggestion-group-summary"
+    );
+
+    const identity = append(
+      summary,"div","","suggestion-group-identity"
+    );
+
+    append(
+      identity,"strong",title,color
+    );
+
+    append(
+      identity,"div",
+      `${entries.length} ` +
+        `${entries.length === 1 ? "league" : "leagues"}` +
+        ` · ${description}`,
+      "suggestion-meta"
+    );
+
+    append(
+      summary,"span","","suggestion-group-chevron"
+    ).setAttribute("aria-hidden","true");
+
+    return append(
+      group,"div","","suggestion-group-content"
+    );
+  }
+
+  const actionableContainer = append(
+    container,"div","","suggestion-group-content"
+  );
+
+  const clearContainer = createLeagueGroup(
+    clearCards,
+    "clear",
+    "No Lineup Changes Needed",
+    "Expand to review leagues and bench injuries",
+    "green"
+  );
+
+  const incompleteContainer = createLeagueGroup(
+    incompleteCards,
+    "incomplete",
+    "Incomplete Lineup Data",
+    "Recommendations cannot be fully evaluated",
+    "yellow"
+  );
+
+  for (const {
+    item,suggestions,coverageIssues
+  } of [
+    ...actionableCards,
+    ...clearCards,
+    ...incompleteCards
+  ]) {
     const ranks = leagueRanks(item);
     const dynasty =
       leagueType(item.league) === "Dynasty";
@@ -7044,6 +7860,52 @@ cards.sort((a, b) => {
       "league-title"
     );
 
+    left.classList.add("league-compact-identity");
+
+    const compactSummary = append(
+      left,"div","","league-compact-summary"
+    );
+
+    append(
+      compactSummary,"span",
+      suggestions.length
+        ? "Starting lineup recommendations"
+        : coverageIssues.length
+          ? "Lineup data incomplete"
+          : "No lineup suggestions"
+    );
+
+    const compactDots = append(
+      compactSummary,"span","",
+      "league-compact-dots"
+    );
+
+    compactDots.setAttribute(
+      "aria-hidden","true"
+    );
+
+    compactSummary.setAttribute(
+      "aria-label",
+      `${counts.availability} alerts, ` +
+        `${counts.questionable} questionable, ` +
+        `${counts.flex} flex, ` +
+        `${counts.points} points suggestions`
+    );
+
+    for (const [count,color] of [
+      [counts.availability,"red"],
+      [counts.questionable,"orange"],
+      [counts.flex,"yellow"],
+      [counts.points,"yellow"]
+    ]) {
+      for (let i = 0; i < count; i++) {
+        append(
+          compactDots,"span","",
+          `league-action-dot ${color}`
+        );
+      }
+    }
+
     const right = append(
       heading,"div","","suggestion-count"
     );
@@ -7051,47 +7913,76 @@ cards.sort((a, b) => {
     append(right,"strong",suggestions.length);
     append(right,"small","Suggestions");
 
-    const metrics = append(
-      header,"div","","league-metrics"
+    const standing = append(
+      left,"div","","league-standing"
     );
 
-    for (const [label,value,rank] of [
-      ["Record",ranks.record,null],
-      ["Place*",ordinal(ranks.standing),ranks.standing],
-      ["PF",ordinal(ranks.pf),ranks.pf],
-      [
-        "Reverse Max PF",
-        dynasty ? ordinal(ranks.maxPf) : "—",
-        dynasty ? ranks.maxPf : null
-      ]
-    ]) {
-      const metric = append(
+    append(
+      standing,"strong",ranks.record,
+      "league-record"
+    );
 
-        metrics,"div","","metric"
+    append(
+      standing,"strong",
+      `${ordinal(ranks.standing)} place*`,
+      rankColor(ranks.standing)
+    );
+
+    const summary = append(
+      header,"div","","league-action-summary"
+    );
+
+    for (const [label,value,color,type] of [
+      ["Alert",counts.availability,"red","availability"],
+      ["Questionable",counts.questionable,"orange","questionable"],
+      ["Flex",counts.flex,"yellow","flex"],
+      ["Points",counts.points,"yellow","points"]
+    ]) {
+      const row = append(
+        summary,"div","",
+        `league-action-row ${value ? color : "league-action-zero"}`
+      );
+
+      row.dataset.suggestionType = type;
+
+      append(
+        row,"span",label,"league-action-label"
       );
 
       append(
-        metric,"strong",value,rankColor(rank)
+        row,"strong",value,"league-action-count"
       );
 
-      append(metric,"span",label);
+      const dots = append(
+        row,"span","","league-action-dots"
+      );
+
+      dots.setAttribute("aria-hidden","true");
+
+      for (let i = 0; i < Math.min(value,5); i++) {
+        append(
+          dots,"span","","league-action-dot"
+        );
+      }
+
+      append(
+        row,"span",
+        buildSuggestionCategorySummary(
+          suggestions,type
+        ),
+        "league-action-description"
+      );
     }
 
-    const summary = append(
-      header,"div","","suggestion-totals"
+    const footer = append(
+      header,"div","","league-action-footer"
     );
 
-    for (const [label,value,color] of [
-      ["Bye / Injury",counts.availability,"red"],
-      ["Questionable",counts.questionable,"orange"],
-      ["Flex",counts.flex,"yellow"],
-      ["Projected Pts",counts.points,"yellow"]
-    ]) {
-      const box = append(summary,"div","");
+    const chevron = append(
+      footer,"span","","league-action-chevron"
+    );
 
-      append(box,"span",label);
-      append(box,"strong",value,color);
-    }
+    chevron.setAttribute("aria-hidden","true");
 
     card.appendChild(header);
 
@@ -7099,7 +7990,9 @@ cards.sort((a, b) => {
       card,"div","","suggestion-body"
     );
 
-    for (const suggestion of suggestions) {
+    for (const suggestion of
+      sortLineupSuggestionsForDisplay(suggestions)
+    ) {
       const row = append(
         body,"div","","suggestion"
       );
@@ -7108,8 +8001,14 @@ cards.sort((a, b) => {
         row,"div","","suggestion-head"
       );
 
+      const identity = suggestion.type === "questionable"
+        ? append(
+            head,"div","","suggestion-player-identity"
+          )
+        : head;
+
       append(
-        head,"span",
+        identity,"span",
         suggestion.title,
         "suggestion-name"
       );
@@ -7139,32 +8038,170 @@ cards.sort((a, b) => {
         );
       }
 
-      if (
-        NFL_STAGING_PREVIEW &&
-        suggestion.type === "questionable" &&
-        suggestion.practicePlayerId
-      ) {
-        badges.classList.add(
-          "suggestion-practice-tags"
-        );
-
-        renderSuggestionPracticeIndicators(
-          badges,
+      if (suggestion.type === "questionable") {
+        const player = playerInfo(
           suggestion.practicePlayerId
         );
+
+        append(
+          identity,"div",
+          `${player.position} · ${player.team} · ` +
+            displayPosition(suggestion.lineupSlot),
+          "suggestion-meta"
+        );
+
+        const injuryElement = append(
+          identity,"div",
+          "Injury not reported",
+          "suggestion-injury-description"
+        );
+
+        if (
+          NFL_STAGING_PREVIEW &&
+          suggestion.practicePlayerId
+        ) {
+          badges.classList.add(
+            "suggestion-practice-tags"
+          );
+
+          renderSuggestionPracticeIndicators(
+            badges,
+            suggestion.practicePlayerId,
+            injuryElement
+          );
+        }
+
+        append(
+          identity,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+      } else if (
+        suggestion.type === "flex" &&
+        suggestion.earlierPlayerId &&
+        suggestion.laterPlayerId
+      ) {
+        const moves = [
+          {
+            id:suggestion.earlierPlayerId,
+            from:suggestion.earlierFromSlot,
+            to:suggestion.earlierToSlot
+          },
+          {
+            id:suggestion.laterPlayerId,
+            from:suggestion.laterFromSlot,
+            to:suggestion.laterToSlot
+          }
+        ];
+
+        for (const move of moves) {
+          const player = playerInfo(move.id);
+
+          const line = append(
+            row,"div","","suggestion-move-line"
+          );
+
+          const identity = append(
+            line,"div","","suggestion-move-player"
+          );
+
+          append(
+            identity,"strong",player.name
+          );
+
+          append(
+            identity,"div",
+            `${player.position} · ${player.team} · ` +
+              shortTime(player.team,currentSchedule),
+            "suggestion-meta"
+          );
+
+          append(
+            line,"span",
+            `${displayPosition(move.from)} → ` +
+              displayPosition(move.to),
+            "suggestion-move-assignment"
+          );
+        }
+
+        append(
+          row,"div",
+          "Preserves lineup flexibility for later games.",
+          "suggestion-note"
+        );
+
+      } else if (
+        suggestion.type === "points" &&
+        suggestion.outgoingPlayerId &&
+        suggestion.incomingPlayerId
+      ) {
+        const comparison = append(
+          row,"div","","suggestion-points-comparison"
+        );
+
+        for (const entry of [
+          {
+            label:"BENCH",
+            color:"red",
+            id:suggestion.outgoingPlayerId,
+            projection:suggestion.outgoingProjection
+          },
+          {
+            label:"START",
+            color:"green",
+            id:suggestion.incomingPlayerId,
+            projection:suggestion.incomingProjection
+          }
+        ]) {
+          const player = playerInfo(entry.id);
+
+          const column = append(
+            comparison,"div","",
+            "suggestion-points-player"
+          );
+
+          append(
+            column,"small",entry.label,
+            entry.color
+          );
+
+          append(
+            column,"strong",player.name
+          );
+
+          append(
+            column,"div",
+            `${player.position} · ${player.team}`,
+            "suggestion-meta"
+          );
+
+          append(
+            column,"div",
+            `${formatPoints(entry.projection)} PPR`,
+            "suggestion-note"
+          );
+        }
+
+        append(
+          row,"div",
+          `+${formatPoints(suggestion.projectedGain)} ` +
+            "projected PPR",
+          "suggestion-projected-gain green"
+        );
+
+      } else {
+        append(
+          row,"div",
+          suggestion.detail,
+          "suggestion-meta"
+        );
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
       }
-
-      append(
-        row,"div",
-        suggestion.detail,
-        "suggestion-meta"
-      );
-
-      append(
-        row,"div",
-        suggestion.meta,
-        "suggestion-note"
-      );
 
       if (
         suggestion.type !== "questionable" &&
@@ -7180,6 +8217,10 @@ cards.sort((a, b) => {
       }
     }
 
+    renderBenchInjuryMonitoring(
+      body,item,suggestions
+    );
+
     append(
       body,"p",
       "*Place is estimated. Confirm lineup changes in Sleeper.",
@@ -7193,7 +8234,76 @@ card.addEventListener("toggle", () => {
   }
 });
 
-    container.appendChild(card);
+    if (coverageIssues.length) {
+      const warning = append(
+        body,"div","","suggestion-coverage-warning"
+      );
+
+      append(
+        warning,"strong",
+        "Lineup data incomplete",
+        "yellow"
+      );
+
+      for (const issue of coverageIssues) {
+        append(
+          warning,"div",issue,
+          "suggestion-note"
+        );
+      }
+    }
+
+    const destination = suggestions.length
+      ? actionableContainer
+      : coverageIssues.length
+        ? incompleteContainer
+        : clearContainer;
+
+    destination.appendChild(card);
+  }
+
+  if (clearContainer && clearCards.length > 1) {
+    const generation = practiceSnapshotGeneration;
+    const period = JSON.stringify(getStagingReportingPeriod());
+
+    function sortClearLeagues(snapshot) {
+      if (
+        !clearContainer.isConnected ||
+        generation !== practiceSnapshotGeneration ||
+        period !== JSON.stringify(getStagingReportingPeriod())
+      ) return;
+
+      const currentSnapshot =
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+          ? snapshot : null;
+
+      const nodes = new Map(
+        [...clearContainer.children].map(card =>
+          [card.dataset.leagueId,card]
+        )
+      );
+
+      const ranked = clearCards.map((entry,index) => ({
+        id:String(entry.item.league.league_id),
+        count:buildBenchInjuryMonitoring(
+          entry.item,entry.suggestions,currentSnapshot
+        ).length,
+        index
+      })).sort((a,b) => b.count-a.count || a.index-b.index);
+
+      for (const entry of ranked) {
+        const card = nodes.get(entry.id);
+        if (card) clearContainer.appendChild(card);
+      }
+    }
+
+    sortClearLeagues(null);
+
+    if (NFL_STAGING_PREVIEW) {
+      getStagingPracticeSnapshot()
+        .then(sortClearLeagues)
+        .catch(() => {});
+    }
   }
 }
 

@@ -479,6 +479,455 @@ select:focus-visible,summary:focus-visible{
 summary{cursor:pointer}
 .neutral-details summary{color:var(--muted)}
 
+/* Lineup Suggestions — Compact Cards and Groups */
+
+.suggestion-group-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.suggestion-group-content:empty {
+  display: none;
+}
+
+.suggestion-league-group {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.suggestion-group-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.suggestion-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.suggestion-group-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggestion-league-group > .suggestion-group-content {
+  padding: 0 12px 12px;
+}
+
+.suggestion-group-chevron {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.suggestion-league-group[open]
+  > summary .suggestion-group-chevron {
+  transform: rotate(225deg);
+}
+
+.league-card .league-compact-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.league-card .league-compact-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+
+.league-compact-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.league-compact-dots:empty {
+  display: none;
+}
+
+.league-card:not([open]) .league-standing,
+.league-card:not([open]) .league-action-summary {
+  display: none;
+}
+
+.league-card:not([open]) .league-action-footer {
+  position: absolute;
+  top: 19px;
+  right: 14px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+
+.league-card:not([open]) > summary {
+  position: relative;
+  padding-right: 36px;
+}
+
+.league-card[open] .league-compact-summary {
+  display: none;
+}
+
+.suggestion-coverage-warning {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .league-card .league-compact-summary {
+    font-size: 11px;
+    gap: 5px 7px;
+  }
+
+  .suggestion-group-summary {
+    padding: 12px;
+  }
+
+  .suggestion-league-group
+    > .suggestion-group-content {
+    padding: 0 8px 8px;
+  }
+
+  .league-card:not([open]) > summary {
+    padding-right: 30px;
+  }
+
+  .league-card:not([open]) .league-action-footer {
+    right: 12px;
+    top: 16px;
+  }
+}
+  
+/* Lineup Suggestions — Bench Injury Monitoring */
+
+.suggestion-bench-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-bench-heading {
+  display: block;
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.suggestion-bench-content {
+  min-width: 0;
+}
+
+.suggestion-bench-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-bench-content > .suggestion-note {
+  font-size: 11px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .suggestion-bench-section {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .suggestion-bench-heading {
+    font-size: 14px;
+  }
+
+  .suggestion-bench-player .suggestion-name {
+    font-size: 13px;
+  }
+}
+  
+  /* Lineup Suggestions — Expanded Player Details */
+.suggestion-player-identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-player-identity .suggestion-name {
+  display: block;
+  line-height: 1.3;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-player-identity .suggestion-note,
+.suggestion-player-identity .suggestion-injury-description,
+.suggestion-bench-player .suggestion-meta,
+.suggestion-bench-player .suggestion-note,
+.suggestion-bench-player .suggestion-injury-description {
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-bench-player .suggestion-meta {
+  font-size: 12px;
+}
+
+@media (max-width: 360px) {
+  .suggestion-player-identity .suggestion-meta,
+  .suggestion-bench-player .suggestion-meta {
+    font-size: 11px;
+  }
+}
+.suggestion-injury-description {
+  color: var(--orange);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.suggestion-move-line + .suggestion-move-line {
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-move-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-player strong {
+  font-size: 13px;
+}
+
+.suggestion-move-assignment {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.suggestion-points-comparison {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.suggestion-points-player {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-points-player + .suggestion-points-player {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+
+.suggestion-points-player small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.suggestion-points-player strong {
+  display: block;
+  font-size: 14px;
+}
+
+.suggestion-projected-gain {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 10px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .suggestion-move-line {
+    gap: 8px;
+  }
+
+  .suggestion-move-assignment {
+    font-size: 12px;
+  }
+
+  .suggestion-points-comparison {
+    gap: 9px;
+  }
+
+  .suggestion-points-player + .suggestion-points-player {
+    padding-left: 9px;
+  }
+
+  .suggestion-points-player strong {
+    font-size: 13px;
+  }
+
+  .suggestion-head > .suggestion-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+  
+/* Lineup Suggestions — Action Summary */
+
+.league-card .league-standing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.league-card .league-record {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.league-action-summary {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.league-action-row {
+  display: grid;
+  grid-template-columns:
+    108px 24px 56px minmax(0,1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.league-action-label {
+  font-weight: 650;
+}
+
+.league-action-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.league-action-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.league-action-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.league-action-description {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.league-action-zero {
+  color: var(--muted);
+  opacity: .65;
+}
+
+.league-action-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 16px;
+  margin-top: 10px;
+  padding-right: 4px;
+}
+
+.league-action-chevron {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .18s ease;
+}
+
+.league-card[open] .league-action-chevron {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 600px) {
+  .league-action-row {
+    grid-template-columns:
+      104px 24px minmax(0,1fr);
+    column-gap: 6px;
+    row-gap: 3px;
+    font-size: 12px;
+  }
+
+  .league-action-description {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+
+  .league-action-description:empty {
+    display: none;
+  }
+
+  .league-action-summary {
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .league-card .league-standing {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .league-action-chevron {
+    transition: none;
+  }
+}
 /* Lineup Suggestions */
 #suggestionsList{display:grid;gap:12px}
 .league-card{
@@ -2667,12 +3116,18 @@ button.nfl-week-return:focus-visible {
   min-width: 0;
 }
 
-#weeklyFantasyDataSummary.weekly-data-summary-ready {
+#weeklyFantasyDataSummary.weekly-data-summary-ready,
+#accountWeeklyFantasyDataSummary.weekly-data-summary-ready {
   color: var(--green);
 }
 
-#weeklyFantasyDataSummary.weekly-data-summary-attention {
+#weeklyFantasyDataSummary.weekly-data-summary-attention,
+#accountWeeklyFantasyDataSummary.weekly-data-summary-attention {
   color: var(--yellow);
+}
+
+#accountWeeklyFantasyDataSummary {
+  margin-top: 4px;
 }
 
 .weekly-data-guidance {
@@ -2842,246 +3297,16 @@ button.nfl-week-return:focus-visible {
   <p id="status" class="status" role="status">
     Enter a username and load leagues.
   </p>
+
+  <span
+    id="accountWeeklyFantasyDataSummary"
+    class="section-description"
+    role="status"
+  >
+    Checking current NFL week...
+  </span>
 </section>
 
-
-<!-- Weekly Fantasy Data -->
-<details id="weeklyFantasyDataSection"
-  class="dashboard-section">
-
-  <summary class="section-toggle">
-    <div>
-          <span class="section-title">
-        Command Center Data Controls
-        <a
-          class="section-help-link"
-          href="help/data-controls.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
-          title="How Command Center Data Controls work"
-          onclick="event.stopPropagation()"
-        >?</a>
-      </span>
-
-      <span id="weeklyFantasyDataSummary"
-        class="section-description">
-        Checking current NFL week...
-      </span>
-    </div>
-
-    <span class="section-chevron"
-      aria-hidden="true">⌄</span>
-  </summary>
-
-  <div class="section-content">
-
-    <div class="weekly-data-guidance">
-            <strong class="green">
-        For everyday lineup management
-      </strong>
-
-      <p class="status">
-        Keep the current NFL week and Current Rosters
-        selected. Command Center automatically advances
-        the week when appropriate. No manual week
-        changes are necessary.
-      </p>
-
-      <p class="status">
-        Use these controls when reviewing another week,
-        analyzing previous rosters or requesting newer
-        information. These controls do not change your
-        actual fantasy lineups in Sleeper.
-      </p>
-    </div>
-
-    <!-- Fantasy week selection -->
-    <div class="weekly-data-group">
-
-      <div class="field">
-        <div class="nfl-week-label-row">
-                    <label for="gameWeek">Week to Display</label>
-
-          <span
-            id="nflCurrentWeekIndicator"
-            class="nfl-current-week"
-            aria-live="polite"
-          >
-            Checking current week...
-          </span>
-        </div>
-
-        <select id="gameWeek"></select>
-
-        <div class="nfl-week-mode-row">
-          <span
-            id="nflWeekSelectionMode"
-            class="nfl-week-mode"
-            aria-live="polite"
-          >
-            Automatic selection
-          </span>
-
-          <button
-            id="returnToCurrentWeek"
-            class="nfl-week-return"
-            type="button"
-            hidden
-          >
-            Return to current week
-          </button>
-        </div>
-      </div>
-
-      <p class="status">
-        Select another week to review fantasy scores,
-        NFL game information and weekly roster records.
-      </p>
-
-      <p class="status">
-        Changing this week does not change the
-        reporting week used for current lineup
-        recommendations.
-      </p>
-    </div>
-
-    <!-- Roster source -->
-    <div class="weekly-data-group">
-
-           <h3>Rosters to Display</h3>
-
-      <div class="mode-switch">
-        <button id="modeCurrent"
-          type="button"
-          class="active"
-          aria-pressed="true">
-          Current Rosters
-        </button>
-
-        <button id="modeWeekly"
-          type="button"
-          aria-pressed="false">
-          Weekly Rosters
-        </button>
-      </div>
-
-      <p id="modeNote" class="status">
-        Shows your latest loaded roster assignments
-        with fantasy scores from the selected week.
-        Recommended for everyday use.
-      </p>
-
-      <p class="status">
-        This setting controls Player Exposure roster
-        analysis. Current-week lineup recommendations
-        remain independent.
-      </p>
-    </div>
-
-    <!-- Manual data refresh controls -->
-    <div class="weekly-data-group">
-
-            <h3>Refresh Data</h3>
-
-      <p class="status">
-        Refresh manually when you need newer data.
-        Repeated refreshes are not necessary for
-        automatic week selection.
-      </p>
-
-      <div class="weekly-data-control">
-        <button id="refreshSchedule" type="button">
-          Refresh NFL Data
-        </button>
-
-        <p class="status">
-          Updates NFL schedules, kickoff times,
-          game status and current-week projections.
-        </p>
-
-        <p class="weekly-data-use">
-          Use before lineup decisions when newer
-          NFL information is needed.
-        </p>
-      </div>
-
-      <div class="weekly-data-control">
-        <button id="refreshScores" type="button">
-          Refresh Fantasy Scores
-        </button>
-
-        <p class="status">
-          Retrieves the latest available fantasy
-          points and weekly roster records from
-          Sleeper for the selected week.
-        </p>
-
-        <p class="weekly-data-use">
-          Use during or after games to update
-          fantasy scoring.
-        </p>
-
-        <p class="status">
-          Scores update on demand, not continuously.
-        </p>
-      </div>
-
-      <p class="status">
-        To update current roster membership after
-        trades, waiver claims or lineup changes,
-        use Load My Leagues.
-      </p>
-    </div>
-
-    <!-- Data availability and freshness -->
-    <div class="weekly-data-group">
-
-                  <h3>Data Availability &amp; Freshness</h3>
-
-      <h4 class="weekly-data-subheading">
-        Current Rosters
-      </h4>
-
-      <div id="currentRosterCoverage"
-        class="weekly-data-coverage"
-        aria-live="polite">
-        Load your leagues to check roster availability.
-      </div>
-
-      <p id="currentRosterRetrieved"
-        class="status">
-        Current rosters not yet retrieved.
-      </p>
-
-      <h4 class="weekly-data-subheading">
-        NFL Schedule
-      </h4>
-
-            <p id="scheduleStatus" class="status"></p>
-
-      <h4 class="weekly-data-subheading">
-        Fantasy Scores &amp; Weekly Rosters
-      </h4>
-
-            <p id="scoreStatus" class="status"></p>
-
-      <div id="weeklyFantasyCoverage"
-        class="weekly-data-coverage"
-        aria-live="polite">
-      </div>
-      <p id="scoreUpdated" class="status"></p>
-
-      <p class="status">
-        Fantasy scoring and weekly roster analysis
-        may be incomplete when league data is
-        unavailable.
-      </p>
-
-    </div>
-
-  </div>
-</details>
 
 
 <!-- Portfolio Summary -->
@@ -3631,6 +3856,246 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
+<!-- Weekly Fantasy Data -->
+<details id="weeklyFantasyDataSection"
+  class="dashboard-section">
+
+  <summary class="section-toggle">
+    <div>
+          <span class="section-title">
+        Command Center Data Controls
+        <a
+          class="section-help-link"
+          href="help/data-controls.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
+          title="How Command Center Data Controls work"
+          onclick="event.stopPropagation()"
+        >?</a>
+      </span>
+
+      <span id="weeklyFantasyDataSummary"
+        class="section-description">
+        Checking current NFL week...
+      </span>
+    </div>
+
+    <span class="section-chevron"
+      aria-hidden="true">⌄</span>
+  </summary>
+
+  <div class="section-content">
+
+    <div class="weekly-data-guidance">
+            <strong class="green">
+        For everyday lineup management
+      </strong>
+
+      <p class="status">
+        Keep the current NFL week and Current Rosters
+        selected. Command Center automatically advances
+        the week when appropriate. No manual week
+        changes are necessary.
+      </p>
+
+      <p class="status">
+        Use these controls when reviewing another week,
+        analyzing previous rosters or requesting newer
+        information. These controls do not change your
+        actual fantasy lineups in Sleeper.
+      </p>
+    </div>
+
+    <!-- Fantasy week selection -->
+    <div class="weekly-data-group">
+
+      <div class="field">
+        <div class="nfl-week-label-row">
+                    <label for="gameWeek">Week to Display</label>
+
+          <span
+            id="nflCurrentWeekIndicator"
+            class="nfl-current-week"
+            aria-live="polite"
+          >
+            Checking current week...
+          </span>
+        </div>
+
+        <select id="gameWeek"></select>
+
+        <div class="nfl-week-mode-row">
+          <span
+            id="nflWeekSelectionMode"
+            class="nfl-week-mode"
+            aria-live="polite"
+          >
+            Automatic selection
+          </span>
+
+          <button
+            id="returnToCurrentWeek"
+            class="nfl-week-return"
+            type="button"
+            hidden
+          >
+            Return to current week
+          </button>
+        </div>
+      </div>
+
+      <p class="status">
+        Select another week to review fantasy scores,
+        NFL game information and weekly roster records.
+      </p>
+
+      <p class="status">
+        Changing this week does not change the
+        reporting week used for current lineup
+        recommendations.
+      </p>
+    </div>
+
+    <!-- Roster source -->
+    <div class="weekly-data-group">
+
+           <h3>Rosters to Display</h3>
+
+      <div class="mode-switch">
+        <button id="modeCurrent"
+          type="button"
+          class="active"
+          aria-pressed="true">
+          Current Rosters
+        </button>
+
+        <button id="modeWeekly"
+          type="button"
+          aria-pressed="false">
+          Weekly Rosters
+        </button>
+      </div>
+
+      <p id="modeNote" class="status">
+        Shows your latest loaded roster assignments
+        with fantasy scores from the selected week.
+        Recommended for everyday use.
+      </p>
+
+      <p class="status">
+        This setting controls Player Exposure roster
+        analysis. Current-week lineup recommendations
+        remain independent.
+      </p>
+    </div>
+
+    <!-- Manual data refresh controls -->
+    <div class="weekly-data-group">
+
+            <h3>Refresh Data</h3>
+
+      <p class="status">
+        Refresh manually when you need newer data.
+        Repeated refreshes are not necessary for
+        automatic week selection.
+      </p>
+
+      <div class="weekly-data-control">
+        <button id="refreshSchedule" type="button">
+          Refresh NFL Data
+        </button>
+
+        <p class="status">
+          Updates NFL schedules, kickoff times,
+          game status and current-week projections.
+        </p>
+
+        <p class="weekly-data-use">
+          Use before lineup decisions when newer
+          NFL information is needed.
+        </p>
+      </div>
+
+      <div class="weekly-data-control">
+        <button id="refreshScores" type="button">
+          Refresh Fantasy Scores
+        </button>
+
+        <p class="status">
+          Retrieves the latest available fantasy
+          points and weekly roster records from
+          Sleeper for the selected week.
+        </p>
+
+        <p class="weekly-data-use">
+          Use during or after games to update
+          fantasy scoring.
+        </p>
+
+        <p class="status">
+          Scores update on demand, not continuously.
+        </p>
+      </div>
+
+      <p class="status">
+        To update current roster membership after
+        trades, waiver claims or lineup changes,
+        use Load My Leagues.
+      </p>
+    </div>
+
+    <!-- Data availability and freshness -->
+    <div class="weekly-data-group">
+
+                  <h3>Data Availability &amp; Freshness</h3>
+
+      <h4 class="weekly-data-subheading">
+        Current Rosters
+      </h4>
+
+      <div id="currentRosterCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+        Load your leagues to check roster availability.
+      </div>
+
+      <p id="currentRosterRetrieved"
+        class="status">
+        Current rosters not yet retrieved.
+      </p>
+
+      <h4 class="weekly-data-subheading">
+        NFL Schedule
+      </h4>
+
+            <p id="scheduleStatus" class="status"></p>
+
+      <h4 class="weekly-data-subheading">
+        Fantasy Scores &amp; Weekly Rosters
+      </h4>
+
+            <p id="scoreStatus" class="status"></p>
+
+      <div id="weeklyFantasyCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+      </div>
+      <p id="scoreUpdated" class="status"></p>
+
+      <p class="status">
+        Fantasy scoring and weekly roster analysis
+        may be incomplete when league data is
+        unavailable.
+      </p>
+
+    </div>
+
+  </div>
+</details>
+
+
+  
 <script src="nfl_injury_matching.js"></script>
 <script src="nfl_practice_adapter.js"></script>
 <script src="nfl_staging_snapshot_validation.js"></script>
