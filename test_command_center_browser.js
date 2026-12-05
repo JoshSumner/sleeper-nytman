@@ -195,15 +195,17 @@ async function prepare(page, options = {}) {
       }
 
       if (path === "/v1/user/200/leagues/nfl/2026") {
-        return json([league]);
+        return json([options.league || league]);
       }
 
       if (path === "/v1/league/100/rosters") {
-        return json([roster]);
+        return json([options.roster || roster]);
       }
 
       if (path === "/v1/players/nfl") {
-        return json({ "123": player });
+        return json(
+          options.players || { "123": player }
+        );
       }
 
       if (
@@ -231,13 +233,20 @@ async function prepare(page, options = {}) {
           path.split("/").pop()
         );
 
-        return json([{
-          player_id: "123",
-          season: "2026",
-          week: requestedWeek,
-          category: "proj",
-          stats: { pts_ppr: 15 }
-        }]);
+        const projections =
+          options.projections || { "123":15 };
+
+        return json(
+          Object.entries(projections).map(
+            ([id,points]) => ({
+              player_id:id,
+              season:"2026",
+              week:requestedWeek,
+              category:"proj",
+              stats:{pts_ppr:points}
+            })
+          )
+        );
       }
 
       if (path.startsWith("/stats/nfl/")) {
@@ -248,7 +257,13 @@ async function prepare(page, options = {}) {
     if (url.hostname === "api.sleeper.app") {
       if (path === "/schedule/nfl/regular/2026") return json(seasonSchedule());
       if (path.startsWith("/scores/nfl/regular/2026/")) {
-        return json(weeklySchedule(Number(path.split("/").pop())));
+        const week = Number(path.split("/").pop());
+
+        return json(
+          typeof options.getWeeklySchedule === "function"
+            ? options.getWeeklySchedule(week)
+            : weeklySchedule(week)
+        );
       }
     }
 
@@ -1499,6 +1514,102 @@ test("expanded questionable suggestions display full names and actual injuries",
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("points recommendations display full player names and projected gains", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    roster:{
+      ...roster,
+      players:["123","124"],
+      starters:["123"]
+    },
+    players:{
+      "123":{
+        ...player,
+        full_name:"Starting Receiver",
+        injury_status:null
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Replacement Receiver",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":10,
+      "124":15
+    }
+  });
+
+  await loadDashboard(
+    page,base + "/?injuryPreview=1"
+  );
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  await expect(card).toBeVisible();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const comparison = card.locator(
+    ".suggestion-points-comparison"
+  );
+
+  await expect(comparison).toHaveCount(1);
+
+  const outgoing = comparison.locator(
+    ".suggestion-points-player"
+  ).nth(0);
+
+  const incoming = comparison.locator(
+    ".suggestion-points-player"
+  ).nth(1);
+
+  await expect(outgoing).toContainText("BENCH");
+  await expect(outgoing).toContainText(
+    "Starting Receiver"
+  );
+  await expect(outgoing).toContainText(/10(?:\.0)? PPR/);
+
+  await expect(incoming).toContainText("START");
+  await expect(incoming).toContainText(
+    "Replacement Receiver"
+  );
+  await expect(incoming).toContainText(/15(?:\.0)? PPR/);
+
+  await expect(
+    card.locator(".suggestion-projected-gain")
+  ).toHaveText(/\+5(?:\.0)? projected PPR/);
+
+  const points = card.locator(
+    '.league-action-row[data-suggestion-type="points"]'
+  );
+
+  await expect(
+    points.locator(".league-action-count")
+  ).toHaveText("1");
+
+  await expect(
+    points.locator(".league-action-description")
+  ).toHaveText(/\+5(?:\.0)? projected PPR/);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 test("questionable lineup suggestions display schedule-aware practice indicators", async ({ page }) => {
   const diagnostics = await prepare(page);
 
