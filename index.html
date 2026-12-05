@@ -381,8 +381,40 @@ select:focus-visible,summary:focus-visible{
   background:#201d24;
   border:1px solid #49383e;
   border-radius:12px;
-  padding:14px;
+  padding:0;
   margin-top:12px;
+  overflow:hidden;
+}
+
+.alert-box>summary{
+  display:block;
+  list-style:none;
+  padding:14px;
+  cursor:pointer;
+}
+
+.alert-box>summary::-webkit-details-marker{
+  display:none;
+}
+
+.alert-box>summary:hover{
+  background:rgba(240,128,128,.035);
+}
+
+.alert-box .question-chevron{
+  color:var(--red);
+}
+
+.alert-box[open] .question-chevron{
+  transform:rotate(180deg);
+}
+
+.alert-details{
+  padding:0 14px 14px;
+}
+
+.alert-details .alert-item:first-child{
+  margin-top:0;
 }
 .question-box{
   background:#211f1c;
@@ -3436,19 +3468,27 @@ button.nfl-week-return:focus-visible {
     Injury designations reflect current data.
   </p>
 
-  <div class="alert-box">
-    <strong class="red">POTENTIAL ACTION NEEDED</strong>
-    <div class="row">
-      <span id="highPriorityCount"
-        class="big-number red">--</span>
-      <small>
-        lineups ·
-        <strong id="highPriorityPlayers">--</strong>
-        unique players
-      </small>
-    </div>
-    <div id="highPriorityList"></div>
-  </div>
+  <details id="highPrioritySection" class="alert-box">
+    <summary>
+      <div class="question-heading">
+        <strong class="red">
+          POTENTIAL ACTION NEEDED
+        </strong>
+        <span class="question-chevron"
+          aria-hidden="true">⌄</span>
+      </div>
+      <div class="row">
+        <span id="highPriorityCount"
+          class="big-number red">--</span>
+        <small>
+          lineups ·
+          <strong id="highPriorityPlayers">--</strong>
+          unique players
+        </small>
+      </div>
+    </summary>
+    <div id="highPriorityList" class="alert-details"></div>
+  </details>
 
   <!-- Questionable starts collapsed -->
   <details id="questionableSection" class="question-box">
