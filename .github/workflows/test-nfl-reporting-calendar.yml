@@ -859,6 +859,8 @@ jobs:
 
       - name: Generate NFL injury staging snapshot
         timeout-minutes: 5
+        env:
+          NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
 
         run: |
           python - <<'PY'
@@ -1069,4 +1071,44 @@ jobs:
           name: nfl-injury-publishable-snapshot
           path: nfl_injuries_staging.json
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Check out current published baseline for beta dry run
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: published-baseline
+          persist-credentials: false
+
+      - name: Evaluate live beta publication dry run
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        env:
+          ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          mkdir -p beta-dry-run
+          git -C published-baseline rev-parse HEAD > beta-dry-run/baseline-commit.txt
+          set +e
+          node evaluate_nfl_beta_dry_run.js \
+            nfl_injuries_staging.json \
+            published-baseline/nfl_injuries_staging.json \
+            sleeper-schedule/nfl_schedule_collection.json \
+            "$ROSTER_PATH" \
+            nfl-report-evidence/manifest.json > beta-dry-run/decision.json
+          result=$?
+          set -e
+          cat beta-dry-run/decision.json
+          if [ "$result" -eq 1 ]; then
+            echo "::warning::Beta publication blocked; collection artifact retained"
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+
+      - name: Upload beta publication dry-run diagnostics
+        if: always() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-beta-publication-dry-run
+          path: beta-dry-run/
+          if-no-files-found: warn
           retention-days: 7
