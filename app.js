@@ -7104,47 +7104,72 @@ cards.sort((a, b) => {
     append(right,"strong",suggestions.length);
     append(right,"small","Suggestions");
 
-    const metrics = append(
-      header,"div","","league-metrics"
+    const standing = append(
+      left,"div","","league-standing"
     );
 
-    for (const [label,value,rank] of [
-      ["Record",ranks.record,null],
-      ["Place*",ordinal(ranks.standing),ranks.standing],
-      ["PF",ordinal(ranks.pf),ranks.pf],
-      [
-        "Reverse Max PF",
-        dynasty ? ordinal(ranks.maxPf) : "—",
-        dynasty ? ranks.maxPf : null
-      ]
-    ]) {
-      const metric = append(
+    append(
+      standing,"strong",ranks.record,
+      "league-record"
+    );
 
-        metrics,"div","","metric"
+    append(
+      standing,"strong",
+      `${ordinal(ranks.standing)} place*`,
+      rankColor(ranks.standing)
+    );
+
+    const summary = append(
+      header,"div","","league-action-summary"
+    );
+
+    for (const [label,value,color,type] of [
+      ["Alert",counts.availability,"red","availability"],
+      ["Questionable",counts.questionable,"orange","questionable"],
+      ["Flex",counts.flex,"yellow","flex"],
+      ["Points",counts.points,"yellow","points"]
+    ]) {
+      const row = append(
+        summary,"div","",
+        `league-action-row ${value ? color : "league-action-zero"}`
+      );
+
+      row.dataset.suggestionType = type;
+
+      append(
+        row,"span",label,"league-action-label"
       );
 
       append(
-        metric,"strong",value,rankColor(rank)
+        row,"strong",value,"league-action-count"
       );
 
-      append(metric,"span",label);
+      const dots = append(
+        row,"span","","league-action-dots"
+      );
+
+      dots.setAttribute("aria-hidden","true");
+
+      for (let i = 0; i < Math.min(value,5); i++) {
+        append(
+          dots,"span","","league-action-dot"
+        );
+      }
+
+      append(
+        row,"span","","league-action-description"
+      );
     }
 
-    const summary = append(
-      header,"div","","suggestion-totals"
+    const footer = append(
+      header,"div","","league-action-footer"
     );
 
-    for (const [label,value,color] of [
-      ["Bye / Injury",counts.availability,"red"],
-      ["Questionable",counts.questionable,"orange"],
-      ["Flex",counts.flex,"yellow"],
-      ["Projected Pts",counts.points,"yellow"]
-    ]) {
-      const box = append(summary,"div","");
+    const chevron = append(
+      footer,"span","","league-action-chevron"
+    );
 
-      append(box,"span",label);
-      append(box,"strong",value,color);
-    }
+    chevron.setAttribute("aria-hidden","true");
 
     card.appendChild(header);
 
