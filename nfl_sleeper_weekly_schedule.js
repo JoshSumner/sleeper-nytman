@@ -1,5 +1,7 @@
 "use strict";
 
+(function () {
+
 /*
  * Command Center Sleeper weekly schedule adapter.
  *
@@ -15,7 +17,9 @@
 const {
   normalizeTeam,
   validateSleeperSchedule
-} = require("./nfl_sleeper_schedule_validation.js");
+} = typeof module === "object" && module.exports
+  ? require("./nfl_sleeper_schedule_validation.js")
+  : globalThis.NFL_SleeperScheduleValidation;
 
 const easternDateFormatter = new Intl.DateTimeFormat(
   "en-US",
@@ -598,6 +602,13 @@ function adaptSleeperWeeklySchedule(
   );
 }
 
-module.exports = {
+const api = {
   adaptSleeperWeeklySchedule
 };
+
+if (typeof module === "object" && module.exports) {
+  module.exports = api;
+} else {
+  globalThis.NFL_SleeperWeeklySchedule = api;
+}
+})();
