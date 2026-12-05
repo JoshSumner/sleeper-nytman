@@ -6,9 +6,11 @@ const { mergeStagingSnapshots } = require("./nfl_staging_preservation.js");
 const { NFL_TEAMS } = require("./nfl_sleeper_schedule_validation.js");
 const { buildStaging } = require("./build_nfl_injury_staging.js");
 
+const { resolveSchedulePeriod } = require("./nfl_schedule_period_transition.js");
+
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
-// Read-only same-period gate. Schedule and roster must come from the
+// Read-only same-period and consecutive-week gate. Schedule and roster must come from the
 // independently validated collection run, not from the candidate itself.
 function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
   const block = code => ({ decision: "BLOCK", eligible: false, code });
@@ -17,7 +19,25 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
     const baseline_sha256 = digest(publishedBytes);
     const published = JSON.parse(publishedBytes.toString("utf8"));
     const preliminary = evaluatePublicationEligibility(candidate, published, options);
-    if (preliminary.decision === "BLOCK") return { ...preliminary, baseline_sha256 };
+    const nextWeek = candidate.season === published.season &&
+      candidate.season_type === "REG" && published.season_type === "REG" &&
+      candidate.week === published.week + 1 && candidate.week <= 18;
+    if (preliminary.decision === "BLOCK") {
+      if (!nextWeek || preliminary.errors.length !== 1 ||
+          preliminary.errors[0].code !== "REPORTING_PERIOD_TRANSITION_REQUIRED") {
+        return { ...preliminary, baseline_sha256 };
+      }
+      const transition = resolveSchedulePeriod(published, options.weeklySchedule);
+      if (!transition.valid || transition.transition.type !== "NEXT_REPORTING_WEEK" ||
+          transition.schedule.season !== candidate.season ||
+          transition.schedule.week !== candidate.week) return block("INVALID_WEEKLY_TRANSITION");
+      const transitionGames = transition.schedule.games;
+      if (!Array.isArray(options.schedule?.games) ||
+          JSON.stringify(transitionGames.map(g => [g.game_id,g.sleeper_game_id,g.home_team,g.away_team,g.kickoff,g.game_state]).sort()) !==
+          JSON.stringify(options.schedule.games.map(g => [g.game_id,g.sleeper_game_id,g.home_team,g.away_team,g.kickoff,g.game_state]).sort())) return block("TRANSITION_SCHEDULE_MISMATCH");
+      // Do not replace the previous week's beta with an empty collection.
+      if (!candidate.events.length) return block("NEXT_WEEK_REPORTS_UNAVAILABLE");
+    }
     mergeStagingSnapshots(null, candidate); // reuse context and duplicate checks
     const schedule = options.schedule;
     if (!schedule || schedule.season !== candidate.season || schedule.week !== candidate.week ||
@@ -48,6 +68,7 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
     if (!options.roster || !Object.keys(options.roster).length) return block("MISSING_ROSTER");
     const rematched = buildStaging({ events: candidate.events }, options.roster, candidate);
     for (const [i, e] of candidate.events.entries()) {
+      if (e.season !== candidate.season || e.week !== candidate.week || e.season_type !== candidate.season_type) return block("EVENT_PERIOD_MISMATCH");
       if (teams.get(e.team) !== e.game_id || !candidate.team_calendars[e.team]?.reports.some(r => r.date === e.practice_date && r.practice_report_expected === true)) return block("INVALID_EVENT_CALENDAR");
       if (!["FP", "LP", "DNP"].includes(e.status) && !(e.status === null && e.verification_status === "CONFLICT" && e.participation_agrees === false)) return block("INVALID_PARTICIPATION");
       if (e.observations.some(o => !["FP", "LP", "DNP"].includes(o.status))) return block("INVALID_OBSERVATION_STATUS");
@@ -61,4 +82,11 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
     return block("INVALID_INPUT: " + error.message);
   }
 }
-module.exports = { evaluateBetaPublication };
+// Compare exact bytes again immediately before a future conditional write.
+// This check alone does not make a write atomic or authorize publication.
+function matchesPublishedBaseline(result, currentBytes) {
+  return result?.decision === "DRY_RUN" && result.eligible === false &&
+    result.would_publish === true && Buffer.isBuffer(currentBytes) &&
+    result.baseline_sha256 === digest(currentBytes);
+}
+module.exports = { evaluateBetaPublication, matchesPublishedBaseline };
