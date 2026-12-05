@@ -7236,7 +7236,56 @@ function renderBenchInjuryMonitoring(
       return;
     }
 
-    for (const player of players) {
+    function benchSeverity(player) {
+      const designation = String(
+        player.designation || ""
+      ).toUpperCase();
+
+      if (["IR","OUT"].includes(designation)) {
+        return 0;
+      }
+
+      if (designation === "DOUBTFUL") {
+        return 1;
+      }
+
+      if (designation === "QUESTIONABLE") {
+        return 2;
+      }
+
+      return 3;
+    }
+
+    function benchKickoff(player) {
+      if (!player.kickoff) return Infinity;
+
+      const time =
+        new Date(player.kickoff).getTime();
+
+      return Number.isFinite(time)
+        ? time
+        : Infinity;
+    }
+
+    const sortedPlayers = [...players].sort((a,b) => {
+      const severityDifference =
+        benchSeverity(a) - benchSeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+
+      const aTime = benchKickoff(a);
+      const bTime = benchKickoff(b);
+
+      if (aTime !== bTime) {
+        return aTime - bTime;
+      }
+
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const player of sortedPlayers) {
       const row = append(
         content,"div","","suggestion"
       );
@@ -7349,6 +7398,88 @@ function renderBenchInjuryMonitoring(
   } else {
     Promise.resolve().then(() => render(null));
   }
+}
+
+function sortLineupSuggestionsForDisplay(suggestions) {
+  const priorities = {
+    availability:0,
+    questionable:1,
+    flex:2,
+    points:3
+  };
+
+  function kickoffTime(value) {
+    if (!value) return Infinity;
+
+    const time = new Date(value).getTime();
+
+    return Number.isFinite(time)
+      ? time
+      : Infinity;
+  }
+
+  function availabilitySeverity(suggestion) {
+    if (
+      suggestion.reason === "BYE REPLACEMENT"
+    ) return 0;
+
+    const reasons = (
+      suggestion.availabilityReasons || []
+    ).map(reason =>
+      String(reason).toUpperCase()
+    );
+
+    if (reasons.some(reason =>
+      ["BYE","BYE WEEK","IR","OUT"].includes(reason)
+    )) return 0;
+
+    if (reasons.includes("DOUBTFUL")) {
+      return 1;
+    }
+
+    return 2;
+  }
+
+  return [...suggestions].sort((a,b) => {
+    const categoryDifference =
+      (priorities[a.type] ?? 99) -
+      (priorities[b.type] ?? 99);
+
+    if (categoryDifference !== 0) {
+      return categoryDifference;
+    }
+
+    if (a.type === "availability") {
+      const severityDifference =
+        availabilitySeverity(a) -
+        availabilitySeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+    }
+
+    if (a.type === "points") {
+      return (b.projectedGain ?? 0) -
+        (a.projectedGain ?? 0);
+    }
+
+    const aKickoff = kickoffTime(
+      a.type === "flex"
+        ? a.earlierKickoff
+        : a.kickoff
+    );
+
+    const bKickoff = kickoffTime(
+      b.type === "flex"
+        ? b.earlierKickoff
+        : b.kickoff
+    );
+
+    return aKickoff === bKickoff
+      ? 0
+      : aKickoff - bKickoff;
+  });
 }
 
 function getLineupSuggestionCoverage(item) {
@@ -7527,59 +7658,35 @@ function suggestionCount(card, type) {
 }
 
 cards.sort((a, b) => {
-  // 1. Bye / Injury — highest first
-  const availabilityDifference =
-    suggestionCount(b, "availability") -
-    suggestionCount(a, "availability");
+  for (const type of [
+    "availability",
+    "questionable",
+    "flex",
+    "points"
+  ]) {
+    const difference =
+      suggestionCount(b,type) -
+      suggestionCount(a,type);
 
-  if (availabilityDifference !== 0) {
-    return availabilityDifference;
+    if (difference !== 0) {
+      return difference;
+    }
   }
 
-  // 2. Flex changes — highest first
-  const flexDifference =
-    suggestionCount(b, "flex") -
-    suggestionCount(a, "flex");
+  const aPlace =
+    leagueRanks(a.item).standing ?? Infinity;
 
-  if (flexDifference !== 0) {
-    return flexDifference;
-  }
-
-  // 3. Projected-points changes — highest first
-  const pointsDifference =
-    suggestionCount(b, "points") -
-    suggestionCount(a, "points");
-
-  if (pointsDifference !== 0) {
-    return pointsDifference;
-  }
-
-  // 4. Questionable — highest first
-  const questionableDifference =
-    suggestionCount(b, "questionable") -
-    suggestionCount(a, "questionable");
-
-  if (questionableDifference !== 0) {
-    return questionableDifference;
-  }
-
-  
-  // 5. Place — best-ranked teams first
-  const aPlace = leagueRanks(a.item).standing ?? Infinity;
-  const bPlace = leagueRanks(b.item).standing ?? Infinity;
+  const bPlace =
+    leagueRanks(b.item).standing ?? Infinity;
 
   if (aPlace !== bPlace) {
     return aPlace - bPlace;
   }
 
-  // 6. Alphabetical tiebreaker
   return a.item.league.name.localeCompare(
     b.item.league.name
   );
-
 });
-
-
   const total = cards.reduce(
     (sum,c) => sum+c.suggestions.length,0
   );
@@ -7590,9 +7697,14 @@ cards.sort((a, b) => {
       `${total} suggestions`
   );
 
+  const leaguesWithSuggestions = cards.filter(
+    card => card.suggestions.length > 0
+  ).length;
+
   text("suggestionStatus",
-    `${cards.length} leagues with ` +
-      `${total} suggestions. Best Ball excluded.`
+    `${cards.length} eligible leagues · ` +
+      `${leaguesWithSuggestions} with suggestions · ` +
+      `${total} total suggestions. Best Ball excluded.`
   );
 
   if (!cards.length) {
@@ -7859,7 +7971,9 @@ cards.sort((a, b) => {
       card,"div","","suggestion-body"
     );
 
-    for (const suggestion of suggestions) {
+    for (const suggestion of
+      sortLineupSuggestionsForDisplay(suggestions)
+    ) {
       const row = append(
         body,"div","","suggestion"
       );
