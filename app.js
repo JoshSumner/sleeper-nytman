@@ -1333,6 +1333,15 @@ function projectedPoints(id) {
     : null;
 }
 
+function hasZeroProjectionConcern(id) {
+  return Boolean(
+    currentDataReady &&
+    playerDatabase?.[String(id)] &&
+    playerAlertPriority(id) === "none" &&
+    currentTiming(id) === "upcoming" &&
+    projectedPoints(id) === 0
+  );
+}
 // ----------------------------------
 // SELECTED-WEEK SCHEDULE AND SCORES
 // ----------------------------------
@@ -5361,7 +5370,14 @@ function collectLineupAlerts(items) {
 
     for (const id of starters) {
       const info = playerInfo(id);
-      const priority = playerAlertPriority(id);
+      const zeroProjection =
+        hasZeroProjectionConcern(id) &&
+        !isBestBall(item.league) &&
+        !isEliminatedChoppedRoster(item);
+
+      const priority = zeroProjection
+        ? "questionable"
+        : playerAlertPriority(id);
 
       if (priority === "none") continue;
 
@@ -5381,7 +5397,9 @@ function collectLineupAlerts(items) {
         map.set(id,{
           ...info,
           priority,
-          reasons:playerReasons(id),
+          reasons:zeroProjection
+            ? ["ZERO PROJECTION"]
+            : playerReasons(id),
           leagues:[],
           gameTime:state === "bye"
             ? "No game this week"
