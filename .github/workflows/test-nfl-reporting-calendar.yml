@@ -1178,6 +1178,7 @@ jobs:
     needs: publish-beta
     if: needs.publish-beta.outputs.commit != '' && github.ref == 'refs/heads/main'
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
