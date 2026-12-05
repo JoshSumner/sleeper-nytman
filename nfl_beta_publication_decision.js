@@ -73,7 +73,11 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
     if (!options.roster || !Object.keys(options.roster).length) return block("MISSING_ROSTER");
     const rematched = buildStaging({ events: candidate.events }, options.roster, candidate);
     for (const [i, e] of candidate.events.entries()) {
-      if (e.season !== candidate.season || e.week !== candidate.week || e.season_type !== candidate.season_type) return block("EVENT_PERIOD_MISMATCH");
+      // Reporting context is required on observations by buildStaging and preservation.
+      // Aggregate events may omit it, but explicit conflicting metadata is invalid.
+      if (["season", "week", "season_type"].some(key =>
+        Object.hasOwn(e, key) && e[key] !== candidate[key]
+      )) return block("EVENT_PERIOD_MISMATCH");if (e.season !== candidate.season || e.week !== candidate.week || e.season_type !== candidate.season_type) return block("EVENT_PERIOD_MISMATCH");
       if (teams.get(e.team) !== e.game_id || !candidate.team_calendars[e.team]?.reports.some(r => r.date === e.practice_date && r.practice_report_expected === true)) return block("INVALID_EVENT_CALENDAR");
       if (!["FP", "LP", "DNP"].includes(e.status) && !(e.status === null && e.verification_status === "CONFLICT" && e.participation_agrees === false)) return block("INVALID_PARTICIPATION");
       if (e.observations.some(o => !["FP", "LP", "DNP"].includes(o.status))) return block("INVALID_OBSERVATION_STATUS");
