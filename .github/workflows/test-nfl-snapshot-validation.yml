@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - injury-report-testing
+      - sunday-gameday-testing
       - main
   workflow_dispatch:
 
@@ -90,6 +91,15 @@ jobs:
           node --check nfl_sleeper_weekly_schedule.js
           node --check test_nfl_sleeper_weekly_schedule.js
           node --test test_nfl_sleeper_weekly_schedule.js
+
+      - name: Test Sunday GameDay
+        run: |
+          node --check gameday.js
+          node --check nfl_gameday_channels.js
+          node --check nfl_gameday_games.js
+          node --check nfl_gameday_starters.js
+          node --check test_nfl_gameday.js
+          node --test test_nfl_gameday.js
 
       - name: Test NFL game identity compatibility
         run: |
