@@ -1216,6 +1216,222 @@ test("simultaneous staging snapshot requests share one retrieval", async ({ page
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+test("compact lineup cards display ordered recommendation dots", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (!(await section.getAttribute("open") !== null)) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  await expect(card).toBeVisible();
+
+  if (await card.getAttribute("open") !== null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const dots = card.locator(
+    ".league-compact-dots .league-action-dot"
+  );
+
+  const total = Number(
+    await card.locator(
+      ".suggestion-count strong"
+    ).textContent()
+  );
+
+  expect(total).toBeGreaterThan(0);
+
+  await expect(dots).toHaveCount(total);
+
+  await expect(
+    card.locator(".league-compact-summary")
+  ).toBeVisible();
+
+  await expect(
+    card.locator(".league-action-summary")
+  ).toBeHidden();
+
+  const colors = await dots.evaluateAll(elements =>
+    elements.map(element =>
+      element.classList.contains("red") ? 0 :
+      element.classList.contains("orange") ? 1 :
+      element.classList.contains("yellow") ? 2 : 99
+    )
+  );
+
+  expect(colors).not.toContain(99);
+
+  expect(colors).toEqual(
+    [...colors].sort((a,b) => a-b)
+  );
+
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("expanded lineup cards retain all four recommendation categories", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const rows = card.locator(
+    ".league-action-row"
+  );
+
+  await expect(rows).toHaveCount(4);
+
+  await expect(
+    rows.locator(".league-action-label")
+  ).toHaveText([
+    "Alert",
+    "Questionable",
+    "Flex",
+    "Points"
+  ]);
+
+  await expect(
+    card.locator(".league-action-summary")
+  ).toBeVisible();
+
+  await expect(
+    card.locator(".league-compact-summary")
+  ).toBeHidden();
+
+  const categoryData = await rows.evaluateAll(
+    elements => elements.map(element => ({
+      count:Number(
+        element.querySelector(
+          ".league-action-count"
+        ).textContent
+      ),
+      muted:element.classList.contains(
+        "league-action-zero"
+      ),
+      dots:element.querySelectorAll(
+        ".league-action-dot"
+      ).length,
+      description:element.querySelector(
+        ".league-action-description"
+      ).textContent.trim()
+    }))
+  );
+
+  expect(
+    categoryData.some(category => category.count === 0)
+  ).toBe(true);
+
+  for (const category of categoryData) {
+    expect(category.dots).toBe(
+      Math.min(category.count,5)
+    );
+
+    expect(category.muted).toBe(
+      category.count === 0
+    );
+
+    if (category.count === 0) {
+      expect(category.description).toBe("");
+    }
+  }
+
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const width of [1440,390,320]) {
+  test(`redesigned lineup cards fit ${width}px viewport`, async ({ page }) => {
+    await page.setViewportSize({
+      width,
+      height:900
+    });
+
+    const diagnostics = await prepare(page);
+
+    await loadDashboard(
+      page, base + "/?injuryPreview=1"
+    );
+
+    const section = page.locator(
+      "#suggestionsSection"
+    );
+
+    if (await section.getAttribute("open") === null) {
+      await section.locator(":scope > summary").click();
+    }
+
+    const card = page.locator(
+      "#suggestionsList .league-card"
+    ).filter({
+      hasText:"Browser Test League"
+    }).first();
+
+    await expect(card).toBeVisible();
+
+    for (const expanded of [false,true]) {
+      const currentlyOpen =
+        await card.getAttribute("open") !== null;
+
+      if (currentlyOpen !== expanded) {
+        await card.locator(":scope > summary").click();
+      }
+
+      const dimensions = await card.evaluate(
+        element => ({
+          width:element.clientWidth,
+          contentWidth:element.scrollWidth,
+          left:element.getBoundingClientRect().left,
+          right:element.getBoundingClientRect().right,
+          viewport:window.innerWidth
+        })
+      );
+
+      expect(dimensions.contentWidth)
+        .toBeLessThanOrEqual(dimensions.width + 1);
+
+      expect(dimensions.left)
+        .toBeGreaterThanOrEqual(0);
+
+      expect(dimensions.right)
+        .toBeLessThanOrEqual(dimensions.viewport + 1);
+    }
+
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 test("questionable lineup suggestions display schedule-aware practice indicators", async ({ page }) => {
   const diagnostics = await prepare(page);
 
