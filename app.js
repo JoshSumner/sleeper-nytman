@@ -3179,17 +3179,74 @@ function buildSuggestions(item) {
 
       const reasons = playerReasons(slot.id);
 
+      let replacementUnverified = false;
+      let replacementCommitted = false;
+
+      for (const id of bench) {
+        if (!playerDatabase[id]) {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (!eligibleFor(id,slot.slot)) continue;
+        if (playerAlertPriority(id) === "high") continue;
+
+        const candidateState = currentTiming(id);
+
+        if (candidateState === "unknown") {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (candidateState !== "upcoming") continue;
+
+        const projection = projectedPoints(id);
+
+        if (!Number.isFinite(projection)) {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (projection <= 0) continue;
+
+        if (usedBench.has(id)) {
+          replacementCommitted = true;
+          continue;
+        }
+
+        replacementUnverified = true;
+      }
+
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement options unverified. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Eligible replacement assigned to another recommendation. Review competing lineup needs."
+            : "No qualifying bench replacement identified. Explore waivers or free agency.";
 
       add(
         "availability",
         info.name,
         `${reasons.join(" + ")} · ` +
           displayPosition(slot.slot),
-        gameState === "bye"
-          ? "No game this week"
-          : shortTime(info.team,currentSchedule),
+        (
+          gameState === "bye"
+            ? "No game this week"
+            : shortTime(info.team,currentSchedule)
+        ) + " · " + replacementGuidance,
         [],
         {
+          reason:"UNRESOLVED AVAILABILITY",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
           affectedPlayerId:String(slot.id),
           lineupSlot:slot.slot,
           availabilityReasons:[...reasons],
@@ -8056,12 +8113,14 @@ cards.sort((a, b) => {
           suggestion.reason === "AVAILABILITY REPLACEMENT"
         )
           ? ["REPLACE","red"]
-          : ({
-              availability:["ALERT","red"],
-              questionable:["QUESTIONABLE","orange"],
-              flex:["FLEX","yellow"],
-              points:["POINTS","yellow"]
-            })[suggestion.type];
+          : suggestion.unresolved
+            ? ["REVIEW OPTIONS","red"]
+            : ({
+                availability:["ALERT","red"],
+                questionable:["QUESTIONABLE","orange"],
+                flex:["FLEX","yellow"],
+                points:["POINTS","yellow"]
+              })[suggestion.type];
 
       const badges = append(
         head,"div","","tags"
