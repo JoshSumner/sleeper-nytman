@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - injury-report-testing
+      - sunday-gameday-testing
       - main
   workflow_dispatch:
 
