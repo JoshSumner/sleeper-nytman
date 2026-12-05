@@ -43,30 +43,45 @@ const roster = {
   }
 };
 
-const schedule = {
-  events: [{
-    id: "300",
-    date: "2026-12-06T18:00:00Z",
-    status: {
-      type: {
-        state: "pre",
-        completed: false
-      }
-    },
-    competitions: [{
-      competitors: [
-        {
-          homeAway: "home",
-          team: { abbreviation: "PHI" }
-        },
-        {
-          homeAway: "away",
-          team: { abbreviation: "DAL" }
-        }
-      ]
-    }]
-  }]
-};
+const { NFL_TEAMS } = require("./nfl_sleeper_schedule_validation.js");
+
+function seasonSchedule() {
+  const games = [];
+  const byes = {
+    5: NFL_TEAMS.filter(team => !["BAL","IND","LV","NYJ","DAL","ARI"].includes(team)).slice(0, 12),
+    13: ["BAL","IND","LV","NYJ"],
+    14: ["DAL","ARI"]
+  };
+  byes[6] = NFL_TEAMS.filter(team => ![...byes[5],...byes[13],...byes[14]].includes(team));
+  for (let week = 1; week <= 18; week++) {
+    const teams = NFL_TEAMS.filter(team => !(byes[week] || []).includes(team));
+    const opponent = week === 14 ? "NYG" : "DAL";
+    if (teams.includes("PHI") && teams.includes(opponent)) {
+      teams.splice(teams.indexOf("PHI"),1);
+      teams.splice(teams.indexOf(opponent),1);
+      teams.unshift("PHI",opponent);
+    }
+    const date = new Date(Date.UTC(2026,8,13+(week-1)*7)).toISOString().slice(0,10);
+    for (let i = 0; i < teams.length; i += 2) {
+      games.push({game_id:`2026-${week}-${i}`,week,home:teams[i],away:teams[i+1],date,status:"pre_game"});
+    }
+  }
+  return games;
+}
+
+function weeklySchedule(week) {
+  return seasonSchedule().filter(game => game.week === week).map(game => {
+    const kickoff = `${game.date}T18:00:00Z`;
+    return {
+      game_id:game.game_id,provider_id:`provider-${game.game_id}`,
+      season:"2026",week,season_type:"regular",sport:"nfl",
+      date:game.date,status:"pre_game",start_time:Date.parse(kickoff),
+      metadata:{game_key:game.game_id,season:2026,week,season_type:1,
+        home_team:game.home,away_team:game.away,day:game.date,date_time:kickoff,
+        status:"scheduled",canceled:false,has_started:false,is_in_progress:false,is_over:false}
+    };
+  });
+}
 
 function stagingSnapshot(week = 13) {
   return {
@@ -227,35 +242,14 @@ async function prepare(page, options = {}) {
 
       if (path.startsWith("/stats/nfl/")) {
         return json([]);
-      }
+       }
     }
 
-    if (
-      url.hostname === "site.api.espn.com" &&
-      path.endsWith("/scoreboard")
-    ) {
-      const requestedWeek = Number(
-        url.searchParams.get("week")
-      );
-
-      if (requestedWeek === 14) {
-        const nextSchedule =
-          JSON.parse(JSON.stringify(schedule));
-
-        nextSchedule.events[0].id = "301";
-
-        nextSchedule.events[0].date =
-          "2026-12-13T18:00:00Z";
-
-        nextSchedule.events[0]
-          .competitions[0]
-          .competitors[1]
-          .team.abbreviation = "NYG";
-
-        return json(nextSchedule);
+    if (url.hostname === "api.sleeper.app") {
+      if (path === "/schedule/nfl/regular/2026") return json(seasonSchedule());
+      if (path.startsWith("/scores/nfl/regular/2026/")) {
+        return json(weeklySchedule(Number(path.split("/").pop())));
       }
-
-      return json(schedule);
     }
 
     if (
@@ -529,11 +523,10 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     .toContainText("Sleeper");
 
   await expect(reportDetails)
-    .toContainText("ESPN");
+    .toContainText("Sleeper — NFL matchup and kickoff information.");
 
   await expect(reportDetails)
     .toContainText("NFL practice reports");
-
   await expect(reportDetails)
     .toContainText("Beta information has not completed automated verification.");
 
