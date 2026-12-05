@@ -478,6 +478,110 @@ select:focus-visible,summary:focus-visible{
 }
 summary{cursor:pointer}
 .neutral-details summary{color:var(--muted)}
+
+/* Lineup Suggestions — Expanded Player Details */
+
+.suggestion-injury-description {
+  color: var(--orange);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.suggestion-move-line + .suggestion-move-line {
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-move-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-player strong {
+  font-size: 13px;
+}
+
+.suggestion-move-assignment {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.suggestion-points-comparison {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.suggestion-points-player {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-points-player + .suggestion-points-player {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+
+.suggestion-points-player small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.suggestion-points-player strong {
+  display: block;
+  font-size: 14px;
+}
+
+.suggestion-projected-gain {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 10px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .suggestion-move-line {
+    gap: 8px;
+  }
+
+  .suggestion-move-assignment {
+    font-size: 12px;
+  }
+
+  .suggestion-points-comparison {
+    gap: 9px;
+  }
+
+  .suggestion-points-player + .suggestion-points-player {
+    padding-left: 9px;
+  }
+
+  .suggestion-points-player strong {
+    font-size: 13px;
+  }
+
+  .suggestion-head > .suggestion-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+  
 /* Lineup Suggestions — Action Summary */
 
 .league-card .league-standing {
