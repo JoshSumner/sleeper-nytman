@@ -17,7 +17,12 @@ function evaluateRun(candidate, publishedBytes, collection, roster, manifest, no
     const transition = resolveSchedulePeriod(published, weekly.schedule);
     if (!transition.valid) return block("PUBLISHED_SCHEDULE_TRANSITION_FAILED");
     const fields = ["game_id","sleeper_game_id","home_team","away_team","kickoff","game_state"];
-    const project = games => JSON.stringify(games.map(g => fields.map(k => g[k])).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+    const project = games => JSON.stringify(games.map(g => fields.map(k => {
+      if (k !== "kickoff") return g[k];
+      const instant = Date.parse(g[k]);
+      if (typeof g[k] !== "string" || !Number.isFinite(instant)) throw new Error("Invalid kickoff timestamp");
+      return instant;
+    })).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
     if (project(transition.schedule.games) !== project(collection.schedule.games) ||
         project(manifest.schedule.games) !== project(collection.schedule.games)) return block("COLLECTION_SCHEDULE_MISMATCH");
     if (JSON.stringify(candidate.team_calendars) !== JSON.stringify(manifest.schedule.teams)) return block("COLLECTION_CALENDAR_MISMATCH");
