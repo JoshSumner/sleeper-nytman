@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -38,5 +39,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/pages-site
+      - name: Wait for Pages artifact availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 12); do
+            if count=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" \
+              --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length'); then
+              if [ "$count" = "1" ]; then
+                echo "GitHub Pages artifact is available."
+                exit 0
+              fi
+            fi
+            echo "Waiting for Pages artifact availability (attempt $attempt of 12)"
+            sleep 5
+          done
+          echo "::error::GitHub Pages artifact did not become available."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
