@@ -7658,7 +7658,12 @@ function renderSuggestions(items) {
   for (const item of items) {
     if (
       !item.myRoster ||
-      isBestBall(item.league)
+      isBestBall(item.league) ||
+      isEliminatedChoppedRoster(item) ||
+      (
+        Array.isArray(item.myRoster.players) &&
+        item.myRoster.players.length === 0
+      )
     ) continue;
 
     const suggestions = buildSuggestions(item);
@@ -7874,8 +7879,13 @@ cards.sort((a, b) => {
       suggestions.length
         ? "Starting lineup recommendations"
         : coverageIssues.length
-          ? "Lineup data incomplete"
-          : "No lineup suggestions"
+          ? coverageIssues.join(" · ")
+          : "No lineup changes needed",
+      suggestions.length
+        ? ""
+        : coverageIssues.length
+          ? "yellow"
+          : "green"
     );
 
     const compactDots = append(
@@ -7889,10 +7899,14 @@ cards.sort((a, b) => {
 
     compactSummary.setAttribute(
       "aria-label",
-      `${counts.availability} alerts, ` +
-        `${counts.questionable} questionable, ` +
-        `${counts.flex} flex, ` +
-        `${counts.points} points suggestions`
+      suggestions.length
+        ? `${counts.availability} alerts, ` +
+          `${counts.questionable} questionable, ` +
+          `${counts.flex} flex, ` +
+          `${counts.points} points suggestions`
+        : coverageIssues.length
+          ? coverageIssues.join(". ")
+          : "No lineup changes needed"
     );
 
     for (const [count,color] of [
