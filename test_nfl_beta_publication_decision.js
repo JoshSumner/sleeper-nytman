@@ -25,3 +25,25 @@ for(const [name,mutate,code] of [
 ]) test(name,()=>{const f=fixture();mutate(f);const r=run(f);assert.equal(r.decision,"BLOCK");assert.equal(r.code,code,JSON.stringify(r));});
 test("next week remains blocked",()=>{const f=fixture();f.published.week=12;assert.equal(run(f).decision,"BLOCK");});
 test("timestamp only change skips",()=>{const f=fixture();f.published.events=structuredClone(f.candidate.events);assert.equal(run(f).decision,"SKIP");});
+
+function rolloverFixture() {
+  const f = fixture();
+  f.published.week = 12;
+  const game = f.candidate.games[0];
+  game.game_id = game.sleeper_game_id;
+  for (const calendar of Object.values(f.candidate.team_calendars)) calendar.game_id = game.game_id;
+  for (const event of f.candidate.events) {
+    event.game_id = game.game_id;
+    for (const observation of event.observations) observation.game_id = game.game_id;
+  }
+  f.options.schedule.games = [structuredClone(game)];
+  f.options.weeklySchedule = {...f.options.expectedPeriod, source:"Sleeper", game_count:1,
+    games:[{...game,canonical_game_id:"2026:REG:13:ARI:SF"}]};
+  return f;
+}
+test("consecutive week with validated transition remains dry run",()=>{const r=run(rolloverFixture());assert.equal(r.decision,"DRY_RUN",JSON.stringify(r));assert.equal(r.eligible,false);});
+test("next week without reports is held",()=>{const f=rolloverFixture();f.candidate.events=[];assert.equal(run(f).code,"NEXT_WEEK_REPORTS_UNAVAILABLE");});
+test("next week with stale candidate is blocked",()=>{const f=rolloverFixture();f.options.now+=3*3600000;assert.equal(run(f).decision,"BLOCK");});
+test("skipped week is blocked",()=>{const f=rolloverFixture();f.published.week=11;assert.equal(run(f).decision,"BLOCK");});
+test("transition schedule disagreement is blocked",()=>{const f=rolloverFixture();f.options.weeklySchedule.games[0].kickoff="2026-12-06T20:00:00Z";assert.equal(run(f).code,"TRANSITION_SCHEDULE_MISMATCH");});
+test("baseline recheck rejects concurrent change",()=>{const {matchesPublishedBaseline}=require("./nfl_beta_publication_decision.js");const f=fixture();const r=run(f);const bytes=Buffer.from(JSON.stringify(f.published));assert.equal(matchesPublishedBaseline(r,bytes),true);assert.equal(matchesPublishedBaseline(r,Buffer.concat([bytes,Buffer.from("\n")])),false);assert.equal(matchesPublishedBaseline({...r,decision:"SKIP"},bytes),false);});
