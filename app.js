@@ -2780,7 +2780,16 @@ function buildSuggestions(item) {
       `Projected ${formatPoints(best.points)} PPR · ` +
         shortTime(incoming.team,currentSchedule),
       [best.id,slot.id],
-      {reason:"BYE REPLACEMENT"}
+      {
+        reason:"BYE REPLACEMENT",
+        outgoingPlayerId:String(slot.id),
+        incomingPlayerId:String(best.id),
+        lineupSlot:slot.slot,
+        incomingProjection:best.points,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
     );
 
     
@@ -2854,7 +2863,21 @@ function buildSuggestions(item) {
       `${formatPoints(best.candidate)} vs ` +
         `${formatPoints(best.current)} PPR · ` +
         `+${formatPoints(best.gain)}`,
-      [best.candidateId,best.currentId]
+      [best.candidateId,best.currentId],
+      {
+        outgoingPlayerId:String(best.currentId),
+        incomingPlayerId:String(best.candidateId),
+        lineupSlot:best.slot.slot,
+        outgoingProjection:best.current,
+        incomingProjection:best.candidate,
+        projectedGain:best.gain,
+        outgoingKickoff:scheduleInfo(
+          outgoing.team,currentSchedule
+        ).date || null,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
     );
 
     best.slot.id = best.candidateId;
@@ -2938,7 +2961,21 @@ function buildSuggestions(item) {
         `${displayPosition(best.fixed.slot)}.`,
       `${shortTime(earlier.team,currentSchedule)}` +
         ` → ${shortTime(later.team,currentSchedule)}`,
-      [flex.id,best.fixed.id]
+      [flex.id,best.fixed.id],
+      {
+        earlierPlayerId:String(flex.id),
+        laterPlayerId:String(best.fixed.id),
+        earlierFromSlot:flex.slot,
+        earlierToSlot:best.fixed.slot,
+        laterFromSlot:best.fixed.slot,
+        laterToSlot:flex.slot,
+        earlierKickoff:scheduleInfo(
+          earlier.team,currentSchedule
+        ).date || null,
+        laterKickoff:scheduleInfo(
+          later.team,currentSchedule
+        ).date || null
+      }
     );
 
     usedFlexSlots.add(flex.index);
@@ -2980,7 +3017,16 @@ function buildSuggestions(item) {
           displayPosition(slot.slot),
         gameState === "bye"
           ? "No game this week"
-          : shortTime(info.team,currentSchedule)
+          : shortTime(info.team,currentSchedule),
+        [],
+        {
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          availabilityReasons:[...reasons],
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
       );
 
     } else if (
@@ -2993,7 +3039,14 @@ function buildSuggestions(item) {
         `QUESTIONABLE · ${displayPosition(slot.slot)}`,
         shortTime(info.team,currentSchedule),
         [],
-        {practicePlayerId:String(slot.id)}
+        {
+          practicePlayerId:String(slot.id),
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
       );
     }
   }
