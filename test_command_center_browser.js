@@ -1481,6 +1481,152 @@ for (const width of [1440,390,320]) {
     expect(diagnostics.errors).toEqual([]);
   });
 }
+test("questionable player details align beneath the player name", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await page.setViewportSize({
+    width:390,
+    height:900
+  });
+
+  await loadDashboard(
+    page,base + "/?injuryPreview=1"
+  );
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const identity = card.locator(
+    ".suggestion-player-identity"
+  ).first();
+
+  await expect(identity).toBeVisible();
+
+  await expect(
+    identity.locator(".suggestion-name")
+  ).toContainText("Example Player");
+
+  await expect(
+    identity.locator(".suggestion-injury-description")
+  ).toHaveText("Ankle");
+
+  await expect(
+    identity.locator(".suggestion-note")
+  ).toBeVisible();
+
+  const spacing = await identity.evaluate(element => {
+    const name = element.querySelector(
+      ".suggestion-name"
+    ).getBoundingClientRect();
+
+    const meta = element.querySelector(
+      ".suggestion-meta"
+    ).getBoundingClientRect();
+
+    return meta.top - name.bottom;
+  });
+
+  expect(spacing).toBeGreaterThanOrEqual(0);
+  expect(spacing).toBeLessThanOrEqual(8);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("data controls appear below player exposure and account status stays synchronized", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadDashboard(
+    page,base + "/?injuryPreview=1"
+  );
+
+  const correctOrder = await page.evaluate(() => {
+    const exposure = document.getElementById(
+      "exposureSection"
+    );
+
+    const controls = document.getElementById(
+      "weeklyFantasyDataSection"
+    );
+
+    return Boolean(
+      exposure.compareDocumentPosition(controls) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  expect(correctOrder).toBe(true);
+
+  await expect(
+    page.locator("#weeklyFantasyDataSection")
+  ).toHaveCount(1);
+
+  const account = page.locator(
+    "#accountWeeklyFantasyDataSummary"
+  );
+
+  const controls = page.locator(
+    "#weeklyFantasyDataSummary"
+  );
+
+  await expect(account).toBeVisible();
+
+  await expect(account).toHaveText(
+    "Week 13 · Current Rosters Loaded"
+  );
+
+  await expect(account).toHaveClass(
+    /weekly-data-summary-ready/
+  );
+
+  await expect(account).toHaveText(
+    await controls.textContent()
+  );
+
+  const dataSection = page.locator(
+    "#weeklyFantasyDataSection"
+  );
+
+  if (await dataSection.getAttribute("open") === null) {
+    await dataSection.locator(
+      ":scope > summary"
+    ).click();
+  }
+
+  await page.locator("#gameWeek").selectOption("12");
+  await page.locator("#modeWeekly").click();
+
+  await expect(account).toHaveText(
+    "Week 12 · Weekly Rosters Loaded"
+  );
+
+  await expect(account).toHaveClass(
+    /weekly-data-summary-attention/
+  );
+
+  await expect(account).toHaveText(
+    await controls.textContent()
+  );
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 test("expanded questionable suggestions display full names and actual injuries", async ({ page }) => {
   const diagnostics = await prepare(page);
 
