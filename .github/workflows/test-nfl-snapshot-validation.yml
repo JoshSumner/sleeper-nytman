@@ -59,6 +59,10 @@ jobs:
           node --check nfl_beta_publication_decision.js
           node --test test_nfl_beta_publication_decision.js
 
+      - name: Test atomic beta publication writer
+        run: |
+          node --test test_commit_nfl_beta_publication.js
+
       - name: Test NFL snapshot publication coverage
         run: |
           node --test test_nfl_staging_publication_coverage.js
