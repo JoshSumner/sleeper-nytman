@@ -904,6 +904,14 @@ test("publication dry run revalidates raw collection and published schedule", ()
   const observation = {...f.period,team,game_id:games[0].game_id,player:"Example Player",position:"WR",practice_date:"2026-10-09",status:"LP"};
   candidate.events.push({...observation,observations:[observation],production_eligible:false,sleeper_id:"1",candidate_ids:["1"],identity_status:"MATCHED"});
   assert.equal(run().decision,"DRY_RUN",JSON.stringify(run()));
+  const offsetManifest = structuredClone(manifest);
+  const offset = value => new Date(Date.parse(value) - 5 * 3600000).toISOString().replace("Z", "-05:00");
+  for (const game of offsetManifest.schedule.games) game.kickoff = offset(game.kickoff);
+  assert.equal(run(collection,offsetManifest).decision,"DRY_RUN");
+  offsetManifest.schedule.games[0].kickoff = "invalid";
+  assert.equal(run(collection,offsetManifest).decision,"BLOCK");
+  offsetManifest.schedule.games[0].kickoff = new Date(Date.parse(games[0].kickoff)+60000).toISOString();
+  assert.equal(run(collection,offsetManifest).code,"COLLECTION_SCHEDULE_MISMATCH");
   const invalid = structuredClone(collection); invalid.diagnostics.raw_weekly_scores.pop();
   assert.equal(run(invalid).code,"RAW_SCHEDULE_VALIDATION_FAILED");
   const wrong = structuredClone(manifest); wrong.schedule.games.pop();
