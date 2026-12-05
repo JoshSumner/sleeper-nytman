@@ -7638,6 +7638,9 @@ function renderSuggestions(items) {
 
   container.replaceChildren();
 
+  $("suggestionStatus").hidden =
+    currentDataReady && Boolean(playerDatabase);
+
   if (!currentDataReady || !playerDatabase) {
     text("suggestionStatus",
       currentDataError ||
