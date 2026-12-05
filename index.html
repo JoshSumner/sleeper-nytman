@@ -238,6 +238,80 @@ select:focus-visible,summary:focus-visible{
   white-space:nowrap;
 }
 
+/* Portfolio Health Indicator */
+
+#portfolioSection > .section-toggle > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.portfolio-health {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 520px;
+  margin: 5px 0 3px;
+  min-height: 18px;
+}
+
+.portfolio-health-endpoint {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.portfolio-health-track {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.portfolio-health-rank {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portfolio-health-dot {
+  display: block;
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+@media (max-width: 480px) {
+  .portfolio-health {
+    gap: 4px;
+  }
+
+  .portfolio-health-track {
+    gap: 2px;
+  }
+
+  .portfolio-health-rank {
+    gap: 2px;
+  }
+
+  .portfolio-health-dot {
+    flex-basis: 4px;
+    width: 4px;
+    height: 4px;
+  }
+}
+
 /* Portfolio Summary rank color scale */
 
 .portfolio-rank-elite {
@@ -3015,6 +3089,21 @@ button.nfl-week-return:focus-visible {
   <summary class="section-toggle">
     <div>
       <span class="section-title">Portfolio Summary</span>
+
+      <span id="portfolioHealthIndicator"
+        class="portfolio-health"
+        role="img"
+        aria-label="Estimated league standings"
+        hidden>
+        <span class="portfolio-health-endpoint"
+          aria-hidden="true">1</span>
+        <span id="portfolioHealthTrack"
+          class="portfolio-health-track"
+          aria-hidden="true"></span>
+        <span class="portfolio-health-endpoint"
+          aria-hidden="true">12+</span>
+      </span>
+
       <span id="portfolioRefreshTime"
         class="section-description">Not loaded yet</span>
     </div>
