@@ -667,7 +667,38 @@ summary{cursor:pointer}
 }
   
   /* Lineup Suggestions — Expanded Player Details */
+.suggestion-player-identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
+.suggestion-player-identity .suggestion-name {
+  display: block;
+  line-height: 1.3;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-player-identity .suggestion-note,
+.suggestion-player-identity .suggestion-injury-description,
+.suggestion-bench-player .suggestion-meta,
+.suggestion-bench-player .suggestion-note,
+.suggestion-bench-player .suggestion-injury-description {
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-bench-player .suggestion-meta {
+  font-size: 12px;
+}
+
+@media (max-width: 360px) {
+  .suggestion-player-identity .suggestion-meta,
+  .suggestion-bench-player .suggestion-meta {
+    font-size: 11px;
+  }
+}
 .suggestion-injury-description {
   color: var(--orange);
   font-size: 13px;
@@ -3260,246 +3291,16 @@ button.nfl-week-return:focus-visible {
   <p id="status" class="status" role="status">
     Enter a username and load leagues.
   </p>
+
+  <span
+    id="accountWeeklyFantasyDataSummary"
+    class="section-description"
+    role="status"
+  >
+    Checking current NFL week...
+  </span>
 </section>
 
-
-<!-- Weekly Fantasy Data -->
-<details id="weeklyFantasyDataSection"
-  class="dashboard-section">
-
-  <summary class="section-toggle">
-    <div>
-          <span class="section-title">
-        Command Center Data Controls
-        <a
-          class="section-help-link"
-          href="help/data-controls.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
-          title="How Command Center Data Controls work"
-          onclick="event.stopPropagation()"
-        >?</a>
-      </span>
-
-      <span id="weeklyFantasyDataSummary"
-        class="section-description">
-        Checking current NFL week...
-      </span>
-    </div>
-
-    <span class="section-chevron"
-      aria-hidden="true">⌄</span>
-  </summary>
-
-  <div class="section-content">
-
-    <div class="weekly-data-guidance">
-            <strong class="green">
-        For everyday lineup management
-      </strong>
-
-      <p class="status">
-        Keep the current NFL week and Current Rosters
-        selected. Command Center automatically advances
-        the week when appropriate. No manual week
-        changes are necessary.
-      </p>
-
-      <p class="status">
-        Use these controls when reviewing another week,
-        analyzing previous rosters or requesting newer
-        information. These controls do not change your
-        actual fantasy lineups in Sleeper.
-      </p>
-    </div>
-
-    <!-- Fantasy week selection -->
-    <div class="weekly-data-group">
-
-      <div class="field">
-        <div class="nfl-week-label-row">
-                    <label for="gameWeek">Week to Display</label>
-
-          <span
-            id="nflCurrentWeekIndicator"
-            class="nfl-current-week"
-            aria-live="polite"
-          >
-            Checking current week...
-          </span>
-        </div>
-
-        <select id="gameWeek"></select>
-
-        <div class="nfl-week-mode-row">
-          <span
-            id="nflWeekSelectionMode"
-            class="nfl-week-mode"
-            aria-live="polite"
-          >
-            Automatic selection
-          </span>
-
-          <button
-            id="returnToCurrentWeek"
-            class="nfl-week-return"
-            type="button"
-            hidden
-          >
-            Return to current week
-          </button>
-        </div>
-      </div>
-
-      <p class="status">
-        Select another week to review fantasy scores,
-        NFL game information and weekly roster records.
-      </p>
-
-      <p class="status">
-        Changing this week does not change the
-        reporting week used for current lineup
-        recommendations.
-      </p>
-    </div>
-
-    <!-- Roster source -->
-    <div class="weekly-data-group">
-
-           <h3>Rosters to Display</h3>
-
-      <div class="mode-switch">
-        <button id="modeCurrent"
-          type="button"
-          class="active"
-          aria-pressed="true">
-          Current Rosters
-        </button>
-
-        <button id="modeWeekly"
-          type="button"
-          aria-pressed="false">
-          Weekly Rosters
-        </button>
-      </div>
-
-      <p id="modeNote" class="status">
-        Shows your latest loaded roster assignments
-        with fantasy scores from the selected week.
-        Recommended for everyday use.
-      </p>
-
-      <p class="status">
-        This setting controls Player Exposure roster
-        analysis. Current-week lineup recommendations
-        remain independent.
-      </p>
-    </div>
-
-    <!-- Manual data refresh controls -->
-    <div class="weekly-data-group">
-
-            <h3>Refresh Data</h3>
-
-      <p class="status">
-        Refresh manually when you need newer data.
-        Repeated refreshes are not necessary for
-        automatic week selection.
-      </p>
-
-      <div class="weekly-data-control">
-        <button id="refreshSchedule" type="button">
-          Refresh NFL Data
-        </button>
-
-        <p class="status">
-          Updates NFL schedules, kickoff times,
-          game status and current-week projections.
-        </p>
-
-        <p class="weekly-data-use">
-          Use before lineup decisions when newer
-          NFL information is needed.
-        </p>
-      </div>
-
-      <div class="weekly-data-control">
-        <button id="refreshScores" type="button">
-          Refresh Fantasy Scores
-        </button>
-
-        <p class="status">
-          Retrieves the latest available fantasy
-          points and weekly roster records from
-          Sleeper for the selected week.
-        </p>
-
-        <p class="weekly-data-use">
-          Use during or after games to update
-          fantasy scoring.
-        </p>
-
-        <p class="status">
-          Scores update on demand, not continuously.
-        </p>
-      </div>
-
-      <p class="status">
-        To update current roster membership after
-        trades, waiver claims or lineup changes,
-        use Load My Leagues.
-      </p>
-    </div>
-
-    <!-- Data availability and freshness -->
-    <div class="weekly-data-group">
-
-                  <h3>Data Availability &amp; Freshness</h3>
-
-      <h4 class="weekly-data-subheading">
-        Current Rosters
-      </h4>
-
-      <div id="currentRosterCoverage"
-        class="weekly-data-coverage"
-        aria-live="polite">
-        Load your leagues to check roster availability.
-      </div>
-
-      <p id="currentRosterRetrieved"
-        class="status">
-        Current rosters not yet retrieved.
-      </p>
-
-      <h4 class="weekly-data-subheading">
-        NFL Schedule
-      </h4>
-
-            <p id="scheduleStatus" class="status"></p>
-
-      <h4 class="weekly-data-subheading">
-        Fantasy Scores &amp; Weekly Rosters
-      </h4>
-
-            <p id="scoreStatus" class="status"></p>
-
-      <div id="weeklyFantasyCoverage"
-        class="weekly-data-coverage"
-        aria-live="polite">
-      </div>
-      <p id="scoreUpdated" class="status"></p>
-
-      <p class="status">
-        Fantasy scoring and weekly roster analysis
-        may be incomplete when league data is
-        unavailable.
-      </p>
-
-    </div>
-
-  </div>
-</details>
 
 
 <!-- Portfolio Summary -->
@@ -4049,6 +3850,246 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
+<!-- Weekly Fantasy Data -->
+<details id="weeklyFantasyDataSection"
+  class="dashboard-section">
+
+  <summary class="section-toggle">
+    <div>
+          <span class="section-title">
+        Command Center Data Controls
+        <a
+          class="section-help-link"
+          href="help/data-controls.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
+          title="How Command Center Data Controls work"
+          onclick="event.stopPropagation()"
+        >?</a>
+      </span>
+
+      <span id="weeklyFantasyDataSummary"
+        class="section-description">
+        Checking current NFL week...
+      </span>
+    </div>
+
+    <span class="section-chevron"
+      aria-hidden="true">⌄</span>
+  </summary>
+
+  <div class="section-content">
+
+    <div class="weekly-data-guidance">
+            <strong class="green">
+        For everyday lineup management
+      </strong>
+
+      <p class="status">
+        Keep the current NFL week and Current Rosters
+        selected. Command Center automatically advances
+        the week when appropriate. No manual week
+        changes are necessary.
+      </p>
+
+      <p class="status">
+        Use these controls when reviewing another week,
+        analyzing previous rosters or requesting newer
+        information. These controls do not change your
+        actual fantasy lineups in Sleeper.
+      </p>
+    </div>
+
+    <!-- Fantasy week selection -->
+    <div class="weekly-data-group">
+
+      <div class="field">
+        <div class="nfl-week-label-row">
+                    <label for="gameWeek">Week to Display</label>
+
+          <span
+            id="nflCurrentWeekIndicator"
+            class="nfl-current-week"
+            aria-live="polite"
+          >
+            Checking current week...
+          </span>
+        </div>
+
+        <select id="gameWeek"></select>
+
+        <div class="nfl-week-mode-row">
+          <span
+            id="nflWeekSelectionMode"
+            class="nfl-week-mode"
+            aria-live="polite"
+          >
+            Automatic selection
+          </span>
+
+          <button
+            id="returnToCurrentWeek"
+            class="nfl-week-return"
+            type="button"
+            hidden
+          >
+            Return to current week
+          </button>
+        </div>
+      </div>
+
+      <p class="status">
+        Select another week to review fantasy scores,
+        NFL game information and weekly roster records.
+      </p>
+
+      <p class="status">
+        Changing this week does not change the
+        reporting week used for current lineup
+        recommendations.
+      </p>
+    </div>
+
+    <!-- Roster source -->
+    <div class="weekly-data-group">
+
+           <h3>Rosters to Display</h3>
+
+      <div class="mode-switch">
+        <button id="modeCurrent"
+          type="button"
+          class="active"
+          aria-pressed="true">
+          Current Rosters
+        </button>
+
+        <button id="modeWeekly"
+          type="button"
+          aria-pressed="false">
+          Weekly Rosters
+        </button>
+      </div>
+
+      <p id="modeNote" class="status">
+        Shows your latest loaded roster assignments
+        with fantasy scores from the selected week.
+        Recommended for everyday use.
+      </p>
+
+      <p class="status">
+        This setting controls Player Exposure roster
+        analysis. Current-week lineup recommendations
+        remain independent.
+      </p>
+    </div>
+
+    <!-- Manual data refresh controls -->
+    <div class="weekly-data-group">
+
+            <h3>Refresh Data</h3>
+
+      <p class="status">
+        Refresh manually when you need newer data.
+        Repeated refreshes are not necessary for
+        automatic week selection.
+      </p>
+
+      <div class="weekly-data-control">
+        <button id="refreshSchedule" type="button">
+          Refresh NFL Data
+        </button>
+
+        <p class="status">
+          Updates NFL schedules, kickoff times,
+          game status and current-week projections.
+        </p>
+
+        <p class="weekly-data-use">
+          Use before lineup decisions when newer
+          NFL information is needed.
+        </p>
+      </div>
+
+      <div class="weekly-data-control">
+        <button id="refreshScores" type="button">
+          Refresh Fantasy Scores
+        </button>
+
+        <p class="status">
+          Retrieves the latest available fantasy
+          points and weekly roster records from
+          Sleeper for the selected week.
+        </p>
+
+        <p class="weekly-data-use">
+          Use during or after games to update
+          fantasy scoring.
+        </p>
+
+        <p class="status">
+          Scores update on demand, not continuously.
+        </p>
+      </div>
+
+      <p class="status">
+        To update current roster membership after
+        trades, waiver claims or lineup changes,
+        use Load My Leagues.
+      </p>
+    </div>
+
+    <!-- Data availability and freshness -->
+    <div class="weekly-data-group">
+
+                  <h3>Data Availability &amp; Freshness</h3>
+
+      <h4 class="weekly-data-subheading">
+        Current Rosters
+      </h4>
+
+      <div id="currentRosterCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+        Load your leagues to check roster availability.
+      </div>
+
+      <p id="currentRosterRetrieved"
+        class="status">
+        Current rosters not yet retrieved.
+      </p>
+
+      <h4 class="weekly-data-subheading">
+        NFL Schedule
+      </h4>
+
+            <p id="scheduleStatus" class="status"></p>
+
+      <h4 class="weekly-data-subheading">
+        Fantasy Scores &amp; Weekly Rosters
+      </h4>
+
+            <p id="scoreStatus" class="status"></p>
+
+      <div id="weeklyFantasyCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+      </div>
+      <p id="scoreUpdated" class="status"></p>
+
+      <p class="status">
+        Fantasy scoring and weekly roster analysis
+        may be incomplete when league data is
+        unavailable.
+      </p>
+
+    </div>
+
+  </div>
+</details>
+
+
+  
 <script src="nfl_injury_matching.js"></script>
 <script src="nfl_practice_adapter.js"></script>
 <script src="nfl_staging_snapshot_validation.js"></script>
