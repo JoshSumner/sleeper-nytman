@@ -54,6 +54,11 @@ jobs:
         run: |
           node --test test_nfl_staging_publication_eligibility.js
 
+      - name: Test NFL beta publication dry-run decision
+        run: |
+          node --check nfl_beta_publication_decision.js
+          node --test test_nfl_beta_publication_decision.js
+
       - name: Test NFL snapshot publication coverage
         run: |
           node --test test_nfl_staging_publication_coverage.js
