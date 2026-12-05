@@ -6929,7 +6929,126 @@ function renderSuggestionPracticeIndicators(
     );
   });
 }
+function buildSuggestionCategorySummary(suggestions,type) {
+  const matching = suggestions.filter(
+    suggestion => suggestion.type === type
+  );
 
+  if (!matching.length) return "";
+
+  function abbreviatedName(id) {
+    const player = playerDatabase?.[String(id)] || {};
+
+    return player.last_name ||
+      playerInfo(id).name;
+  }
+
+  function playerLabel(id) {
+    const info = playerInfo(id);
+
+    return `${info.position} – ${abbreviatedName(id)}`;
+  }
+
+  function uniqueLabels(labels) {
+    return [...new Set(labels)].join(", ");
+  }
+
+  if (type === "availability") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.outgoingPlayerId;
+
+        if (!id) return "";
+
+        const reasons =
+          suggestion.reason === "BYE REPLACEMENT"
+            ? ["BYE"]
+            : (suggestion.availabilityReasons || [])
+                .map(reason =>
+                  reason === "BYE WEEK" ? "BYE" : reason
+                );
+
+        const reasonText = reasons.length
+          ? ` (${reasons.join(" + ")})`
+          : "";
+
+        return playerLabel(id) + reasonText;
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "questionable") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.practicePlayerId;
+
+        return id ? playerLabel(id) : "";
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "flex") {
+    const thursdayPlayers = matching.filter(
+      suggestion => {
+        if (
+          !suggestion.earlierPlayerId ||
+          !suggestion.earlierKickoff
+        ) return false;
+
+        const kickoff = new Date(
+          suggestion.earlierKickoff
+        );
+
+        if (!Number.isFinite(kickoff.getTime())) {
+          return false;
+        }
+
+        const weekday = new Intl.DateTimeFormat(
+          "en-US",
+          {
+            weekday:"short",
+            timeZone:"America/New_York"
+          }
+        ).format(kickoff);
+
+        return weekday === "Thu";
+      }
+    );
+
+    if (!thursdayPlayers.length) return "";
+
+    return "THU – " + uniqueLabels(
+      thursdayPlayers.map(
+        suggestion =>
+          abbreviatedName(suggestion.earlierPlayerId)
+      )
+    );
+  }
+
+  if (type === "points") {
+    const gains = matching.map(
+      suggestion => suggestion.projectedGain
+    );
+
+    if (!gains.every(
+      gain => Number.isFinite(gain)
+    )) return "";
+
+    const total = gains.reduce(
+      (sum,gain) => sum + gain,0
+    );
+
+    return total > 0
+      ? `+${formatPoints(total)} projected PPR`
+      : "";
+  }
+
+  return "";
+}
 function renderSuggestions(items) {
   const container = $("suggestionsList");
 
@@ -7157,7 +7276,11 @@ cards.sort((a, b) => {
       }
 
       append(
-        row,"span","","league-action-description"
+        row,"span",
+        buildSuggestionCategorySummary(
+          suggestions,type
+        ),
+        "league-action-description"
       );
     }
 
