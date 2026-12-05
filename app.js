@@ -7190,6 +7190,166 @@ function buildSuggestionCategorySummary(suggestions,type) {
 
   return "";
 }
+
+function renderBenchInjuryMonitoring(
+  container,
+  item,
+  suggestions
+) {
+  const section = append(
+    container,"div","","suggestion-bench-section"
+  );
+
+  append(
+    section,"strong",
+    "Bench — Injury Report",
+    "suggestion-bench-heading"
+  );
+
+  const content = append(
+    section,"div","","suggestion-bench-content"
+  );
+
+  function render(snapshot) {
+    if (!section.isConnected) return;
+
+    content.replaceChildren();
+
+    const players = buildBenchInjuryMonitoring(
+      item,suggestions,snapshot
+    );
+
+    if (!players.length) {
+      if (
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      ) {
+        section.remove();
+      } else {
+        append(
+          content,"div",
+          "Practice report monitoring unavailable.",
+          "suggestion-note"
+        );
+      }
+
+      return;
+    }
+
+    for (const player of players) {
+      const row = append(
+        content,"div","","suggestion"
+      );
+
+      const head = append(
+        row,"div","","suggestion-head"
+      );
+
+      const identity = append(
+        head,"div","","suggestion-bench-player"
+      );
+
+      append(
+        identity,"div",
+        player.name,
+        "suggestion-name"
+      );
+
+      append(
+        identity,"div",
+        `${player.position} · ${player.team}`,
+        "suggestion-meta"
+      );
+
+      const injury = append(
+        identity,"div",
+        player.injuryStatus === "CONFLICT"
+          ? "Injury details conflict"
+          : player.injuryStatus === "UNVERIFIED" &&
+              player.injury
+            ? player.injury
+            : "Injury not reported",
+        "suggestion-injury-description"
+      );
+
+      const badges = append(
+        head,"div","",
+        "tags suggestion-practice-tags"
+      );
+
+      append(
+        badges,"span","BENCH","tag blue"
+      );
+
+      if (player.designation) {
+        const designation =
+          player.designation.toUpperCase();
+
+        const color = [
+          "OUT","IR","DOUBTFUL"
+        ].includes(designation)
+          ? "red"
+          : "orange";
+
+        append(
+          badges,"span",
+          designation,
+          `tag ${color}`
+        );
+      }
+
+      append(
+        identity,"div",
+        shortTime(player.team,currentSchedule),
+        "suggestion-note"
+      );
+
+      if (
+        NFL_STAGING_PREVIEW &&
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      ) {
+        renderSuggestionPracticeIndicators(
+          badges,
+          player.playerId,
+          injury
+        );
+      } else {
+        append(
+          badges,"small",
+          "Practice data unavailable",
+          "suggestion-practice-notice"
+        );
+      }
+    }
+
+    append(
+      content,"div",
+      "Informational only · Not included in suggestion counts.",
+      "suggestion-note"
+    );
+  }
+
+  append(
+    content,"div",
+    "Checking bench injury reports...",
+    "suggestion-note"
+  );
+
+  if (NFL_STAGING_PREVIEW) {
+    getStagingPracticeSnapshot()
+      .then(snapshot => {
+        render(
+          stagingSnapshotMatchesCurrentPeriod(snapshot)
+            ? snapshot
+            : null
+        );
+      })
+      .catch(() => render(null));
+  } else {
+    Promise.resolve().then(() => render(null));
+  }
+}
 function renderSuggestions(items) {
   const container = $("suggestionsList");
 
@@ -7660,6 +7820,10 @@ cards.sort((a, b) => {
         );
       }
     }
+
+    renderBenchInjuryMonitoring(
+      body,item,suggestions
+    );
 
     append(
       body,"p",
