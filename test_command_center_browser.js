@@ -2025,6 +2025,338 @@ test("bench monitoring excludes players already recommended as replacements", as
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("lineup suggestions separate actionable clear and incomplete leagues", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    players:{
+      "123":{
+        ...player
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Healthy Starter",
+        injury_status:null
+      },
+      "125":{
+        ...player,
+        player_id:"125",
+        full_name:"Unprojected Starter",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":15,
+      "124":15
+    }
+  });
+
+  await loadRecommendationDashboard(page);
+
+  await page.evaluate(() => {
+    const original = selectedLeagues()[0];
+
+    function makeLeague(id,name,starter) {
+      const myRoster = {
+        ...original.myRoster,
+        players:[starter],
+        starters:[starter],
+        reserve:[],
+        taxi:[]
+      };
+
+      return {
+        ...original,
+        league:{
+          ...original.league,
+          league_id:id,
+          name
+        },
+        myRoster,
+        rosters:[myRoster]
+      };
+    }
+
+    renderSuggestions([
+      makeLeague("101","Clear League","124"),
+      makeLeague("102","Incomplete League","125"),
+      makeLeague("103","Actionable League","123")
+    ]);
+  });
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const list = page.locator("#suggestionsList");
+
+  const actionable = list.locator(
+    ":scope > .suggestion-group-content"
+  );
+
+  const clear = list.locator(
+    '.suggestion-league-group[data-group="clear"]'
+  );
+
+  const incomplete = list.locator(
+    '.suggestion-league-group[data-group="incomplete"]'
+  );
+
+  await expect(
+    actionable.locator(".league-title")
+  ).toHaveText("Actionable League");
+
+  await expect(
+    clear.locator(".league-title")
+  ).toHaveText("Clear League");
+
+  await expect(
+    incomplete.locator(".league-title")
+  ).toHaveText("Incomplete League");
+
+  await expect(clear.locator(":scope > summary"))
+    .toContainText("No Lineup Changes Needed");
+
+  await expect(incomplete.locator(":scope > summary"))
+    .toContainText("Incomplete Lineup Data");
+
+  expect(await clear.getAttribute("open")).toBeNull();
+  expect(await incomplete.getAttribute("open")).toBeNull();
+
+  await expect(
+    actionable.locator(".suggestion-count strong")
+  ).toHaveText("1");
+
+  await expect(
+    clear.locator(".suggestion-count strong")
+  ).toHaveText("0");
+
+  await expect(
+    incomplete.locator(".suggestion-count strong")
+  ).toHaveText("0");
+
+  await expect(
+    incomplete.locator(".suggestion-coverage-warning")
+  ).toContainText("Starter projections incomplete");
+
+  await expect(
+    page.locator("#suggestionsSectionSummary")
+  ).toContainText("3 leagues");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("zero-suggestion leagues sort by bench injury count and preserve expanded state", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    players:{
+      "123":{
+        ...player,
+        injury_status:null
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Questionable Bench Player",
+        injury_status:"Questionable"
+      },
+      "125":{
+        ...player,
+        player_id:"125",
+        full_name:"Unavailable Bench Player",
+        injury_status:"Out"
+      }
+    },
+    projections:{
+      "123":20,
+      "124":5,
+      "125":5
+    }
+  });
+
+  await loadRecommendationDashboard(page);
+
+  await page.evaluate(() => {
+    const original = selectedLeagues()[0];
+
+    function makeLeague(id,name,bench) {
+      const myRoster = {
+        ...original.myRoster,
+        players:["123",...bench],
+        starters:["123"],
+        reserve:[],
+        taxi:[]
+      };
+
+      return {
+        ...original,
+        league:{
+          ...original.league,
+          league_id:id,
+          name
+        },
+        myRoster,
+        rosters:[myRoster]
+      };
+    }
+
+    leagueData = [
+      makeLeague("101","Alpha League",[]),
+      makeLeague("102","Beta League",["124"]),
+      makeLeague("103","Gamma League",["124","125"])
+    ];
+
+    renderSuggestions(selectedLeagues());
+  });
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const clear = page.locator(
+    '.suggestion-league-group[data-group="clear"]'
+  );
+
+  await expect(clear).toBeVisible();
+
+  await expect(
+    clear.locator(".league-title")
+  ).toHaveText([
+    "Gamma League",
+    "Beta League",
+    "Alpha League"
+  ]);
+
+  await expect(
+    clear.locator(".suggestion-count strong")
+  ).toHaveText(["0","0","0"]);
+
+  await expect(
+    page.locator("#suggestionsSectionSummary")
+  ).toContainText("0 suggestions");
+
+  await clear.locator(":scope > summary").click();
+
+  const gamma = clear.locator(
+    '.league-card[data-league-id="103"]'
+  );
+
+  await gamma.locator(":scope > summary").click();
+
+  await expect(
+    gamma.locator(".suggestion-bench-section .suggestion-name")
+  ).toHaveText([
+    "Unavailable Bench Player",
+    "Questionable Bench Player"
+  ]);
+
+  await page.evaluate(() => {
+    renderSuggestions(selectedLeagues());
+  });
+
+  await expect(clear).toHaveAttribute("open","");
+
+  await expect(gamma).toHaveAttribute("open","");
+
+  await expect(
+    clear.locator(".league-title")
+  ).toHaveText([
+    "Gamma League",
+    "Beta League",
+    "Alpha League"
+  ]);
+
+  await expect(
+    gamma.locator(".suggestion-bench-section .suggestion-name")
+  ).toHaveCount(2);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("expanded recommendation sorting preserves urgency and original calculation order", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadRecommendationDashboard(page);
+
+  const result = await page.evaluate(() => {
+    const suggestions = [
+      {
+        id:"points-small",
+        type:"points",
+        projectedGain:2.5
+      },
+      {
+        id:"questionable-late",
+        type:"questionable",
+        kickoff:"2026-12-06T21:00:00Z"
+      },
+      {
+        id:"flex",
+        type:"flex",
+        earlierKickoff:"2026-12-03T18:00:00Z"
+      },
+      {
+        id:"doubtful",
+        type:"availability",
+        availabilityReasons:["DOUBTFUL"]
+      },
+      {
+        id:"points-large",
+        type:"points",
+        projectedGain:7
+      },
+      {
+        id:"out",
+        type:"availability",
+        availabilityReasons:["OUT"]
+      },
+      {
+        id:"questionable-early",
+        type:"questionable",
+        kickoff:"2026-12-06T18:00:00Z"
+      }
+    ];
+
+    const before = suggestions.map(
+      suggestion => suggestion.id
+    );
+
+    const sorted = sortLineupSuggestionsForDisplay(
+      suggestions
+    ).map(suggestion => suggestion.id);
+
+    return {
+      before,
+      sorted,
+      after:suggestions.map(
+        suggestion => suggestion.id
+      )
+    };
+  });
+
+  expect(result.sorted).toEqual([
+    "out",
+    "doubtful",
+    "questionable-early",
+    "questionable-late",
+    "flex",
+    "points-large",
+    "points-small"
+  ]);
+
+  expect(result.after).toEqual(result.before);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 
 test("points recommendations display full player names and projected gains", async ({ page }) => {
   const diagnostics = await prepare(page,{
