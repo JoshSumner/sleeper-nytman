@@ -2978,6 +2978,118 @@ function buildSuggestions(item) {
 
   }
 
+  // 1B. EXPLICIT ZERO-PROJECTION REVIEWS
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+    if (changedSlots.has(slot.index)) continue;
+    if (!hasZeroProjectionConcern(slot.id)) continue;
+
+    const outgoing = playerInfo(slot.id);
+
+    let best = null;
+    let replacementUnverified = false;
+    let replacementCommitted = false;
+
+    for (const id of bench) {
+      if (!playerDatabase[id]) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!eligibleFor(id,slot.slot)) continue;
+      if (playerAlertPriority(id) === "high") continue;
+
+      const state = currentTiming(id);
+
+      if (state === "unknown") {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!safeBench(id)) continue;
+
+      const pts = projectedPoints(id);
+
+      if (!Number.isFinite(pts)) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (pts < MIN_GAIN) continue;
+
+      if (usedBench.has(id)) {
+        replacementCommitted = true;
+        continue;
+      }
+
+      if (!best || pts > best.points) {
+        best = {id,points:pts};
+      }
+    }
+
+    if (best) {
+      const incoming = playerInfo(best.id);
+
+      add(
+        "questionable",
+        `${incoming.name} → ${displayPosition(slot.slot)}`,
+        `Review ${outgoing.name} (0.0 projected PPR). ` +
+          `Consider starting ${incoming.name}.`,
+        `Projected ${formatPoints(best.points)} PPR · ` +
+          shortTime(incoming.team,currentSchedule),
+        [best.id,slot.id],
+        {
+          reason:"ZERO PROJECTION REPLACEMENT",
+          affectedPlayerId:String(slot.id),
+          outgoingPlayerId:String(slot.id),
+          incomingPlayerId:String(best.id),
+          lineupSlot:slot.slot,
+          outgoingProjection:0,
+          incomingProjection:best.points,
+          projectedGain:best.points
+        }
+      );
+
+      usedBench.add(best.id);
+      changedSlots.add(slot.index);
+      slot.id = best.id;
+
+    } else {
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement data incomplete. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Qualifying replacement assigned elsewhere. Review competing lineup needs."
+            : "No qualifying bench upgrade identified. Review starter and waiver options.";
+
+      add(
+        "questionable",
+        outgoing.name,
+        `ZERO PROJECTION · ${displayPosition(slot.slot)}`,
+        replacementGuidance,
+        [],
+        {
+          reason:"ZERO PROJECTION REVIEW",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          outgoingProjection:0
+        }
+      );
+
+      changedSlots.add(slot.index);
+    }
+  }
+
   // 2. ORDINARY PROJECTED-POINTS SWAPS
   // Minimum improvement: +2.5 PPR.
   while (true) {
@@ -8126,19 +8238,23 @@ cards.sort((a, b) => {
       );
 
       const badge =
-        (
-          suggestion.reason === "BYE REPLACEMENT" ||
-          suggestion.reason === "AVAILABILITY REPLACEMENT"
-        )
-          ? ["REPLACE","red"]
-          : suggestion.unresolved
-            ? ["REVIEW OPTIONS","red"]
-            : ({
-                availability:["ALERT","red"],
-                questionable:["QUESTIONABLE","orange"],
-                flex:["FLEX","yellow"],
-                points:["POINTS","yellow"]
-              })[suggestion.type];
+        suggestion.reason === "ZERO PROJECTION REPLACEMENT"
+          ? ["REVIEW SWAP","orange"]
+          : suggestion.reason === "ZERO PROJECTION REVIEW"
+            ? ["ZERO PROJECTION","orange"]
+            : (
+                suggestion.reason === "BYE REPLACEMENT" ||
+                suggestion.reason === "AVAILABILITY REPLACEMENT"
+              )
+              ? ["REPLACE","red"]
+              : suggestion.unresolved
+                ? ["REVIEW OPTIONS","red"]
+                : ({
+                    availability:["ALERT","red"],
+                    questionable:["QUESTIONABLE","orange"],
+                    flex:["FLEX","yellow"],
+                    points:["POINTS","yellow"]
+                  })[suggestion.type];
 
       const badges = append(
         head,"div","","tags"
@@ -8155,7 +8271,23 @@ cards.sort((a, b) => {
         );
       }
 
-      if (suggestion.type === "questionable") {
+      if (
+        suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
+        suggestion.reason === "ZERO PROJECTION REVIEW"
+      ) {
+        append(
+          row,"div",
+          suggestion.detail,
+          "suggestion-meta"
+        );
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+
+      } else if (suggestion.type === "questionable") {
         const player = playerInfo(
           suggestion.practicePlayerId
         );
