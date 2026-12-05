@@ -1748,6 +1748,284 @@ for (const scenario of [
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
 }
+function benchMonitoringFixture() {
+  const players = {
+    "123":{
+      ...player
+    },
+    "124":{
+      ...player,
+      player_id:"124",
+      full_name:"Questionable Receiver",
+      injury_status:"Questionable"
+    },
+    "125":{
+      ...player,
+      player_id:"125",
+      full_name:"Unavailable Receiver",
+      injury_status:"Out"
+    },
+    "126":{
+      ...player,
+      player_id:"126",
+      full_name:"Full Practice Receiver",
+      injury_status:null
+    },
+    "127":{
+      ...player,
+      player_id:"127",
+      full_name:"Healthy Receiver",
+      injury_status:null
+    },
+    "128":{
+      ...player,
+      player_id:"128",
+      full_name:"Reserve Receiver",
+      injury_status:"Out"
+    },
+    "129":{
+      ...player,
+      player_id:"129",
+      full_name:"Taxi Receiver",
+      injury_status:"Questionable"
+    }
+  };
+
+  const snapshot = stagingSnapshot();
+
+  for (const entry of [
+    {
+      id:"124",
+      status:"DNP",
+      injury:"Hamstring"
+    },
+    {
+      id:"126",
+      status:"FP",
+      injury:"Knee"
+    }
+  ]) {
+    const event = JSON.parse(
+      JSON.stringify(snapshot.events[0])
+    );
+
+    event.player = players[entry.id].full_name;
+    event.sleeper_id = entry.id;
+    event.status = entry.status;
+    event.observations[0].injury = entry.injury;
+
+    snapshot.events.push(event);
+  }
+
+  return {
+    roster:{
+      ...roster,
+      players:Object.keys(players),
+      starters:["123"],
+      reserve:["128"],
+      taxi:["129"]
+    },
+    players,
+    projections:{
+      "123":20,
+      "124":5,
+      "125":5,
+      "126":5,
+      "127":5,
+      "128":5,
+      "129":5
+    },
+    getStagingSnapshot:() => snapshot
+  };
+}
+
+test("bench injury monitoring includes reported players and excludes unrelated roster assignments", async ({ page }) => {
+  const diagnostics = await prepare(
+    page,benchMonitoringFixture()
+  );
+
+  await loadRecommendationDashboard(page);
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  await expect(card).toBeVisible();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const bench = card.locator(
+    ".suggestion-bench-section"
+  );
+
+  await expect(bench).toBeVisible();
+
+  await expect(
+    bench.locator(".suggestion-name")
+  ).toHaveText([
+    "Unavailable Receiver",
+    "Questionable Receiver",
+    "Full Practice Receiver"
+  ]);
+
+  const questionable = bench.locator(
+    ".suggestion"
+  ).filter({
+    hasText:"Questionable Receiver"
+  });
+
+  await expect(
+    questionable.locator(
+      ".suggestion-injury-description"
+    )
+  ).toHaveText("Hamstring");
+
+  await expect(
+    questionable.locator(".practice-dnp")
+  ).toHaveText("DNP");
+
+  const fullPractice = bench.locator(
+    ".suggestion"
+  ).filter({
+    hasText:"Full Practice Receiver"
+  });
+
+  await expect(
+    fullPractice.locator(
+      ".suggestion-injury-description"
+    )
+  ).toHaveText("Knee");
+
+  await expect(
+    fullPractice.locator(".practice-fp")
+  ).toHaveText("FP");
+
+  await expect(
+    bench.getByText("BENCH",{exact:true})
+  ).toHaveCount(3);
+
+  await expect(bench).not.toContainText(
+    "Healthy Receiver"
+  );
+
+  await expect(bench).not.toContainText(
+    "Reserve Receiver"
+  );
+
+  await expect(bench).not.toContainText(
+    "Taxi Receiver"
+  );
+
+  await expect(
+    card.locator(".suggestion-count strong")
+  ).toHaveText("1");
+
+  await expect(
+    card.locator(
+      ".league-compact-dots .league-action-dot"
+    )
+  ).toHaveCount(1);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("bench monitoring retains known designations when practice data is unavailable", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    ...benchMonitoringFixture(),
+    missingSnapshot:true
+  });
+
+  await loadRecommendationDashboard(page);
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  await expect(card).toBeVisible();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const bench = card.locator(
+    ".suggestion-bench-section"
+  );
+
+  await expect(
+    bench.locator(".suggestion-name")
+  ).toHaveText([
+    "Unavailable Receiver",
+    "Questionable Receiver"
+  ]);
+
+  await expect(
+    bench.getByText(
+      "Practice data unavailable",
+      {exact:true}
+    )
+  ).toHaveCount(2);
+
+  await expect(bench).not.toContainText(
+    "Full Practice Receiver"
+  );
+
+  await expect(
+    card.locator(".suggestion-count strong")
+  ).toHaveText("1");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("bench monitoring excludes players already recommended as replacements", async ({ page }) => {
+  const diagnostics = await prepare(
+    page,benchMonitoringFixture()
+  );
+
+  await loadRecommendationDashboard(page);
+
+  const monitoredIds = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+
+    return buildBenchInjuryMonitoring(
+      item,
+      [{
+        type:"points",
+        incomingPlayerId:"124"
+      }],
+      null
+    ).map(entry => entry.playerId);
+  });
+
+  expect(monitoredIds).toEqual(["125"]);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 test("points recommendations display full player names and projected gains", async ({ page }) => {
   const diagnostics = await prepare(page,{
     roster:{
