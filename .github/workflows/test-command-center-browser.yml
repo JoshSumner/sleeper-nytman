@@ -6,6 +6,7 @@ on:
       - injury-report-testing
       - sunday-gameday-testing
       - portfolio-health-indicator
+      - 'feature/**'
       - main
   workflow_dispatch:
 
