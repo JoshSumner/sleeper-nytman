@@ -479,6 +479,147 @@ select:focus-visible,summary:focus-visible{
 summary{cursor:pointer}
 .neutral-details summary{color:var(--muted)}
 
+/* Lineup Suggestions — Compact Cards and Groups */
+
+.suggestion-group-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.suggestion-group-content:empty {
+  display: none;
+}
+
+.suggestion-league-group {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.suggestion-group-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.suggestion-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.suggestion-group-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggestion-league-group > .suggestion-group-content {
+  padding: 0 12px 12px;
+}
+
+.suggestion-group-chevron {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.suggestion-league-group[open]
+  > summary .suggestion-group-chevron {
+  transform: rotate(225deg);
+}
+
+.league-card .league-compact-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.league-card .league-compact-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+
+.league-compact-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.league-compact-dots:empty {
+  display: none;
+}
+
+.league-card:not([open]) .league-standing,
+.league-card:not([open]) .league-action-summary {
+  display: none;
+}
+
+.league-card:not([open]) .league-action-footer {
+  position: absolute;
+  top: 19px;
+  right: 14px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+
+.league-card:not([open]) > summary {
+  position: relative;
+  padding-right: 36px;
+}
+
+.league-card[open] .league-compact-summary {
+  display: none;
+}
+
+.suggestion-coverage-warning {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .league-card .league-compact-summary {
+    font-size: 11px;
+    gap: 5px 7px;
+  }
+
+  .suggestion-group-summary {
+    padding: 12px;
+  }
+
+  .suggestion-league-group
+    > .suggestion-group-content {
+    padding: 0 8px 8px;
+  }
+
+  .league-card:not([open]) > summary {
+    padding-right: 30px;
+  }
+
+  .league-card:not([open]) .league-action-footer {
+    right: 12px;
+    top: 16px;
+  }
+}
+  
 /* Lineup Suggestions — Bench Injury Monitoring */
 
 .suggestion-bench-section {
