@@ -5,8 +5,16 @@ on:
     branches:
       - injury-report-testing
       - main
+  schedule:
+    - cron: '0 14,17,22 * * *'
+      timezone: America/Chicago
   workflow_dispatch:
     inputs:
+      publish_beta:
+        description: 'Authorize beta publication on main (requires repository enablement)'
+        required: true
+        default: false
+        type: boolean
       schedule_failure_test:
         description: 'Sleeper schedule failure simulation (development only)'
         required: true
@@ -32,6 +40,7 @@ concurrency:
 
 jobs:
   test-reporting-calendar:
+    if: github.event_name != 'schedule' || (github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED')
     runs-on: ubuntu-latest
 
     steps:
@@ -1112,3 +1121,66 @@ jobs:
           path: beta-dry-run/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Package trusted publication inputs
+        if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+        env:
+          ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/beta-inputs"
+          cp nfl_injuries_staging.json "$RUNNER_TEMP/beta-inputs/candidate.json"
+          cp sleeper-schedule/nfl_schedule_collection.json "$RUNNER_TEMP/beta-inputs/collection.json"
+          cp "$ROSTER_PATH" "$RUNNER_TEMP/beta-inputs/roster.json"
+          cp nfl-report-evidence/manifest.json "$RUNNER_TEMP/beta-inputs/manifest.json"
+          git rev-parse HEAD > "$RUNNER_TEMP/beta-inputs/baseline.txt"
+
+      - name: Upload trusted publication inputs
+        if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-beta-publication-inputs
+          path: ${{ runner.temp }}/beta-inputs/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-beta:
+    needs: test-reporting-calendar
+    if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nfl-beta-publication-inputs
+          path: ${{ runner.temp }}/beta-inputs
+      - name: Authorize and conditionally commit exact snapshot
+        id: publish
+        env:
+          INPUT_DIR: ${{ runner.temp }}/beta-inputs
+          PUBLISH_ENABLED: ${{ vars.NFL_BETA_PUBLISH_ENABLED }}
+          PRODUCTION_STATE: ${{ vars.NFL_SCHEDULE_PRODUCTION_STATE }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node publish_nfl_beta_run.js
+
+  deploy-beta:
+    needs: publish-beta
+    if: needs.publish-beta.outputs.commit != '' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-command-center.yml
+    with:
+      commit: ${{ needs.publish-beta.outputs.commit }}
