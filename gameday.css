@@ -7,3 +7,9 @@ main{max-width:1000px;padding:22px 12px}.screen{border:0;padding:0}.screen h1{fo
 .mine>summary{color:var(--green)}
 .opponents>summary,.opponents .pts{color:#f08080}
 .opponent-user{display:block;overflow-wrap:anywhere;color:var(--muted)}
+
+/* GAMEDAY.5 scoreboard refinements */
+.logo{width:min(80px,100%);height:80px}
+.kickoff{font-size:15px;font-weight:700}
+@media(min-width:701px){.logo{width:min(96px,100%);height:96px}.kickoff{font-size:16px}}
+@media(max-width:350px){.logo{height:72px}.kickoff{font-size:14px}}
