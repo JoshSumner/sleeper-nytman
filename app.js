@@ -6726,7 +6726,8 @@ if (
 
 function renderSuggestionPracticeIndicators(
   container,
-  playerId
+  playerId,
+  injuryElement = null
 ) {
   if (!NFL_STAGING_PREVIEW || !playerId) {
     return;
@@ -6819,13 +6820,22 @@ function renderSuggestionPracticeIndicators(
         new Date()
       );
 
+    if (injuryElement) {
+      injuryElement.textContent =
+        result?.injury &&
+        result.injury_status === "UNVERIFIED"
+          ? result.injury
+          : result?.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+    }
+
     if (!result?.days?.length) {
       renderUnknown(
         "Current reporting calendar unavailable"
       );
       return;
     }
-
     daysContainer.replaceChildren();
 
     const participationStyles = {
@@ -7340,32 +7350,171 @@ cards.sort((a, b) => {
         );
       }
 
-      if (
-        NFL_STAGING_PREVIEW &&
-        suggestion.type === "questionable" &&
-        suggestion.practicePlayerId
-      ) {
-        badges.classList.add(
-          "suggestion-practice-tags"
-        );
-
-        renderSuggestionPracticeIndicators(
-          badges,
+      if (suggestion.type === "questionable") {
+        const player = playerInfo(
           suggestion.practicePlayerId
         );
+
+        append(
+          row,"div",
+          `${player.position} · ${player.team} · ` +
+            displayPosition(suggestion.lineupSlot),
+          "suggestion-meta"
+        );
+
+        const injuryElement = append(
+          row,"div",
+          "Injury not reported",
+          "suggestion-injury-description"
+        );
+
+        if (
+          NFL_STAGING_PREVIEW &&
+          suggestion.practicePlayerId
+        ) {
+          badges.classList.add(
+            "suggestion-practice-tags"
+          );
+
+          renderSuggestionPracticeIndicators(
+            badges,
+            suggestion.practicePlayerId,
+            injuryElement
+          );
+        }
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+
+      } else if (
+        suggestion.type === "flex" &&
+        suggestion.earlierPlayerId &&
+        suggestion.laterPlayerId
+      ) {
+        const moves = [
+          {
+            id:suggestion.earlierPlayerId,
+            from:suggestion.earlierFromSlot,
+            to:suggestion.earlierToSlot
+          },
+          {
+            id:suggestion.laterPlayerId,
+            from:suggestion.laterFromSlot,
+            to:suggestion.laterToSlot
+          }
+        ];
+
+        for (const move of moves) {
+          const player = playerInfo(move.id);
+
+          const line = append(
+            row,"div","","suggestion-move-line"
+          );
+
+          const identity = append(
+            line,"div","","suggestion-move-player"
+          );
+
+          append(
+            identity,"strong",player.name
+          );
+
+          append(
+            identity,"div",
+            `${player.position} · ${player.team} · ` +
+              shortTime(player.team,currentSchedule),
+            "suggestion-meta"
+          );
+
+          append(
+            line,"span",
+            `${displayPosition(move.from)} → ` +
+              displayPosition(move.to),
+            "suggestion-move-assignment"
+          );
+        }
+
+        append(
+          row,"div",
+          "Preserves lineup flexibility for later games.",
+          "suggestion-note"
+        );
+
+      } else if (
+        suggestion.type === "points" &&
+        suggestion.outgoingPlayerId &&
+        suggestion.incomingPlayerId
+      ) {
+        const comparison = append(
+          row,"div","","suggestion-points-comparison"
+        );
+
+        for (const entry of [
+          {
+            label:"BENCH",
+            color:"red",
+            id:suggestion.outgoingPlayerId,
+            projection:suggestion.outgoingProjection
+          },
+          {
+            label:"START",
+            color:"green",
+            id:suggestion.incomingPlayerId,
+            projection:suggestion.incomingProjection
+          }
+        ]) {
+          const player = playerInfo(entry.id);
+
+          const column = append(
+            comparison,"div","",
+            "suggestion-points-player"
+          );
+
+          append(
+            column,"small",entry.label,
+            entry.color
+          );
+
+          append(
+            column,"strong",player.name
+          );
+
+          append(
+            column,"div",
+            `${player.position} · ${player.team}`,
+            "suggestion-meta"
+          );
+
+          append(
+            column,"div",
+            `${formatPoints(entry.projection)} PPR`,
+            "suggestion-note"
+          );
+        }
+
+        append(
+          row,"div",
+          `+${formatPoints(suggestion.projectedGain)} ` +
+            "projected PPR",
+          "suggestion-projected-gain green"
+        );
+
+      } else {
+        append(
+          row,"div",
+          suggestion.detail,
+          "suggestion-meta"
+        );
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
       }
-
-      append(
-        row,"div",
-        suggestion.detail,
-        "suggestion-meta"
-      );
-
-      append(
-        row,"div",
-        suggestion.meta,
-        "suggestion-note"
-      );
 
       if (
         suggestion.type !== "questionable" &&
