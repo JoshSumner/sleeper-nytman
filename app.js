@@ -66,10 +66,10 @@ const SEASON = "2026";
 const API = "https://api.sleeper.app/v1";
 const STATS_API = "https://api.sleeper.com/stats/nfl";
 const PROJ_API = "https://api.sleeper.com/projections/nfl";
-const ESPN_API =
-  "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+const SLEEPER_SCHEDULE_API = "https://api.sleeper.app";
 const MIN_GAIN = 2.5;
 const USERNAME_KEY = "sleeper_command_center_username";
+
 
 
 // =========================================
@@ -101,14 +101,6 @@ function trackChartView(playerId) {
   trackEvent("view_ppr_chart");
 }
 
-
-// Bye-week configuration supplied for 2026.
-// Other weeks remain unverified.
-const VERIFIED_BYES = {
-  12: [],
-  13: ["BAL","IND","LV","NYJ"],
-  14: ["DAL","ARI"]
-};
 
 const NFL_TEAMS = new Set([
   "ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE",
@@ -1013,18 +1005,17 @@ async function loadSeasonPprRanks(request) {
 // BYE-WEEK LOGIC
 // ----------------------------------
 
+
 function byeStatus(team,week) {
   const code = normalizeTeam(team);
-
-  if (!NFL_TEAMS.has(code)) return "unknown";
-
-  if (!Object.prototype.hasOwnProperty.call(
-    VERIFIED_BYES,week
-  )) return "unknown";
-
-  return VERIFIED_BYES[week].includes(code)
+  if (!NFL_TEAMS.has(code) ||
+      !hasVerifiedNFLSchedule(week,currentSchedule)) {
+    return "unknown";
+  }
+  return currentSchedule.byeTeams.includes(code)
     ? "bye" : "not_bye";
 }
+
 
 function currentBye(id) {
   if (currentNFLWeek == null) return "unknown";
@@ -1061,63 +1052,39 @@ function playerAlertPriority(id) {
 // NFL SCHEDULE
 // ----------------------------------
 
-function parseSchedule(data) {
-  if (!Array.isArray(data.events) ||
-      !data.events.length) {
-    throw new Error("No NFL games returned");
+function parseSchedule(season,weekly,week) {
+  const result = globalThis.NFL_SleeperWeeklySchedule
+    .adaptSleeperWeeklySchedule(season,weekly,{
+      season:Number(SEASON),week,season_type:"REG"
+    });
+  if (!result.valid) {
+    throw new Error("Sleeper schedule validation failed: " +
+      result.errors.map(error => error.code).join(", "));
   }
-
   const games = new Map();
-
-  for (const event of data.events) {
-    const teams =
-      event.competitions?.[0]?.competitors || [];
-
-    const home = teams.find(
-      t => t.homeAway === "home"
-    );
-    const away = teams.find(
-      t => t.homeAway === "away"
-    );
-
-    const h = normalizeTeam(
-      home?.team?.abbreviation
-    );
-    const a = normalizeTeam(
-      away?.team?.abbreviation
-    );
-
-    if (!NFL_TEAMS.has(h) ||
-        !NFL_TEAMS.has(a) || h === a) continue;
-
-    const status = event.status?.type;
-
-    const state = status?.completed ? "Final" :
-      status?.state === "in" ? "Live" :
-      status?.state === "pre" ? "Scheduled" : "Unknown";
-
-    games.set(h,{
-      home:true,opponent:a,date:event.date,state
-    });
-    games.set(a,{
-      home:false,opponent:h,date:event.date,state
-    });
+  const states = {SCHEDULED:"Scheduled",LIVE:"Live",FINAL:"Final"};
+  for (const game of result.schedule.games) {
+    const h = game.home_team;
+    const a = game.away_team;
+    const date = game.kickoff;
+    const state = states[game.game_state];
+    games.set(h,{home:true,opponent:a,date,state});
+    games.set(a,{home:false,opponent:h,date,state});
   }
-
-  if (!games.size) {
-    throw new Error("No valid NFL games");
+  games.week = week;
+  games.byeTeams = Object.freeze([...result.schedule.teams_without_games]);
+  if (!hasVerifiedNFLSchedule(week,games)) {
+    throw new Error("Incomplete validated NFL schedule");
   }
-
   return games;
 }
 
 async function fetchSchedule(week) {
-  const data = await getData(
-    `${ESPN_API}?dates=${SEASON}` +
-    `&seasontype=2&week=${week}&limit=100`
-  );
-
-  return parseSchedule(data);
+  const [season,weekly] = await Promise.all([
+    getData(`${SLEEPER_SCHEDULE_API}/schedule/nfl/regular/${SEASON}`),
+    getData(`${SLEEPER_SCHEDULE_API}/scores/nfl/regular/${SEASON}/${week}`)
+  ]);
+  return parseSchedule(season,weekly,week);
 }
 
 function scheduleInfo(team,schedule) {
@@ -1331,10 +1298,10 @@ if (
     currentProjections = next;
     currentDataReady = true;
 
-    const byeTeams = VERIFIED_BYES[week];
+    const byeTeams = schedule.byeTeams;
 
     const byeNote = byeTeams
-      ? `${byeTeams.length} configured bye teams`
+      ? `${byeTeams.length} verified bye teams`
       : "Bye schedule unverified";
 
     text("currentWeekStatus",
@@ -1383,11 +1350,11 @@ function hasVerifiedNFLSchedule(week, schedule) {
     return false;
   }
 
-  const byeTeams = VERIFIED_BYES[week];
+  const byeTeams = schedule.byeTeams;
 
-  const byes = new Set(
-    Array.isArray(byeTeams) ? byeTeams : []
-  );
+  if (schedule.week !== week || !Array.isArray(byeTeams)) return false;
+
+  const byes = new Set(byeTeams);
 
   if (
     Array.isArray(byeTeams) &&
@@ -4399,32 +4366,9 @@ function renderAutoSubs() {
       "regular";
 
   
-  // Validate schedule coverage, including known bye teams.
-  const byeTeams = VERIFIED_BYES[currentNFLWeek];
-
+  // Validate schedule coverage, including verified bye teams.
   const scheduleCoverageReady =
-    currentSchedule instanceof Map &&
-    (
-      (
-        currentSchedule.size === NFL_TEAMS.size &&
-        [...NFL_TEAMS].every(team =>
-          currentSchedule.has(team)
-        ) &&
-        (
-          !Array.isArray(byeTeams) ||
-          byeTeams.length === 0
-        )
-      ) ||
-      (
-        Array.isArray(byeTeams) &&
-        currentSchedule.size + byeTeams.length ===
-          NFL_TEAMS.size &&
-        [...NFL_TEAMS].every(team =>
-          currentSchedule.has(team) !==
-            byeTeams.includes(team)
-        )
-      )
-    );
+    hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule);
 
   const dataReady =
     modulesReady &&
@@ -5185,29 +5129,27 @@ function getStagingPracticeSnapshot() {
 
       const data = await response.json();
 
+      const validator =
+        globalThis.NFLStagingSnapshotValidation;
+
       if (
-        !data ||
-        data.staging_only !== true ||
-        data.production_verified !== 0 ||
-        !Number.isInteger(data.season) ||
-        !Number.isInteger(data.week) ||
-        !["REG", "PRE", "POST"].includes(
-          data.season_type
-        ) ||
-        !Number.isFinite(
-          Date.parse(data.generated_at)
-        ) ||
-        !Array.isArray(data.events) ||
-        !data.team_calendars ||
-        typeof data.team_calendars !== "object" ||
-        Array.isArray(data.team_calendars) ||
-        !Array.isArray(data.teams_without_games) ||
-        data.events.some(
-          event =>
-            !event ||
-            event.production_eligible !== false
-        )
+        typeof validator?.validateStagingSnapshot
+          !== "function"
       ) {
+        throw new Error(
+          "NFL staging snapshot validator unavailable"
+        );
+      }
+
+      const validation =
+        validator.validateStagingSnapshot(data);
+
+      if (!validation.valid) {
+        console.warn(
+          "NFL staging snapshot validation failed:",
+          validation.errors
+        );
+
         throw new Error(
           "Invalid NFL staging snapshot"
         );
@@ -5811,9 +5753,10 @@ function renderPracticeCard(container, player, leagues) {
     "Sleeper — current injury designation and starting lineups."
   );
 
+
   append(
     reportDetails, "p",
-    "ESPN — NFL matchup and kickoff information."
+    "Sleeper — NFL matchup and kickoff information."
   );
 
   append(

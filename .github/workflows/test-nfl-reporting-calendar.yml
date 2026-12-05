@@ -5,7 +5,30 @@ on:
     branches:
       - injury-report-testing
       - main
+  schedule:
+    - cron: '0 14,17,22 * * *'
+      timezone: America/Chicago
   workflow_dispatch:
+    inputs:
+      publish_beta:
+        description: 'Authorize beta publication on main (requires repository enablement)'
+        required: true
+        default: false
+        type: boolean
+      schedule_failure_test:
+        description: 'Sleeper schedule failure simulation (development only)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - collection_failure
+          - invalid_collection
+      initialize_production_schedule:
+        description: 'Authorize first-time production Sleeper schedule initialization'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -17,6 +40,7 @@ concurrency:
 
 jobs:
   test-reporting-calendar:
+    if: github.event_name != 'schedule' || (github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED')
     runs-on: ubuntu-latest
 
     steps:
@@ -38,7 +62,133 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate schedule workflow authorization
+        env:
+          WORKFLOW_BRANCH: ${{ github.ref_name }}
+          WORKFLOW_EVENT: ${{ github.event_name }}
+          FAILURE_TEST: ${{ inputs.schedule_failure_test || 'none' }}
+          INITIALIZATION_REQUESTED: ${{ inputs.initialize_production_schedule == true }}
+        run: |
+          python - <<'PY'
+          import os
 
+          branch = os.environ["WORKFLOW_BRANCH"]
+          event = os.environ["WORKFLOW_EVENT"]
+          failure_test = os.environ["FAILURE_TEST"]
+          initialize = os.environ["INITIALIZATION_REQUESTED"]
+
+          if branch not in {
+              "main",
+              "injury-report-testing"
+          }:
+              raise RuntimeError(
+                  "Unauthorized schedule workflow branch"
+              )
+
+          if failure_test not in {
+              "none",
+              "collection_failure",
+              "invalid_collection"
+          }:
+              raise RuntimeError(
+                  "Unknown schedule failure test"
+              )
+
+          if initialize not in {"true", "false"}:
+              raise RuntimeError(
+                  "Invalid initialization request"
+              )
+
+          if failure_test != "none":
+              if (
+                  branch != "injury-report-testing"
+                  or event != "workflow_dispatch"
+              ):
+                  raise RuntimeError(
+                      "Failure simulation is restricted "
+                      "to manual development workflows"
+                  )
+
+          if initialize == "true":
+              if (
+                  branch != "main"
+                  or event != "workflow_dispatch"
+              ):
+                  raise RuntimeError(
+                      "Production initialization requires "
+                      "manual dispatch on main"
+                  )
+
+          print("Schedule workflow authorization: Passed")
+          print(f"Workflow branch: {branch}")
+          print(f"Workflow event: {event}")
+          print(f"Failure simulation: {failure_test}")
+          print(f"Initialization requested: {initialize}")
+          PY
+      - name: Enforce production schedule initialization state
+        if: github.ref == 'refs/heads/main'
+        env:
+          PRODUCTION_STATE: ${{ vars.NFL_SCHEDULE_PRODUCTION_STATE }}
+          INITIALIZATION_REQUESTED: ${{ inputs.initialize_production_schedule == true }}
+          WORKFLOW_BRANCH: ${{ github.ref_name }}
+          WORKFLOW_EVENT: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os
+
+          from retrieve_nfl_sleeper_schedule_assets import (
+              validate_schedule_initialization
+          )
+
+          state = os.environ["PRODUCTION_STATE"]
+          requested = os.environ["INITIALIZATION_REQUESTED"]
+          branch = os.environ["WORKFLOW_BRANCH"]
+          event = os.environ["WORKFLOW_EVENT"]
+
+          if state not in {
+              "NOT_INITIALIZED",
+              "INITIALIZED"
+          }:
+              raise RuntimeError(
+                  "Unknown production schedule initialization state"
+              )
+
+          if requested not in {"true", "false"}:
+              raise RuntimeError(
+                  "Invalid production initialization request"
+              )
+
+          if requested == "true":
+              validate_schedule_initialization(
+                  branch=branch,
+                  event_name=event,
+                  initialization_requested=True,
+                  initialization_state=state,
+                  output_directory="nfl-schedule-data"
+              )
+
+              print(
+                  "Production initialization authorization: Passed"
+              )
+
+              print(
+                  "Production artifact history verification required"
+              )
+
+          else:
+              if state != "INITIALIZED":
+                  raise RuntimeError(
+                      "Production schedule storage requires "
+                      "explicit initialization"
+                  )
+
+              print(
+                  "Production schedule recovery authorization: Passed"
+              )
+
+          print(f"Production schedule state: {state}")
+          print("Injury publication authorized: No")
+          PY
       - name: Check Command Center application syntax
         run: |
           node --check app.js
@@ -129,6 +279,500 @@ jobs:
       - name: Test NFL injury source discovery
         run: |
           python -m unittest test_nfl_injury_source_discovery -v
+      - name: Verify production schedule initialization history
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.initialize_production_schedule == true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+
+          endpoint = (
+              f"repos/{repository}/actions/artifacts"
+              "?name=nfl-sleeper-schedule-assets&per_page=100"
+          )
+
+          response = subprocess.run(
+              ["gh", "api", "--paginate", "--slurp", endpoint],
+              check=True,
+              capture_output=True,
+              text=True,
+              timeout=120
+          )
+
+          pages = json.loads(response.stdout)
+
+          if not isinstance(pages, list) or not pages:
+              raise RuntimeError(
+                  "Invalid production artifact history response"
+              )
+
+          for page in pages:
+              if not isinstance(page, dict):
+                  raise RuntimeError(
+                      "Invalid artifact history page"
+                  )
+
+              artifacts = page.get("artifacts")
+
+              if not isinstance(artifacts, list):
+                  raise RuntimeError(
+                      "Invalid artifact history listing"
+                  )
+
+              for artifact in artifacts:
+                  if not isinstance(artifact, dict):
+                      raise RuntimeError(
+                          "Invalid artifact history record"
+                      )
+
+                  if artifact.get("name") != (
+                      "nfl-sleeper-schedule-assets"
+                  ):
+                      continue
+
+                  workflow = artifact.get("workflow_run")
+
+                  if not isinstance(workflow, dict):
+                      raise RuntimeError(
+                          "Schedule artifact ownership cannot be verified"
+                      )
+
+                  branch = workflow.get("head_branch")
+
+                  if branch == "main":
+                      raise RuntimeError(
+                          "Existing production schedule history detected; "
+                          "reinitialization is prohibited"
+                      )
+
+                  if branch != "injury-report-testing":
+                      raise RuntimeError(
+                          "Unexpected schedule artifact branch"
+                      )
+
+          print("Production artifact history check: Passed")
+          print("No existing production schedule artifacts found")
+          print("Persistent initialization authorization remains required")
+          print("Injury publication authorized: No")
+          PY
+      - name: Prepare initial production historical snapshot
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.initialize_production_schedule == true
+        timeout-minutes: 5
+        run: |
+          node validate_nfl_staging_snapshot.js nfl_injuries_staging.json
+
+          python - <<'PY'
+          import shutil
+          from pathlib import Path
+
+          source = Path("nfl_injuries_staging.json")
+
+          destination = Path(
+              "previous-staging/nfl_injuries_staging.json"
+          )
+
+          if destination.parent.exists():
+              raise RuntimeError(
+                  "Production historical snapshot destination already exists"
+              )
+
+          destination.parent.mkdir()
+
+          shutil.copyfile(source, destination)
+
+          if source.read_bytes() != destination.read_bytes():
+              raise RuntimeError(
+                  "Production historical snapshot copy mismatch"
+              )
+
+          print("Production historical snapshot migration: Passed")
+          print("Original historical snapshot preserved")
+          print("Injury publication authorized: No")
+          PY
+
+      - name: Retrieve previous NFL staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          current_run = int(os.environ["GITHUB_RUN_ID"])
+          branch = os.environ["GITHUB_REF_NAME"]
+
+          if branch not in {
+              "main",
+              "injury-report-testing"
+          }:
+              raise RuntimeError(
+                  "Unauthorized historical snapshot branch"
+              )
+
+          def api(endpoint):
+              response = subprocess.run(
+                  ["gh", "api", endpoint],
+                  check=True,
+                  capture_output=True,
+                  text=True
+              )
+              return json.loads(response.stdout)
+
+          endpoint = (
+              f"repos/{repository}/actions/workflows/"
+              "test-nfl-reporting-calendar.yml/runs"
+              f"?branch={branch}&status=success&per_page=100"
+          )
+
+          runs = api(endpoint)["workflow_runs"]
+
+          previous = next(
+              (
+                  run for run in runs
+                  if run["id"] != current_run
+                  and run["head_branch"] == branch
+                  and run["conclusion"] == "success"
+                  and run["head_repository"]["full_name"]
+                      == repository
+              ),
+              None
+          )
+
+          if previous is None:
+              if branch == "main":
+                  raise RuntimeError(
+                      "Previous production staging history is unavailable"
+                  )
+
+              print(
+                  "No previous successful staging workflow found."
+              )
+              raise SystemExit(0)
+
+          run_id = previous["id"]
+
+          artifacts = api(
+              f"repos/{repository}/actions/runs/"
+              f"{run_id}/artifacts?per_page=100"
+          )["artifacts"]
+
+          preferred_name = (
+              "nfl-injury-publishable-snapshot"
+          )
+
+          legacy_name = (
+              "nfl-injury-staging-snapshot"
+          )
+
+          matches = [
+              artifact for artifact in artifacts
+              if artifact["name"] == preferred_name
+          ]
+
+          if not matches:
+              matches = [
+                  artifact for artifact in artifacts
+                  if artifact["name"] == legacy_name
+              ]
+
+          if len(matches) != 1:
+              raise RuntimeError(
+                  "Previous successful run does not contain "
+                  "exactly one eligible staging artifact"
+              )
+
+          if matches[0]["expired"]:
+              raise RuntimeError(
+                  "Previous staging artifact has expired"
+              )
+
+          artifact_name = matches[0]["name"]
+
+          print(
+              f"Selected historical artifact: "
+              f"{artifact_name}",
+              flush=True
+          )
+
+          destination = Path("previous-staging")
+          destination.mkdir(exist_ok=True)
+
+          subprocess.run(
+              [
+                  "gh", "run", "download",
+                  str(run_id),
+                  "--repo", repository,
+                  "--name", artifact_name,
+                  "--dir", str(destination)
+              ],
+              check=True
+          )
+
+          snapshot = (
+              destination / "nfl_injuries_staging.json"
+          )
+
+          if not snapshot.is_file():
+              raise RuntimeError(
+                  "Previous staging snapshot is missing"
+              )
+
+          print(
+              f"Previous staging snapshot retrieved "
+              f"from workflow run {run_id}"
+          )
+          PY
+
+      - name: Retrieve previous validated Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile retrieve_nfl_sleeper_schedule_assets.py
+          python -u retrieve_nfl_sleeper_schedule_assets.py \
+            --output-directory nfl-schedule-data
+
+      - name: Upload recovered Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing' || (github.ref == 'refs/heads/main' && inputs.initialize_production_schedule != true)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-recovered-schedule-assets
+          path: nfl-schedule-data/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Simulate Sleeper schedule collection failure
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'collection_failure'
+        run: |
+          test -s nfl-schedule-data/current.json
+          echo "::error::CONTROLLED TEST: Simulated Sleeper schedule collection failure"
+          exit 1
+
+      - name: Collect live shared Sleeper NFL schedule
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        timeout-minutes: 5
+        run: |
+          python -m py_compile collect_nfl_sleeper_schedule.py
+          python -u collect_nfl_sleeper_schedule.py \
+            --previous-snapshot previous-staging/nfl_injuries_staging.json \
+            --output sleeper-schedule/nfl_schedule_collection.json
+
+      - name: Upload validated Sleeper schedule collection
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-collection
+          path: sleeper-schedule/nfl_schedule_collection.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify shared Sleeper schedule availability
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        run: |
+          test -s sleeper-schedule/nfl_schedule_collection.json
+          echo "Validated shared Sleeper schedule is available"
+
+      - name: Simulate invalid Sleeper schedule collection
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'invalid_collection'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          source = Path(
+              "sleeper-schedule/nfl_schedule_collection.json"
+          )
+
+          destination = Path(
+              "sleeper-schedule/invalid_schedule_collection.json"
+          )
+
+          collection = json.loads(
+              source.read_text(encoding="utf-8")
+          )
+
+          collection["enrichment"]["games"][0][
+              "sleeper_game_id"
+          ] = "controlled-test-invalid-game-identity"
+
+          destination.write_text(
+              json.dumps(collection, indent=2),
+              encoding="utf-8"
+          )
+
+          print(
+              "CONTROLLED TEST: Invalid enrichment identity "
+              "introduced into isolated collection copy"
+          )
+          PY
+
+      - name: Verify persistence rejects invalid Sleeper collection
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'invalid_collection'
+        timeout-minutes: 2
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          from persist_nfl_sleeper_schedule import (
+              persist_schedule_assets,
+              validate_stored_manifest
+          )
+
+          directory = Path("nfl-schedule-data")
+
+          previous = validate_stored_manifest(directory)
+
+          original_manifest = (
+              directory / "current.json"
+          ).read_bytes()
+
+          original_assets = {
+              name: (
+                  directory / relative_path
+              ).read_bytes()
+              for name, relative_path
+              in previous["assets"].items()
+          }
+
+          original_generations = set(
+              path.name
+              for path in (
+                  directory / "collections"
+              ).iterdir()
+          )
+
+          try:
+              persist_schedule_assets(
+                  "sleeper-schedule/invalid_schedule_collection.json",
+                  directory
+              )
+
+          except ValueError as error:
+              if str(error) != (
+                  "Schedule enrichment game identity mismatch"
+              ):
+                  raise
+
+              print(
+                  f"Expected persistence rejection: {error}"
+              )
+
+          else:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Invalid collection was accepted"
+              )
+
+          if (
+              directory / "current.json"
+          ).read_bytes() != original_manifest:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Previous manifest changed"
+              )
+
+          for name, relative_path in previous["assets"].items():
+              if (
+                  directory / relative_path
+              ).read_bytes() != original_assets[name]:
+                  raise RuntimeError(
+                      f"SAFETY FAILURE: Previous asset changed: {name}"
+                  )
+
+          current_generations = set(
+              path.name
+              for path in (
+                  directory / "collections"
+              ).iterdir()
+          )
+
+          if current_generations != original_generations:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Stored generations changed"
+              )
+
+          if validate_stored_manifest(directory) != previous:
+              raise RuntimeError(
+                  "SAFETY FAILURE: Previous manifest validation changed"
+              )
+
+          print("Invalid collection rejection: Passed")
+          print("Previous manifest unchanged: Yes")
+          print("Previous assets unchanged: 3/3")
+          print("Stored generations unchanged: Yes")
+          print("Last known good validation: Passed")
+
+          raise SystemExit(
+              "CONTROLLED TEST: Invalid collection safely rejected"
+          )
+          PY
+
+      - name: Generate versioned Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        timeout-minutes: 2
+        run: |
+          python -m py_compile persist_nfl_sleeper_schedule.py
+          python -u persist_nfl_sleeper_schedule.py \
+            --collection sleeper-schedule/nfl_schedule_collection.json \
+            --output-directory nfl-schedule-data
+
+      - name: Upload versioned Sleeper schedule assets
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-assets
+          path: nfl-schedule-data/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Validate last known good schedule after controlled failure
+        if: failure() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && (inputs.schedule_failure_test == 'collection_failure' || inputs.schedule_failure_test == 'invalid_collection')
+        run: |
+          python - <<'PY'
+          from persist_nfl_sleeper_schedule import (
+              validate_stored_manifest
+          )
+
+          manifest = validate_stored_manifest(
+              "nfl-schedule-data"
+          )
+
+          print("Last known good schedule remains valid")
+
+          print(
+              f"Preserved collection ID: "
+              f"{manifest['collection_id']}"
+          )
+
+          print(
+              f"Preserved reporting period: "
+              f"{manifest['season']} "
+              f"{manifest['season_type']} "
+              f"Week {manifest['week']}"
+          )
+
+          print("Asset content hash validation: Passed")
+          print("Injury publication authorized: No")
+          PY
+
+      - name: Upload controlled schedule failure diagnostics
+        if: failure() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && (inputs.schedule_failure_test == 'collection_failure' || inputs.schedule_failure_test == 'invalid_collection')
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-sleeper-schedule-failure-diagnostics
+          path: nfl-schedule-data/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Diagnose live NFL reporting calendar
         run: |
@@ -221,112 +865,11 @@ jobs:
         run: |
           python nfl_page_evidence.py nfl-report-evidence.zip
 
-      - name: Retrieve previous NFL staging snapshot
-        if: github.ref == 'refs/heads/injury-report-testing'
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          import subprocess
-          from pathlib import Path
-
-          repository = os.environ["GITHUB_REPOSITORY"]
-          current_run = int(os.environ["GITHUB_RUN_ID"])
-          branch = "injury-report-testing"
-
-          def api(endpoint):
-              response = subprocess.run(
-                  ["gh", "api", endpoint],
-                  check=True,
-                  capture_output=True,
-                  text=True
-              )
-              return json.loads(response.stdout)
-
-          endpoint = (
-              f"repos/{repository}/actions/workflows/"
-              "test-nfl-reporting-calendar.yml/runs"
-              f"?branch={branch}&status=success&per_page=100"
-          )
-
-          runs = api(endpoint)["workflow_runs"]
-
-          previous = next(
-              (
-                  run for run in runs
-                  if run["id"] != current_run
-                  and run["head_branch"] == branch
-                  and run["conclusion"] == "success"
-                  and run["head_repository"]["full_name"]
-                      == repository
-              ),
-              None
-          )
-
-          if previous is None:
-              print(
-                  "No previous successful staging workflow found."
-              )
-              raise SystemExit(0)
-
-          run_id = previous["id"]
-
-          artifacts = api(
-              f"repos/{repository}/actions/runs/"
-              f"{run_id}/artifacts?per_page=100"
-          )["artifacts"]
-
-          matches = [
-              artifact for artifact in artifacts
-              if artifact["name"]
-                  == "nfl-injury-staging-snapshot"
-          ]
-
-          if len(matches) != 1:
-              raise RuntimeError(
-                  "Previous successful run does not contain "
-                  "exactly one staging artifact"
-              )
-
-          if matches[0]["expired"]:
-              raise RuntimeError(
-                  "Previous staging artifact has expired"
-              )
-
-          destination = Path("previous-staging")
-          destination.mkdir(exist_ok=True)
-
-          subprocess.run(
-              [
-                  "gh", "run", "download",
-                  str(run_id),
-                  "--repo", repository,
-                  "--name", "nfl-injury-staging-snapshot",
-                  "--dir", str(destination)
-              ],
-              check=True
-          )
-
-          snapshot = (
-              destination / "nfl_injuries_staging.json"
-          )
-
-          if not snapshot.is_file():
-              raise RuntimeError(
-                  "Previous staging snapshot is missing"
-              )
-
-          print(
-              f"Previous staging snapshot retrieved "
-              f"from workflow run {run_id}"
-          )
-          PY
 
       - name: Generate NFL injury staging snapshot
         timeout-minutes: 5
+        env:
+          NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
 
         run: |
           python - <<'PY'
@@ -366,7 +909,7 @@ jobs:
           PY
 
       - name: Preserve NFL practice history and attach calendars
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 5
         run: |
           previous="-"
@@ -382,7 +925,7 @@ jobs:
             nfl_injuries_staging.json
 
       - name: Validate persistent NFL staging safeguards
-        if: github.ref == 'refs/heads/injury-report-testing'
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python - <<'PY'
           import json
@@ -519,10 +1062,125 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload NFL injury staging snapshot
+      - name: Set up Node.js for deployable snapshot validation
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate deployable NFL staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
+        run: |
+          node validate_nfl_staging_snapshot.js nfl_injuries_staging.json
+
+      - name: Upload publishable NFL injury snapshot
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: nfl-injury-staging-snapshot
+          name: nfl-injury-publishable-snapshot
           path: nfl_injuries_staging.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Check out current published baseline for beta dry run
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: published-baseline
+          persist-credentials: false
+
+      - name: Evaluate live beta publication dry run
+        if: github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        env:
+          ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          mkdir -p beta-dry-run
+          git -C published-baseline rev-parse HEAD > beta-dry-run/baseline-commit.txt
+          set +e
+          node evaluate_nfl_beta_dry_run.js \
+            nfl_injuries_staging.json \
+            published-baseline/nfl_injuries_staging.json \
+            sleeper-schedule/nfl_schedule_collection.json \
+            "$ROSTER_PATH" \
+            nfl-report-evidence/manifest.json > beta-dry-run/decision.json
+          result=$?
+          set -e
+          cat beta-dry-run/decision.json
+          if [ "$result" -eq 1 ]; then
+            echo "::warning::Beta publication blocked; collection artifact retained"
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+
+      - name: Upload beta publication dry-run diagnostics
+        if: always() && github.ref == 'refs/heads/injury-report-testing' && github.event_name == 'workflow_dispatch' && inputs.schedule_failure_test == 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-beta-publication-dry-run
+          path: beta-dry-run/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Package trusted publication inputs
+        if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+        env:
+          ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/beta-inputs"
+          cp nfl_injuries_staging.json "$RUNNER_TEMP/beta-inputs/candidate.json"
+          cp sleeper-schedule/nfl_schedule_collection.json "$RUNNER_TEMP/beta-inputs/collection.json"
+          cp "$ROSTER_PATH" "$RUNNER_TEMP/beta-inputs/roster.json"
+          cp nfl-report-evidence/manifest.json "$RUNNER_TEMP/beta-inputs/manifest.json"
+          git rev-parse HEAD > "$RUNNER_TEMP/beta-inputs/baseline.txt"
+
+      - name: Upload trusted publication inputs
+        if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-beta-publication-inputs
+          path: ${{ runner.temp }}/beta-inputs/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-beta:
+    needs: test-reporting-calendar
+    if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nfl-beta-publication-inputs
+          path: ${{ runner.temp }}/beta-inputs
+      - name: Authorize and conditionally commit exact snapshot
+        id: publish
+        env:
+          INPUT_DIR: ${{ runner.temp }}/beta-inputs
+          PUBLISH_ENABLED: ${{ vars.NFL_BETA_PUBLISH_ENABLED }}
+          PRODUCTION_STATE: ${{ vars.NFL_SCHEDULE_PRODUCTION_STATE }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node publish_nfl_beta_run.js
+
+  deploy-beta:
+    needs: publish-beta
+    if: needs.publish-beta.outputs.commit != '' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-command-center.yml
+    with:
+      commit: ${{ needs.publish-beta.outputs.commit }}

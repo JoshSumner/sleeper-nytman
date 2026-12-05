@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
+    container:
+      image: mcr.microsoft.com/playwright:v1.51.1-noble
+      options: --ipc=host
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -39,13 +42,18 @@ jobs:
         run: |
           node --check app.js
           node --check nfl_staging_practice_adapter.js
+          node --check nfl_staging_snapshot_validation.js
+          node --check test_nfl_staging_snapshot_validation.js
+          node --check validate_nfl_staging_snapshot.js
           node --check test_command_center_browser.js
           node --check playwright.config.js
 
-      - name: Install Playwright
+
+
+      - name: Install Playwright test package
+        timeout-minutes: 3
         run: |
           npm install --no-save --package-lock=false @playwright/test@1.51.1
-          npx playwright install --with-deps chromium
 
       - name: Run Command Center browser regression tests
         run: |

@@ -1,0 +1,141 @@
+name: Test NFL Snapshot Validation
+
+on:
+  push:
+    branches:
+      - injury-report-testing
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nfl-snapshot-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate snapshot module syntax
+        run: |
+          node --check nfl_report_period.js
+          node --check nfl_staging_snapshot_validation.js
+          node --check validate_nfl_staging_snapshot.js
+          node --check nfl_staging_publication_eligibility.js
+          node --check nfl_staging_publication_coverage.js
+          node --check test_nfl_staging_snapshot_validation.js
+          node --check test_nfl_staging_publication_eligibility.js
+          node --check test_nfl_staging_publication_coverage.js
+
+      - name: Test shared NFL staging snapshot validation
+        run: |
+          node --test test_nfl_staging_snapshot_validation.js
+
+      - name: Test NFL snapshot publication eligibility
+        run: |
+          node --test test_nfl_staging_publication_eligibility.js
+
+      - name: Test NFL beta publication dry-run decision
+        run: |
+          node --check nfl_beta_publication_decision.js
+          node --test test_nfl_beta_publication_decision.js
+
+      - name: Test atomic beta publication writer
+        run: |
+          node --test test_commit_nfl_beta_publication.js
+
+      - name: Test NFL snapshot publication coverage
+        run: |
+          node --test test_nfl_staging_publication_coverage.js
+
+      - name: Test NFL snapshot meaningful changes
+        run: |
+          node --check nfl_staging_publication_changes.js
+          node --check test_nfl_staging_publication_changes.js
+          node --test test_nfl_staging_publication_changes.js
+
+      - name: Test NFL snapshot command-line utilities
+        run: |
+          node --check evaluate_nfl_staging_publication.js
+          node --check test_nfl_staging_publication_cli.js
+          node --test test_nfl_staging_publication_cli.js
+
+      - name: Test Sleeper NFL full-season schedule validation
+        run: |
+          node --check nfl_sleeper_schedule_validation.js
+          node --check test_nfl_sleeper_schedule_validation.js
+          node --test test_nfl_sleeper_schedule_validation.js
+
+      - name: Test Sleeper NFL weekly schedule adapter
+        run: |
+          node --check nfl_sleeper_weekly_schedule.js
+          node --check test_nfl_sleeper_weekly_schedule.js
+          node --test test_nfl_sleeper_weekly_schedule.js
+
+      - name: Test NFL game identity compatibility
+        run: |
+          node --check nfl_game_identity_compatibility.js
+          node --check test_nfl_game_identity_compatibility.js
+          node --test test_nfl_game_identity_compatibility.js
+
+      - name: Test Sleeper NFL schedule retrieval
+        run: |
+          python3 -m py_compile nfl_sleeper_schedule_fetch.py
+          python3 -m py_compile test_nfl_sleeper_schedule_fetch.py
+          python3 -m unittest -v test_nfl_sleeper_schedule_fetch
+
+      - name: Test Sleeper NFL schedule bridge
+        run: |
+          node --check nfl_sleeper_schedule_bridge.js
+          python3 -m py_compile nfl_sleeper_schedule_bridge.py
+          python3 -m py_compile test_nfl_sleeper_schedule_bridge.py
+          python3 -m unittest -v test_nfl_sleeper_schedule_bridge
+
+      - name: Test NFL schedule reporting-period transitions
+        run: |
+          node --check nfl_schedule_period_transition.js
+          node --check test_nfl_schedule_period_transition.js
+          node --test test_nfl_schedule_period_transition.js
+
+      - name: Test shared Sleeper NFL schedule collection
+        run: |
+          python3 -m py_compile collect_nfl_sleeper_schedule.py
+          python3 -m py_compile test_collect_nfl_sleeper_schedule.py
+          python3 -m unittest -v test_collect_nfl_sleeper_schedule
+
+      - name: Test shared Sleeper NFL schedule reader
+        run: |
+          python3 -m py_compile nfl_sleeper_schedule_reader.py
+          python3 -m py_compile test_nfl_sleeper_schedule_reader.py
+          python3 -m unittest -v test_nfl_sleeper_schedule_reader
+
+      - name: Test persistent Sleeper NFL schedule assets
+        run: |
+          python3 -m py_compile persist_nfl_sleeper_schedule.py
+          python3 -m py_compile test_persist_nfl_sleeper_schedule.py
+          python3 -m unittest -v test_persist_nfl_sleeper_schedule
+
+      - name: Test Sleeper NFL schedule asset recovery
+        run: |
+          python3 -m py_compile retrieve_nfl_sleeper_schedule_assets.py
+          python3 -m py_compile test_retrieve_nfl_sleeper_schedule_assets.py
+          python3 -m unittest -v test_retrieve_nfl_sleeper_schedule_assets
