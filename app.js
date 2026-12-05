@@ -2671,7 +2671,138 @@ function lineupSlots(item) {
 // ----------------------------------
 // LINEUP OPTIMIZER
 // ----------------------------------
+function buildBenchInjuryMonitoring(
+  item,
+  suggestions = [],
+  snapshot = null
+) {
+  if (
+    !item?.myRoster ||
+    !playerDatabase ||
+    isBestBall(item.league)
+  ) return [];
 
+  const roster = item.myRoster;
+
+  const starters = new Set(
+    (roster.starters || []).map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const recommended = new Set(
+    suggestions
+      .map(suggestion => suggestion.incomingPlayerId)
+      .filter(Boolean)
+      .map(String)
+  );
+
+  const period = getStagingReportingPeriod();
+
+  const adapter =
+    globalThis.NFLStagingPracticeAdapter;
+
+  const practiceAvailable = Boolean(
+    NFL_STAGING_PREVIEW &&
+    snapshot &&
+    period &&
+    stagingSnapshotMatchesCurrentPeriod(snapshot) &&
+    typeof adapter?.buildStagingPracticeCard ===
+      "function"
+  );
+
+  const bench = [...new Set(
+    (roster.players || []).map(String)
+  )].filter(id =>
+    id &&
+    id !== "0" &&
+    !starters.has(id) &&
+    !reserve.has(id) &&
+    !taxi.has(id) &&
+    !recommended.has(id)
+  );
+
+  const monitored = [];
+
+  for (const id of bench) {
+    const player = playerInfo(id);
+
+    const designation = String(
+      player.injury || ""
+    ).trim();
+
+    const hasDesignation = ![
+      "",
+      "—",
+      "-",
+      "healthy",
+      "active",
+      "none",
+      "n/a"
+    ].includes(designation.toLowerCase());
+
+    let practice = null;
+
+    if (practiceAvailable) {
+      try {
+        practice = adapter.buildStagingPracticeCard(
+          {
+            player_id:player.id,
+            name:player.name,
+            team:normalizeTeam(player.team)
+          },
+          snapshot,
+          period,
+          new Date()
+        );
+      } catch (error) {
+        console.warn(
+          "Bench practice report unavailable:",
+          player.id,
+          error.message
+        );
+      }
+    }
+
+    const hasPracticeReport = Boolean(
+      practice?.days?.some(day =>
+        day.status === "UNVERIFIED" ||
+        day.status === "CONFLICT"
+      )
+    );
+
+    if (!hasDesignation && !hasPracticeReport) {
+      continue;
+    }
+
+    monitored.push({
+      playerId:id,
+      name:player.name,
+      position:player.position,
+      team:player.team,
+      designation:hasDesignation
+        ? designation
+        : null,
+      injury:practice?.injury || null,
+      injuryStatus:
+        practice?.injury_status || "UNAVAILABLE",
+      practice,
+      hasPracticeReport,
+      practiceAvailable,
+      kickoff:scheduleInfo(
+        player.team,currentSchedule
+      ).date || null
+    });
+  }
+
+  return monitored;
+}
 function buildSuggestions(item) {
   if (
     !currentDataReady ||
