@@ -7982,8 +7982,14 @@ cards.sort((a, b) => {
         row,"div","","suggestion-head"
       );
 
+      const identity = suggestion.type === "questionable"
+        ? append(
+            head,"div","","suggestion-player-identity"
+          )
+        : head;
+
       append(
-        head,"span",
+        identity,"span",
         suggestion.title,
         "suggestion-name"
       );
@@ -8019,14 +8025,14 @@ cards.sort((a, b) => {
         );
 
         append(
-          row,"div",
+          identity,"div",
           `${player.position} · ${player.team} · ` +
             displayPosition(suggestion.lineupSlot),
           "suggestion-meta"
         );
 
         const injuryElement = append(
-          row,"div",
+          identity,"div",
           "Injury not reported",
           "suggestion-injury-description"
         );
@@ -8047,11 +8053,10 @@ cards.sort((a, b) => {
         }
 
         append(
-          row,"div",
+          identity,"div",
           suggestion.meta,
           "suggestion-note"
         );
-
       } else if (
         suggestion.type === "flex" &&
         suggestion.earlierPlayerId &&
