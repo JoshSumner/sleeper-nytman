@@ -5,6 +5,7 @@ on:
     branches:
       - injury-report-testing
       - sunday-gameday-testing
+      - 'feature/**'
       - main
   workflow_dispatch:
 
