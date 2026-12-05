@@ -2005,6 +2005,25 @@ function renderWeeklyFantasyData() {
     summaryState === "attention"
   );
 
+  const accountSummary = $(
+    "accountWeeklyFantasyDataSummary"
+  );
+
+  if (accountSummary) {
+    accountSummary.textContent =
+      summary.textContent;
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-ready",
+      summaryState === "ready"
+    );
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-attention",
+      summaryState === "attention"
+    );
+  }
+
   const scoreLabel = validWeek
     ? `Week ${week}`
     : "the selected week";
