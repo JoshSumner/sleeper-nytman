@@ -100,6 +100,9 @@ async function main() {
   if (!response.ok) throw new Error(`Sleeper HTTP ${response.status}`);
   const roster = await response.json();
   if (!Object.keys(roster).length) throw new Error("Empty Sleeper roster");
+  if (process.env.NFL_DRY_RUN_ROSTER_PATH) {
+    fs.writeFileSync(process.env.NFL_DRY_RUN_ROSTER_PATH, JSON.stringify(roster), { mode: 0o600 });
+  }
   const result = buildStaging(evidence, roster, { season: Number(season), week: Number(week), season_type });
   fs.writeFileSync(output + ".tmp", JSON.stringify(result, null, 2));
   fs.renameSync(output + ".tmp", output);
