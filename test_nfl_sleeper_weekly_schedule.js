@@ -883,3 +883,31 @@ test("does not retain errors between adapter evaluations", () => {
 
   assertValid();
 });
+
+test("publication dry run revalidates raw collection and published schedule", () => {
+  const {evaluateRun} = require("./evaluate_nfl_beta_dry_run.js");
+  const f = fixtures();
+  const collection = assertValid(f);
+  const games = collection.schedule.games.map(g => ({...g,game_id:g.sleeper_game_id}));
+  collection.schedule.games = games;
+  const teams = Object.fromEntries(games.flatMap(g => [g.home_team,g.away_team].map(team => [team,{team,game_id:g.game_id,reports:[]}])));
+  const candidate = {...f.period,generated_at:"2026-10-10T00:00:00Z",staging_only:true,production_verified:0,schedule_source:"Sleeper",games,teams_without_games:collection.schedule.teams_without_games,team_calendars:teams,events:[]};
+  const published = {...candidate,generated_at:"2026-10-09T23:00:00Z"};
+  const bytes = Buffer.from(JSON.stringify(published));
+  const manifest = {schedule:{games,teams}};
+  const roster = {"1":{team:games[0].home_team,position:"WR",full_name:"Example Player"}};
+  const now = Date.parse("2026-10-10T00:01:00Z");
+  const run = (c=collection,m=manifest) => evaluateRun(candidate,bytes,c,roster,m,now);
+  assert.equal(run().decision,"SKIP",JSON.stringify(run()));
+  const team = games[0].home_team;
+  teams[team].reports.push({date:"2026-10-09",practice_report_expected:true});
+  const observation = {...f.period,team,game_id:games[0].game_id,player:"Example Player",position:"WR",practice_date:"2026-10-09",status:"LP"};
+  candidate.events.push({...observation,observations:[observation],production_eligible:false,sleeper_id:"1",candidate_ids:["1"],identity_status:"MATCHED"});
+  assert.equal(run().decision,"DRY_RUN",JSON.stringify(run()));
+  const invalid = structuredClone(collection); invalid.diagnostics.raw_weekly_scores.pop();
+  assert.equal(run(invalid).code,"RAW_SCHEDULE_VALIDATION_FAILED");
+  const wrong = structuredClone(manifest); wrong.schedule.games.pop();
+  assert.equal(run(collection,wrong).code,"COLLECTION_SCHEDULE_MISMATCH");
+  const calendar = structuredClone(manifest); delete calendar.schedule.teams[games[0].home_team];
+  assert.equal(run(collection,calendar).code,"COLLECTION_CALENDAR_MISMATCH");
+});
