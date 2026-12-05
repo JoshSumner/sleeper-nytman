@@ -478,7 +478,134 @@ select:focus-visible,summary:focus-visible{
 }
 summary{cursor:pointer}
 .neutral-details summary{color:var(--muted)}
+/* Lineup Suggestions — Action Summary */
 
+.league-card .league-standing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.league-card .league-record {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.league-action-summary {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.league-action-row {
+  display: grid;
+  grid-template-columns:
+    108px 24px 56px minmax(0,1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.league-action-label {
+  font-weight: 650;
+}
+
+.league-action-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.league-action-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.league-action-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.league-action-description {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.league-action-zero {
+  color: var(--muted);
+  opacity: .65;
+}
+
+.league-action-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 16px;
+  margin-top: 10px;
+  padding-right: 4px;
+}
+
+.league-action-chevron {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .18s ease;
+}
+
+.league-card[open] .league-action-chevron {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 600px) {
+  .league-action-row {
+    grid-template-columns:
+      104px 24px minmax(0,1fr);
+    column-gap: 6px;
+    row-gap: 3px;
+    font-size: 12px;
+  }
+
+  .league-action-description {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+
+  .league-action-description:empty {
+    display: none;
+  }
+
+  .league-action-summary {
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .league-card .league-standing {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .league-action-chevron {
+    transition: none;
+  }
+}
 /* Lineup Suggestions */
 #suggestionsList{display:grid;gap:12px}
 .league-card{
