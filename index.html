@@ -479,7 +479,53 @@ select:focus-visible,summary:focus-visible{
 summary{cursor:pointer}
 .neutral-details summary{color:var(--muted)}
 
-/* Lineup Suggestions — Expanded Player Details */
+/* Lineup Suggestions — Bench Injury Monitoring */
+
+.suggestion-bench-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-bench-heading {
+  display: block;
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.suggestion-bench-content {
+  min-width: 0;
+}
+
+.suggestion-bench-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-bench-content > .suggestion-note {
+  font-size: 11px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .suggestion-bench-section {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .suggestion-bench-heading {
+    font-size: 14px;
+  }
+
+  .suggestion-bench-player .suggestion-name {
+    font-size: 13px;
+  }
+}
+  
+  /* Lineup Suggestions — Expanded Player Details */
 
 .suggestion-injury-description {
   color: var(--orange);
