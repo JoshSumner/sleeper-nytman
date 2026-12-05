@@ -45,7 +45,7 @@ const roster = {
 
 const { NFL_TEAMS } = require("./nfl_sleeper_schedule_validation.js");
 
-function seasonSchedule() {
+function seasonSchedule(gameDateOverrides = {}) {
   const games = [];
   const byes = {
     5: NFL_TEAMS.filter(team => !["BAL","IND","LV","NYJ","DAL","ARI"].includes(team)).slice(0, 12),
@@ -63,14 +63,23 @@ function seasonSchedule() {
     }
     const date = new Date(Date.UTC(2026,8,13+(week-1)*7)).toISOString().slice(0,10);
     for (let i = 0; i < teams.length; i += 2) {
-      games.push({game_id:`2026-${week}-${i}`,week,home:teams[i],away:teams[i+1],date,status:"pre_game"});
+      const gameId = `2026-${week}-${i}`;
+
+      games.push({
+        game_id:gameId,
+        week,
+        home:teams[i],
+        away:teams[i+1],
+        date:gameDateOverrides[gameId] || date,
+        status:"pre_game"
+      });
     }
   }
   return games;
 }
 
-function weeklySchedule(week) {
-  return seasonSchedule().filter(game => game.week === week).map(game => {
+function weeklySchedule(week,gameDateOverrides = {}) {
+  return seasonSchedule(gameDateOverrides).filter(game => game.week === week).map(game => {
     const kickoff = `${game.date}T18:00:00Z`;
     return {
       game_id:game.game_id,provider_id:`provider-${game.game_id}`,
@@ -255,14 +264,21 @@ async function prepare(page, options = {}) {
     }
 
     if (url.hostname === "api.sleeper.app") {
-      if (path === "/schedule/nfl/regular/2026") return json(seasonSchedule());
+      if (path === "/schedule/nfl/regular/2026") {
+        return json(
+          seasonSchedule(options.gameDateOverrides)
+        );
+      }
+
       if (path.startsWith("/scores/nfl/regular/2026/")) {
         const week = Number(path.split("/").pop());
 
         return json(
           typeof options.getWeeklySchedule === "function"
             ? options.getWeeklySchedule(week)
-            : weeklySchedule(week)
+            : weeklySchedule(
+                week,options.gameDateOverrides
+              )
         );
       }
     }
@@ -1533,6 +1549,205 @@ test("expanded questionable suggestions display full names and actual injuries",
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+for (const scenario of [
+  {
+    label:"below minimum",
+    projection:12.4,
+    expected:0
+  },
+  {
+    label:"at minimum",
+    projection:12.5,
+    expected:1
+  }
+]) {
+  test(`points threshold ${scenario.label}`, async ({ page }) => {
+    const diagnostics = await prepare(page,{
+      roster:{
+        ...roster,
+        players:["123","124"],
+        starters:["123"]
+      },
+      players:{
+        "123":{
+          ...player,
+          full_name:"Starting Receiver",
+          injury_status:null
+        },
+        "124":{
+          ...player,
+          player_id:"124",
+          full_name:"Replacement Receiver",
+          injury_status:null
+        }
+      },
+      projections:{
+        "123":10,
+        "124":scenario.projection
+      }
+    });
+
+    await loadRecommendationDashboard(page);
+
+    const recommendations = await page.evaluate(() =>
+      selectedLeagues().flatMap(item =>
+        buildSuggestions(item).filter(
+          suggestion => suggestion.type === "points"
+        )
+      )
+    );
+
+    expect(recommendations).toHaveLength(
+      scenario.expected
+    );
+
+    if (scenario.expected === 1) {
+      expect(
+        recommendations[0].projectedGain
+      ).toBeCloseTo(2.5,5);
+
+      expect(
+        recommendations[0].outgoingPlayerId
+      ).toBe("123");
+
+      expect(
+        recommendations[0].incomingPlayerId
+      ).toBe("124");
+    }
+
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+for (const scenario of [
+  {
+    label:"Thursday",
+    date:"2026-12-03",
+    description:"THU – Higgins"
+  },
+  {
+    label:"Saturday",
+    date:"2026-12-05",
+    description:""
+  }
+]) {
+  test(`flex recommendations preserve lineup flexibility for ${scenario.label} starters`, async ({ page }) => {
+    const laterGame = seasonSchedule().find(
+      game =>
+        game.week === 13 &&
+        game.home !== "PHI" &&
+        game.away !== "PHI" &&
+        game.home !== "DAL" &&
+        game.away !== "DAL"
+    );
+
+    expect(laterGame).toBeDefined();
+
+    const diagnostics = await prepare(page,{
+      league:{
+        ...league,
+        roster_positions:["WR","FLEX","BN"]
+      },
+      roster:{
+        ...roster,
+        players:["123","124"],
+        starters:["124","123"]
+      },
+      players:{
+        "123":{
+          ...player,
+          full_name:"Tee Higgins",
+          first_name:"Tee",
+          last_name:"Higgins",
+          injury_status:null
+        },
+        "124":{
+          ...player,
+          player_id:"124",
+          full_name:"Chris Godwin",
+          first_name:"Chris",
+          last_name:"Godwin",
+          team:laterGame.home,
+          injury_status:null
+        }
+      },
+      projections:{
+        "123":15,
+        "124":15
+      },
+      gameDateOverrides:{
+        "2026-13-0":scenario.date
+      }
+    });
+
+    await loadRecommendationDashboard(page);
+
+    const section = page.locator(
+      "#suggestionsSection"
+    );
+
+    if (await section.getAttribute("open") === null) {
+      await section.locator(":scope > summary").click();
+    }
+
+    const card = page.locator(
+      "#suggestionsList .league-card"
+    ).filter({
+      hasText:"Browser Test League"
+    }).first();
+
+    await expect(card).toBeVisible();
+
+    if (await card.getAttribute("open") === null) {
+      await card.locator(":scope > summary").click();
+    }
+
+    const flex = card.locator(
+      '.league-action-row[data-suggestion-type="flex"]'
+    );
+
+    await expect(
+      flex.locator(".league-action-count")
+    ).toHaveText("1");
+
+    await expect(
+      flex.locator(".league-action-description")
+    ).toHaveText(scenario.description);
+
+    const moves = card.locator(
+      ".suggestion-move-line"
+    );
+
+    await expect(moves).toHaveCount(2);
+
+    await expect(moves.nth(0))
+      .toContainText("Tee Higgins");
+
+    await expect(
+      moves.nth(0).locator(
+        ".suggestion-move-assignment"
+      )
+    ).toHaveText("FLEX → WR");
+
+    await expect(moves.nth(1))
+      .toContainText("Chris Godwin");
+
+    await expect(
+      moves.nth(1).locator(
+        ".suggestion-move-assignment"
+      )
+    ).toHaveText("WR → FLEX");
+
+    await expect(
+      card.locator(".suggestion-points-comparison")
+    ).toHaveCount(0);
+
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
 test("points recommendations display full player names and projected gains", async ({ page }) => {
   const diagnostics = await prepare(page,{
     roster:{
