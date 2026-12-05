@@ -1431,7 +1431,74 @@ for (const width of [1440,390,320]) {
     expect(diagnostics.errors).toEqual([]);
   });
 }
+test("expanded questionable suggestions display full names and actual injuries", async ({ page }) => {
+  const diagnostics = await prepare(page);
 
+  await loadDashboard(
+    page, base + "/?injuryPreview=1"
+  );
+
+  const section = page.locator(
+    "#suggestionsSection"
+  );
+
+  if (await section.getAttribute("open") === null) {
+    await section.locator(":scope > summary").click();
+  }
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  ).filter({
+    hasText:"Browser Test League"
+  }).first();
+
+  await expect(card).toBeVisible();
+
+  if (await card.getAttribute("open") === null) {
+    await card.locator(":scope > summary").click();
+  }
+
+  const recommendation = card.locator(
+    ".suggestion-body > .suggestion"
+  ).filter({
+    has:page.locator(".tag").getByText(
+      "QUESTIONABLE",
+      {exact:true}
+    )
+  });
+
+  await expect(recommendation).toHaveCount(1);
+
+  await expect(
+    recommendation.locator(".suggestion-name")
+  ).toContainText("Example Player");
+
+  await expect(
+    recommendation.locator(
+      ".suggestion-injury-description"
+    )
+  ).toHaveText("Ankle");
+
+  await expect(
+    recommendation.locator(
+      ".suggestion-practice-value.practice-lp"
+    )
+  ).toHaveText("LP");
+
+  await expect(
+    recommendation.getByText(
+      "QUESTIONABLE",
+      {exact:true}
+    )
+  ).toHaveCount(1);
+
+  await expect(
+    recommendation.locator(".suggestion-meta")
+  ).not.toContainText(/questionable/i);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 test("questionable lineup suggestions display schedule-aware practice indicators", async ({ page }) => {
   const diagnostics = await prepare(page);
 
