@@ -9731,7 +9731,7 @@ function renderExposureProfile(host, player) {
         const url = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
     getExposureHeadshot(url).then(src => {
       if (image.isConnected) image.src = src;
-    });.src = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
+    });
   }
 
   const identity = append(profile, "div", "", "exposure-profile-identity");
