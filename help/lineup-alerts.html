@@ -121,7 +121,8 @@
 
         <p>
           Confirmed bye week, Out (O),
-          Injured Reserve (IR) or Doubtful (D).
+          Injured Reserve (IR), Doubtful (D)
+          or an explicitly empty starting slot.
         </p>
 
         <strong>
@@ -136,12 +137,17 @@
 
       <div class="help-slot">
         <div class="help-example-player help-yellow">
-          🟠 Questionable · Upcoming
+          🟠 Questionable · Review
         </div>
 
         <p>
           A current starter is Questionable
-          and their game has not locked.
+          or has an explicit zero-point projection
+          for an upcoming game.
+
+          A zero projection is a reason to review
+          the player, not confirmation that the
+          player is injured or unavailable.
         </p>
 
         <strong>
@@ -407,10 +413,16 @@
     <h3>Expandable alert categories</h3>
 
     <p>
-      Expand Questionable, Locked / Completed
-      or Unverified to review their details.
-      Questionable starts collapsed when
-      a new league load begins.
+      Select the arrow beside an alert category
+      to expand or collapse its details.
+
+      Potential Action Needed and
+      Questionable / Review allow you to scan
+      the alert totals before reviewing
+      individual concerns.
+
+      Expand Locked / Completed or Unverified
+      when additional information is needed.
     </p>
 
     <h3>League filters</h3>
