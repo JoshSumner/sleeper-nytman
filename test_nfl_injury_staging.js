@@ -7,6 +7,33 @@ const event = { player: "Example Player", team: "PHI", game_id: "1",
   game_id: "1", practice_date: "2026-12-02", position: "RB" }] };
 const player = { full_name: "Example Player", team: "PHI", position: "RB" };
 const build = roster => buildStaging({ events: [event] }, roster, period);
+test("excludes clearly irrelevant practice positions", () => {
+  for (const position of ["T", "G", "C", "DE", "DT", "LB", "CB", "S", "P", "LS"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = position;
+    const result = buildStaging({ events: [input] }, {}, period);
+    assert.equal(result.events.length, 0);
+    assert.deepEqual(result.identity_counts, { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 });
+  }
+});
+
+test("retains fantasy positions even when unmatched", () => {
+  for (const position of ["QB", "RB", "WR", "TE", "K", "FB"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = position;
+    assert.equal(buildStaging({ events: [input] }, {}, period).events.length, 1);
+  }
+});
+
+test("retains unknown or conflicting position evidence", () => {
+  for (const position of ["RB", "", "UNKNOWN"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = "LB";
+    input.observations.push({ ...input.observations[0], position });
+    assert.equal(buildStaging({ events: [input] }, {}, period).events.length, 1);
+  }
+});
+
 test("unique match remains staging only", () => {
   const result = build({ a: player });
   assert.equal(result.events[0].sleeper_id, "a");
