@@ -4,6 +4,7 @@ from nfl_page_evidence import (
     table_rows,
     extract_source_metadata,
     assess_article_source_period,
+    assess_table_source_period,
     annotate,
 )
 from nfl_positive_verification import source_capture_id
@@ -358,6 +359,229 @@ class TestPageEvidence(unittest.TestCase):
             )
 
             self.assertIsNone(result)
+
+    def table_period_fixture(self, html=None):
+        import hashlib
+
+        if html is None:
+            html = self.html + self.html.replace(
+                'Philadelphia Eagles',
+                'Arizona Cardinals'
+            ).split('</select>', 1)[1]
+
+        entry = dict(
+            self.entry,
+            sha256=hashlib.sha256(
+                html.encode('utf-8')
+            ).hexdigest(),
+            captured_at='2026-12-02T20:00:00Z'
+        )
+
+        schedule = dict(self.schedule, season=2026)
+
+        return html, entry, schedule
+
+    def test_table_period_positive_gates(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        for gate in (
+            'SOURCE_PROVENANCE',
+            'CAPTURE_INTEGRITY',
+            'REPORTING_WEEK',
+            'MATCHUP'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'PASS'
+            )
+
+        for gate in (
+            'PRACTICE_DATE',
+            'PUBLICATION_TIMING',
+            'SEASON_CONTEXT',
+            'CONFLICT_RESOLUTION'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'MISSING'
+            )
+
+        self.assertEqual(
+            result['status'], 'UNVERIFIED_PERIOD'
+        )
+
+        self.assertNotIn('production_eligible', result)
+
+    def test_table_period_general_injury_report(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        entry['source_type'] = 'GENERAL_INJURY_PAGE'
+        entry['final_url'] = (
+            'https://www.philadelphiaeagles.com'
+            '/team/injury-report/'
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['SOURCE_PROVENANCE'],
+            'PASS'
+        )
+
+        self.assertEqual(
+            result['gate_results']['REPORTING_WEEK'],
+            'PASS'
+        )
+
+    def test_table_period_wrong_selected_week(self):
+        html, _, _ = self.table_period_fixture()
+
+        html, entry, schedule = self.table_period_fixture(
+            html.replace('REG-13', 'REG-12')
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['REPORTING_WEEK'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_wrong_url_week(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        entry['final_url'] = entry['final_url'].replace(
+            'REG-13', 'REG-12'
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['REPORTING_WEEK'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_unapproved_host(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        entry['final_url'] = (
+            'https://example.com/team/injury-report/week/REG-13'
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['SOURCE_PROVENANCE'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_capture_integrity_conflict(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        entry['sha256'] = 'a' * 64
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['CAPTURE_INTEGRITY'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_wrong_scheduled_game(self):
+        html, entry, schedule = self.table_period_fixture()
+
+        entry['game_id'] = '999'
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['MATCHUP'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_wrong_reported_team(self):
+        html, _, _ = self.table_period_fixture()
+
+        html, entry, schedule = self.table_period_fixture(
+            html.replace(
+                'Arizona Cardinals',
+                'Dallas Cowboys'
+            )
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['MATCHUP'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_table_period_single_team_remains_incomplete(self):
+        html, entry, schedule = self.table_period_fixture(
+            self.html
+        )
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['MATCHUP'],
+            'MISSING'
+        )
+
+        self.assertEqual(
+            result['status'], 'UNVERIFIED_PERIOD'
+        )
+
+    def test_table_period_does_not_assess_news_articles(self):
+        html, entry, schedule = self.article_period_fixture()
+
+        result = assess_table_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertIsNone(result)
 
     def test_offensive_line(self):
         self.assertTrue(position_compatible(['OL','C/G','OT']))
