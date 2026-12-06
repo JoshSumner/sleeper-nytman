@@ -3833,6 +3833,23 @@ function syncMondayMiraclesAvailability() {
   return available;
 }
 
+function hasMondayNFLGames(schedule) {
+  if (!(schedule instanceof Map)) return false;
+
+  return [...schedule.values()].some(game => {
+    const date = new Date(game.date);
+
+    return (
+      game.date != null &&
+      Number.isFinite(date.getTime()) &&
+      new Intl.DateTimeFormat("en-US", {
+        timeZone:"America/Chicago",
+        weekday:"long"
+      }).format(date) === "Monday"
+    );
+  });
+}
+
 async function loadMondayNightMiracles(force = false) {
   if (!syncMondayMiraclesAvailability()) return;
 
@@ -3851,6 +3868,11 @@ async function loadMondayNightMiracles(force = false) {
   }
 
 
+
+  if (!hasMondayNFLGames(currentSchedule)) {
+    renderMondayNightMiracles();
+    return;
+  }
 
   const M = globalThis.MondayNightMiracles;
 
@@ -4719,6 +4741,28 @@ function renderMondayNightMiracles() {
 
     status.textContent =
       "Load your Sleeper leagues to continue.";
+
+    return;
+  }
+
+  if (
+    currentDataReady &&
+    hasVerifiedNFLSchedule(
+      currentNFLWeek,
+      currentSchedule
+    ) &&
+    !hasMondayNFLGames(currentSchedule)
+  ) {
+    summary.textContent =
+      "No Monday NFL games this week.";
+
+    status.textContent =
+      "Monday Night Miracles has no games to analyze this week.";
+
+    $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesNeedle")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
 
     return;
   }
