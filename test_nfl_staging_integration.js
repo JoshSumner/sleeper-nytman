@@ -77,6 +77,50 @@ function schedule() {
   };
 }
 
+test("writes collection and preservation summaries without live data", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { execFileSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nfl-summary-"));
+  try {
+    const file = name => path.join(dir, name);
+    const write = (name, value) => fs.writeFileSync(file(name), JSON.stringify(value));
+    const relevant = makeEvent();
+    relevant.observations[0].position = "RB";
+    const excluded = makeEvent("2026-12-01");
+    excluded.observations[0].position = "LB";
+    write("evidence.json", { events: [relevant, excluded] });
+    write("previous.json", snapshot([relevant, excluded]));
+    write("manifest.json", { schedule: schedule() });
+    fs.writeFileSync(file("mock-fetch.cjs"), `global.fetch = async () => ({
+      ok: true, json: async () => ({ "123": {
+        full_name: "Example Player", team: "PHI", position: "RB"
+      } })
+    });`);
+    const env = { ...process.env, GITHUB_STEP_SUMMARY: file("summary.md") };
+    delete env.NFL_DRY_RUN_ROSTER_PATH;
+    const run = (script, args, extra = []) => execFileSync(process.execPath,
+      [...extra, path.join(__dirname, script), ...args], { env });
+    const output = file("nfl_injuries_staging.json");
+    run("build_nfl_injury_staging.js", [file("evidence.json"), output,
+      "2026", "13", "REG"], ["--require", file("mock-fetch.cjs")]);
+    fs.renameSync(output, file("current.json"));
+    run("persist_nfl_injury_staging.js", [file("current.json"),
+      file("manifest.json"), file("previous.json"), output]);
+    const summary = fs.readFileSync(file("summary.md"), "utf8");
+    assert.ok(summary.includes("## NFL Practice Report — Collection Diagnostics"));
+    assert.ok(summary.includes("| Excluded events | 1 |"));
+    assert.ok(summary.includes("| Matching rate | 100.00% |"));
+    assert.ok(summary.includes("## NFL Practice Report — Historical Preservation and Storage"));
+    assert.ok(summary.includes("| Historical excluded events removed | 1 |"));
+    assert.ok(summary.includes("| Final matching rate | 100.00% |"));
+    assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).events.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("reports historical exclusions and actual size changes separately", () => {
   const excluded = makeEvent();
   excluded.observations[0].position = "LB";
