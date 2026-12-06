@@ -164,6 +164,113 @@ test("preserves exact match priority", () => {
   );
 });
 
+test("matches verified player nickname by Sleeper ID", () => {
+  const result = matchInjuryPlayer({
+    id: "8122",
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "ARI",
+    players: [{
+      player: "Bam Knight",
+      position: "RB"
+    }]
+  }]);
+
+  assert.equal(result?.player?.player, "Bam Knight");
+});
+
+test("rejects nickname for incorrect Sleeper ID", () => {
+  const result = matchInjuryPlayer({
+    id: "999999",
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "ARI",
+    players: [{
+      player: "Bam Knight",
+      position: "RB"
+    }]
+  }]);
+
+  assert.equal(result, null);
+});
+
+test("rejects nickname without Sleeper ID", () => {
+  const result = matchInjuryPlayer({
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "ARI",
+    players: [{
+      player: "Bam Knight",
+      position: "RB"
+    }]
+  }]);
+
+  assert.equal(result, null);
+});
+
+test("rejects nickname on wrong NFL team", () => {
+  const result = matchInjuryPlayer({
+    id: "8122",
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "BUF",
+    players: [{
+      player: "Bam Knight",
+      position: "RB"
+    }]
+  }]);
+
+  assert.equal(result, null);
+});
+
+test("rejects nickname on wrong position", () => {
+  const result = matchInjuryPlayer({
+    id: "8122",
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "ARI",
+    players: [{
+      player: "Bam Knight",
+      position: "WR"
+    }]
+  }]);
+
+  assert.equal(result, null);
+});
+
+test("rejects ambiguous nickname matches", () => {
+  const result = matchInjuryPlayer({
+    id: "8122",
+    name: "Zonovan Knight",
+    team: "ARI",
+    position: "RB"
+  }, [{
+    team: "ARI",
+    players: [
+      {
+        player: "Bam Knight",
+        position: "RB"
+      },
+      {
+        player: "Bam Knight",
+        position: "RB"
+      }
+    ]
+  }]);
+
+  assert.equal(result, null);
+});
+
 test("rejects normalized match on wrong position", () => {
   const result = matchInjuryPlayer({
     name: "James Cook III",
