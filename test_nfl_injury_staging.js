@@ -168,6 +168,36 @@ function datedFixture() {
     dated_comparisons: [comparison] };
 }
 
+test("protects conflicting dated position evidence before filtering", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  const diagnostics = {};
+  const result = buildStaging(input, { a: player }, period, diagnostics);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].dated_evidence.observations[0].position, "RB");
+  assert.equal(result.events[0].identity_status, "UNMATCHED");
+  assert.equal(diagnostics.excluded_events, 0);
+});
+
+test("excludes events when all attached position evidence is irrelevant", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  input.dated_associations[0].candidate.position = "LB";
+  const diagnostics = {};
+  assert.equal(buildStaging(input, {}, period, diagnostics).events.length, 0);
+  assert.equal(diagnostics.excluded_by_position.LB, 1);
+});
+
+test("unassociated dated evidence cannot prevent exclusion", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  input.dated_associations[0].association_status = "AMBIGUOUS";
+  assert.equal(buildStaging(input, {}, period).events.length, 0);
+});
+
 test("dated evidence attaches without changing primary event", () => {
   const input = datedFixture();
   const original = structuredClone(input);
