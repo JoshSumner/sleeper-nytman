@@ -526,6 +526,33 @@ test("normalizes upcoming games as scheduled", () => {
   );
 });
 
+test("accepts created metadata for consistent pregame states", () => {
+  const f = fixtures();
+  for (const game of f.weekly) {
+    game.metadata.status = "created";
+    game.metadata.has1st_quarter_started = true;
+  }
+  const result = assertValid(f);
+  assert.ok(result.schedule.games.every(
+    game => game.game_state === "SCHEDULED"
+  ));
+});
+
+test("rejects created metadata with contradictory game flags", () => {
+  for (const field of ["canceled", "has_started", "is_in_progress", "is_over"]) {
+    const f = fixtures();
+    f.weekly[0].metadata.status = "created";
+    f.weekly[0].metadata[field] = true;
+    assertInvalid(f, "UNVERIFIED_WEEKLY_GAME_STATE");
+  }
+});
+
+test("rejects unknown pregame metadata status", () => {
+  const f = fixtures();
+  f.weekly[0].metadata.status = "unknown";
+  assertInvalid(f, "UNVERIFIED_WEEKLY_GAME_STATE");
+});
+
 test("normalizes completed games as final", () => {
   const f = fixtures();
 
