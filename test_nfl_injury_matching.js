@@ -68,3 +68,114 @@ test("normalizes punctuation", () => {
     normalizeName("D’Andre Swift")
   );
 });
+
+test("matches generational suffix variations", () => {
+  const examples = [
+    ["James Cook III", "James Cook"],
+    ["Michael Pittman Jr.", "Michael Pittman"],
+    ["Deebo Samuel Sr.", "Deebo Samuel"],
+    ["Travis Etienne Jr.", "Travis Etienne"],
+    ["KC Concepcion Jr.", "KC Concepcion"],
+    ["Example Player II", "Example Player"],
+    ["Example Player IV", "Example Player"],
+    ["Example Player V", "Example Player"]
+  ];
+
+  for (const [sleeperName, reportName] of examples) {
+    const result = matchInjuryPlayer({
+      name: sleeperName,
+      team: "BUF",
+      position: "RB"
+    }, [{
+      team: "BUF",
+      players: [{
+        player: reportName,
+        position: "RB"
+      }]
+    }]);
+
+    assert.equal(result?.player?.player, reportName);
+  }
+});
+
+test("matches separated initials", () => {
+  const result = matchInjuryPlayer({
+    name: "KC Concepcion Jr.",
+    team: "CLE",
+    position: "WR"
+  }, [{
+    team: "CLE",
+    players: [{
+      player: "K. C. Concepcion",
+      position: "WR"
+    }]
+  }]);
+
+  assert.equal(
+    result?.player?.player,
+    "K. C. Concepcion"
+  );
+});
+
+test("rejects ambiguous normalized identities", () => {
+  const result = matchInjuryPlayer({
+    name: "Example Player",
+    team: "BUF",
+    position: "RB"
+  }, [{
+    team: "BUF",
+    players: [
+      {
+        player: "Example Player Jr.",
+        position: "RB"
+      },
+      {
+        player: "Example Player III",
+        position: "RB"
+      }
+    ]
+  }]);
+
+  assert.equal(result, null);
+});
+
+test("preserves exact match priority", () => {
+  const result = matchInjuryPlayer({
+    name: "Example Player Jr.",
+    team: "BUF",
+    position: "RB"
+  }, [{
+    team: "BUF",
+    players: [
+      {
+        player: "Example Player Jr.",
+        position: "RB"
+      },
+      {
+        player: "Example Player III",
+        position: "RB"
+      }
+    ]
+  }]);
+
+  assert.equal(
+    result?.player?.player,
+    "Example Player Jr."
+  );
+});
+
+test("rejects normalized match on wrong position", () => {
+  const result = matchInjuryPlayer({
+    name: "James Cook III",
+    team: "BUF",
+    position: "WR"
+  }, [{
+    team: "BUF",
+    players: [{
+      player: "James Cook",
+      position: "RB"
+    }]
+  }]);
+
+  assert.equal(result, null);
+});
