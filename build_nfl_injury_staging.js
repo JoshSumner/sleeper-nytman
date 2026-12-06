@@ -295,7 +295,7 @@ async function main() {
       lines.join("\n") + "\n"
     );
   }
-  fs.writeFileSync(output + ".tmp", JSON.stringify(result, null, 2));
+  fs.writeFileSync(output + ".tmp", JSON.stringify(result));
   fs.renameSync(output + ".tmp", output);
   console.log(JSON.stringify(result.identity_counts));
 }
