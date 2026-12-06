@@ -1292,7 +1292,21 @@ test("classifies all practice participation transitions", () => {
 
 test("uses full reported history for direction and summary", () => {
   const trend = buildTrendCard([
-    "DNP", "LP", "LP"test("classifies weekly participation patterns", () => {
+    "DNP", "LP", "LP"
+  ]).participation_trend;
+
+  assert.equal(trend.direction, "UP");
+  assert.equal(trend.label, "Improved and maintained");
+  assert.equal(trend.reported_day_count, 3);
+
+  assert.equal(
+    trend.summary,
+    "Reports indicate no participation on Wednesday, " +
+      "followed by limited participation on Thursday and Friday."
+  );
+});
+
+test("classifies weekly participation patterns", () => {
   const patterns = [
     [["DNP", "LP", "LP"], "UP", "Improved and maintained", "positive"],
     [["DNP", "LP", "FP"], "UP", "Strong improvement", "positive-strong"],
@@ -1314,20 +1328,6 @@ test("uses full reported history for direction and summary", () => {
     assert.equal(trend.tone, tone);
     assert.equal(trend.informational_only, true);
   }
-});
-
-test("does not interpret missing practice reports as DNP", () => {
-  ]).participation_trend;
-
-  assert.equal(trend.direction, "UP");
-  assert.equal(trend.label, "Improved and maintained");
-  assert.equal(trend.reported_day_count, 3);
-
-  assert.equal(
-    trend.summary,
-    "Reports indicate no participation on Wednesday, " +
-      "followed by limited participation on Thursday and Friday."
-  );
 });
 
 test("does not interpret missing practice reports as DNP", () => {
