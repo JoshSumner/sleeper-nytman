@@ -2,7 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-  mergeStagingSnapshots
+  mergeStagingSnapshots,
+  resolveSourceReferences
 } = require("./nfl_staging_preservation.js");
 
 function event(
@@ -47,6 +48,146 @@ function snapshot(
     events
   };
 }
+
+function sourceReferenceFixture(character = "a") {
+  const captureId = character.repeat(64);
+  const sourceUrl =
+    "https://www.philadelphiaeagles.com/team/injury-report/";
+
+  const input = event();
+
+  input.observations[0].source_url = sourceUrl;
+  input.observations[0].source_ref = 1;
+
+  const result = snapshot([input]);
+
+  result.source_metadata = [{
+    source_capture_id: captureId,
+    url: sourceUrl,
+    game_id: input.game_id,
+    captured_at: "2026-12-03T01:00:00Z"
+  }];
+
+  return result;
+}
+
+test("resolves overlapping references using each snapshot registry", () => {
+  const previous = sourceReferenceFixture("a");
+  const current = sourceReferenceFixture("b");
+
+  const resolvedPrevious = resolveSourceReferences(previous);
+  const resolvedCurrent = resolveSourceReferences(current);
+
+  assert.equal(
+    resolvedPrevious.events[0].observations[0].source_capture_id,
+    "a".repeat(64)
+  );
+
+  assert.equal(
+    resolvedCurrent.events[0].observations[0].source_capture_id,
+    "b".repeat(64)
+  );
+});
+
+test("resolves both primary and prior source references", () => {
+  const input = sourceReferenceFixture();
+
+  input.events[0].prior_observations = [
+    structuredClone(input.events[0].observations[0])
+  ];
+
+  const result = resolveSourceReferences(input);
+
+  for (const observation of [
+    ...result.events[0].observations,
+    ...result.events[0].prior_observations
+  ]) {
+    assert.equal(
+      observation.source_capture_id,
+      "a".repeat(64)
+    );
+
+    assert.equal(
+      Object.hasOwn(observation, "source_ref"),
+      false
+    );
+  }
+});
+
+test("preserves source metadata and does not mutate the original snapshot", () => {
+  const input = sourceReferenceFixture();
+  const original = structuredClone(input);
+
+  const result = resolveSourceReferences(input);
+
+  assert.deepEqual(input, original);
+  assert.deepEqual(
+    result.source_metadata,
+    original.source_metadata
+  );
+
+  assert.deepEqual(
+    resolveSourceReferences(result),
+    result
+  );
+});
+
+test("rejects invalid or missing source references", () => {
+  for (const reference of [0, -1, 2, 1.5, "1", null]) {
+    const input = sourceReferenceFixture();
+
+    input.events[0].observations[0].source_ref = reference;
+
+    assert.throws(
+      () => resolveSourceReferences(input),
+      /Invalid practice report source reference/
+    );
+  }
+
+  const input = sourceReferenceFixture();
+  delete input.source_metadata;
+
+  assert.throws(
+    () => resolveSourceReferences(input),
+    /Invalid practice report source reference/
+  );
+});
+
+test("rejects contradictory source metadata associations", () => {
+  for (const changes of [
+    { game_id: "999" },
+    { url: "https://example.com/report" },
+    { source_capture_id: "invalid" }
+  ]) {
+    const input = sourceReferenceFixture();
+
+    Object.assign(input.source_metadata[0], changes);
+
+    assert.throws(
+      () => resolveSourceReferences(input),
+      /Invalid practice report source reference/
+    );
+  }
+
+  const input = sourceReferenceFixture();
+
+  input.events[0].observations[0].source_capture_id =
+    "b".repeat(64);
+
+  assert.throws(
+    () => resolveSourceReferences(input),
+    /Invalid practice report source reference/
+  );
+});
+
+test("preserves legacy snapshots without source metadata", () => {
+  const input = snapshot([event()]);
+
+  assert.deepEqual(
+    resolveSourceReferences(input),
+    input
+  );
+});
 
 test("removes excluded historical events without losing relevant history", () => {
   const excluded = event();
