@@ -109,6 +109,172 @@
       injury_date: latestDate
     };
   }
+  function buildParticipationTrend(days, calendarStatus, now) {
+    function uncertain(summary) {
+      return {
+        direction: "UNCERTAIN",
+        strength: "NONE",
+        label: "Trend uncertain",
+        tone: "neutral",
+        icon: "info",
+        summary,
+        informational_only: true
+      };
+    }
+
+    if (calendarStatus === "BYE") {
+      return uncertain(
+        "Bye week — no practice reports expected."
+      );
+    }
+
+    if (
+      calendarStatus !== "EXPECTED" ||
+      !Array.isArray(days) ||
+      !Number.isFinite(new Date(now).getTime())
+    ) {
+      return uncertain(
+        "Practice reporting schedule is unavailable."
+      );
+    }
+
+    const eligible = days.filter(day =>
+      typeof day.date === "string" &&
+      Number.isFinite(Date.parse(day.date + "T00:00:00Z")) &&
+      Date.parse(day.date + "T00:00:00Z") <=
+        new Date(now).getTime()
+    ).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+
+    if (eligible.some(day => day.status === "CONFLICT")) {
+      return uncertain(
+        "Conflicting practice reports prevent a reliable trend assessment."
+      );
+    }
+
+    const reported = eligible.filter(day =>
+      day.status === "UNVERIFIED" &&
+      Object.hasOwn(ranks, day.candidate_status)
+    );
+
+    if (
+      new Set(reported.map(day => day.date)).size !==
+      reported.length
+    ) {
+      return uncertain(
+        "Multiple reports for the same practice date require review."
+      );
+    }
+
+    if (reported.length < 2) {
+      return uncertain(
+        reported.length === 1
+          ? "One practice day reported. Additional reports are needed to establish a trend."
+          : "Not enough practice reports are available to establish a trend."
+      );
+    }
+
+    if (reported.some(day => day.estimated !== false)) {
+      return uncertain(
+        "Estimated or uncertain practice participation prevents a direct comparison of actual practice activity."
+      );
+    }
+
+    const previous = reported.at(-2);
+    const latest = reported.at(-1);
+
+    const change =
+      ranks[latest.candidate_status] -
+      ranks[previous.candidate_status];
+
+    let direction = "STABLE";
+    let strength = "NONE";
+    let label = "Stable participation";
+    let tone = "neutral";
+    let icon = "minus";
+
+    if (change > 0) {
+      direction = "UP";
+      strength = latest.candidate_status === "FP"
+        ? "STRONG"
+        : "MODERATE";
+
+      label = strength === "STRONG"
+        ? "Strong improvement"
+        : "Improving participation";
+
+      tone = strength === "STRONG"
+        ? "positive-strong"
+        : "positive";
+
+      icon = "trending-up";
+
+    } else if (change < 0) {
+      direction = "DOWN";
+      strength = change === -2
+        ? "STRONG"
+        : "MODERATE";
+
+      label = strength === "STRONG"
+        ? "Significant decline"
+        : "Declining participation";
+
+      tone = latest.candidate_status === "DNP"
+        ? "negative"
+        : "caution";
+
+      icon = "trending-down";
+    }
+
+    const descriptions = {
+      DNP: "did not participate",
+      LP: "participated on a limited basis",
+      FP: "participated fully"
+    };
+
+    const progression = reported.map(day => {
+      const weekday = new Date(
+        day.date + "T12:00:00Z"
+      ).toLocaleDateString("en-US", {
+        weekday: "long",
+        timeZone: "UTC"
+      });
+
+      return `${weekday}: ${descriptions[day.candidate_status]}`;
+    });
+
+    let summary =
+      "Reported practice activity — " +
+      progression.join("; ") + ".";
+
+    const missing = eligible.some(day =>
+      day.date >= reported[0].date &&
+      day.date <= latest.date &&
+      !reported.some(item => item.date === day.date)
+    );
+
+    if (missing) {
+      summary +=
+        " Some scheduled practice reports are unavailable.";
+    }
+
+    return {
+      direction,
+      strength,
+      label,
+      tone,
+      icon,
+      summary,
+      previous_date: previous.date,
+      latest_date: latest.date,
+      previous_status: previous.candidate_status,
+      latest_status: latest.candidate_status,
+      reported_day_count: reported.length,
+      informational_only: true
+    };
+  }
+
   function summarizePracticeReports(days, calendarStatus) {
     if (calendarStatus === "BYE") {
       return "Bye week — no practice reports expected";
@@ -216,6 +382,13 @@
             ? "BYE"
             : "NR",
         trend: "Insufficient data",
+        participation_trend: buildParticipationTrend(
+          [],
+          snapshot.teams_without_games?.includes(team)
+            ? "BYE"
+            : "NR",
+          now
+        ),
         report_summary: summarizePracticeReports(
           [],
           snapshot.teams_without_games?.includes(team)
@@ -328,6 +501,11 @@
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",
+      participation_trend: buildParticipationTrend(
+        days,
+        calendar.calendar_status,
+        now
+      ),
       report_summary: summarizePracticeReports(
         days,
         calendar.calendar_status
