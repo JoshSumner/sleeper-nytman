@@ -634,6 +634,8 @@ function makePprChart(host, player) {
   });
 }
 
+let pprChartPatternSequence = 0;
+
 function drawPprChart(host, actual, projected) {
   host.replaceChildren();
 
@@ -659,11 +661,11 @@ function drawPprChart(host, actual, projected) {
   }
 
   const W = 360;
-  const H = 174;
+  const H = 210;
   const L = 27;
   const R = 9;
-  const T = 18;
-  const B = 27;
+  const T = 24;
+  const B = 38;
 
   const allPoints = [
     ...actualGames,
@@ -675,11 +677,11 @@ function drawPprChart(host, actual, projected) {
     Math.ceil(Math.max(...allPoints) / 5) * 5 + 5
   );
 
-  const x = week =>
-    L + (week - 1) * (W - L - R) / 16;
-
+  const bottom = Math.min(0, Math.floor(Math.min(...allPoints) / 5) * 5);
+  const slot = (W - L - R) / 17;
+  const x = week => L + (week - 0.5) * slot;
   const y = value =>
-    T + (top - value) * (H - T - B) / top;
+    T + (top - value) * (H - T - B) / (top - bottom);
 
   const ns = "http://www.w3.org/2000/svg";
 
@@ -712,8 +714,24 @@ function drawPprChart(host, actual, projected) {
     return element;
   };
 
-  // Horizontal gridlines
-  for (const tick of [0, top / 2, top]) {
+  const patternId = `ppr-projection-${++pprChartPatternSequence}`;
+  const defs = node("defs", {});
+  const pattern = node("pattern", {
+    id: patternId, width: 5, height: 5,
+    patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"
+  });
+  defs.appendChild(pattern);
+  pattern.appendChild(node("rect", {
+    width: 5, height: 5, fill: "currentColor", opacity: 0.12
+  }));
+  pattern.appendChild(node("line", {
+    x1: 0, y1: 0, x2: 0, y2: 5,
+    stroke: "currentColor", "stroke-width": 2
+  }));
+  svg.setAttribute("aria-label", "Weekly full-PPR scores and projections");
+
+  // Horizontal gridlines, including zero for negative scores.
+  for (const tick of [...new Set([bottom, 0, top / 2, top])]) {
     node("line", {
       x1: L,
       x2: W - R,
@@ -727,7 +745,7 @@ function drawPprChart(host, actual, projected) {
       y: y(tick) + 3,
       "text-anchor": "end",
       class: "ppr-axis"
-    }, Math.round(tick));
+    }, Number(tick.toFixed(1)));
   }
 
   // Average based only on actual games
@@ -758,127 +776,63 @@ function drawPprChart(host, actual, projected) {
     });
   }
 
-  // Draw solid actual segments.
-  // Missing scores create gaps.
-  let run = [];
+  // Independent bars preserve missing weeks and distinguish zero scores.
+  const actualByWeek = new Map(actualGames.map(item => [item.week, item]));
+  const projectedByWeek = new Map(projectedGames.map(item => [item.week, item]));
 
-  function drawActualRun() {
-    if (!run.length) return;
+  const scoreLabels = [];
 
-    const coords = run.map(item =>
-      `${x(item.week)},${y(item.points)}`
-    );
+  function drawBar(item, isProjected) {
+    const overlap = actualByWeek.has(item.week) && projectedByWeek.has(item.week);
+    const width = slot * (overlap ? 0.36 : 0.68);
+    const center = x(item.week) + (overlap ? (isProjected ? width / 2 : -width / 2) : 0);
+    const zero = y(0);
+    const score = y(item.points);
+    const bar = node("rect", {
+      x: center - width / 2,
+      y: item.points === 0 ? zero - 1 : Math.min(zero, score),
+      width,
+      height: Math.max(1, Math.abs(zero - score)),
+      rx: 0.7,
+      fill: isProjected ? `url(#${patternId})` : "currentColor",
+      stroke: isProjected ? "currentColor" : "none",
+      "stroke-width": 0.7
+    });
+    scoreLabels.push({ item, isProjected, center, score, overlap });
+    bar.appendChild(node("title", {},
+      `Week ${item.week}: ${item.points.toFixed(1)} PPR (${isProjected ? "projected" : "actual"})`
+    ));
+  }
 
-    if (run.length > 1) {
-      node("polygon", {
-        points:
-          `${x(run[0].week)},${y(0)} ` +
-          coords.join(" ") + " " +
-          `${x(run[run.length - 1].week)},${y(0)}`,
-        class: "ppr-fill"
-      });
+  actualGames.forEach(item => drawBar(item, false));
+  projectedGames.forEach(item => drawBar(item, true));
 
-      node("polyline", {
-        points: coords.join(" "),
-        class: "ppr-line"
-      });
+  // Keep the actual-only average visible above the bars.
+  if (average !== null) {
+    const averageLine = svg.querySelector(".ppr-average");
+    if (averageLine) svg.appendChild(averageLine);
+  }
+
+  // Outside-end labels are drawn last so the average line cannot cover them.
+  for (const { item, isProjected, center, score, overlap } of scoreLabels) {
+    const label = item.points.toFixed(1);
+    const fontSize = overlap ? 6 : 8;
+    const labelWidth = slot * (overlap ? 0.35 : 0.94);
+    const attrs = {
+      x: center,
+      y: item.points < 0 ? score + 10 : score - 4,
+      "text-anchor": "middle",
+      "font-size": fontSize,
+      "font-weight": 600,
+      fill: isProjected ? "currentColor" : "var(--muted, #aab4c2)",
+      stroke: "none",
+      "pointer-events": "none"
+    };
+    if (label.length * fontSize * 0.62 > labelWidth) {
+      attrs.textLength = labelWidth;
+      attrs.lengthAdjust = "spacingAndGlyphs";
     }
-
-    run = [];
-  }
-
-  actual.forEach((points, index) => {
-    if (points === null) {
-      drawActualRun();
-    } else {
-      run.push({
-        week: index + 1,
-        points
-      });
-    }
-  });
-
-  drawActualRun();
-
-  // Actual dots
-  for (const item of actualGames) {
-    node("circle", {
-      cx: x(item.week),
-      cy: y(item.points),
-      r: 2.6,
-      class: "ppr-dot"
-    });
-  }
-
-  // Dashed transition and projected segments.
-  // Only connect consecutive available weeks.
-  const lastActual = actualGames.length
-    ? actualGames[actualGames.length - 1]
-    : null;
-
-  const projectedByWeek = new Map(
-    projectedGames.map(item => [
-      item.week, item
-    ])
-  );
-
-  if (lastActual) {
-    const next = projectedByWeek.get(
-      lastActual.week + 1
-    );
-
-    if (next) {
-      node("line", {
-        x1: x(lastActual.week),
-        y1: y(lastActual.points),
-        x2: x(next.week),
-        y2: y(next.points),
-        class: "ppr-projection-line"
-      });
-    }
-  }
-
-  for (let week = 1; week < 17; week++) {
-    const first = projectedByWeek.get(week);
-    const second = projectedByWeek.get(week + 1);
-
-    if (!first || !second) continue;
-
-    node("line", {
-      x1: x(first.week),
-      y1: y(first.points),
-      x2: x(second.week),
-      y2: y(second.points),
-      class: "ppr-projection-line"
-    });
-  }
-
-  for (const item of projectedGames) {
-    node("circle", {
-      cx: x(item.week),
-      cy: y(item.points),
-      r: 2.5,
-      class: "ppr-projection-dot"
-    });
-  }
-
-  // Highlight actual high and low
-  if (low) {
-    node("circle", {
-      cx: x(low.week),
-      cy: y(low.points),
-      r: 5,
-      class: "ppr-low-dot"
-    });
-  }
-
-  if (high && high.week !== low.week) {
-    node("circle", {
-      cx: x(high.week),
-      cy: y(high.points),
-      r: 5,
-      class: "ppr-high-dot"
-    });
+    node("text", attrs, label);
   }
 
   // Week labels
@@ -908,7 +862,8 @@ function drawPprChart(host, actual, projected) {
 
   for (const [label, className] of [
     ["Actual", "actual"],
-    ["Projected", "projected"]
+    ["Projected", "projected"],
+    ["Average", "average"]
   ]) {
     const item = append(
       legend, "span", "", className
@@ -949,11 +904,10 @@ function drawPprChart(host, actual, projected) {
   append(
     host,
     "div",
-    "Dashed = projections · Statistics use actual games only",
+    "Striped = projections · Statistics use actual games only",
     "ppr-chart-subtitle"
   );
 }
-
 
 
 function positionRank(id,position) {
