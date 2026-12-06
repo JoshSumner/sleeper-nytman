@@ -62,9 +62,47 @@ def table_rows(html, entry, schedule, directory):
     return rows
 
 
+def extract_source_metadata(html, entry):
+    """Retain descriptive source evidence without granting verification."""
+    evaluation = entry.get('evaluation') or {}
+    metadata = evaluation.get('metadata') or {}
+    freshness = evaluation.get('freshness') or {}
+    selected = evaluation.get('selected_week') or {}
+
+    headline = None
+
+    if entry.get('source_type') == 'NEWS_ARTICLE':
+        soup = BeautifulSoup(html, 'html.parser')
+        title = soup.select_one('h1.nfl-c-article__title')
+
+        if title:
+            headline = title.get_text(' ', strip=True) or None
+
+    return {
+        'url': entry['final_url'],
+        'game_id': entry['game_id'],
+        'source_type': entry['source_type'],
+        'html_sha256': entry.get('sha256'),
+        'headline': headline,
+        'published_at': metadata.get('published_at'),
+        'modified_at': metadata.get('modified_at'),
+        'captured_at': entry.get('captured_at'),
+        'reported_season': metadata.get('season'),
+        'reported_week': metadata.get('week'),
+        'reported_season_type': metadata.get('season_type'),
+        'selected_week': selected.get('week'),
+        'selected_season_type': selected.get('season_type'),
+        'selected_week_source': selected.get('source'),
+        'freshness_status': freshness.get('status'),
+        'freshness_evidence': freshness.get('evidence') or [],
+        'period_conflicts': evaluation.get('period_conflicts') or []
+    }
+
+
 def annotate(path, directory):
     result = analyze(path, directory)
     evidence = defaultdict(set)
+    source_metadata = {}
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read('manifest.json'))
         for entry in manifest['sources']:
@@ -73,7 +111,20 @@ def annotate(path, directory):
             raw = archive.read(entry['html_file'])
             if hashlib.sha256(raw).hexdigest() != entry['sha256']:
                 raise ValueError('HTML digest mismatch')
-            evidence[(entry['game_id'], entry['final_url'])].update(table_rows(raw.decode('utf-8'), entry, manifest['schedule'], directory))
+               html = raw.decode('utf-8')
+            evidence[(entry['game_id'], entry['final_url'])].update(
+                table_rows(html, entry, manifest['schedule'], directory)
+            )
+
+            source_key = (
+                str(entry['game_id']),
+                entry['final_url'],
+                entry['sha256']
+            )
+
+            source_metadata[source_key] = extract_source_metadata(
+                html, entry
+            )
     for event in result['events']:
         observations = event['observations']
         positions = sorted({r['position'] for r in observations})
@@ -91,6 +142,10 @@ def annotate(path, directory):
             event['verification_status'])
     result['diagnostic_counts'] = dict(Counter(e['diagnostic_class'] for e in result['events']))
     result['table_content_supported'] = sum(e['table_content_supported'] for e in result['events'])
+    result['source_metadata'] = [
+        source_metadata[key]
+        for key in sorted(source_metadata)
+    ]
     return result
 
 
@@ -102,4 +157,14 @@ if __name__ == '__main__':
     args = p.parse_args()
     result = annotate(args.archive, json.loads(Path(args.directory).read_text())['teams'])
     Path(args.output).write_text(json.dumps(result, indent=2), encoding='utf-8')
-    print(json.dumps({k:v for k,v in result.items() if k not in {'events', 'dated_candidates', 'dated_associations', 'dated_comparisons'}}, indent=2))
+    print(json.dumps({
+        k: v for k, v in result.items()
+        if k not in {
+            'events',
+            'dated_candidates',
+            'dated_associations',
+            'dated_comparisons',
+            'source_metadata'
+        }
+    }, indent=2))
+    print('Source metadata records:', len(result['source_metadata']))
