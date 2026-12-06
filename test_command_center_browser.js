@@ -2278,11 +2278,23 @@ test("lineup suggestions separate actionable clear and incomplete leagues", asyn
 
   await expect(
     clear.locator(".suggestion-count strong")
-  ).toHaveText("0");
+  ).toHaveText("✓");
+
+  await expect(
+    clear.locator(".suggestion-count strong")
+  ).toHaveClass("green");
 
   await expect(
     incomplete.locator(".suggestion-count strong")
-  ).toHaveText("0");
+  ).toHaveText("⚠");
+
+  await expect(
+    incomplete.locator(".suggestion-count strong")
+  ).toHaveClass("yellow");
+
+  await expect(
+    incomplete.locator(".suggestion-count small")
+  ).toHaveText("Incomplete");
 
   await expect(
     incomplete.locator(".suggestion-coverage-warning")
@@ -2382,7 +2394,7 @@ test("zero-suggestion leagues sort by bench injury count and preserve expanded s
 
   await expect(
     clear.locator(".suggestion-count strong")
-  ).toHaveText(["0","0","0"]);
+  ).toHaveText(["✓","✓","✓"]);
 
   await expect(
     page.locator("#suggestionsSectionSummary")
