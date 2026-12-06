@@ -1304,7 +1304,7 @@ test("staging mode renders injury and practice details", async ({ page }) => {
   );
 
   const reportToggle = reportDetails.locator(
-    "summary"
+    ":scope > summary"
   );
 
   await expect(reportToggle)
@@ -1336,6 +1336,14 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     .toContainText("NFL practice reports");
   await expect(reportDetails)
     .toContainText("Beta information has not completed automated verification.");
+
+  const reportingEvidence = reportDetails.locator(
+    ".practice-reporting-evidence"
+  );
+  await expect(reportingEvidence).not.toHaveAttribute("open", "");
+  await expect(reportingEvidence.locator(".practice-report-detail").first()).not.toBeVisible();
+  await reportingEvidence.locator(":scope > summary").click();
+  await expect(reportingEvidence.locator(".practice-report-detail").first()).toBeVisible();
 
   await expect(
     reportDetails.locator(".practice-report-detail")
@@ -4056,7 +4064,7 @@ test("temporary staging HTTP failure preserves current-period data", async ({ pa
     .toBe(initialRequests + 1);
 
   await card.locator(
-    ".practice-source-details summary"
+    ".practice-source-details > summary"
   ).click();
 
   await expect(
@@ -4485,7 +4493,7 @@ test("expanded report details remain open during automatic practice refresh", as
   const { card, diagnostics } = context;
   const details = card.locator(".practice-source-details");
 
-  await details.locator("summary").click();
+  await details.locator(":scope > summary").click();
   await expect(details).toHaveAttribute("open", "");
   await card.evaluate(element => {
     element.dataset.refreshTestMarker = "original";
