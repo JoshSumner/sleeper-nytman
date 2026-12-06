@@ -7297,14 +7297,19 @@ function renderPracticeCard(container, player, leagues) {
 
       reportMetadata.replaceChildren();
 
+      const reportingEvidence = append(
+        reportMetadata, "details", "",
+        "practice-reporting-evidence"
+      );
+
       append(
-        reportMetadata, "strong",
-        "Reporting information"
+        reportingEvidence, "summary",
+        "Detailed reporting information"
       );
 
       for (const day of result.days) {
         const reportRow = append(
-          reportMetadata, "div", "",
+          reportingEvidence, "div", "",
           "practice-report-detail"
         );
 
