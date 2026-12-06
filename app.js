@@ -8097,11 +8097,10 @@ function renderSuggestions(items) {
 
   for (const item of items) {
     if (
-      !item.myRoster ||
       isBestBall(item.league) ||
       isEliminatedChoppedRoster(item) ||
       (
-        Array.isArray(item.myRoster.players) &&
+        Array.isArray(item.myRoster?.players) &&
         item.myRoster.players.length === 0
       )
     ) continue;
