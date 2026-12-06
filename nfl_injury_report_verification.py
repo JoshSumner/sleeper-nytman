@@ -248,11 +248,10 @@ def evaluate_report(
             next(iter(designations)) if len(designations) == 1 else None
         )
 
-        record["parsers"]
+        record["parsers"] = sorted({
             entry["parser"]
             for entry in entries
         })
-
         record["verification_status"] = (
             "REJECTED_PERIOD"
             if period_conflicts
