@@ -5,7 +5,10 @@
 
 "use strict";
 
-const { isExcludedPracticeEvent } = require("./build_nfl_injury_staging.js");
+const {
+  isExcludedPracticeEvent,
+  compactSourceMetadata
+} = require("./build_nfl_injury_staging.js");
 
 function validateSnapshot(snapshot) {
   if (
@@ -435,6 +438,17 @@ function mergeStagingSnapshots(previous, current) {
     previous != null &&
     samePeriod(previous, current);
 
+  current = resolveSourceReferences(current);
+
+  if (preservePrevious) {
+    previous = resolveSourceReferences(previous);
+  }
+
+  const sourceMetadata = [
+    ...(preservePrevious ? previous.source_metadata || [] : []),
+    ...(current.source_metadata || [])
+  ].map(canonicalEvidence);
+
   const priorEvents = new Map();
 
   if (preservePrevious) {
@@ -495,14 +509,10 @@ function mergeStagingSnapshots(previous, current) {
       ...event.observations
     ];
 
-    const uniqueEvidence = [
-      ...new Map(
-        evidence.map(item => [
-          JSON.stringify(item),
-          item
-        ])
-      ).values()
-    ];
+    const uniqueEvidence = deduplicateSourceObservations(
+      evidence,
+      sourceMetadata
+    );
 
     const estimates = new Set(
       uniqueEvidence
@@ -599,7 +609,7 @@ function mergeStagingSnapshots(previous, current) {
     }
   }
 
-  return {
+  const result = {
     ...structuredClone(current),
     staging_only: true,
     production_verified: 0,
@@ -607,7 +617,11 @@ function mergeStagingSnapshots(previous, current) {
     preservation,
     events
   };
-}
+
+  return compactSourceMetadata(
+    result,
+    sourceMetadata
+  );
 
 module.exports = {
   mergeStagingSnapshots,
