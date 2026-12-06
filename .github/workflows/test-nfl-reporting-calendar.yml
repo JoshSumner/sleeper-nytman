@@ -1159,6 +1159,176 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  feature-live-acceptance:
+    name: Feature branch live practice report acceptance
+    needs: test-reporting-calendar
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/feature/') && inputs.publish_beta == false && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out current published baseline
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: published-baseline
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install collection dependencies
+        run: |
+          python -m pip install beautifulsoup4 tzdata
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Prepare published historical baseline
+        run: |
+          mkdir -p previous-staging
+          cp published-baseline/nfl_injuries_staging.json \
+            previous-staging/nfl_injuries_staging.json
+          test -s previous-staging/nfl_injuries_staging.json
+
+          mkdir -p acceptance-results
+          git -C published-baseline rev-parse HEAD \
+            > acceptance-results/baseline-commit.txt
+          git rev-parse HEAD \
+            > acceptance-results/feature-commit.txt
+
+          echo "## Feature Branch Live Acceptance Test" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Mode:** Read-only, non-publishing acceptance test" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Published baseline:** $(cat acceptance-results/baseline-commit.txt)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Feature commit:** $(cat acceptance-results/feature-commit.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect live shared Sleeper NFL schedule
+        timeout-minutes: 5
+        run: |
+          python -u collect_nfl_sleeper_schedule.py \
+            --previous-snapshot previous-staging/nfl_injuries_staging.json \
+            --output sleeper-schedule/nfl_schedule_collection.json
+
+          test -s sleeper-schedule/nfl_schedule_collection.json
+
+      - name: Capture live NFL practice report evidence
+        timeout-minutes: 30
+        run: |
+          python capture_nfl_report_evidence.py --teams ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS
+          python -m zipfile -c nfl-report-evidence.zip nfl-report-evidence/*
+
+      - name: Evaluate positive NFL practice report evidence
+        run: |
+          python nfl_positive_verification.py nfl-report-evidence.zip
+
+      - name: Evaluate official NFL injury page evidence
+        run: |
+          python nfl_page_evidence.py nfl-report-evidence.zip
+
+      - name: Generate acceptance staging snapshot
+        timeout-minutes: 5
+        env:
+          NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          manifest = json.loads(
+              Path("nfl-report-evidence/manifest.json")
+              .read_text(encoding="utf-8")
+          )
+
+          schedule = manifest["schedule"]
+
+          subprocess.run(
+              [
+                  "node",
+                  "build_nfl_injury_staging.js",
+                  "page-evidence.json",
+                  "acceptance-results/nfl_injuries_staging.json",
+                  str(schedule["season"]),
+                  str(schedule["week"]),
+                  schedule["season_type"]
+              ],
+              check=True
+          )
+          PY
+
+      - name: Preserve relevant historical practice reports
+        timeout-minutes: 5
+        run: |
+          node persist_nfl_injury_staging.js \
+            acceptance-results/nfl_injuries_staging.json \
+            nfl-report-evidence/manifest.json \
+            previous-staging/nfl_injuries_staging.json \
+            acceptance-results/nfl_injuries_staging.json
+
+      - name: Validate acceptance snapshot integrity
+        run: |
+          node validate_nfl_staging_snapshot.js \
+            acceptance-results/nfl_injuries_staging.json
+
+      - name: Evaluate publication eligibility without publishing
+        env:
+          ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
+        run: |
+          set +e
+
+          node evaluate_nfl_beta_dry_run.js \
+            acceptance-results/nfl_injuries_staging.json \
+            published-baseline/nfl_injuries_staging.json \
+            sleeper-schedule/nfl_schedule_collection.json \
+            "$ROSTER_PATH" \
+            nfl-report-evidence/manifest.json \
+            > acceptance-results/decision.json
+
+          result=$?
+          set -e
+
+          cat acceptance-results/decision.json
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Publication Eligibility Dry Run" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat acceptance-results/decision.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**No production publication was attempted.**" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$result" -eq 1 ]; then
+            echo "::error::Acceptance candidate blocked by publication safeguards"
+            exit 1
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+
+      - name: Upload feature acceptance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfl-practice-report-feature-acceptance
+          path: acceptance-results/
+          if-no-files-found: error
+          retention-days: 7
+
   publish-beta:
     needs: test-reporting-calendar
     if: github.ref == 'refs/heads/main' && vars.NFL_BETA_PUBLISH_ENABLED == 'true' && vars.NFL_SCHEDULE_PRODUCTION_STATE == 'INITIALIZED' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_beta == true && inputs.initialize_production_schedule == false && inputs.schedule_failure_test == 'none')) && vars.NFL_PAGES_DEPLOY_ENABLED == 'true'
