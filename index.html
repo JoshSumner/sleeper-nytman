@@ -1870,12 +1870,26 @@ th{color:var(--muted)}
 
 .ppr-chart-legend i {
   display: inline-block;
-  width: 18px;
-  border-top: 2px solid var(--chart-color);
+  width: 14px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 1px;
+  background: var(--chart-color);
 }
 
 .ppr-chart-legend .projected i {
-  border-top-style: dashed;
+  border: 1px solid var(--chart-color);
+  background: repeating-linear-gradient(135deg, var(--chart-color) 0 1px, transparent 1px 4px);
+}
+
+.ppr-chart-legend .average i {
+  height: 0;
+  background: none;
+  border-top: 1px dashed var(--muted);
+}
+
+.ppr-chart-legend {
+  flex-wrap: wrap;
 }
 
 .ppr-high {
