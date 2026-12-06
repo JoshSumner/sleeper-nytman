@@ -2459,10 +2459,49 @@ th{color:var(--muted)}
 }
 
 .practice-card .practice-source-description {
-  margin-top: 3px;
-  color: #a0a7b5;
-  font-size: 11px;
+  margin-top: 4px;
+  color: var(--practice-muted);
+  font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-report-sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-publisher
+  + .practice-source-publisher {
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-description strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-trend-heading {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-source-description {
+    font-size: 11px;
+  }
+
+  .practice-card .practice-report-detail {
+    padding: 6px 0;
+  }
+
+  .practice-card .practice-report-sources {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
 }
 
 .practice-card .practice-source-link {
