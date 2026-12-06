@@ -4148,7 +4148,7 @@ test("older staging snapshot cannot overwrite newer practice data", async ({ pag
     .toBe(initialRequests + 1);
 
   await card.locator(
-    ".practice-source-details summary"
+    ".practice-source-details > summary"
   ).click();
 
   await expect(
