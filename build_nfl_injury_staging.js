@@ -6,7 +6,22 @@ const EXCLUDED_PRACTICE_POSITIONS = new Set([
   "LB", "ILB", "OLB", "MLB", "CB", "DB", "S", "SAF", "FS", "SS",
   "P", "LS"
 ]);
+const { matchInjuryPlayer, nameSimilarity } = require("./nfl_injury_matching.js");
 
+function injuryDesignationEvidence(observations, sleeperStatus) {
+  const normalize = value => String(value || "").trim().toUpperCase();
+  const allowed = new Set(["QUESTIONABLE", "DOUBTFUL", "OUT"]);
+  const statuses = [...new Set(observations.map(o => normalize(o.game_status)).filter(Boolean))];
+  const sleeper = normalize(sleeperStatus);
+  const conflict = observations.some(o => o.game_status_conflict === true) || statuses.length > 1;
+  const report = !conflict && statuses.length === 1 && allowed.has(statuses[0]) ? statuses[0] : null;
+  return {
+    report_game_status: report,
+    sleeper_injury_status: allowed.has(sleeper) ? sleeper : null,
+    designation_comparison: conflict ? "CONFLICT" : !report || !allowed.has(sleeper)
+      ? "UNAVAILABLE" : report === sleeper ? "AGREES" : "DIFFERS"
+  };
+}
 function isExcludedPracticeEvent(event) {
   const groups = [event.observations, event.prior_observations,
     event.dated_evidence?.observations];
@@ -73,7 +88,8 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     matching_methods: {
       EXACT: 0,
       NORMALIZED: 0,
-      LAST_NAME: 0
+      LAST_NAME: 0,
+      SPELLING: 0
     },
     identity_counts: {
       MATCHED: 0,
@@ -95,7 +111,7 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     if (!index.has(team)) index.set(team, []);
     index.get(team).push({ id, name: player.full_name ||
       [player.first_name, player.last_name].filter(Boolean).join(" "),
-      team, position: player.position });
+      team, position: player.position, injury_status: player.injury_status });
   }
   const preparedEvents = evidence.events.map(event => ({ ...event }));
   attachDatedEvidence(preparedEvents, evidence, period);
@@ -132,15 +148,17 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     }
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
     const potentialCandidates = [];
-    const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME"];
+    const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME", "SPELLING"];
+    const allowApproximate = labels.length === 1 &&
+      observations.every(o => o.position === labels[0]);const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME"];
 
     for (const player of index.get(event.team) || []) {
       const methods = labels.map(position =>
         matchInjuryPlayer(player, [{
           team: event.team,
           players: [{ player: event.player, position }]
-        }], { allowLastName: labels.length === 1 &&
-          observations.every(o => o.position === labels[0]) })?.match_method
+        }], { allowLastName: allowApproximate,
+          allowSpelling: allowApproximate })?.match_method
       ).filter(Boolean);
 
       if (methods.length > 0) {
@@ -156,7 +174,8 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     const bestMethod = methodPriority.find(method =>
       potentialCandidates.some(player => player.match_method === method));
     const candidates = potentialCandidates.filter(player =>
-      player.match_method === bestMethod);
+      player.match_method === bestMethod ||
+      (bestMethod === "LAST_NAME" && player.match_method === "SPELLING"));
 
     if (candidates.length === 1) {
       diagnostics.matching_methods[candidates[0].match_method]++;
@@ -172,7 +191,18 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
         candidate_ids: candidates.map(player => player.id)
       });
     }
-    return { ...event, sleeper_id: candidates.length === 1 ? candidates[0].id : null,
+    const matched = candidates.length === 1 ? candidates[0] : null;
+    const association = matched ? {
+      method: matched.match_method,
+      report_name: event.player,
+      sleeper_name: matched.name,
+      team: matched.team,
+      position: matched.position,
+      name_similarity: nameSimilarity(event.player, matched.name),
+      ...injuryDesignationEvidence(observations, matched.injury_status)
+    } : null;
+    return { ...event, identity_association: association,
+      sleeper_id: candidates.length === 1 ? candidates[0].id : null,
       identity_status: candidates.length === 1 ? "MATCHED" :
         candidates.length > 1 ? "AMBIGUOUS" : "UNMATCHED",
       candidate_ids: candidates.map(p => p.id),
