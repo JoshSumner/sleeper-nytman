@@ -1,5 +1,11 @@
 import unittest
-from nfl_page_evidence import position_compatible, table_rows, extract_source_metadata, annotate
+from nfl_page_evidence import (
+    position_compatible,
+    table_rows,
+    extract_source_metadata,
+    assess_article_source_period,
+    annotate,
+)
 from nfl_positive_verification import source_capture_id
 
 
@@ -116,6 +122,242 @@ class TestPageEvidence(unittest.TestCase):
             self.assertEqual(observation['source_capture_id'], identifier)
             self.assertEqual(registry[identifier]['captured_at'], entry['captured_at'])
             self.assertEqual(registry[identifier]['url'], observation['source_url'])
+
+    def article_period_fixture(
+        self,
+        headline='Week 13 injury report vs. Arizona Cardinals',
+        metadata_count=1
+    ):
+        import hashlib
+        import json
+
+        url = (
+            'https://www.philadelphiaeagles.com'
+            '/news/week-13-injury-report'
+        )
+
+        metadata = {
+            '@type': 'NewsArticle',
+            'url': url,
+            'headline': headline,
+            'datePublished': '2026-12-02T18:00:00Z'
+        }
+
+        scripts = ''.join(
+            '<script type="application/ld+json">'
+            + json.dumps(metadata)
+            + '</script>'
+            for _ in range(metadata_count)
+        )
+
+        html = (
+            '<article class="nfl-c-article">'
+            '<h1 class="nfl-c-article__title">'
+            + headline
+            + '</h1></article>'
+            + scripts
+        )
+
+        entry = dict(
+            self.entry,
+            source_type='NEWS_ARTICLE',
+            final_url=url,
+            sha256=hashlib.sha256(
+                html.encode('utf-8')
+            ).hexdigest(),
+            captured_at='2026-12-02T20:00:00Z'
+        )
+
+        schedule = dict(self.schedule, season=2026)
+
+        return html, entry, schedule
+
+    def test_article_period_positive_gates(self):
+        html, entry, schedule = self.article_period_fixture()
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        for gate in (
+            'SOURCE_PROVENANCE',
+            'CAPTURE_INTEGRITY',
+            'REPORTING_WEEK',
+            'MATCHUP'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'PASS'
+            )
+
+        for gate in (
+            'PRACTICE_DATE',
+            'PUBLICATION_TIMING',
+            'SEASON_CONTEXT',
+            'CONFLICT_RESOLUTION'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'MISSING'
+            )
+
+        self.assertEqual(
+            result['status'], 'UNVERIFIED_PERIOD'
+        )
+
+        self.assertEqual(result['policy_version'], '1.0')
+        self.assertNotIn('production_eligible', result)
+
+    def test_article_period_wrong_week(self):
+        html, entry, schedule = self.article_period_fixture(
+            'Week 12 injury report vs. Arizona Cardinals'
+        )
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['REPORTING_WEEK'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+        self.assertIn(
+            'HEADLINE_REPORTING_WEEK_CONFLICT',
+            result['reporting_week_reasons']
+        )
+
+    def test_article_period_wrong_matchup(self):
+        html, entry, schedule = self.article_period_fixture(
+            'Week 13 injury report vs. Dallas Cowboys'
+        )
+
+        directory = dict(self.directory, DAL={
+            'name': 'Dallas Cowboys',
+            'domain': 'https://www.dallascowboys.com'
+        })
+
+        result = assess_article_source_period(
+            html, entry, schedule, directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['MATCHUP'], 'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+        self.assertIn(
+            'HEADLINE_OPPONENT_CONFLICT',
+            result['matchup_reasons']
+        )
+
+    def test_article_period_capture_integrity_conflict(self):
+        html, entry, schedule = self.article_period_fixture()
+
+        entry['sha256'] = 'a' * 64
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['CAPTURE_INTEGRITY'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_article_period_unapproved_source(self):
+        html, entry, schedule = self.article_period_fixture()
+
+        entry['final_url'] = 'https://example.com/news/report'
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        self.assertEqual(
+            result['gate_results']['SOURCE_PROVENANCE'],
+            'CONFLICT'
+        )
+
+        self.assertEqual(
+            result['status'], 'REJECTED_PERIOD'
+        )
+
+    def test_article_period_ambiguous_metadata(self):
+        html, entry, schedule = self.article_period_fixture(
+            metadata_count=2
+        )
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        for gate in (
+            'SOURCE_PROVENANCE',
+            'REPORTING_WEEK',
+            'MATCHUP'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'REVIEW'
+            )
+
+        self.assertEqual(
+            result['status'], 'PERIOD_REVIEW_REQUIRED'
+        )
+
+    def test_article_period_missing_metadata(self):
+        html, entry, schedule = self.article_period_fixture(
+            metadata_count=0
+        )
+
+        result = assess_article_source_period(
+            html, entry, schedule, self.directory
+        )
+
+        for gate in (
+            'SOURCE_PROVENANCE',
+            'REPORTING_WEEK',
+            'MATCHUP'
+        ):
+            self.assertEqual(
+                result['gate_results'][gate], 'MISSING'
+            )
+
+        self.assertEqual(
+            result['gate_results']['CAPTURE_INTEGRITY'],
+            'PASS'
+        )
+
+        self.assertEqual(
+            result['status'], 'UNVERIFIED_PERIOD'
+        )
+
+    def test_article_period_does_not_assess_table_sources(self):
+        for source_type in (
+            'EXPLICIT_WEEK_PAGE',
+            'GENERAL_INJURY_PAGE'
+        ):
+            entry = dict(
+                self.entry, source_type=source_type
+            )
+
+            result = assess_article_source_period(
+                self.html,
+                entry,
+                dict(self.schedule, season=2026),
+                self.directory
+            )
+
+            self.assertIsNone(result)
 
     def test_offensive_line(self):
         self.assertTrue(position_compatible(['OL','C/G','OT']))
