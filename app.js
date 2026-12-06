@@ -2667,6 +2667,36 @@ function flexibleSlot(slot) {
   ].includes(String(slot).toUpperCase());
 }
 
+function getEmptyStartingSlots(item) {
+  if (
+    !currentDataReady ||
+    !playerDatabase ||
+    !item?.myRoster ||
+    isBestBall(item.league) ||
+    isEliminatedChoppedRoster(item) ||
+    !Array.isArray(item.myRoster.players) ||
+    !item.myRoster.players.length ||
+    !Array.isArray(item.myRoster.starters) ||
+    !Array.isArray(item.league.roster_positions) ||
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,currentSchedule
+    )
+  ) return [];
+
+  const hasUpcomingGame =
+    [...currentSchedule.keys()].some(
+      team => timing(team,currentSchedule) === "upcoming"
+    );
+
+  if (!hasUpcomingGame) return [];
+
+  return lineupSlots(item).filter(
+    slot =>
+      item.myRoster.starters[slot.index] === "0" ||
+      item.myRoster.starters[slot.index] === 0
+  );
+}
+
 function lineupSlots(item) {
   const positions =
     item.league.roster_positions || [];
@@ -2976,6 +3006,116 @@ function buildSuggestions(item) {
     changedSlots.add(slot.index);
     slot.id = best.id;
 
+  }
+
+  // 1A. EMPTY STARTING SLOT REPLACEMENTS
+  for (const empty of getEmptyStartingSlots(item)) {
+    const slot = slots.find(
+      entry => entry.index === empty.index
+    );
+
+    if (!slot || changedSlots.has(slot.index)) {
+      continue;
+    }
+
+    let best = null;
+    let replacementUnverified = false;
+    let replacementCommitted = false;
+
+    for (const id of bench) {
+      if (!playerDatabase[id]) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!eligibleFor(id,slot.slot)) continue;
+      if (playerAlertPriority(id) === "high") continue;
+
+      if (currentTiming(id) === "unknown") {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!safeBench(id)) continue;
+
+      const pts = projectedPoints(id);
+
+      if (!Number.isFinite(pts)) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (pts <= 0) continue;
+
+      if (usedBench.has(id)) {
+        replacementCommitted = true;
+        continue;
+      }
+
+      if (!best || pts > best.points) {
+        best = {id,points:pts};
+      }
+    }
+
+    if (best) {
+      const incoming = playerInfo(best.id);
+
+      add(
+        "availability",
+        `${incoming.name} → ${displayPosition(slot.slot)}`,
+        `Fill empty ${displayPosition(slot.slot)} slot ` +
+          `with ${incoming.name}.`,
+        `Projected ${formatPoints(best.points)} PPR · ` +
+          shortTime(incoming.team,currentSchedule),
+        [best.id],
+        {
+          reason:"EMPTY SLOT REPLACEMENT",
+          lineupSlot:slot.slot,
+          lineupSlotIndex:slot.index,
+          incomingPlayerId:String(best.id),
+          incomingProjection:best.points,
+          incomingKickoff:scheduleInfo(
+            incoming.team,currentSchedule
+          ).date || null
+        }
+      );
+
+      usedBench.add(best.id);
+      slot.id = best.id;
+
+    } else {
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement data incomplete. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Eligible replacement assigned elsewhere. Review competing lineup needs."
+            : "No qualifying bench replacement identified. Explore waivers or free agency.";
+
+      add(
+        "availability",
+        `Empty ${displayPosition(slot.slot)} slot`,
+        "EMPTY STARTING SLOT",
+        replacementGuidance,
+        [],
+        {
+          reason:"UNRESOLVED EMPTY SLOT",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
+          lineupSlot:slot.slot,
+          lineupSlotIndex:slot.index
+        }
+      );
+    }
+
+    changedSlots.add(slot.index);
   }
 
   // 1B. EXPLICIT ZERO-PROJECTION REVIEWS
@@ -7007,7 +7147,8 @@ function renderAlertRows(container,players) {
     
 if (
   PRACTICE_CARD_PREVIEW &&
-  container.id === "questionableList"
+  container.id === "questionableList" &&
+  !p.reasons.includes("ZERO PROJECTION")
 ) {
   renderPracticeCard(container, p, leagues);
 
@@ -7045,8 +7186,10 @@ if (
     for (const reason of p.reasons) {
       append(
         tags,"span",reason,
-        `tag ${reason === "QUESTIONABLE"
-          ? "orange" : "red"}`
+        `tag ${
+          ["QUESTIONABLE","ZERO PROJECTION"].includes(reason)
+            ? "orange" : "red"
+        }`
       );
     }
 
@@ -8244,7 +8387,8 @@ cards.sort((a, b) => {
             ? ["ZERO PROJECTION","orange"]
             : (
                 suggestion.reason === "BYE REPLACEMENT" ||
-                suggestion.reason === "AVAILABILITY REPLACEMENT"
+                suggestion.reason === "AVAILABILITY REPLACEMENT" ||
+                suggestion.reason === "EMPTY SLOT REPLACEMENT"
               )
               ? ["REPLACE","red"]
               : suggestion.unresolved
@@ -8928,6 +9072,18 @@ function renderDashboard() {
     b.leagues.length-a.leagues.length ||
     a.name.localeCompare(b.name);
 
+  const emptySlotAlerts = items.flatMap(item =>
+    getEmptyStartingSlots(item).map(slot => ({
+      name:`Empty ${displayPosition(slot.slot)} slot`,
+      reasons:["EMPTY SLOT"],
+      gameTime:"Review eligible roster options",
+      leagues:[{
+        id:String(item.league.league_id),
+        name:item.league.name || "Unnamed league"
+      }]
+    }))
+  );
+
   const high =
     [...groups.high.values()].sort(sort);
 
@@ -8950,7 +9106,9 @@ function renderDashboard() {
 
   text(
     "highPriorityCount",
-    ready ? count(high) : "—"
+    ready
+      ? count(high) + emptySlotAlerts.length
+      : "—"
   );
 
   text(
@@ -8969,7 +9127,8 @@ function renderDashboard() {
   );
 
   renderAlertRows(
-    $("highPriorityList"),high
+    $("highPriorityList"),
+    [...emptySlotAlerts,...high]
   );
 
   // New: render the orange Questionable details
