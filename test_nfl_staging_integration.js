@@ -2,7 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-  integrateStaging
+  integrateStaging,
+  summarizeStaging
 } = require("./persist_nfl_injury_staging.js");
 
 const period = {
@@ -75,6 +76,79 @@ function schedule() {
     }
   };
 }
+
+test("reports historical exclusions and actual size changes separately", () => {
+  const excluded = makeEvent();
+  excluded.observations[0].position = "LB";
+
+  const relevant = makeEvent("2026-12-01");
+  relevant.observations[0].position = "RB";
+
+  const previous = snapshot([excluded, relevant]);
+
+  const result = integrateStaging(
+    previous, snapshot([]), schedule()
+  );
+
+  const summary = summarizeStaging(
+    previous, result, 1000, 400
+  );
+
+  assert.equal(summary.historical_excluded_events_removed, 1);
+  assert.equal(summary.historical_removed_by_position.LB, 1);
+  assert.equal(summary.same_period_size_reduction_percent, 60);
+  assert.equal(summary.removed_event_payload_bytes,
+    Buffer.byteLength(JSON.stringify(excluded, null, 2)));
+  assert.equal(summary.final_matching_rate, 100);
+  assert.equal(result.diagnostics, undefined);
+});
+
+test("does not attribute reporting period rollover to filtering", () => {
+  const previous = {
+    ...snapshot([makeEvent()]),
+    week: 12
+  };
+
+  const result = integrateStaging(
+    null, snapshot([]), schedule()
+  );
+
+  const summary = summarizeStaging(
+    previous, result, 1000, 400
+  );
+
+  assert.equal(summary.same_reporting_period, false);
+  assert.equal(summary.historical_excluded_events_removed, null);
+  assert.equal(summary.same_period_size_reduction_bytes, null);
+  assert.equal(summary.final_matching_rate, null);
+});
+
+test("reports final position rates and unresolved identities", () => {
+  const matched = makeEvent();
+  matched.observations[0].position = "WR";
+
+  const unresolved = makeEvent("2026-12-01");
+  unresolved.observations[0].position = "WR";
+  unresolved.identity_status = "UNMATCHED";
+  unresolved.sleeper_id = null;
+
+  const result = integrateStaging(
+    null, snapshot([matched, unresolved]), schedule()
+  );
+
+  const summary = summarizeStaging(null, result);
+
+  assert.equal(summary.final_matching_rate, 50);
+  assert.deepEqual(summary.matching_by_position.WR, {
+    total: 2,
+    matched: 1,
+    matching_rate: 50
+  });
+  assert.equal(summary.unresolved_events.length, 1);
+  assert.equal(summary.unresolved_events[0].identity_status, "UNMATCHED");
+  assert.equal(summary.previous_bytes, null);
+  assert.equal(summary.historical_excluded_events_removed, null);
+});
 
 test("team reporting calendars are included", () => {
   const result = integrateStaging(
