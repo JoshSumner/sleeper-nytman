@@ -9661,7 +9661,7 @@ function renderExposurePractice(host, player) {
     if (!active()) return;
     if (!stagingSnapshotMatchesCurrentPeriod(data)) {
       if (!hasDesignation) section.remove();
-      else body.textContent = "Current practice reports unavailable.";body.textContent = "Current practice reports unavailable.";
+      else body.textContent = "Current practice reports unavailable.";
       return;
     }
     const adapter = globalThis.NFLStagingPracticeAdapter;
@@ -9693,6 +9693,7 @@ function renderExposurePractice(host, player) {
       append(body, "div", "Current practice reports unavailable.");
       return;
     }
+    const days = append(body, "div", "", "exposure-practice-days");
     for (const day of result.days) {
       const candidate = day.status === "UNVERIFIED" &&
         ["DNP", "LP", "FP"].includes(day.candidate_status)
