@@ -6183,6 +6183,32 @@ const NFL_STAGING_PREVIEW =
     ? NFL_INJURY_PREVIEW_REQUESTED
     : NFL_INJURY_BETA_ENABLED;
 
+function renderPracticeIdentityAssociations(container, result) {
+  const associations = result?.identity_associations || [];
+  if (!associations.length) return;
+  const section = document.createElement("div");
+  section.className = "practice-report-detail";
+  const add = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    section.appendChild(element);
+  };
+  add("strong", "Player name association");
+  for (const item of associations) {
+    add("p", `${item.practice_date}: NFL report: ${item.report_name}; Sleeper: ${item.sleeper_name}.`);
+    add("p", item.method === "LAST_NAME"
+      ? "Assumed same player: unique last name, team and position match."
+      : "Assumed same player: unique spelling, team and position match.");
+    if (Number.isFinite(item.name_similarity)) {
+      add("p", `Name similarity: ${(item.name_similarity * 100).toFixed(1)}%.`);
+    }
+    add("p", `Team: ${item.team}; position: ${item.position}.`);
+    add("p", `Game designation at collection: NFL ${item.report_game_status || "Unavailable"}; Sleeper ${item.sleeper_injury_status || "Unavailable"}. Comparison: ${item.designation_comparison || "UNAVAILABLE"}.`);
+  }
+  add("p", "This is an assumed identity association, not verification of the practice report.");
+  container.appendChild(section);
+}
+
 function renderPracticeRefreshStatus(
   warningElement,
   reportMetadata,
@@ -7296,6 +7322,7 @@ function renderPracticeCard(container, player, leagues) {
         "unverified and is not used for lineup decisions.";
 
       reportMetadata.replaceChildren();
+      renderPracticeIdentityAssociations(reportMetadata, result);
 
       const reportingEvidence = append(
         reportMetadata, "details", "",
