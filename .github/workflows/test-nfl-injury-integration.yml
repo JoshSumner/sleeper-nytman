@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - injury-report-testing
+      - 'feature/**'      
       - main
   workflow_dispatch:
 
