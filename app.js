@@ -7971,6 +7971,18 @@ function getLineupSuggestionCoverage(item) {
   return [...issues];
 }
 
+function getCriticalLineupCoverageIssues(issues) {
+  const optionalBenchIssues = new Set([
+    "Bench player information unavailable",
+    "Bench kickoff unverified",
+    "Replacement projections incomplete"
+  ]);
+
+  return issues.filter(
+    issue => !optionalBenchIssues.has(issue)
+  );
+}
+
 function renderSuggestions(items) {
   const container = $("suggestionsList");
 
@@ -8100,13 +8112,17 @@ cards.sort((a, b) => {
   const clearCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
-      !entry.coverageIssues.length
+      !getCriticalLineupCoverageIssues(
+        entry.coverageIssues
+      ).length
   );
 
   const incompleteCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
-      entry.coverageIssues.length > 0
+      getCriticalLineupCoverageIssues(
+        entry.coverageIssues
+      ).length > 0
   );
 
   function createLeagueGroup(
@@ -8224,19 +8240,36 @@ cards.sort((a, b) => {
       left,"div","","league-compact-summary"
     );
 
+    const criticalCoverageIssues =
+      getCriticalLineupCoverageIssues(coverageIssues);
+
+    const limitedCoverage =
+      coverageIssues.length > 0 &&
+      criticalCoverageIssues.length === 0;
+
     append(
       compactSummary,"span",
       suggestions.length
         ? "Starting lineup recommendations"
-        : coverageIssues.length
-          ? coverageIssues.join(" · ")
-          : "No lineup changes needed",
+        : criticalCoverageIssues.length
+          ? criticalCoverageIssues.join(" · ")
+          : limitedCoverage
+            ? "No changes identified"
+            : "No lineup changes needed",
       suggestions.length
         ? ""
-        : coverageIssues.length
+        : criticalCoverageIssues.length
           ? "yellow"
           : "green"
     );
+
+    if (!suggestions.length && limitedCoverage) {
+      append(
+        left,"div",
+        "Limited bench data coverage",
+        "suggestion-meta"
+      );
+    }
 
     const compactDots = append(
       compactSummary,"span","",
@@ -8251,12 +8284,14 @@ cards.sort((a, b) => {
       "aria-label",
       suggestions.length
         ? `${counts.availability} alerts, ` +
-          `${counts.questionable} questionable, ` +
+          `${counts.questionable} review concerns, ` +
           `${counts.flex} flex, ` +
           `${counts.points} points suggestions`
-        : coverageIssues.length
-          ? coverageIssues.join(". ")
-          : "No lineup changes needed"
+        : criticalCoverageIssues.length
+          ? criticalCoverageIssues.join(". ")
+          : limitedCoverage
+            ? "No changes identified. Limited bench data coverage."
+            : "No lineup changes needed"
     );
 
     for (const [count,color] of [
@@ -8634,10 +8669,21 @@ card.addEventListener("toggle", () => {
 
       append(
         warning,"strong",
-        "Lineup data incomplete",
-        "yellow"
+        criticalCoverageIssues.length
+          ? "Lineup data incomplete"
+          : "Limited bench data coverage",
+        criticalCoverageIssues.length
+          ? "yellow"
+          : "muted"
       );
 
+      if (limitedCoverage) {
+        append(
+          warning,"div",
+          "Some potential roster improvements could not be evaluated.",
+          "suggestion-note"
+        );
+      }
       for (const issue of coverageIssues) {
         append(
           warning,"div",issue,
@@ -8648,7 +8694,7 @@ card.addEventListener("toggle", () => {
 
     const destination = suggestions.length
       ? actionableContainer
-      : coverageIssues.length
+      : criticalCoverageIssues.length
         ? incompleteContainer
         : clearContainer;
 
