@@ -164,75 +164,18 @@ test("preserves exact match priority", () => {
   );
 });
 
-test("matches verified player nickname by Sleeper ID", () => {
-  const result = matchInjuryPlayer({
-    id: "8122",
-    name: "Zonovan Knight",
-    team: "ARI",
-    position: "RB"
-  }, [{
-    team: "ARI",
-    players: [{
-      player: "Bam Knight",
-      position: "RB"
-    }]
-  }]);
-
-  assert.equal(result?.player?.player, "Bam Knight");
+test("last-name matching requires explicit roster-resolution opt-in", () => {
+  const sleeper = { name: "Zonovan Knight", team: "ARI", position: "RB" };
+  const teams = [{ team: "ARI", players: [{ player: "Bam Knight", position: "RB" }] }];
+  assert.equal(matchInjuryPlayer(sleeper, teams), null);
+  assert.equal(matchInjuryPlayer(sleeper, teams, { allowLastName: true })?.match_method, "LAST_NAME");
+  assert.equal(matchInjuryPlayer({ ...sleeper, team: "BUF" }, teams, { allowLastName: true }), null);
+  assert.equal(matchInjuryPlayer({ ...sleeper, position: "WR" }, teams, { allowLastName: true }), null);
+  teams[0].players.push({ player: "Another Knight", position: "RB" });
+  assert.equal(matchInjuryPlayer(sleeper, teams, { allowLastName: true }), null);
 });
 
-test("rejects nickname for incorrect Sleeper ID", () => {
-  const result = matchInjuryPlayer({
-    id: "999999",
-    name: "Zonovan Knight",
-    team: "ARI",
-    position: "RB"
-  }, [{
-    team: "ARI",
-    players: [{
-      player: "Bam Knight",
-      position: "RB"
-    }]
-  }]);
-
-  assert.equal(result, null);
-});
-
-test("rejects nickname without Sleeper ID", () => {
-  const result = matchInjuryPlayer({
-    name: "Zonovan Knight",
-    team: "ARI",
-    position: "RB"
-  }, [{
-    team: "ARI",
-    players: [{
-      player: "Bam Knight",
-      position: "RB"
-    }]
-  }]);
-
-  assert.equal(result, null);
-});
-
-test("rejects nickname on wrong NFL team", () => {
-  const result = matchInjuryPlayer({
-    id: "8122",
-    name: "Zonovan Knight",
-    team: "ARI",
-    position: "RB"
-  }, [{
-    team: "BUF",
-    players: [{
-      player: "Bam Knight",
-      position: "RB"
-    }]
-  }]);
-
-  assert.equal(result, null);
-});
-
-test("rejects nickname on wrong position", () => {
-  const result = matchInjuryPlayer({
+test("rejects normalized match on wrong position", () => {  const result = matchInjuryPlayer({
     id: "8122",
     name: "Zonovan Knight",
     team: "ARI",
