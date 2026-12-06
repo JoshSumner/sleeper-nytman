@@ -100,7 +100,7 @@ function normalizeGameState(game) {
     metadata.has_started === false &&
     metadata.is_in_progress === false &&
     metadata.is_over === false &&
-    metadata.status === "scheduled"
+    ["scheduled", "created"].includes(metadata.status)
   ) {
     return "SCHEDULED";
   }
