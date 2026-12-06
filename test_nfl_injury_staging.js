@@ -1,12 +1,169 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { buildStaging } = require("./build_nfl_injury_staging.js");
-const period = { season: 2026, week: 13, season_type: "REG" };
+const { buildStaging } = require("./build_nfl_injury_staging.js");const {
+  buildStaging,
+  compactSourceMetadata
+} = require("./build_nfl_injury_staging.js");const period = { season: 2026, week: 13, season_type: "REG" };
 const event = { player: "Example Player", team: "PHI", game_id: "1",
   practice_date: "2026-12-02", observations: [{ ...period, team: "PHI",
   game_id: "1", practice_date: "2026-12-02", position: "RB" }] };
 const player = { full_name: "Example Player", team: "PHI", position: "RB" };
 const build = roster => buildStaging({ events: [event] }, roster, period);
+function metadataFixture() {
+  const captureId = "a".repeat(64);
+  const sourceUrl =
+    "https://www.philadelphiaeagles.com/team/injury-report/week/REG-13";
+
+  const input = structuredClone(event);
+
+  input.observations[0].source_capture_id = captureId;
+  input.observations[0].source_url = sourceUrl;
+
+  const metadata = {
+    source_capture_id: captureId,
+    url: sourceUrl,
+    game_id: "1",
+    source_type: "WEEKLY_REPORT",
+    captured_at: "2026-12-04T19:00:00Z",
+    headline: null,
+    published_at: null
+  };
+
+  return { input, metadata, captureId };
+}
+
+test("stores shared source metadata once with compact references", () => {
+  const { input, metadata } = metadataFixture();
+
+  input.observations.push(
+    structuredClone(input.observations[0])
+  );
+
+  const snapshot = buildStaging(
+    { events: [input] }, {}, period
+  );
+
+  const result = compactSourceMetadata(snapshot, [metadata]);
+
+  assert.equal(result.source_metadata.length, 1);
+
+  for (const observation of result.events[0].observations) {
+    assert.equal(observation.source_ref, 1);
+    assert.equal(
+      Object.hasOwn(observation, "source_capture_id"),
+      false
+    );
+  }
+
+  assert.deepEqual(result.source_metadata[0], metadata);
+});
+
+test("omits metadata not referenced by retained observations", () => {
+  const { input, metadata } = metadataFixture();
+
+  const snapshot = buildStaging(
+    { events: [input] }, {}, period
+  );
+
+  const result = compactSourceMetadata(snapshot, [
+    metadata,
+    {
+      ...metadata,
+      source_capture_id: "b".repeat(64)
+    }
+  ]);
+
+  assert.equal(result.source_metadata.length, 1);
+
+  input.observations[0].position = "LB";
+
+  const excluded = compactSourceMetadata(
+    buildStaging({ events: [input] }, {}, period),
+    [metadata]
+  );
+
+  assert.equal(excluded.events.length, 0);
+  assert.equal(
+    Object.hasOwn(excluded, "source_metadata"),
+    false
+  );
+});
+
+test("does not attach metadata from an incorrect source or game", () => {
+  const { input, metadata, captureId } = metadataFixture();
+
+  const snapshot = buildStaging(
+    { events: [input] }, {}, period
+  );
+
+  for (const changes of [
+    { game_id: "999" },
+    { url: "https://example.com/report" }
+  ]) {
+    const result = compactSourceMetadata(snapshot, [
+      { ...metadata, ...changes }
+    ]);
+
+    const observation = result.events[0].observations[0];
+
+    assert.equal(observation.source_capture_id, captureId);
+    assert.equal(
+      Object.hasOwn(observation, "source_ref"),
+      false
+    );
+    assert.equal(
+      Object.hasOwn(result, "source_metadata"),
+      false
+    );
+  }
+});
+
+test("preserves legacy observations and does not mutate input", () => {
+  const { input, metadata, captureId } = metadataFixture();
+
+  const snapshot = buildStaging(
+    { events: [input] }, {}, period
+  );
+
+  const original = structuredClone(snapshot);
+
+  compactSourceMetadata(snapshot, [metadata]);
+
+  assert.deepEqual(snapshot, original);
+  assert.equal(
+    snapshot.events[0].observations[0].source_capture_id,
+    captureId
+  );
+
+  const legacy = buildStaging(
+    { events: [structuredClone(event)] }, {}, period
+  );
+
+  assert.deepEqual(
+    compactSourceMetadata(legacy, [metadata]),
+    legacy
+  );
+});
+
+test("rejects contradictory metadata for the same capture", () => {
+  const { input, metadata } = metadataFixture();
+
+  const snapshot = buildStaging(
+    { events: [input] }, {}, period
+  );
+
+  assert.throws(
+    () => compactSourceMetadata(snapshot, [
+      metadata,
+      {
+        ...metadata,
+        captured_at: "2026-12-05T19:00:00Z"
+      }
+    ]),
+    /Conflicting source capture metadata/
+  );
+});
+
 test("excludes clearly irrelevant practice positions", () => {
   for (const position of ["T", "G", "C", "DE", "DT", "LB", "CB", "S", "P", "LS"]) {
     const input = structuredClone(event);
