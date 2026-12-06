@@ -926,6 +926,8 @@ jobs:
       - name: Preserve NFL practice history and attach calendars
         if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 5
+        env:
+          NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
         run: |
           previous="-"
 
@@ -1274,6 +1276,8 @@ jobs:
 
       - name: Preserve relevant historical practice reports
         timeout-minutes: 5
+        env:
+          NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
         run: |
           node persist_nfl_injury_staging.js \
             acceptance-results/nfl_injuries_staging.json \
