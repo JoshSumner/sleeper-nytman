@@ -958,6 +958,103 @@ for (const width of [320,390,430,1440]) {
   });
 }
 
+test("Monday Miracles does not request matchups outside Monday", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadRecommendationDashboard(page);
+
+  const result = await page.evaluate(async () => {
+    const before = mondayMiraclesRequest;
+
+    await loadMondayNightMiracles(true);
+    await refreshMondayMiraclesManually();
+
+    return {
+      available:isMondayMiraclesAvailable(),
+      before,
+      after:mondayMiraclesRequest,
+      loading:mondayMiraclesLoading
+    };
+  });
+
+  expect(result.available).toBe(false);
+  expect(result.after).toBe(result.before);
+  expect(result.loading).toBe(false);
+
+  await expect(
+    page.locator("#mondayMiraclesSection")
+  ).toHaveClass(/monday-unavailable/);
+
+  await expect(
+    page.locator("#mondayMiraclesSectionSummary")
+  ).toHaveText(
+    "Not available until Monday morning"
+  );
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("Monday Miracles distinguishes weeks without Monday NFL games", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadRecommendationDashboard(page);
+
+  await page.clock.setFixedTime(
+    new Date("2026-12-07T18:00:00Z")
+  );
+
+  const result = await page.evaluate(async () => {
+    const before = mondayMiraclesRequest;
+
+    renderMondayNightMiracles();
+
+    await loadMondayNightMiracles(true);
+
+    return {
+      available:isMondayMiraclesAvailable(),
+      scheduleVerified:hasVerifiedNFLSchedule(
+        currentNFLWeek,currentSchedule
+      ),
+      hasMondayGames:hasMondayNFLGames(
+        currentSchedule
+      ),
+      before,
+      after:mondayMiraclesRequest
+    };
+  });
+
+  expect(result.available).toBe(true);
+  expect(result.scheduleVerified).toBe(true);
+  expect(result.hasMondayGames).toBe(false);
+  expect(result.after).toBe(result.before);
+
+  const section = page.locator(
+    "#mondayMiraclesSection"
+  );
+
+  await expect(section).not.toHaveClass(
+    /monday-unavailable/
+  );
+
+  await expect(
+    page.locator("#mondayMiraclesSectionSummary")
+  ).toHaveText(
+    "No Monday NFL games this week."
+  );
+
+  await section.locator(":scope > summary").click();
+
+  await expect(
+    page.locator("#mondayMiraclesStatus")
+  ).toHaveText(
+    "Monday Night Miracles has no games to analyze this week."
+  );
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 // Monday Night Miracles availability regression tests
 
 for (const scenario of [
