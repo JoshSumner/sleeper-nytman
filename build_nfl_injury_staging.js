@@ -1,5 +1,21 @@
 const fs = require("node:fs");
 const { matchInjuryPlayer } = require("./nfl_injury_matching.js");
+const EXCLUDED_PRACTICE_POSITIONS = new Set([
+  "C", "G", "OG", "T", "OT", "OL", "C/G", "T/G",
+  "DL", "DE", "DT", "NT", "EDGE", "ED",
+  "LB", "ILB", "OLB", "MLB", "CB", "DB", "S", "SAF", "FS", "SS",
+  "P", "LS"
+]);
+
+function isExcludedPracticeEvent(event) {
+  const observations = [...(event.observations || []),
+    ...(event.prior_observations || [])];
+  return observations.length > 0 && observations.every(observation =>
+    EXCLUDED_PRACTICE_POSITIONS.has(
+      String(observation.position || "").trim().toUpperCase()
+    ));
+}
+
 function datedEventKey(record) {
   return JSON.stringify([record.team, record.game_id,
     String(record.player || "").trim().toLowerCase().replace(/\s+/g, " "),
@@ -71,6 +87,7 @@ function buildStaging(evidence, roster, period) {
           o.practice_date === event.practice_date)) {
       throw new Error("Mixed or missing event reporting context");
     }
+    if (isExcludedPracticeEvent(event)) return null;
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
     const candidates = (index.get(event.team) || []).filter(player =>
       labels.some(position => matchInjuryPlayer(player, [{
@@ -81,7 +98,7 @@ function buildStaging(evidence, roster, period) {
         candidates.length > 1 ? "AMBIGUOUS" : "UNMATCHED",
       candidate_ids: candidates.map(p => p.id),
       production_eligible: false };
-  });
+  }).filter(event => event !== null);
   attachDatedEvidence(events, evidence, period);
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
@@ -108,7 +125,7 @@ async function main() {
   fs.renameSync(output + ".tmp", output);
   console.log(JSON.stringify(result.identity_counts));
 }
-module.exports = { buildStaging };
+module.exports = { buildStaging, isExcludedPracticeEvent };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
