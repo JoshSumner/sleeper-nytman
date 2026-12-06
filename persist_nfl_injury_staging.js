@@ -231,6 +231,115 @@ function main() {
     outputFile
   );
 
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summary = summarizeStaging(
+      previous,
+      result,
+      previousFile === "-" ? null : fs.statSync(previousFile).size,
+      fs.statSync(outputFile).size
+    );
+
+    const cell = value => String(value ?? "N/A")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\|/g, "&#124;")
+      .replace(/[\r\n]+/g, " ");
+
+    const size = bytes => bytes === null
+      ? "N/A"
+      : `${(bytes / 1000000).toFixed(2)} MB (${bytes.toLocaleString("en-US")} bytes)`;
+
+    const percent = value => value === null
+      ? "N/A"
+      : `${value.toFixed(2)}%`;
+
+    const lines = [
+      "## NFL Practice Report — Historical Preservation and Storage",
+      "",
+      `**Reporting period:** ${result.season} ${result.season_type} Week ${result.week}`,
+      "",
+      "| Metric | Value |",
+      "| --- | ---: |",
+      `| Previous snapshot available | ${previous !== null ? "Yes" : "No"} |`,
+      `| Same reporting period | ${summary.same_reporting_period ? "Yes" : "No"} |`,
+      `| Previous snapshot size | ${size(summary.previous_bytes)} |`,
+      `| Final snapshot size | ${size(summary.output_bytes)} |`,
+      `| Same-period size reduction | ${percent(summary.same_period_size_reduction_percent)} |`,
+      `| Historical excluded events removed | ${cell(summary.historical_excluded_events_removed)} |`,
+      `| Removed event payload size | ${size(summary.removed_event_payload_bytes)} |`,
+      `| Final retained events | ${summary.final_events} |`,
+      `| Final matched events | ${summary.final_matched} |`,
+      `| Final unmatched events | ${result.identity_counts.UNMATCHED} |`,
+      `| Final ambiguous events | ${result.identity_counts.AMBIGUOUS} |`,
+      `| Final matching rate | ${percent(summary.final_matching_rate)} |`,
+      "",
+      "### Historical removals by position",
+      ""
+    ];
+
+    const removed = Object.entries(summary.historical_removed_by_position)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (!summary.same_reporting_period) {
+      lines.push("Historical removal comparison unavailable.");
+    } else if (removed.length === 0) {
+      lines.push("No excluded historical events removed.");
+    } else {
+      lines.push("| Position | Events removed |", "| --- | ---: |");
+
+      for (const [position, count] of removed) {
+        lines.push(`| ${cell(position)} | ${count} |`);
+      }
+    }
+
+    lines.push(
+      "",
+      "### Final matching rates by position",
+      "",
+      "| Position | Total | Matched | Matching rate |",
+      "| --- | ---: | ---: | ---: |"
+    );
+
+    for (const [position, bucket] of Object.entries(summary.matching_by_position).sort()) {
+      lines.push(
+        `| ${cell(position)} | ${bucket.total} | ${bucket.matched} | ${percent(bucket.matching_rate)} |`
+      );
+    }
+
+    lines.push("", "### Final unresolved identities", "");
+
+    if (summary.unresolved_events.length === 0) {
+      lines.push("No unresolved identities in the final snapshot.");
+    } else {
+      lines.push(
+        "| Player | Team | Position | Practice date | Status |",
+        "| --- | --- | --- | --- | --- |"
+      );
+
+      for (const event of summary.unresolved_events) {
+        lines.push(
+          `| ${cell(event.player)} | ${cell(event.team)} | ${cell(event.position)} | ${cell(event.practice_date)} | ${cell(event.identity_status)} |`
+        );
+      }
+    }
+
+    lines.push(
+      "",
+      "_Snapshot size changes may reflect both filtering and changes in report volume._",
+      "",
+      "_Removed event payload size is not an exact measure of total file savings._",
+      "",
+      "_These diagnostics describe the candidate snapshot, not publication approval._",
+      ""
+    );
+
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      lines.join("\n") + "\n"
+    );
+  }
+
   console.log(
     "\nNFL STAGING PRESERVATION SUMMARY"
   );
