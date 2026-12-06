@@ -159,6 +159,168 @@ def assess_article_source_period(html, entry, schedule, directory):
     }
 
 
+def assess_table_source_period(html, entry, schedule, directory):
+    """Assess injury report source evidence without approving production use."""
+    if entry.get('source_type') not in (
+        'EXPLICIT_WEEK_PAGE',
+        'GENERAL_INJURY_PAGE'
+    ):
+        return None
+
+    context = {
+        field: schedule.get(field)
+        for field in ('season', 'week', 'season_type')
+    }
+
+    gates = {
+        'SOURCE_PROVENANCE': 'MISSING',
+        'CAPTURE_INTEGRITY': 'MISSING',
+        'REPORTING_WEEK': 'MISSING',
+        'MATCHUP': 'MISSING',
+    }
+
+    digest = entry.get('sha256')
+
+    if digest is not None:
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(c not in '0123456789abcdefABCDEF' for c in digest)
+        ):
+            gates['CAPTURE_INTEGRITY'] = 'REVIEW'
+        elif isinstance(html, str):
+            actual = hashlib.sha256(
+                html.encode('utf-8')
+            ).hexdigest()
+
+            gates['CAPTURE_INTEGRITY'] = (
+                'PASS' if actual == digest.lower()
+                else 'CONFLICT'
+            )
+
+    teams = entry.get('teams')
+    game_id = entry.get('game_id')
+    source_url = entry.get('final_url')
+
+    valid_teams = (
+        isinstance(teams, list)
+        and len(teams) == 2
+        and all(isinstance(team, str) for team in teams)
+        and len(set(teams)) == 2
+        and all(team in directory for team in teams)
+    )
+
+    expected_path = (
+        f"/team/injury-report/week/"
+        f"{context['season_type']}-{context['week']}"
+    )
+
+    source_path = None
+    approved_host = False
+
+    if not valid_teams:
+        gates['SOURCE_PROVENANCE'] = 'REVIEW'
+        gates['MATCHUP'] = 'REVIEW'
+
+    elif source_url:
+        try:
+            parsed = urlsplit(source_url)
+
+            hosts = {
+                urlsplit(directory[team]['domain']).hostname
+                for team in teams
+            }
+
+            source_path = parsed.path.rstrip('/')
+
+            approved_host = (
+                None not in hosts
+                and parsed.scheme == 'https'
+                and parsed.hostname in hosts
+                and parsed.username is None
+                and parsed.password is None
+                and parsed.port is None
+            )
+
+            if not approved_host:
+                gates['SOURCE_PROVENANCE'] = 'CONFLICT'
+
+            elif source_path in (
+                '/team/injury-report',
+                expected_path
+            ):
+                gates['SOURCE_PROVENANCE'] = 'PASS'
+
+            else:
+                gates['SOURCE_PROVENANCE'] = 'CONFLICT'
+
+        except (KeyError, ValueError, TypeError, AttributeError):
+            gates['SOURCE_PROVENANCE'] = 'REVIEW'
+
+    if isinstance(html, str) and html.strip():
+        selected = inspect_source(html)['selected_periods']
+
+        if len(selected) > 1:
+            gates['REPORTING_WEEK'] = 'REVIEW'
+
+        elif selected:
+            gates['REPORTING_WEEK'] = (
+                'PASS'
+                if selected == [
+                    (context['season_type'], context['week'])
+                ]
+                else 'CONFLICT'
+            )
+
+    if (
+        source_path
+        and source_path.startswith('/team/injury-report/week/')
+        and source_path != expected_path
+    ):
+        gates['REPORTING_WEEK'] = 'CONFLICT'
+
+    calendars = schedule.get('teams')
+
+    if valid_teams and game_id and isinstance(calendars, dict):
+        if any(
+            not isinstance(calendars.get(team), dict)
+            or calendars[team].get('game_id') != game_id
+            for team in teams
+        ):
+            gates['MATCHUP'] = 'CONFLICT'
+
+        elif approved_host and isinstance(html, str):
+            soup = BeautifulSoup(html, 'html.parser')
+
+            expected_names = {
+                norm(directory[team]['name'])
+                for team in teams
+            }
+
+            reported_names = {
+                norm(title.get_text(' ', strip=True))
+                for title in soup.select(
+                    '.nfl-o-injury-report__title'
+                )
+                if title.get_text(' ', strip=True)
+            }
+
+            if reported_names - expected_names:
+                gates['MATCHUP'] = 'CONFLICT'
+
+            elif reported_names == expected_names:
+                gates['MATCHUP'] = 'PASS'
+
+    assessment = assess_reporting_period(context, gates)
+
+    return {
+        'status': assessment['status'],
+        'policy_version': assessment['policy_version'],
+        'gate_results': assessment['gate_results'],
+        'reason_codes': assessment['reason_codes']
+    }
+
+
 def annotate(path, directory):
     result = analyze(path, directory)
     evidence = defaultdict(set)
@@ -186,6 +348,11 @@ def annotate(path, directory):
             assessment = assess_article_source_period(
                 html, entry, manifest['schedule'], directory
             )
+
+            if assessment is None:
+                assessment = assess_table_source_period(
+                    html, entry, manifest['schedule'], directory
+                )
 
             if assessment is not None:
                 source_metadata[source_key]['period_assessment'] = assessment
