@@ -1296,7 +1296,7 @@ test("staging mode renders injury and practice details", async ({ page }) => {
   ).toContainText("Week 13");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toHaveText("Next expected report: Thursday");
 
   const reportDetails = card.locator(
@@ -1446,6 +1446,14 @@ test("published hostname displays injury reporting beta", async ({ page }) => {
   expect(await page.evaluate(
     () => NFL_STAGING_PREVIEW
   )).toBe(true);
+
+  await expect(
+    card.locator(".practice-report-sources")
+  ).toContainText("Practice report sources");
+
+  await expect(
+    card.locator(".practice-report-sources")
+  ).not.toContainText("Loading practice report sources...");
 
   expect(stagingRequests).toBeGreaterThan(0);
   expect(diagnostics.errors).toEqual([]);
@@ -3983,7 +3991,7 @@ test("reporting deadline transitions without a new staging snapshot", async ({ p
   ).toHaveText("Upcoming");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toHaveText("Next expected report: Thursday");
 
   await refreshStagingAt(
@@ -4007,7 +4015,7 @@ test("reporting deadline transitions without a new staging snapshot", async ({ p
   ).toHaveText("Awaiting Report");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toContainText("Awaiting");
 
   await expect(
