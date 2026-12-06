@@ -9717,18 +9717,28 @@ function renderExposureProfile(host, player) {
   profile.className = "exposure-profile";
   host.prepend(profile);
 
+  const team = normalizeTeam(player.team);
+  if (NFL_TEAMS.has(team)) {
+    const logo = append(profile, "img", "", "exposure-profile-logo");
+    logo.alt = "";
+    logo.decoding = "async";
+    logo.addEventListener("error", () => logo.remove(), { once: true });
+    logo.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
+  }
+
   const number = String(raw.number ?? "").trim();
   if (/^\d{1,2}$/.test(number)) {
-    const jersey = append(profile, "span", `#${number}`, "exposure-profile-number");
+    const jersey = append(profile, "span", number, "exposure-profile-number");
     jersey.setAttribute("aria-label", `Jersey number ${number}`);
   }
 
+  const portrait = append(profile, "div", "", "exposure-profile-portrait");
   if (/^\d+$/.test(String(player.id)) &&
       !/^(DEF|DST)$/i.test(String(player.position))) {
-    const image = append(profile, "img", "", "exposure-profile-photo");
+    const image = append(portrait, "img", "", "exposure-profile-photo");
     image.alt = "";
     image.addEventListener("error", () => image.remove(), { once: true });
-        const url = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
+    const url = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
     getExposureHeadshot(url).then(src => {
       if (image.isConnected) image.src = src;
     });
@@ -9738,7 +9748,6 @@ function renderExposureProfile(host, player) {
   append(identity, "strong", player.name);
   append(identity, "span", `${player.position} · ${player.team}`);
 }
-
 function renderExposurePractice(host, player) {
   host.querySelector(".exposure-practice")?.remove();
   if (!NFL_STAGING_PREVIEW) return;
