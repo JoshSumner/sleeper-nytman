@@ -476,3 +476,10 @@ test("last-name associations require unique roster identity and consistent posit
   input.observations.push({ ...input.observations[0], position: "WR" });
   assert.equal(buildStaging({ events: [input] }, roster, period).events[0].identity_status, "UNMATCHED");
 });
+
+test("diagnostics retain position counts and approximate associations", () => {
+  const diagnostics = {};
+  buildStaging({ events: [event] }, { "1": { ...player, full_name: "Other Player" } }, period, diagnostics);
+  assert.equal(diagnostics.by_position.RB.MATCHED, 1);
+  assert.equal(diagnostics.approximate_associations[0].method, "LAST_NAME");
+});
