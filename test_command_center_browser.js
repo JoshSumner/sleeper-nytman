@@ -2356,6 +2356,69 @@ test("bench monitoring excludes players already recommended as replacements", as
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("unavailable selected roster displays incomplete lineup data", async ({ page }) => {
+  const diagnostics = await prepare(page);
+
+  await loadRecommendationDashboard(page);
+
+  const result = await page.evaluate(() => {
+    const original = selectedLeagues()[0];
+
+    const item = {
+      ...original,
+      myRoster:null
+    };
+
+    const suggestions = buildSuggestions(item);
+    const coverage = getLineupSuggestionCoverage(item);
+
+    renderSuggestions([item]);
+
+    return {
+      suggestions,
+      coverage,
+      critical:getCriticalLineupCoverageIssues(coverage)
+    };
+  });
+
+  expect(result.suggestions).toEqual([]);
+
+  expect(result.coverage).toContain(
+    "Roster data incomplete"
+  );
+
+  expect(result.critical).toContain(
+    "Roster data incomplete"
+  );
+
+  const group = page.locator(
+    '#suggestionsList .suggestion-league-group[data-group="incomplete"]'
+  );
+
+  const card = group.locator(".league-card");
+
+  await expect(card).toHaveCount(1);
+
+  await expect(
+    card.locator(".suggestion-count strong")
+  ).toHaveText("⚠");
+
+  await expect(
+    card.locator(".suggestion-count small")
+  ).toHaveText("Incomplete");
+
+  await expect(card).toContainText(
+    "Roster data incomplete"
+  );
+
+  await expect(
+    card.locator(".league-action-dot")
+  ).toHaveCount(0);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 // Lineup readiness and replacement regression tests
 
 for (const scenario of [
