@@ -3504,6 +3504,54 @@ button.nfl-week-return:focus-visible {
 /* Expanded Player Exposure practice reports */
 .exposure-practice { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
 .exposure-practice[hidden] { display: none; }
+
+.exposure-profile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-height: 112px;
+  max-width: 480px;
+  margin: 0 0 16px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(135deg, transparent, rgba(128,128,128,.09));
+  color: var(--chart-color, var(--text));
+}
+.exposure-profile-number {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  z-index: -1;
+  font-size: clamp(54px, 14vw, 100px);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  opacity: .18;
+  pointer-events: none;
+}
+.exposure-profile-photo {
+  width: 112px;
+  height: 100px;
+  max-width: 38%;
+  object-fit: contain;
+  object-position: bottom;
+  background: transparent;
+  flex-shrink: 0;
+}
+.exposure-profile-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exposure-profile-identity strong { font-size: 18px; color: var(--text); }
+.exposure-profile-identity span { font-size: 12px; color: var(--muted); }
 .exposure-practice-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
 .exposure-practice-days .suggestion-practice-day { flex: 1 1 65px; align-items: center; min-width: 65px; }
 .exposure-practice-days .suggestion-practice-value { width: 100%; box-sizing: border-box; text-align: center; }
