@@ -106,7 +106,7 @@ function normalizeGameState(game) {
   }
 
   if (
-    ["in_progress", "live"].includes(game.status) &&
+    ["in_game", "in_progress", "live"].includes(game.status) &&
     metadata.has_started === true &&
     metadata.is_in_progress === true &&
     metadata.is_over === false &&
