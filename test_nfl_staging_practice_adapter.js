@@ -1304,41 +1304,6 @@ test("uses latest two days for direction and full history for summary", () => {
       "followed by limited participation on Thursday and Friday."
   );
 });
-  const trend = buildTrendCard([
-    "DNP", "LP", "LP"
-  ]).participation_trend;
-
-  assert.equal(trend.direction, "STABLE");
-  assert.equal(trend.reported_day_count, 3);
-
-  assert.equal(
-    trend.summary,
-    "Reports indicate no participation on Wednesday, " +
-      "followed by limited participation on Thursday and Friday."
-  );
-});
-  const trend = buildTrendCard([
-    "DNP", "LP", "LP"
-  ]).participation_trend;
-
-  assert.equal(trend.direction, "STABLE");
-  assert.equal(trend.reported_day_count, 3);
-
-  assert.match(
-    trend.summary,
-    /Wednesday: did not participate/
-  );
-
-  assert.match(
-    trend.summary,
-    /Thursday: participated on a limited basis/
-  );
-
-  assert.match(
-    trend.summary,
-    /Friday: participated on a limited basis/
-  );
-});
 
 test("does not interpret missing practice reports as DNP", () => {
   const trend = buildTrendCard([
