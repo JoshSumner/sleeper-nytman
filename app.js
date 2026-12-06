@@ -5657,7 +5657,14 @@ function collectLineupAlerts(items) {
   if (!playerDatabase) return groups;
 
   for (const item of items) {
-    if (!item.myRoster) continue;
+    if (
+      !item.myRoster ||
+      isEliminatedChoppedRoster(item) ||
+      (
+        Array.isArray(item.myRoster.players) &&
+        item.myRoster.players.length === 0
+      )
+    ) continue;
 
     const leagueId = String(item.league.league_id);
     const leagueName =
@@ -7244,10 +7251,12 @@ if (
 
     append(
       row,"div",
-      `${leagues.length} starting ` +
-        `${leagues.length === 1
-          ? "lineup" : "lineups"}` +
-        ` · ${p.gameTime}`,
+      p.reasons.includes("EMPTY SLOT")
+        ? "Unfilled starting position · " + p.gameTime
+        : `${leagues.length} starting ` +
+          `${leagues.length === 1
+            ? "lineup" : "lineups"}` +
+          ` · ${p.gameTime}`,
       "status"
     );
 
@@ -7515,6 +7524,13 @@ function buildSuggestionCategorySummary(suggestions,type) {
   if (type === "availability") {
     return uniqueLabels(
       matching.map(suggestion => {
+        if (
+          suggestion.reason === "EMPTY SLOT REPLACEMENT" ||
+          suggestion.reason === "UNRESOLVED EMPTY SLOT"
+        ) {
+          return `${displayPosition(suggestion.lineupSlot)} – Empty slot`;
+        }
+
         const id =
           suggestion.affectedPlayerId ||
           suggestion.outgoingPlayerId;
@@ -7545,7 +7561,16 @@ function buildSuggestionCategorySummary(suggestions,type) {
           suggestion.affectedPlayerId ||
           suggestion.practicePlayerId;
 
-        return id ? playerLabel(id) : "";
+        if (!id) return "";
+
+        if (
+          suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
+          suggestion.reason === "ZERO PROJECTION REVIEW"
+        ) {
+          return `${playerLabel(id)} (0.0 PPR)`;
+        }
+
+        return playerLabel(id) + " (Q)";
       }).filter(Boolean)
     );
   }
@@ -7838,7 +7863,11 @@ function sortLineupSuggestionsForDisplay(suggestions) {
 
   function availabilitySeverity(suggestion) {
     if (
-      suggestion.reason === "BYE REPLACEMENT"
+      [
+        "BYE REPLACEMENT",
+        "EMPTY SLOT REPLACEMENT",
+        "UNRESOLVED EMPTY SLOT"
+      ].includes(suggestion.reason)
     ) return 0;
 
     const reasons = (
@@ -8413,7 +8442,7 @@ cards.sort((a, b) => {
 
     for (const [label,value,color,type] of [
       ["Alert",counts.availability,"red","availability"],
-      ["Questionable",counts.questionable,"orange","questionable"],
+      ["Review",counts.questionable,"orange","questionable"],
       ["Flex",counts.flex,"yellow","flex"],
       ["Points",counts.points,"yellow","points"]
     ]) {
