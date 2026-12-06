@@ -9640,6 +9640,32 @@ card.addEventListener("toggle", () => {
 // PLAYER EXPOSURE DISPLAY
 // ----------------------------------
 
+function renderExposureProfile(host, player) {
+  if (host.querySelector(".exposure-profile")) return;
+  const raw = playerDatabase?.[String(player.id)] || {};
+  const profile = document.createElement("section");
+  profile.className = "exposure-profile";
+  host.prepend(profile);
+
+  const number = String(raw.number ?? "").trim();
+  if (/^\d{1,2}$/.test(number)) {
+    const jersey = append(profile, "span", `#${number}`, "exposure-profile-number");
+    jersey.setAttribute("aria-label", `Jersey number ${number}`);
+  }
+
+  if (/^\d+$/.test(String(player.id)) &&
+      !/^(DEF|DST)$/i.test(String(player.position))) {
+    const image = append(profile, "img", "", "exposure-profile-photo");
+    image.alt = "";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.png`;
+  }
+
+  const identity = append(profile, "div", "", "exposure-profile-identity");
+  append(identity, "strong", player.name);
+  append(identity, "span", `${player.position} · ${player.team}`);
+}
+
 function renderExposurePractice(host, player) {
   host.querySelector(".exposure-practice")?.remove();
   if (!NFL_STAGING_PREVIEW) return;
@@ -9854,6 +9880,7 @@ function renderPlayerList(players) {
 
     addLeagueDetails(cell);
     if (desktopOpen) {
+      renderExposureProfile(cell, p);
       renderExposurePractice(cell, p);
       makePprChart(cell,p);
     }
@@ -9868,6 +9895,7 @@ function renderPlayerList(players) {
   trackChartView(p.id);
 }
       if (!details.hidden) {
+        renderExposureProfile(cell, p);
         renderExposurePractice(cell, p);
         if (!cell.querySelector(".ppr-chart")) makePprChart(cell,p);
       }
@@ -10056,6 +10084,7 @@ append(
     mobileDetails.hidden = !mobileOpen;
     addLeagueDetails(mobileDetails);
     if (mobileOpen) {
+      renderExposureProfile(mobileDetails, p);
       renderExposurePractice(mobileDetails, p);
       makePprChart(mobileDetails,p);
     }
@@ -10068,6 +10097,7 @@ append(
   trackChartView(p.id);
 }
       if (!mobileDetails.hidden) {
+        renderExposureProfile(mobileDetails, p);
         renderExposurePractice(mobileDetails, p);
         if (!mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
       }
