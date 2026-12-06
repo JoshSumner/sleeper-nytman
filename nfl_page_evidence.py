@@ -7,7 +7,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 from bs4 import BeautifulSoup
-from nfl_positive_verification import analyze, norm, source_capture_id
+from nfl_positive_verification import (
+    analyze,
+    norm,
+    source_capture_id,
+    assess_reporting_period,
+    evaluate_article_source_gates,
+    evaluate_article_reporting_week,
+    evaluate_article_matchup,
+    dated_article_metadata,
+)
 from nfl_report_evidence_validation import inspect_source
 
 FAMILIES = {p: group for group, labels in {
@@ -99,6 +108,57 @@ def extract_source_metadata(html, entry):
     }
 
 
+def assess_article_source_period(html, entry, schedule, directory):
+    """Assess available article evidence without approving production use."""
+    if entry.get('source_type') != 'NEWS_ARTICLE':
+        return None
+
+    context = {
+        field: schedule.get(field)
+        for field in ('season', 'week', 'season_type')
+    }
+
+    gates = evaluate_article_source_gates(
+        html, entry, directory
+    )
+
+    soup = BeautifulSoup(html, 'html.parser')
+    articles = soup.select('article.nfl-c-article')
+
+    metadata = {}
+
+    if len(articles) == 1:
+        metadata = dated_article_metadata(
+            html, soup, articles[0], entry['final_url']
+        )
+    elif len(articles) > 1:
+        metadata['article_metadata_status'] = 'AMBIGUOUS'
+
+    week_assessment = evaluate_article_reporting_week(
+        metadata, context
+    )
+
+    matchup_assessment = evaluate_article_matchup(
+        metadata, entry, schedule, directory
+    )
+
+    gates['REPORTING_WEEK'] = week_assessment['outcome']
+    gates['MATCHUP'] = matchup_assessment['outcome']
+
+    assessment = assess_reporting_period(context, gates)
+
+    return {
+        'status': assessment['status'],
+        'policy_version': assessment['policy_version'],
+        'gate_results': assessment['gate_results'],
+        'reason_codes': assessment['reason_codes'],
+        'reporting_week_reasons':
+            week_assessment['reason_codes'],
+        'matchup_reasons':
+            matchup_assessment['reason_codes']
+    }
+
+
 def annotate(path, directory):
     result = analyze(path, directory)
     evidence = defaultdict(set)
@@ -122,6 +182,13 @@ def annotate(path, directory):
                 html, entry
             )
             source_metadata[source_key]['source_capture_id'] = source_key
+
+            assessment = assess_article_source_period(
+                html, entry, manifest['schedule'], directory
+            )
+
+            if assessment is not None:
+                source_metadata[source_key]['period_assessment'] = assessment
     for event in result['events']:
         observations = event['observations']
         positions = sorted({r['position'] for r in observations})
