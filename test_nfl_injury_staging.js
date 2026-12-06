@@ -265,7 +265,8 @@ test("reports ambiguous identities without counting successful matches", () => {
   assert.deepEqual(diagnostics.matching_methods, {
     EXACT: 0,
     NORMALIZED: 0,
-    LAST_NAME: 0
+    LAST_NAME: 0,
+    SPELLING: 0
   });
 });
 
@@ -286,6 +287,48 @@ test("keeps collection diagnostics outside the staging snapshot", () => {
   assert.equal(diagnostics.identity_counts.MATCHED,
     Object.values(diagnostics.matching_methods)
       .reduce((total, count) => total + count, 0));
+});
+
+test("spelling association requires a unique eligible roster candidate", () => {
+  const input = { ...event, player: "Keaton Mitchel" };
+  const correct = { ...player, full_name: "Keaton Mitchell", injury_status: "Questionable" };
+  const run = roster => buildStaging({ events: [input] }, roster, period).events[0];
+  assert.equal(run({ a: correct }).identity_association.method, "SPELLING");
+  assert.equal(run({ a: correct }).sleeper_id, "a");
+  assert.equal(run({ a: correct, b: correct }).identity_status, "AMBIGUOUS");
+  assert.equal(run({ a: { ...correct, team: "BUF" } }).identity_status, "UNMATCHED");
+  assert.equal(run({ a: { ...correct, position: "WR" } }).identity_status, "UNMATCHED");
+  assert.equal(run({ a: correct, b: { ...correct, full_name: "Keaton Mitchel" } }).sleeper_id, "b");
+  assert.equal(run({ a: correct, b: { ...correct, full_name: "Other Mitchel" } }).identity_status, "AMBIGUOUS");
+});
+
+test("game designation corroborates but does not decide player identity", () => {
+  const input = structuredClone(event);
+  input.player = "Keaton Mitchel";
+  const correct = { ...player, full_name: "Keaton Mitchell", injury_status: "Questionable" };
+  const run = (roster = { a: correct }) => buildStaging({ events: [input] }, roster, period).events[0];
+  input.observations[0].status = "LP";
+  assert.equal(run().identity_association.designation_comparison, "UNAVAILABLE");
+  input.observations[0].game_status = "Questionable";
+  assert.equal(run().identity_association.designation_comparison, "AGREES");
+  assert.equal(run({ a: correct, b: { ...correct, injury_status: "Out" } }).identity_status, "AMBIGUOUS");
+  input.observations[0].game_status = "Out";
+  assert.equal(run().identity_association.designation_comparison, "DIFFERS");
+  assert.equal(run().sleeper_id, "a");
+  input.observations[0].game_status_conflict = true;
+  assert.equal(run().identity_association.designation_comparison, "CONFLICT");
+  assert.equal(run().production_eligible, false);
+});
+
+test("weak name similarity is not rescued by a matching designation", () => {
+  const input = structuredClone(event);
+  input.player = "Kayshon Battle";
+  input.observations[0].game_status = "Questionable";
+  const result = buildStaging({ events: [input] }, { a: {
+    ...player, full_name: "Kayshon Boutte", injury_status: "Questionable"
+  } }, period).events[0];
+  assert.equal(result.identity_status, "UNMATCHED");
+  assert.equal(result.identity_association, null);
 });
 
 test("unique match remains staging only", () => {
