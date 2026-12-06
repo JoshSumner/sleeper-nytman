@@ -1,5 +1,23 @@
 const fs = require("node:fs");
 const { matchInjuryPlayer } = require("./nfl_injury_matching.js");
+const EXCLUDED_PRACTICE_POSITIONS = new Set([
+  "C", "G", "OG", "T", "OT", "OL", "C/G", "T/G",
+  "DL", "DE", "DT", "NT", "EDGE", "ED",
+  "LB", "ILB", "OLB", "MLB", "CB", "DB", "S", "SAF", "FS", "SS",
+  "P", "LS"
+]);
+
+function isExcludedPracticeEvent(event) {
+  const groups = [event.observations, event.prior_observations,
+    event.dated_evidence?.observations];
+  if (groups.some(group => group != null && !Array.isArray(group))) return false;
+  const observations = groups.flatMap(group => group || []);
+  return observations.length > 0 && observations.every(observation =>
+    observation && EXCLUDED_PRACTICE_POSITIONS.has(
+      String(observation.position || "").trim().toUpperCase()
+    ));
+}
+
 function datedEventKey(record) {
   return JSON.stringify([record.team, record.game_id,
     String(record.player || "").trim().toLowerCase().replace(/\s+/g, " "),
@@ -46,7 +64,24 @@ function attachDatedEvidence(events, evidence, period) {
     };
   }
 }
-function buildStaging(evidence, roster, period) {
+function buildStaging(evidence, roster, period, diagnostics = {}) {
+  Object.assign(diagnostics, {
+    collected_events: 0,
+    excluded_events: 0,
+    retained_events: 0,
+    excluded_by_position: {},
+    matching_methods: {
+      EXACT: 0,
+      NORMALIZED: 0,
+      ALIAS: 0
+    },
+    identity_counts: {
+      MATCHED: 0,
+      AMBIGUOUS: 0,
+      UNMATCHED: 0
+    },
+    unresolved_events: []
+  });
   if (!Number.isInteger(period.season) || !Number.isInteger(period.week) ||
       !["REG", "POST", "PRE"].includes(period.season_type)) {
     throw new Error("Invalid expected reporting period");
@@ -62,7 +97,9 @@ function buildStaging(evidence, roster, period) {
       [player.first_name, player.last_name].filter(Boolean).join(" "),
       team, position: player.position });
   }
-  const events = evidence.events.map(event => {
+  const preparedEvents = evidence.events.map(event => ({ ...event }));
+  attachDatedEvidence(preparedEvents, evidence, period);
+  const events = preparedEvents.map(event => {
     const observations = event.observations;
     if (!Array.isArray(observations) || !observations.length ||
         !observations.every(o => o.season === period.season &&
@@ -71,20 +108,78 @@ function buildStaging(evidence, roster, period) {
           o.practice_date === event.practice_date)) {
       throw new Error("Mixed or missing event reporting context");
     }
+    diagnostics.collected_events++;
+
+    if (isExcludedPracticeEvent(event)) {
+      diagnostics.excluded_events++;
+
+      const positions = [...new Set(
+        [
+          ...(event.observations || []),
+          ...(event.prior_observations || []),
+          ...(event.dated_evidence?.observations || [])
+        ].map(observation =>
+          String(observation.position || "").trim().toUpperCase()
+        )
+      )].sort();
+
+      const positionKey = positions.join("/") || "UNKNOWN";
+
+      diagnostics.excluded_by_position[positionKey] =
+        (diagnostics.excluded_by_position[positionKey] || 0) + 1;
+
+      return null;
+    }
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
-    const candidates = (index.get(event.team) || []).filter(player =>
-      labels.some(position => matchInjuryPlayer(player, [{
-        team: event.team, players: [{ player: event.player, position }]
-      }])));
+    const candidates = [];
+    const methodPriority = ["EXACT", "NORMALIZED", "ALIAS"];
+
+    for (const player of index.get(event.team) || []) {
+      const methods = labels.map(position =>
+        matchInjuryPlayer(player, [{
+          team: event.team,
+          players: [{ player: event.player, position }]
+        }])?.match_method
+      ).filter(Boolean);
+
+      if (methods.length > 0) {
+        candidates.push({
+          ...player,
+          match_method: methodPriority.find(method =>
+            methods.includes(method)
+          )
+        });
+      }
+    }
+
+    if (candidates.length === 1) {
+      diagnostics.matching_methods[candidates[0].match_method]++;
+    } else {
+      diagnostics.unresolved_events.push({
+        player: event.player,
+        team: event.team,
+        positions: labels,
+        practice_date: event.practice_date,
+        identity_status: candidates.length > 1
+          ? "AMBIGUOUS"
+          : "UNMATCHED",
+        candidate_ids: candidates.map(player => player.id)
+      });
+    }
     return { ...event, sleeper_id: candidates.length === 1 ? candidates[0].id : null,
       identity_status: candidates.length === 1 ? "MATCHED" :
         candidates.length > 1 ? "AMBIGUOUS" : "UNMATCHED",
       candidate_ids: candidates.map(p => p.id),
       production_eligible: false };
-  });
-  attachDatedEvidence(events, evidence, period);
+  }).filter(event => event !== null);
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
+
+  diagnostics.retained_events = events.length;
+  diagnostics.identity_counts = { ...counts };
+  diagnostics.matching_rate = events.length > 0
+    ? Number((counts.MATCHED / events.length * 100).toFixed(2))
+    : null;
   return { ...period, generated_at: new Date().toISOString(),
     staging_only: true, production_verified: 0, identity_counts: counts, events };
 }
@@ -103,12 +198,98 @@ async function main() {
   if (process.env.NFL_DRY_RUN_ROSTER_PATH) {
     fs.writeFileSync(process.env.NFL_DRY_RUN_ROSTER_PATH, JSON.stringify(roster), { mode: 0o600 });
   }
-  const result = buildStaging(evidence, roster, { season: Number(season), week: Number(week), season_type });
+  const diagnostics = {};
+  const result = buildStaging(evidence, roster, {
+    season: Number(season),
+    week: Number(week),
+    season_type
+  }, diagnostics);
+
+  console.log("\nNFL PRACTICE REPORT COLLECTION DIAGNOSTICS");
+  console.log(JSON.stringify(diagnostics, null, 2));
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const cell = value => String(value ?? "N/A")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\|/g, "&#124;")
+      .replace(/[\r\n]+/g, " ");
+
+    const lines = [
+      "## NFL Practice Report — Collection Diagnostics",
+      "",
+      `**Reporting period:** ${season} ${season_type} Week ${week}`,
+      "",
+      "| Metric | Value |",
+      "| --- | ---: |",
+      `| Collected events | ${diagnostics.collected_events} |`,
+      `| Excluded events | ${diagnostics.excluded_events} |`,
+      `| Retained events | ${diagnostics.retained_events} |`,
+      `| Matched events | ${diagnostics.identity_counts.MATCHED} |`,
+      `| Unmatched events | ${diagnostics.identity_counts.UNMATCHED} |`,
+      `| Ambiguous events | ${diagnostics.identity_counts.AMBIGUOUS} |`,
+      `| Matching rate | ${diagnostics.matching_rate === null
+        ? "N/A" : diagnostics.matching_rate.toFixed(2) + "%"} |`,
+      "",
+      "### Matching methods",
+      "",
+      "| Method | Events |",
+      "| --- | ---: |"
+    ];
+
+    for (const [method, count] of Object.entries(diagnostics.matching_methods)) {
+      lines.push(`| ${cell(method)} | ${count} |`);
+    }
+
+    lines.push("", "### Excluded positions", "");
+
+    const excluded = Object.entries(diagnostics.excluded_by_position)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (excluded.length === 0) {
+      lines.push("No events excluded.");
+    } else {
+      lines.push("| Position | Events |", "| --- | ---: |");
+
+      for (const [position, count] of excluded) {
+        lines.push(`| ${cell(position)} | ${count} |`);
+      }
+    }
+
+    lines.push("", "### Unresolved collection identities", "");
+
+    if (diagnostics.unresolved_events.length === 0) {
+      lines.push("No unresolved collection identities.");
+    } else {
+      lines.push(
+        "| Player | Team | Position | Practice date | Status |",
+        "| --- | --- | --- | --- | --- |"
+      );
+
+      for (const event of diagnostics.unresolved_events) {
+        lines.push(
+          `| ${cell(event.player)} | ${cell(event.team)} | ${cell(event.positions.join("/"))} | ${cell(event.practice_date)} | ${cell(event.identity_status)} |`
+        );
+      }
+    }
+
+    lines.push(
+      "",
+      "_Matching rate measures assigned identities among retained collection events._",
+      ""
+    );
+
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      lines.join("\n") + "\n"
+    );
+  }
   fs.writeFileSync(output + ".tmp", JSON.stringify(result, null, 2));
   fs.renameSync(output + ".tmp", output);
   console.log(JSON.stringify(result.identity_counts));
 }
-module.exports = { buildStaging };
+module.exports = { buildStaging, isExcludedPracticeEvent };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

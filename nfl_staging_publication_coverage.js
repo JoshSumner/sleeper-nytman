@@ -13,6 +13,8 @@ const {
   validateStagingSnapshot
 } = require("./nfl_staging_snapshot_validation.js");
 
+const { isExcludedPracticeEvent } = require("./build_nfl_injury_staging.js");
+
 function eventKey(event) {
   return JSON.stringify([
     event.team,
@@ -183,7 +185,7 @@ function evaluatePublicationCoverage(
   for (const key of publishedIndex.keys()) {
     if (candidateIndex.has(key)) {
       metrics.retained_events++;
-    } else {
+    } else if (!isExcludedPracticeEvent(publishedIndex.get(key))) {
       metrics.missing_events++;
 
       addError(

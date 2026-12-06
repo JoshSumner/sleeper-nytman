@@ -7,6 +7,128 @@ const event = { player: "Example Player", team: "PHI", game_id: "1",
   game_id: "1", practice_date: "2026-12-02", position: "RB" }] };
 const player = { full_name: "Example Player", team: "PHI", position: "RB" };
 const build = roster => buildStaging({ events: [event] }, roster, period);
+test("excludes clearly irrelevant practice positions", () => {
+  for (const position of ["T", "G", "C", "DE", "DT", "LB", "CB", "S", "P", "LS"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = position;
+    const result = buildStaging({ events: [input] }, {}, period);
+    assert.equal(result.events.length, 0);
+    assert.deepEqual(result.identity_counts, { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 });
+  }
+});
+
+test("retains fantasy positions even when unmatched", () => {
+  for (const position of ["QB", "RB", "WR", "TE", "K", "FB"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = position;
+    assert.equal(buildStaging({ events: [input] }, {}, period).events.length, 1);
+  }
+});
+
+test("retains unknown or conflicting position evidence", () => {
+  for (const position of ["RB", "", "UNKNOWN"]) {
+    const input = structuredClone(event);
+    input.observations[0].position = "LB";
+    input.observations.push({ ...input.observations[0], position });
+    assert.equal(buildStaging({ events: [input] }, {}, period).events.length, 1);
+  }
+});
+
+test("reports exact normalized and alias matching methods", () => {
+  const examples = [
+    ["Example Player", "Example Player", "a", "EXACT"],
+    ["Example Player", "Example Player Jr.", "a", "NORMALIZED"],
+    ["Bam Knight", "Zonovan Knight", "8122", "ALIAS"]
+  ];
+
+  for (const [reportName, sleeperName, id, method] of examples) {
+    const input = structuredClone(event);
+    input.player = reportName;
+    const diagnostics = {};
+
+    const result = buildStaging(
+      { events: [input] },
+      { [id]: { ...player, full_name: sleeperName } },
+      period,
+      diagnostics
+    );
+
+    assert.equal(result.events[0].sleeper_id, id);
+    assert.equal(diagnostics.matching_methods[method], 1);
+    assert.equal(diagnostics.identity_counts.MATCHED, 1);
+    assert.equal(diagnostics.matching_rate, 100);
+  }
+});
+
+test("reports excluded positions without retaining player details", () => {
+  const input = structuredClone(event);
+  input.observations[0].position = "LB";
+  const diagnostics = {};
+
+  const result = buildStaging(
+    { events: [input] }, {}, period, diagnostics
+  );
+
+  assert.equal(result.events.length, 0);
+  assert.equal(diagnostics.collected_events, 1);
+  assert.equal(diagnostics.excluded_events, 1);
+  assert.equal(diagnostics.retained_events, 0);
+  assert.deepEqual(diagnostics.excluded_by_position, { LB: 1 });
+  assert.equal(diagnostics.unresolved_events.length, 0);
+  assert.equal(diagnostics.matching_rate, null);
+});
+
+test("reports unmatched practice event identities", () => {
+  const diagnostics = {};
+
+  buildStaging({ events: [event] }, {}, period, diagnostics);
+
+  assert.equal(diagnostics.identity_counts.UNMATCHED, 1);
+  assert.equal(diagnostics.unresolved_events.length, 1);
+  assert.equal(diagnostics.unresolved_events[0].player, event.player);
+  assert.equal(diagnostics.unresolved_events[0].identity_status, "UNMATCHED");
+  assert.equal(diagnostics.matching_rate, 0);
+});
+
+test("reports ambiguous identities without counting successful matches", () => {
+  const diagnostics = {};
+
+  buildStaging(
+    { events: [event] },
+    { a: player, b: player },
+    period,
+    diagnostics
+  );
+
+  assert.equal(diagnostics.identity_counts.AMBIGUOUS, 1);
+  assert.equal(diagnostics.unresolved_events[0].identity_status, "AMBIGUOUS");
+  assert.deepEqual(diagnostics.unresolved_events[0].candidate_ids, ["a", "b"]);
+  assert.deepEqual(diagnostics.matching_methods, {
+    EXACT: 0,
+    NORMALIZED: 0,
+    ALIAS: 0
+  });
+});
+
+test("keeps collection diagnostics outside the staging snapshot", () => {
+  const diagnostics = {};
+
+  const result = buildStaging(
+    { events: [event] },
+    { a: player },
+    period,
+    diagnostics
+  );
+
+  assert.equal(result.diagnostics, undefined);
+  assert.equal(result.events[0].match_method, undefined);
+  assert.equal(diagnostics.collected_events,
+    diagnostics.excluded_events + diagnostics.retained_events);
+  assert.equal(diagnostics.identity_counts.MATCHED,
+    Object.values(diagnostics.matching_methods)
+      .reduce((total, count) => total + count, 0));
+});
+
 test("unique match remains staging only", () => {
   const result = build({ a: player });
   assert.equal(result.events[0].sleeper_id, "a");
@@ -45,6 +167,36 @@ function datedFixture() {
   return { events: [event], dated_associations: [association],
     dated_comparisons: [comparison] };
 }
+
+test("protects conflicting dated position evidence before filtering", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  const diagnostics = {};
+  const result = buildStaging(input, { a: player }, period, diagnostics);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].dated_evidence.observations[0].position, "RB");
+  assert.equal(result.events[0].identity_status, "UNMATCHED");
+  assert.equal(diagnostics.excluded_events, 0);
+});
+
+test("excludes events when all attached position evidence is irrelevant", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  input.dated_associations[0].candidate.position = "LB";
+  const diagnostics = {};
+  assert.equal(buildStaging(input, {}, period, diagnostics).events.length, 0);
+  assert.equal(diagnostics.excluded_by_position.LB, 1);
+});
+
+test("unassociated dated evidence cannot prevent exclusion", () => {
+  const input = datedFixture();
+  input.events = [structuredClone(event)];
+  input.events[0].observations[0].position = "LB";
+  input.dated_associations[0].association_status = "AMBIGUOUS";
+  assert.equal(buildStaging(input, {}, period).events.length, 0);
+});
 
 test("dated evidence attaches without changing primary event", () => {
   const input = datedFixture();
