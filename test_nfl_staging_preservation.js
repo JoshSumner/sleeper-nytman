@@ -448,6 +448,187 @@ test("source deduplication rejects contradictory capture metadata", () => {
   );
 });
 
+test("historical merge consolidates unchanged source captures", () => {
+  const previous = sourceReferenceFixture("a");
+  const current = sourceReferenceFixture("b");
+
+  current.generated_at = "2026-12-03T05:00:00Z";
+  current.source_metadata[0].captured_at =
+    current.generated_at;
+
+  const result = mergeStagingSnapshots(
+    previous,
+    current
+  );
+
+  assert.equal(result.source_metadata.length, 1);
+  assert.equal(
+    result.source_metadata[0].source_capture_id,
+    "b".repeat(64)
+  );
+
+  const retained = result.events[0];
+
+  assert.equal(retained.observations[0].source_ref, 1);
+  assert.equal(retained.prior_observations.length, 1);
+  assert.equal(retained.prior_observations[0].source_ref, 1);
+
+  assert.equal(
+    retained.prior_observations[0].source_first_seen_at,
+    previous.source_metadata[0].captured_at
+  );
+
+  assert.equal(
+    retained.prior_observations[0].source_last_seen_at,
+    current.source_metadata[0].captured_at
+  );
+
+  assert.equal(result.production_verified, 0);
+  assert.equal(retained.production_eligible, false);
+});
+
+test("historical merge preserves changed participation and source versions", () => {
+  const previous = sourceReferenceFixture("a");
+  const current = sourceReferenceFixture("b");
+
+  current.generated_at = "2026-12-03T05:00:00Z";
+  current.source_metadata[0].captured_at =
+    current.generated_at;
+
+  current.events[0].status = "DNP";
+  current.events[0].observations[0].status = "DNP";
+
+  const result = mergeStagingSnapshots(
+    previous,
+    current
+  );
+
+  assert.equal(result.source_metadata.length, 2);
+  assert.equal(
+    result.events[0].preservation_status,
+    "CONFLICT"
+  );
+  assert.equal(result.events[0].status, null);
+
+  const resolved = resolveSourceReferences(result);
+  const history = resolved.events[0].prior_observations;
+
+  assert.equal(history.length, 2);
+
+  assert.equal(
+    history.find(item => item.status === "LP").source_capture_id,
+    "a".repeat(64)
+  );
+
+  assert.equal(
+    history.find(item => item.status === "DNP").source_capture_id,
+    "b".repeat(64)
+  );
+});
+
+test("historical merge retains metadata for missing current reports", () => {
+  const previous = sourceReferenceFixture();
+
+  const result = mergeStagingSnapshots(
+    previous,
+    snapshot([], 13, "2026-12-03T05:00:00Z")
+  );
+
+  assert.equal(result.events.length, 1);
+  assert.equal(result.source_metadata.length, 1);
+  assert.equal(
+    result.events[0].observations[0].source_ref,
+    1
+  );
+
+  assert.equal(
+    result.source_metadata[0].captured_at,
+    previous.source_metadata[0].captured_at
+  );
+});
+
+test("historical merge prunes metadata for excluded players", () => {
+  const previous = sourceReferenceFixture();
+
+  previous.events[0].observations[0].position = "LB";
+
+  const result = mergeStagingSnapshots(
+    previous,
+    snapshot([])
+  );
+
+  assert.equal(result.events.length, 0);
+  assert.equal(
+    Object.hasOwn(result, "source_metadata"),
+    false
+  );
+});
+
+test("historical merge removes obsolete metadata at weekly rollover", () => {
+  const previous = sourceReferenceFixture();
+
+  const current = snapshot(
+    [event("2026-12-09", "FP", 14)],
+    14,
+    "2026-12-10T01:00:00Z"
+  );
+
+  const result = mergeStagingSnapshots(
+    previous,
+    current
+  );
+
+  assert.equal(result.preservation.period_reset, true);
+  assert.equal(result.events.length, 1);
+
+  assert.equal(
+    Object.hasOwn(result, "source_metadata"),
+    false
+  );
+});
+
+test("repeated historical merges keep source history bounded", () => {
+  let result = sourceReferenceFixture("a");
+
+  for (let index = 1; index <= 12; index++) {
+    const current = sourceReferenceFixture(
+      index.toString(16)
+    );
+
+    current.generated_at = new Date(
+      Date.parse("2026-12-03T01:00:00Z") +
+      index * 3600000
+    ).toISOString();
+
+    current.source_metadata[0].captured_at =
+      current.generated_at;
+
+    result = mergeStagingSnapshots(
+      result,
+      current
+    );
+
+    assert.equal(result.source_metadata.length, 1);
+    assert.equal(result.events.length, 1);
+    assert.equal(
+      result.events[0].prior_observations.length,
+      1
+    );
+
+    assert.equal(
+      result.events[0].prior_observations[0].source_first_seen_at,
+      "2026-12-03T01:00:00Z"
+    );
+
+    assert.equal(
+      result.source_metadata[0].captured_at,
+      current.generated_at
+    );
+
+    assert.equal(result.production_verified, 0);
+  }
+});
+
 test("removes excluded historical events without losing relevant history", () => {
   const excluded = event();
   excluded.observations[0].position = "LB";
