@@ -2,8 +2,11 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-  buildStagingPracticeCard
+  buildStagingPracticeCard,
+  buildPracticeReportSources
 } = require("./nfl_staging_practice_adapter.js");
+
+const teamRegistry = require("./nfl_team_sources.json");
 
 const period = {
   season: 2026,
@@ -95,6 +98,330 @@ function build(
     now
   );
 }
+
+function sourceObservation(overrides = {}) {
+  return {
+    ...period,
+    team: "PHI",
+    player: "Example Player",
+    game_id: "100",
+    practice_date: "2026-12-02",
+    status: "LP",
+    estimated: false,
+    article_supported: false,
+    source_url:
+      "https://www.philadelphiaeagles.com/team/injury-report/week/REG-13",
+    ...overrides
+  };
+}
+
+function sourceEvent(
+  observations = [sourceObservation()],
+  overrides = {}
+) {
+  return {
+    ...event(),
+    observations,
+    ...overrides
+  };
+}
+
+function buildSources(events = [sourceEvent()]) {
+  return buildPracticeReportSources(
+    events,
+    period,
+    teamRegistry
+  );
+}
+
+test("attributes weekly reports to the official publishing team", () => {
+  const result = buildSources();
+
+  assert.equal(result.publisher_count, 1);
+  assert.equal(result.source_count, 1);
+  assert.equal(result.publishers[0].team, "PHI");
+  assert.equal(
+    result.publishers[0].name,
+    "Philadelphia Eagles"
+  );
+  assert.equal(
+    result.publishers[0].logo_url,
+    "https://sleepercdn.com/images/team_logos/nfl/phi.png"
+  );
+  assert.equal(
+    result.publishers[0].sources[0].type,
+    "WEEKLY_REPORT"
+  );
+});
+
+test("classifies general reports and official team articles", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.philadelphiaeagles.com/team/injury-report/"
+      }),
+      sourceObservation({
+        source_url:
+          "https://www.philadelphiaeagles.com/news/week-13-injury-report",
+        article_supported: true
+      })
+    ])
+  ]);
+
+  assert.equal(result.publisher_count, 1);
+  assert.equal(result.source_count, 3);
+
+  assert.deepEqual(
+    result.publishers[0].sources.map(
+      source => source.type
+    ).sort(),
+    [
+      "GENERAL_REPORT",
+      "TEAM_ARTICLE",
+      "WEEKLY_REPORT"
+    ]
+  );
+});
+
+test("attributes opponent reports to the publishing team", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation({
+        source_url:
+          "https://www.azcardinals.com/team/injury-report/week/REG-13"
+      })
+    ])
+  ]);
+
+  assert.equal(result.publishers[0].team, "ARI");
+  assert.equal(
+    result.publishers[0].name,
+    "Arizona Cardinals"
+  );
+  assert.equal(
+    result.publishers[0].logo_url,
+    "https://sleepercdn.com/images/team_logos/nfl/ari.png"
+  );
+});
+
+test("deduplicates observations while preserving article support", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation(),
+      sourceObservation({
+        article_supported: true
+      })
+    ])
+  ]);
+
+  const observations =
+    result.publishers[0].sources[0].observations;
+
+  assert.equal(observations.length, 1);
+  assert.equal(
+    observations[0].article_supported,
+    true
+  );
+});
+
+test("counts multiple report URLs as one publisher", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.philadelphiaeagles.com/team/injury-report/"
+      })
+    ])
+  ]);
+
+  assert.equal(result.publisher_count, 1);
+  assert.equal(result.source_count, 2);
+  assert.equal(
+    result.days[0].agreement,
+    "SINGLE_PUBLISHER"
+  );
+});
+
+test("identifies agreement across multiple publishing teams", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.azcardinals.com/team/injury-report/week/REG-13"
+      })
+    ])
+  ]);
+
+  assert.equal(result.publisher_count, 2);
+  assert.equal(result.days[0].publisher_count, 2);
+  assert.equal(
+    result.days[0].agreement,
+    "AGREEMENT"
+  );
+  assert.deepEqual(
+    result.days[0].statuses,
+    ["LP"]
+  );
+});
+
+test("preserves conflicting participation observations", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        status: "DNP",
+        source_url:
+          "https://www.azcardinals.com/team/injury-report/week/REG-13"
+      })
+    ])
+  ]);
+
+  assert.equal(
+    result.days[0].agreement,
+    "CONFLICT"
+  );
+  assert.deepEqual(
+    result.days[0].statuses,
+    ["DNP", "LP"]
+  );
+});
+
+test("preserves estimated and actual participation disagreements", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        estimated: true
+      })
+    ])
+  ]);
+
+  assert.equal(
+    result.days[0].agreement,
+    "CONFLICT"
+  );
+});
+
+test("rejects observations outside the selected reporting context", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation({ season: 2025 }),
+      sourceObservation({ week: 12 }),
+      sourceObservation({ season_type: "POST" }),
+      sourceObservation({ team: "BUF" }),
+      sourceObservation({ game_id: "999" }),
+      sourceObservation({
+        practice_date: "2026-12-01"
+      }),
+      sourceObservation({ status: "UNKNOWN" })
+    ])
+  ]);
+
+  assert.equal(result.publisher_count, 0);
+  assert.equal(result.source_count, 0);
+  assert.deepEqual(result.days, []);
+});
+
+test("rejects unsafe and unsupported practice report URLs", () => {
+  const urls = [
+    "javascript:alert(1)",
+    "http://www.philadelphiaeagles.com/team/injury-report/",
+    "https://example.com/team/injury-report/",
+    "https://www.philadelphiaeagles.com.example.com/team/injury-report/",
+    "https://example.com@www.philadelphiaeagles.com/team/injury-report/",
+    "https://www.philadelphiaeagles.com:8443/team/injury-report/",
+    "https://www.philadelphiaeagles.com/tickets/",
+    "not-a-url"
+  ];
+
+  const result = buildSources([
+    sourceEvent(
+      urls.map(source_url =>
+        sourceObservation({ source_url })
+      )
+    )
+  ]);
+
+  assert.equal(result.publisher_count, 0);
+  assert.equal(result.source_count, 0);
+});
+
+test("preserves existing event verification conflicts", () => {
+  const result = buildSources([
+    sourceEvent(
+      [sourceObservation()],
+      { verification_status: "CONFLICT" }
+    )
+  ]);
+
+  assert.equal(
+    result.days[0].agreement,
+    "CONFLICT"
+  );
+});
+
+test("preserves historical preservation conflicts", () => {
+  const result = buildSources([
+    sourceEvent(
+      [sourceObservation()],
+      { preservation_status: "CONFLICT" }
+    )
+  ]);
+
+  assert.equal(
+    result.days[0].agreement,
+    "CONFLICT"
+  );
+});
+
+test("preserves existing participation disagreement", () => {
+  const result = buildSources([
+    sourceEvent(
+      [sourceObservation()],
+      { participation_agrees: false }
+    )
+  ]);
+
+  assert.equal(
+    result.days[0].agreement,
+    "CONFLICT"
+  );
+});
+
+test("removes URL fragments when grouping sources", () => {
+  const result = buildSources([
+    sourceEvent([
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.philadelphiaeagles.com/team/injury-report/week/REG-13#practice"
+      })
+    ])
+  ]);
+
+  assert.equal(result.source_count, 1);
+  assert.equal(
+    result.publishers[0].sources[0].observations.length,
+    1
+  );
+});
+
+test("returns empty source information when evidence is unavailable", () => {
+  assert.deepEqual(
+    buildSources([]),
+    {
+      publisher_count: 0,
+      source_count: 0,
+      publishers: [],
+      days: []
+    }
+  );
+});
 
 test("Sunday reporting calendar", () => {
   assert.deepEqual(
