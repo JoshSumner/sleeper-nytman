@@ -2554,6 +2554,41 @@ th{color:var(--muted)}
   transform: translateY(-35%) rotate(225deg);
 }
 
+/* Monday Night Miracles - Unavailable state */
+
+#mondayMiraclesSection.monday-unavailable
+  > summary {
+  cursor: default;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron {
+  width: 12px;
+  height: 10px;
+  right: 18px;
+  border: 1.5px solid #a6aab6;
+  border-radius: 2px;
+  transform: translateY(-25%);
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 7px;
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  border: 1.5px solid #a6aab6;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > .section-content {
+  display: none;
+}
 #mondayMiraclesPlayers,
 #mondayMiraclesNeedle,
 #mondayMiraclesMatchups {
@@ -3620,7 +3655,7 @@ button.nfl-week-return:focus-visible {
 <!-- Monday Night Miracles -->
 <details
   id="mondayMiraclesSection"
-  class="dashboard-section"
+  class="dashboard-section monday-unavailable"
 >
   <summary class="section-toggle">
     <div>
@@ -3632,7 +3667,7 @@ button.nfl-week-return:focus-visible {
         id="mondayMiraclesSectionSummary"
         class="section-description"
       >
-        Load leagues to check Monday matchups.
+        Not available until Monday morning
       </span>
     </div>
 
