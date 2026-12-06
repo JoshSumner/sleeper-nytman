@@ -2489,6 +2489,35 @@ th{color:var(--muted)}
   overflow-wrap: anywhere;
 }
 
+.practice-card .practice-reporting-evidence,
+.practice-card .practice-source-evidence {
+  margin: 6px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--practice-border);
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-reporting-evidence > summary,
+.practice-card .practice-source-evidence > summary {
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.practice-card .practice-reporting-evidence[open] > summary,
+.practice-card .practice-source-evidence[open] > summary {
+  color: var(--practice-text);
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-reporting-evidence,
+  .practice-card .practice-source-evidence {
+    margin: 4px 0;
+    padding: 3px 6px;
+  }
+}
+
 @media (max-width: 600px) {
   .practice-card .practice-source-description {
     font-size: 11px;
