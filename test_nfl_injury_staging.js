@@ -193,11 +193,11 @@ test("retains unknown or conflicting position evidence", () => {
   }
 });
 
-test("reports exact normalized and alias matching methods", () => {
+test("reports exact normalized and last-name matching methods", () => {
   const examples = [
     ["Example Player", "Example Player", "a", "EXACT"],
     ["Example Player", "Example Player Jr.", "a", "NORMALIZED"],
-    ["Bam Knight", "Zonovan Knight", "8122", "ALIAS"]
+    ["Bam Knight", "Zonovan Knight", "8122", "LAST_NAME"]
   ];
 
   for (const [reportName, sleeperName, id, method] of examples) {
@@ -265,7 +265,7 @@ test("reports ambiguous identities without counting successful matches", () => {
   assert.deepEqual(diagnostics.matching_methods, {
     EXACT: 0,
     NORMALIZED: 0,
-    ALIAS: 0
+    LAST_NAME: 0
   });
 });
 
@@ -417,4 +417,19 @@ test("missing or ambiguous comparison is not fabricated", () => {
   assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
   input.dated_comparisons = [];
   assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
+});
+
+
+test("last-name associations require unique roster identity and consistent position", () => {
+  const input = structuredClone(event);
+  input.player = "Bam Knight";
+  const roster = { a: { ...player, full_name: "Zonovan Knight" } };
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].sleeper_id, "a");
+  roster.b = { ...player, full_name: "Other Knight" };
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].identity_status, "AMBIGUOUS");
+  roster.b.full_name = "Bam Knight";
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].sleeper_id, "b");
+  delete roster.b;
+  input.observations.push({ ...input.observations[0], position: "WR" });
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].identity_status, "UNMATCHED");
 });
