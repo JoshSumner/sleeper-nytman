@@ -210,6 +210,20 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
 
+  diagnostics.by_position = {};
+  diagnostics.approximate_associations = [];
+  for (const event of events) {
+    const position = [...new Set(event.observations.map(o => o.position).filter(Boolean))].sort().join("/") || "UNKNOWN";
+    const bucket = diagnostics.by_position[position] ||= { MATCHED: 0, UNMATCHED: 0, AMBIGUOUS: 0 };
+    bucket[event.identity_status]++;
+    if (["LAST_NAME", "SPELLING"].includes(event.identity_association?.method)) {
+      diagnostics.approximate_associations.push({
+        ...event.identity_association,
+        sleeper_id: event.sleeper_id,
+        practice_date: event.practice_date
+      });
+    }
+  }
   diagnostics.retained_events = events.length;
   diagnostics.identity_counts = { ...counts };
   diagnostics.matching_rate = events.length > 0
@@ -249,6 +263,13 @@ async function main() {
     week: Number(week),
     season_type
   }, diagnostics);
+
+  const diagnosticsPath = require("node:path").join(
+    require("node:path").dirname(output), "nfl_injury_matching_diagnostics.json");
+  fs.writeFileSync(diagnosticsPath, JSON.stringify({
+    season: Number(season), week: Number(week), season_type,
+    generated_at: result.generated_at, ...diagnostics
+  }, null, 2));
 
   console.log("\nNFL PRACTICE REPORT COLLECTION DIAGNOSTICS");
   console.log(JSON.stringify(diagnostics, null, 2));
