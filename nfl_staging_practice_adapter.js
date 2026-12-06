@@ -228,12 +228,14 @@
     }
 
     const descriptions = {
-      DNP: "did not participate",
-      LP: "participated on a limited basis",
-      FP: "participated fully"
+      DNP: "no participation",
+      LP: "limited participation",
+      FP: "full participation"
     };
 
-    const progression = reported.map(day => {
+    const groups = [];
+
+    for (const day of reported) {
       const weekday = new Date(
         day.date + "T12:00:00Z"
       ).toLocaleDateString("en-US", {
@@ -241,12 +243,48 @@
         timeZone: "UTC"
       });
 
-      return `${weekday}: ${descriptions[day.candidate_status]}`;
-    });
+      const previousGroup = groups.at(-1);
 
-    let summary =
-      "Reported practice activity — " +
-      progression.join("; ") + ".";
+      if (
+        previousGroup &&
+        previousGroup.status === day.candidate_status
+      ) {
+        previousGroup.days.push(weekday);
+      } else {
+        groups.push({
+          status: day.candidate_status,
+          days: [weekday]
+        });
+      }
+    }
+
+    function joinDays(values) {
+      if (values.length === 1) return values[0];
+
+      if (values.length === 2) {
+        return values.join(" and ");
+      }
+
+      return values.slice(0, -1).join(", ") +
+        ", and " + values.at(-1);
+    }
+
+    const progression = groups.map(group =>
+      descriptions[group.status] +
+      " on " + joinDays(group.days)
+    );
+
+    let summary;
+
+    if (progression.length === 1) {
+      summary =
+        "Reports indicate " + progression[0] + ".";
+    } else {
+      summary =
+        "Reports indicate " + progression[0] +
+        ", followed by " +
+        progression.slice(1).join(", then ") + ".";
+    }
 
     const missing = eligible.some(day =>
       day.date >= reported[0].date &&
