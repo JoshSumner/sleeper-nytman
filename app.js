@@ -7062,6 +7062,7 @@ function renderPracticeCard(container, player, leagues) {
         UP: "↗",
         DOWN: "↘",
         STABLE: "—",
+        MIXED: "↕",
         UNCERTAIN: "ⓘ"
       };
 
@@ -7075,7 +7076,7 @@ function renderPracticeCard(container, player, leagues) {
           const heading = append(
             trendElement,
             "div",
-            `${trendSymbols[trend.direction] || "ⓘ"} ${trend.label}`,
+            `${trend.icon === "check-circle" ? "✓" : (trendSymbols[trend.direction] || "ⓘ")} ${trend.label}`,
             "practice-trend-heading"
           );
 
