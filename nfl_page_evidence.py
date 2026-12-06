@@ -111,7 +111,7 @@ def annotate(path, directory):
             raw = archive.read(entry['html_file'])
             if hashlib.sha256(raw).hexdigest() != entry['sha256']:
                 raise ValueError('HTML digest mismatch')
-               html = raw.decode('utf-8')
+            html = raw.decode('utf-8')
             evidence[(entry['game_id'], entry['final_url'])].update(
                 table_rows(html, entry, manifest['schedule'], directory)
             )
