@@ -343,8 +343,219 @@
     };
   }
 
+  function buildPracticeReportSources(events, period, teamRegistry) {
+    const publishers = new Map();
+    const dailyEvidence = new Map();
+    const teams = teamRegistry?.teams || {};
+
+    const allowedOrigins = new Map();
+
+    for (const [team, details] of Object.entries(teams)) {
+      if (!/^[A-Z]{2,3}$/.test(team)) continue;
+
+      try {
+        const domain = new URL(details.domain);
+
+        if (
+          domain.protocol !== "https:" ||
+          domain.username ||
+          domain.password ||
+          domain.port
+        ) continue;
+
+        allowedOrigins.set(domain.origin, {
+          team,
+          name: details.name
+        });
+      } catch {
+        continue;
+      }
+    }
+
+    for (const event of events || []) {
+      if (!event || typeof event.practice_date !== "string") {
+        continue;
+      }
+
+      for (const observation of event.observations || []) {
+        if (
+          observation.season !== period.season ||
+          observation.week !== period.week ||
+          observation.season_type !== period.season_type ||
+          observation.team !== event.team ||
+          String(observation.game_id) !== String(event.game_id) ||
+          observation.practice_date !== event.practice_date ||
+          !["DNP", "LP", "FP"].includes(observation.status)
+        ) continue;
+
+        let url;
+
+        try {
+          url = new URL(observation.source_url);
+        } catch {
+          continue;
+        }
+
+        if (
+          url.protocol !== "https:" ||
+          url.username ||
+          url.password ||
+          url.port
+        ) continue;
+
+        const publisher = allowedOrigins.get(url.origin);
+
+        if (!publisher) continue;
+
+        let sourceType;
+
+        if (
+          /^\/team\/injury-report\/week\/[A-Z]+-\d+\/?$/i
+            .test(url.pathname)
+        ) {
+          sourceType = "WEEKLY_REPORT";
+        } else if (
+          /^\/team\/injury-report\/?$/i.test(url.pathname)
+        ) {
+          sourceType = "GENERAL_REPORT";
+        } else if (
+          /^\/news\/[^/]+\/?$/i.test(url.pathname)
+        ) {
+          sourceType = "TEAM_ARTICLE";
+        } else {
+          continue;
+        }
+
+        url.hash = "";
+
+        if (!publishers.has(publisher.team)) {
+          publishers.set(publisher.team, {
+            team: publisher.team,
+            name: publisher.name,
+            logo_url:
+              "https://sleepercdn.com/images/team_logos/nfl/" +
+              publisher.team.toLowerCase() + ".png",
+            sources: new Map()
+          });
+        }
+
+        const group = publishers.get(publisher.team);
+        const sourceUrl = url.href;
+
+        if (!group.sources.has(sourceUrl)) {
+          group.sources.set(sourceUrl, {
+            url: sourceUrl,
+            type: sourceType,
+            observations: new Map()
+          });
+        }
+
+        const source = group.sources.get(sourceUrl);
+
+        const record = {
+          practice_date: observation.practice_date,
+          status: observation.status,
+          estimated: observation.estimated === true,
+          article_supported:
+            observation.article_supported === true
+        };
+
+        const key = JSON.stringify([
+          record.practice_date,
+          record.status,
+          record.estimated
+        ]);
+
+        if (source.observations.has(key)) {
+          const previous = source.observations.get(key);
+
+          previous.article_supported =
+            previous.article_supported ||
+            record.article_supported;
+        } else {
+          source.observations.set(key, record);
+        }
+
+        if (!dailyEvidence.has(record.practice_date)) {
+          dailyEvidence.set(record.practice_date, {
+            statuses: new Set(),
+            publishers: new Set(),
+            estimated: new Set(),
+            conflict: false
+          });
+        }
+
+        const day = dailyEvidence.get(record.practice_date);
+
+        day.statuses.add(record.status);
+        day.publishers.add(publisher.team);
+        day.estimated.add(record.estimated);
+
+        if (
+          event.verification_status === "CONFLICT" ||
+          event.preservation_status === "CONFLICT" ||
+          event.participation_agrees === false
+        ) {
+          day.conflict = true;
+        }
+      }
+    }
+
+    const sources = Array.from(
+      publishers.values(),
+      publisher => ({
+        team: publisher.team,
+        name: publisher.name,
+        logo_url: publisher.logo_url,
+        sources: Array.from(
+          publisher.sources.values(),
+          source => ({
+            url: source.url,
+            type: source.type,
+            observations: Array.from(
+              source.observations.values()
+            ).sort((a, b) =>
+              a.practice_date.localeCompare(b.practice_date)
+            )
+          })
+        )
+      })
+    ).sort((a, b) => a.name.localeCompare(b.name));
+
+    const days = Array.from(
+      dailyEvidence.entries(),
+      ([date, evidence]) => ({
+        practice_date: date,
+        statuses: Array.from(evidence.statuses).sort(),
+        publisher_count: evidence.publishers.size,
+        agreement:
+          evidence.conflict ||
+          evidence.statuses.size !== 1 ||
+          evidence.estimated.size !== 1
+            ? "CONFLICT"
+            : evidence.publishers.size > 1
+              ? "AGREEMENT"
+              : "SINGLE_PUBLISHER"
+      })
+    ).sort((a, b) =>
+      a.practice_date.localeCompare(b.practice_date)
+    );
+
+    return {
+      publisher_count: sources.length,
+      source_count: sources.reduce(
+        (total, publisher) =>
+          total + publisher.sources.length,
+        0
+      ),
+      publishers: sources,
+      days
+    };
+  }
+
   const api = {
-    buildStagingPracticeCard
+    buildStagingPracticeCard,
+    buildPracticeReportSources
   };
 
   if (
