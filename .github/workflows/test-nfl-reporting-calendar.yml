@@ -78,10 +78,16 @@ jobs:
           failure_test = os.environ["FAILURE_TEST"]
           initialize = os.environ["INITIALIZATION_REQUESTED"]
 
-          if branch not in {
-              "main",
-              "injury-report-testing"
-          }:
+          if (
+              branch not in {
+                  "main",
+                  "injury-report-testing"
+              }
+              and not (
+                  branch.startswith("feature/")
+                  and event in {"push", "workflow_dispatch"}
+              )
+          ):
               raise RuntimeError(
                   "Unauthorized schedule workflow branch"
               )
