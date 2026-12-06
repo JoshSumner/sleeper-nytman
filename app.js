@@ -8312,8 +8312,36 @@ cards.sort((a, b) => {
       heading,"div","","suggestion-count"
     );
 
-    append(right,"strong",suggestions.length);
-    append(right,"small","Suggestions");
+    if (suggestions.length) {
+      append(right,"strong",suggestions.length);
+      append(right,"small","Suggestions");
+
+    } else if (criticalCoverageIssues.length) {
+      const indicator = append(
+        right,"strong","⚠","yellow"
+      );
+
+      indicator.setAttribute(
+        "aria-hidden","true"
+      );
+
+      append(right,"small","Incomplete","yellow");
+
+    } else {
+      const indicator = append(
+        right,"strong","✓","green"
+      );
+
+      indicator.setAttribute(
+        "aria-hidden","true"
+      );
+
+      append(
+        right,"small",
+        limitedCoverage ? "Reviewed" : "Ready",
+        "green"
+      );
+    }
 
     const standing = append(
       left,"div","","league-standing"
