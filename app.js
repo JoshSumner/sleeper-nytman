@@ -7481,12 +7481,6 @@ function renderPracticeCard(container, player, leagues) {
             renderUnavailableSourceTrend();
           }
 
-          for (const day of sourceReport.days) {
-            if (day.agreement !== "AGREEMENT") {
-              continue;
-            }
-
-
         }
 
       }).catch(error => {
