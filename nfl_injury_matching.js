@@ -17,11 +17,6 @@
       .trim();
   }
 
-  // Verified alternate names keyed by permanent Sleeper player ID.
-  const PLAYER_NAME_ALIASES = Object.freeze({
-    "8122": Object.freeze(["Bam Knight"])
-  });
-
   function normalizeIdentityName(value) {
     return normalizeName(value)
       .replace(/\s+(?:jr|sr|ii|iii|iv|v)$/, "")
@@ -31,7 +26,7 @@
       .trim();
   }
 
-  function matchInjuryPlayer(sleeper, teams) {
+  function matchInjuryPlayer(sleeper, teams, options = {}) {
     if (!sleeper || !Array.isArray(teams)) {
       return null;
     }
@@ -71,33 +66,26 @@
     const normalizedCandidates = positionCandidates.filter(
       player =>
         normalizeIdentityName(player.player) ===
-        normalizeIdentityName(sleeper.name)
+         normalizeIdentityName(sleeper.name)
     );
 
-    const sleeperId = String(
-      sleeper.id || sleeper.player_id || ""
-    );
-
-    const aliases = Object.prototype.hasOwnProperty.call(
-      PLAYER_NAME_ALIASES, sleeperId
-    ) ? PLAYER_NAME_ALIASES[sleeperId] : [];
-
-    const aliasCandidates = positionCandidates.filter(
-      player => aliases.some(alias =>
-        normalizeIdentityName(alias) ===
-        normalizeIdentityName(player.player)
-      )
-    );
+    const lastName = value => {
+      const parts = normalizeIdentityName(value).split(" ");
+      return parts.length > 1 ? parts[parts.length - 1] : "";
+    };
+    const surname = lastName(sleeper.name);
+    const lastNameCandidates = options.allowLastName === true && surname
+      ? positionCandidates.filter(player => lastName(player.player) === surname)
+      : [];
 
     const candidates = exactCandidates.length > 0
       ? exactCandidates
       : normalizedCandidates.length > 0
         ? normalizedCandidates
-        : aliasCandidates;
+        : lastNameCandidates;
 
     if (candidates.length !== 1) {
-      return null;
-    }
+      return null;    }
 
     return {
       player: candidates[0],
@@ -105,7 +93,7 @@
         ? "EXACT"
         : normalizedCandidates.length > 0
           ? "NORMALIZED"
-          : "ALIAS",
+          : "LAST_NAME",
       team: matchingTeams[0].team,
       freshness: matchingTeams[0].freshness,
       source_url: matchingTeams[0].source_url
