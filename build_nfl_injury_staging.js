@@ -1,5 +1,4 @@
 const fs = require("node:fs");
-const { matchInjuryPlayer } = require("./nfl_injury_matching.js");
 const EXCLUDED_PRACTICE_POSITIONS = new Set([
   "C", "G", "OG", "T", "OT", "OL", "C/G", "T/G",
   "DL", "DE", "DT", "NT", "EDGE", "ED",
@@ -150,7 +149,7 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     const potentialCandidates = [];
     const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME", "SPELLING"];
     const allowApproximate = labels.length === 1 &&
-      observations.every(o => o.position === labels[0]);const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME"];
+      observations.every(o => o.position === labels[0]);
 
     for (const player of index.get(event.team) || []) {
       const methods = labels.map(position =>
