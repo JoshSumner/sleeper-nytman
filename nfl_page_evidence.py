@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 from bs4 import BeautifulSoup
-from nfl_positive_verification import analyze, norm
+from nfl_positive_verification import analyze, norm, source_capture_id
 from nfl_report_evidence_validation import inspect_source
 
 FAMILIES = {p: group for group, labels in {
@@ -116,15 +116,12 @@ def annotate(path, directory):
                 table_rows(html, entry, manifest['schedule'], directory)
             )
 
-            source_key = (
-                str(entry['game_id']),
-                entry['final_url'],
-                entry['sha256']
-            )
+            source_key = source_capture_id(entry)
 
             source_metadata[source_key] = extract_source_metadata(
                 html, entry
             )
+            source_metadata[source_key]['source_capture_id'] = source_key
     for event in result['events']:
         observations = event['observations']
         positions = sorted({r['position'] for r in observations})
