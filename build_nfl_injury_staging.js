@@ -8,10 +8,12 @@ const EXCLUDED_PRACTICE_POSITIONS = new Set([
 ]);
 
 function isExcludedPracticeEvent(event) {
-  const observations = [...(event.observations || []),
-    ...(event.prior_observations || [])];
+  const groups = [event.observations, event.prior_observations,
+    event.dated_evidence?.observations];
+  if (groups.some(group => group != null && !Array.isArray(group))) return false;
+  const observations = groups.flatMap(group => group || []);
   return observations.length > 0 && observations.every(observation =>
-    EXCLUDED_PRACTICE_POSITIONS.has(
+    observation && EXCLUDED_PRACTICE_POSITIONS.has(
       String(observation.position || "").trim().toUpperCase()
     ));
 }
