@@ -5,6 +5,8 @@
 
 "use strict";
 
+const { isExcludedPracticeEvent } = require("./build_nfl_injury_staging.js");
+
 function validateSnapshot(snapshot) {
   if (
     !snapshot ||
@@ -279,6 +281,8 @@ function mergeStagingSnapshots(previous, current) {
     const key = eventKey(event);
     const old = priorEvents.get(key);
 
+    if (isExcludedPracticeEvent(event)) continue;
+
     priorEvents.delete(key);
 
     if (!old) {
@@ -372,6 +376,8 @@ function mergeStagingSnapshots(previous, current) {
   }
 
   for (const event of priorEvents.values()) {
+    if (isExcludedPracticeEvent(event)) continue;
+
     const conflicted =
       event.preservation_status === "CONFLICT";
 
