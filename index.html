@@ -381,8 +381,40 @@ select:focus-visible,summary:focus-visible{
   background:#201d24;
   border:1px solid #49383e;
   border-radius:12px;
-  padding:14px;
+  padding:0;
   margin-top:12px;
+  overflow:hidden;
+}
+
+.alert-box>summary{
+  display:block;
+  list-style:none;
+  padding:14px;
+  cursor:pointer;
+}
+
+.alert-box>summary::-webkit-details-marker{
+  display:none;
+}
+
+.alert-box>summary:hover{
+  background:rgba(240,128,128,.035);
+}
+
+.alert-box .question-chevron{
+  color:var(--red);
+}
+
+.alert-box[open] .question-chevron{
+  transform:rotate(180deg);
+}
+
+.alert-details{
+  padding:0 14px 14px;
+}
+
+.alert-details .alert-item:first-child{
+  margin-top:0;
 }
 .question-box{
   background:#211f1c;
@@ -2522,6 +2554,41 @@ th{color:var(--muted)}
   transform: translateY(-35%) rotate(225deg);
 }
 
+/* Monday Night Miracles - Unavailable state */
+
+#mondayMiraclesSection.monday-unavailable
+  > summary {
+  cursor: default;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron {
+  width: 12px;
+  height: 10px;
+  right: 18px;
+  border: 1.5px solid #a6aab6;
+  border-radius: 2px;
+  transform: translateY(-25%);
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 7px;
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  border: 1.5px solid #a6aab6;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > .section-content {
+  display: none;
+}
 #mondayMiraclesPlayers,
 #mondayMiraclesNeedle,
 #mondayMiraclesMatchups {
@@ -3431,31 +3498,39 @@ button.nfl-week-return:focus-visible {
     >?</a>
   </h2>
   <p class="status">
-    Red: Bye, Out, IR, Doubtful.
-    Orange: Questionable.
+    Red: Bye, Out, IR, Doubtful or empty starting slot.
+    Orange: Questionable or zero projected points.
     Injury designations reflect current data.
   </p>
 
-  <div class="alert-box">
-    <strong class="red">POTENTIAL ACTION NEEDED</strong>
-    <div class="row">
-      <span id="highPriorityCount"
-        class="big-number red">--</span>
-      <small>
-        lineups ·
-        <strong id="highPriorityPlayers">--</strong>
-        unique players
-      </small>
-    </div>
-    <div id="highPriorityList"></div>
-  </div>
+  <details id="highPrioritySection" class="alert-box">
+    <summary>
+      <div class="question-heading">
+        <strong class="red">
+          POTENTIAL ACTION NEEDED
+        </strong>
+        <span class="question-chevron"
+          aria-hidden="true">⌄</span>
+      </div>
+      <div class="row">
+        <span id="highPriorityCount"
+          class="big-number red">--</span>
+        <small>
+          affected slots ·
+          <strong id="highPriorityPlayers">--</strong>
+          unique players
+        </small>
+      </div>
+    </summary>
+    <div id="highPriorityList" class="alert-details"></div>
+  </details>
 
   <!-- Questionable starts collapsed -->
   <details id="questionableSection" class="question-box">
     <summary>
       <div class="question-heading">
         <strong class="orange">
-          QUESTIONABLE · UPCOMING
+          QUESTIONABLE · REVIEW
         </strong>
         <span class="question-chevron"
           aria-hidden="true">⌄</span>
@@ -3522,19 +3597,57 @@ button.nfl-week-return:focus-visible {
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
-    <p class="status">
-      Current NFL week · Minimum +2.5 PPR for ordinary
-      projected-points swaps. Confirmed bye replacements
-      require only a positive projection.
-    </p>
-    <p id="currentWeekStatus" class="status">
-      Checking Sleeper's current NFL week...
-    </p>
-    <p id="projectionStatus" class="status">
-      Projections not loaded.
-    </p>
-    <p id="suggestionStatus" class="status"></p>
+    <p id="currentWeekStatus" class="status" hidden></p>
+    <p id="projectionStatus" class="status" hidden></p>
+    <p id="suggestionStatus" class="status" hidden></p>
     <div id="suggestionsList"></div>
+  </div>
+</details>
+
+
+<!-- Auto-Subs -->
+<details id="autoSubsSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+
+<span class="section-title">
+  Auto-Subs
+  <a
+    class="section-help-link"
+    href="help/auto-subs.html"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Auto-Sub feature guide (opens in a new tab)"
+    title="How Auto-Subs work"
+    onclick="event.stopPropagation()"
+  >?</a>
+</span>
+
+      <span
+        id="autoSubsSectionSummary"
+        class="section-description"
+      >
+        Load leagues to check Auto-Sub availability.
+      </span>
+    </div>
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+    <p class="status" id="autoSubsStatus">
+      Auto-Sub recommendations are not loaded.
+    </p>
+
+    <div id="autoSubsList"></div>
+
+    <p class="status">
+      Recommendations only. Configure Auto-Subs
+      in the Sleeper mobile app.
+      Existing assignments are not verified.
+    </p>
   </div>
 </details>
 
@@ -3542,19 +3655,27 @@ button.nfl-week-return:focus-visible {
 <!-- Monday Night Miracles -->
 <details
   id="mondayMiraclesSection"
-  class="dashboard-section"
+  class="dashboard-section monday-unavailable"
 >
   <summary class="section-toggle">
     <div>
       <span class="section-title">
         Monday Night Miracles
+        <a
+          class="section-help-link"
+          href="help/monday-night-miracles.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Monday Night Miracles feature guide (opens in a new tab)"
+          title="How Monday Night Miracles works"
+          onclick="event.stopPropagation()"
+        >?</a>
       </span>
-
       <span
         id="mondayMiraclesSectionSummary"
         class="section-description"
       >
-        Load leagues to check Monday matchups.
+        Not available until Monday morning
       </span>
     </div>
 
@@ -3629,54 +3750,6 @@ button.nfl-week-return:focus-visible {
 
   </div>
 </details>
-
-  
-<!-- Auto-Subs -->
-<details id="autoSubsSection" class="dashboard-section">
-  <summary class="section-toggle">
-    <div>
-      
-<span class="section-title">
-  Auto-Subs
-  <a
-    class="section-help-link"
-    href="help/auto-subs.html"
-    target="_blank"
-    rel="noopener noreferrer"
-    aria-label="Auto-Sub feature guide (opens in a new tab)"
-    title="How Auto-Subs work"
-    onclick="event.stopPropagation()"
-  >?</a>
-</span>
-
-      <span
-        id="autoSubsSectionSummary"
-        class="section-description"
-      >
-        Load leagues to check Auto-Sub availability.
-      </span>
-    </div>
-    <span
-      class="section-chevron"
-      aria-hidden="true"
-    ></span>
-  </summary>
-
-  <div class="section-content">
-    <p class="status" id="autoSubsStatus">
-      Auto-Sub recommendations are not loaded.
-    </p>
-
-    <div id="autoSubsList"></div>
-
-    <p class="status">
-      Recommendations only. Configure Auto-Subs
-      in the Sleeper mobile app.
-      Existing assignments are not verified.
-    </p>
-  </div>
-</details>
-
   
 <!-- Player Exposure -->
 <details id="exposureSection" class="dashboard-section">

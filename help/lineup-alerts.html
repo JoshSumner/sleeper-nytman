@@ -121,7 +121,8 @@
 
         <p>
           Confirmed bye week, Out (O),
-          Injured Reserve (IR) or Doubtful (D).
+          Injured Reserve (IR), Doubtful (D)
+          or an explicitly empty starting slot.
         </p>
 
         <strong>
@@ -136,12 +137,17 @@
 
       <div class="help-slot">
         <div class="help-example-player help-yellow">
-          🟠 Questionable · Upcoming
+          🟠 Questionable · Review
         </div>
 
         <p>
           A current starter is Questionable
-          and their game has not locked.
+          or has an explicit zero-point projection
+          for an upcoming game.
+
+          A zero projection is a reason to review
+          the player, not confirmation that the
+          player is injured or unavailable.
         </p>
 
         <strong>
@@ -262,7 +268,7 @@
       </div>
 
       <p class="help-muted">
-        lineups · 2 unique players
+        affected slots · 2 unique players
       </p>
 
       <div class="help-result-row">
@@ -283,10 +289,43 @@
     </p>
 
     <p>
-      The lineup count represents affected
-      player-and-league assignments, not
+      The affected slot count represents starting
+      positions that require attention, not
       necessarily seven different fantasy leagues.
-      One league can contain multiple alerted starters.
+
+      One league can contain multiple alerted
+      starters or empty starting positions.
+    </p>
+
+    <p>
+      Empty starting slots increase the affected
+      slot count but do not increase the unique
+      player count.
+    </p>
+
+    <div class="help-example-panel">
+      <h3>Example: One injured starter and one empty slot</h3>
+
+      <div class="help-metric"
+        style="color:var(--red)">
+        2
+      </div>
+
+      <p class="help-muted">
+        affected slots · 1 unique player
+      </p>
+
+      <p>
+        Both starting positions require attention,
+        but only one contains an actual player.
+      </p>
+    </div>
+
+    <p>
+      The orange Questionable / Review count
+      represents affected starting player
+      assignments, including explicit
+      zero-projection concerns.
     </p>
   </section>
 
@@ -407,10 +446,16 @@
     <h3>Expandable alert categories</h3>
 
     <p>
-      Expand Questionable, Locked / Completed
-      or Unverified to review their details.
-      Questionable starts collapsed when
-      a new league load begins.
+      Select the arrow beside an alert category
+      to expand or collapse its details.
+
+      Potential Action Needed and
+      Questionable / Review allow you to scan
+      the alert totals before reviewing
+      individual concerns.
+
+      Expand Locked / Completed or Unverified
+      when additional information is needed.
     </p>
 
     <h3>League filters</h3>

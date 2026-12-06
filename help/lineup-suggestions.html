@@ -146,17 +146,84 @@
     <p>
       Leagues with recommendations appear first.
       They are prioritized by Alert count,
-      Questionable count, Flex count and Points
+      Review count, Flex count and Points
       count, followed by estimated standing
       and league name.
     </p>
 
     <p>
-      Leagues with zero recommendations appear
-      in a separate section when sufficient
-      recommendation data is available.
-      Leagues with incomplete data are identified
-      separately.
+      Command Center prioritizes starting lineup
+      availability before ordinary projected-points
+      improvements.
+    </p>
+
+    <p>
+      Leagues are organized according to their
+      identified recommendations and the quality
+      of the available lineup data.
+    </p>
+
+    <div class="help-example-panel">
+      <h3>Understanding lineup readiness</h3>
+
+      <div class="help-slot">
+        <div class="help-example-player help-green">
+          ✓ Ready
+        </div>
+
+        <p>
+          No actionable lineup concerns or qualifying
+          improvements were identified, and the
+          required evaluation data is available.
+        </p>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player help-green">
+          ✓ Reviewed
+        </div>
+
+        <p>
+          No lineup changes were identified,
+          but some bench player information,
+          projections or kickoff details are missing.
+        </p>
+
+        <p class="help-note">
+          Your starting lineup has no identified
+          actionable concerns. Some potential
+          improvements could not be evaluated.
+        </p>
+      </div>
+
+      <div class="help-slot">
+        <div class="help-example-player help-yellow">
+          ⚠ Incomplete
+        </div>
+
+        <p>
+          Critical roster, starting lineup,
+          schedule or projection information
+          is unavailable.
+        </p>
+
+        <p class="help-note">
+          Expand the league to review the
+          specific data limitations.
+        </p>
+      </div>
+    </div>
+
+    <p>
+      Leagues with actionable recommendations
+      retain their numerical suggestion counts
+      and colored recommendation dots.
+    </p>
+
+    <p>
+      Eliminated Chopped teams, confirmed empty
+      rosters and Best Ball leagues are excluded
+      from lineup recommendations.
     </p>
   </section>
 
@@ -195,7 +262,7 @@
 
       <p>
         8 suggestions:
-        2 Alerts, 2 Questionable,
+        2 Alerts, 2 Review concerns,
         1 Flex and 3 Points.
       </p>
 
@@ -234,14 +301,54 @@
 
       <p>
         A REPLACE recommendation identifies an
-        eligible replacement for a confirmed
-        bye-week starter when available.
-        An ALERT identifies an unresolved concern.
+        eligible replacement for an unavailable
+        starter or an empty starting position.
+
+        A REVIEW OPTIONS recommendation identifies
+        an unresolved starting lineup concern.
+      </p>
+
+      <div class="help-example-panel">
+        <h3>When your roster cannot solve the problem</h3>
+
+        <p>
+          Command Center can identify a starting
+          lineup concern even when it cannot
+          recommend a qualifying replacement.
+        </p>
+
+        <ul>
+          <li>
+            <strong>No qualifying replacement:</strong>
+            Explore waivers or free agency.
+          </li>
+
+          <li>
+            <strong>Replacement data incomplete:</strong>
+            Review your roster and verify available
+            replacement options.
+          </li>
+
+          <li>
+            <strong>Competing lineup needs:</strong>
+            An eligible replacement has already
+            been assigned to another recommendation.
+            Review which starting position should
+            receive priority.
+          </li>
+        </ul>
+      </div>
+
+      <p class="help-note">
+        Waiver guidance identifies a potential
+        roster need. Command Center does not
+        currently identify specific available
+        free agents or submit waiver claims.
       </p>
 
       <div class="help-example-player"
         style="color:var(--orange)">
-        ● Questionable
+        ● Review
       </div>
 
       <p>
@@ -322,8 +429,14 @@
 
     <p>
       Expand this section to review leagues
-      with zero identified recommendations
-      and sufficient recommendation data.
+      with no identified actionable recommendations
+      and sufficient starting lineup data.
+
+      Leagues marked Ready have sufficient
+      evaluation coverage. Leagues marked Reviewed
+      have limited bench data coverage, meaning
+      some potential improvements could not
+      be evaluated.
     </p>
 
     <p>
@@ -511,8 +624,38 @@
       </li>
 
       <li>
-        Confirmed bye-week replacements require
-        a positive projection.
+        Availability replacements and replacements
+        for empty starting slots require a
+        positive projection.
+      </li>
+
+      <li>
+        Explicit zero-projection concerns use the
+        orange Review category when the player
+        has no higher-priority availability concern.
+      </li>
+
+      <li>
+        Zero-projection replacement recommendations
+        retain the minimum +2.5 projected PPR
+        improvement threshold.
+      </li>
+
+      <li>
+        Missing projections are not treated
+        as zero projections.
+      </li>
+
+      <li>
+        A replacement player cannot be assigned
+        to multiple recommendations within
+        the same league.
+      </li>
+
+      <li>
+        Replacement selection does not evaluate
+        every possible combination of lineup
+        rearrangements.
       </li>
 
       <li>
