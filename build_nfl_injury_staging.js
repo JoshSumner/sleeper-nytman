@@ -73,7 +73,7 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     matching_methods: {
       EXACT: 0,
       NORMALIZED: 0,
-      ALIAS: 0
+      LAST_NAME: 0
     },
     identity_counts: {
       MATCHED: 0,
@@ -131,19 +131,20 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
       return null;
     }
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
-    const candidates = [];
-    const methodPriority = ["EXACT", "NORMALIZED", "ALIAS"];
+    const potentialCandidates = [];
+    const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME"];
 
     for (const player of index.get(event.team) || []) {
       const methods = labels.map(position =>
         matchInjuryPlayer(player, [{
           team: event.team,
           players: [{ player: event.player, position }]
-        }])?.match_method
+        }], { allowLastName: labels.length === 1 &&
+          observations.every(o => o.position === labels[0]) })?.match_method
       ).filter(Boolean);
 
       if (methods.length > 0) {
-        candidates.push({
+        potentialCandidates.push({
           ...player,
           match_method: methodPriority.find(method =>
             methods.includes(method)
@@ -151,6 +152,11 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
         });
       }
     }
+
+    const bestMethod = methodPriority.find(method =>
+      potentialCandidates.some(player => player.match_method === method));
+    const candidates = potentialCandidates.filter(player =>
+      player.match_method === bestMethod);
 
     if (candidates.length === 1) {
       diagnostics.matching_methods[candidates[0].match_method]++;
