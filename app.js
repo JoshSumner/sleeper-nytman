@@ -6830,26 +6830,15 @@ function renderPracticeCard(container, player, leagues) {
       : "NFL injury snapshot — practice participation information, subject to reporting-period validation."
   );
 
-  append(
-    reportDetails, "strong",
-    "Participation definitions"
+  const practiceHelp = append(
+    reportDetails, "a",
+    "Understanding practice reports",
+    "practice-source-link"
   );
 
-  for (const definition of [
-    "DNP — Did not participate.",
-    "Limited — Limited participation.",
-    "Full — Full participation.",
-    "Estimated — Estimated practice participation.",
-    "Upcoming — Expected reporting deadline has not passed.",
-    "Awaiting Report — Expected reporting deadline has passed without a collected report.",
-    "Unverified — Collected information has not been approved for production.",
-    "Conflict — Conflicting information requires resolution."
-  ]) {
-    append(
-      reportDetails, "div",
-      definition
-    );
-  }
+  practiceHelp.href = "./help/lineup-alerts.html";
+  practiceHelp.target = "_blank";
+  practiceHelp.rel = "noopener noreferrer";
 
   append(
     reportDetails, "p",
@@ -7079,36 +7068,72 @@ function renderPracticeCard(container, player, leagues) {
       trendElement.replaceChildren();
       trendElement.style.color = "";
 
-      if (participationTrend?.informational_only === true) {
-        const heading = append(
-          trendElement,
-          "div",
-          `${trendSymbols[participationTrend.direction] || "ⓘ"} ${participationTrend.label}`,
-          "practice-trend-heading"
-        );
+      function renderParticipationTrend(trend) {
+        trendElement.replaceChildren();
 
-        heading.style.color =
-          trendColors[participationTrend.tone] ||
-          trendColors.neutral;
+        if (trend?.informational_only === true) {
+          const heading = append(
+            trendElement,
+            "div",
+            `${trendSymbols[trend.direction] || "ⓘ"} ${trend.label}`,
+            "practice-trend-heading"
+          );
+
+          heading.style.color =
+            trendColors[trend.tone] ||
+            trendColors.neutral;
+
+          append(
+            trendElement,
+            "div",
+            trend.summary,
+            "practice-trend-summary"
+          );
+        }
 
         append(
           trendElement,
           "div",
-          participationTrend.summary,
-          "practice-trend-summary"
-        );
-
-        append(
-          trendElement,
-          "div",
-          result.report_summary || "",
+          result.report_summary ||
+            result.trend ||
+            "Practice reporting information unavailable",
           "practice-trend-note"
         );
+      }
+
+      function renderUncertainParticipation(summary) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Trend uncertain",
+          tone: "neutral",
+          summary,
+          informational_only: true
+        });
+      }
+
+      function renderUnavailableSourceTrend() {
+        if (participationTrend?.direction === "UNCERTAIN") {
+          renderParticipationTrend(participationTrend);
+        } else {
+          renderUncertainParticipation(
+            "Source evidence is unavailable for a reliable comparison."
+          );
+        }
+      }
+
+      if (
+        participationTrend?.informational_only === true &&
+        participationTrend.direction !== "UNCERTAIN"
+      ) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Checking practice reports",
+          tone: "neutral",
+          summary: "Checking available source evidence.",
+          informational_only: true
+        });
       } else {
-        trendElement.textContent =
-          result.report_summary ||
-          result.trend ||
-          "Practice reporting information unavailable";
+        renderParticipationTrend(participationTrend);
       }
 
       explanationElement.textContent =
@@ -7161,11 +7186,27 @@ function renderPracticeCard(container, player, leagues) {
           );
         }
 
-        if (day.verification_status) {
+        const verificationMessages = {
+          VERIFIED_PERIOD:
+            "Reporting period confirmed.",
+          PERIOD_REVIEW_REQUIRED:
+            "Some reporting details need further confirmation.",
+          REJECTED_PERIOD:
+            "Source reporting context does not match."
+        };
+
+        const verificationMessage =
+          verificationMessages[day.verification_status];
+
+        if (verificationMessage) {
           append(
             reportRow, "div",
-            "Verification: " +
-              day.verification_status.replace(/_/g, " ")
+            verificationMessage,
+            day.verification_status === "REJECTED_PERIOD"
+              ? "red"
+              : day.verification_status === "PERIOD_REVIEW_REQUIRED"
+                ? "yellow"
+                : "status"
           );
         }
 
@@ -7217,6 +7258,8 @@ function renderPracticeCard(container, player, leagues) {
           renderPracticeReportSources(
             sourceContainer, null
           );
+
+          renderUnavailableSourceTrend();
 
           return;
         }
@@ -7272,24 +7315,18 @@ function renderPracticeCard(container, player, leagues) {
           );
 
         if (sourceConflict || participationConflict) {
-          trendElement.replaceChildren();
-
-          const warning = append(
-            trendElement, "div",
-            "ⓘ Trend uncertain",
-            "practice-trend-heading"
-          );
-
-          warning.style.color = "#a0a7b5";
-
-          append(
-            trendElement, "div",
+          renderUncertainParticipation(
             "Conflicting source evidence prevents " +
-              "a reliable participation trend.",
-            "practice-trend-summary"
+              "a reliable participation trend."
           );
 
         } else {
+          if (sourceReport.source_count > 0) {
+            renderParticipationTrend(participationTrend);
+          } else {
+            renderUnavailableSourceTrend();
+          }
+
           for (const day of sourceReport.days) {
             if (day.agreement !== "AGREEMENT") {
               continue;
@@ -7334,6 +7371,8 @@ function renderPracticeCard(container, player, leagues) {
         renderPracticeReportSources(
           sourceContainer, null
         );
+
+        renderUnavailableSourceTrend();
       });
 
       if (result.additional_candidates?.length) {
