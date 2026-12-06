@@ -3790,7 +3790,43 @@ trackEvent("load_leagues", {
 
 
 
+function isMondayMiraclesAvailable(now = new Date()) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone:"America/Chicago",
+    weekday:"long"
+  }).format(now) === "Monday";
+}
+
+function syncMondayMiraclesAvailability() {
+  const section = $("mondayMiraclesSection");
+  const summary = $("mondayMiraclesSectionSummary");
+
+  const available = isMondayMiraclesAvailable();
+
+  if (!section || !summary) return available;
+
+  section.classList.toggle(
+    "monday-unavailable",
+    !available
+  );
+
+  section.querySelector("summary")?.setAttribute(
+    "aria-disabled",
+    String(!available)
+  );
+
+  if (!available) {
+    section.open = false;
+
+    summary.textContent =
+      "Not available until Monday morning";
+  }
+
+  return available;
+}
+
 async function loadMondayNightMiracles(force = false) {
+  if (!syncMondayMiraclesAvailability()) return;
 
   
   
@@ -3982,7 +4018,8 @@ return {
       accountRequest !== accountVersion ||
       currentRequest !== currentVersion ||
       week !== currentNFLWeek ||
-      !currentDataReady
+      !currentDataReady ||
+      !isMondayMiraclesAvailable()
     ) {
       return;
     }
@@ -4624,6 +4661,8 @@ function renderMondayMiraclesMatchups(matchups) {
 
 
 async function refreshMondayMiraclesManually() {
+  if (!syncMondayMiraclesAvailability()) return;
+
   const button = $("refreshMondayMiracles");
 
   if (mondayMiraclesLoading) return;
@@ -4644,6 +4683,8 @@ async function refreshMondayMiraclesManually() {
 }
 
 function renderMondayNightMiracles() {
+  if (!syncMondayMiraclesAvailability()) return;
+
   const summary = $("mondayMiraclesSectionSummary");
   const status = $("mondayMiraclesStatus");
 
@@ -9454,6 +9495,82 @@ $("refreshScores").addEventListener("click", () => {
     loadScores(version);
   }
 });
+
+// Monday Night Miracles - Availability controls
+
+const mondaySection = $("mondayMiraclesSection");
+
+mondaySection?.querySelector("summary")?.addEventListener(
+  "click",
+  event => {
+    if (!syncMondayMiraclesAvailability()) {
+      event.preventDefault();
+    }
+  }
+);
+
+mondaySection?.addEventListener(
+  "toggle",
+  () => {
+    if (
+      mondaySection.open &&
+      !syncMondayMiraclesAvailability()
+    ) {
+      mondaySection.open = false;
+    }
+  }
+);
+
+let previousMondayAvailability =
+  syncMondayMiraclesAvailability();
+
+function checkMondayMiraclesAvailability() {
+  const available = syncMondayMiraclesAvailability();
+
+  if (available === previousMondayAvailability) {
+    return;
+  }
+
+  previousMondayAvailability = available;
+
+  if (!available) {
+    ++mondayMiraclesRequest;
+    mondayMiraclesLoading = false;
+    mondayMiraclesData = [];
+    mondayMiraclesLoadedWeek = null;
+    mondayMiraclesLoadedAccount = null;
+    mondayMiraclesLastRefreshed = null;
+
+    $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesNeedle")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
+
+    text(
+      "mondayMiraclesLastRefreshed",
+      "Not refreshed yet."
+    );
+
+    return;
+  }
+
+  renderMondayNightMiracles();
+  void loadMondayNightMiracles();
+}
+
+setInterval(
+  checkMondayMiraclesAvailability,
+  60 * 1000
+);
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      checkMondayMiraclesAvailability();
+    }
+  }
+);
 
 // Monday Night Miracles - Manual refresh
 $("refreshMondayMiracles")?.addEventListener(
