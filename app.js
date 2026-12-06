@@ -9640,6 +9640,81 @@ card.addEventListener("toggle", () => {
 // PLAYER EXPOSURE DISPLAY
 // ----------------------------------
 
+function renderExposurePractice(host, player) {
+  host.querySelector(".exposure-practice")?.remove();
+  if (!NFL_STAGING_PREVIEW) return;
+
+  const section = document.createElement("section");
+  section.className = "exposure-practice";
+  host.insertBefore(section, host.querySelector(".ppr-chart"));
+  append(section, "strong", "Practice reports · Current NFL week");
+  const body = append(section, "div", "Loading practice reports...", "status");
+  const generation = practiceSnapshotGeneration;
+  const period = getStagingReportingPeriod();
+  const active = () => section.isConnected &&
+    generation === practiceSnapshotGeneration;
+
+  getStagingPracticeSnapshot().then(async data => {
+    if (!active()) return;
+    if (!stagingSnapshotMatchesCurrentPeriod(data)) {
+      body.textContent = "Current practice reports unavailable.";
+      return;
+    }
+    const adapter = globalThis.NFLStagingPracticeAdapter;
+    const result = adapter.buildStagingPracticeCard({
+      player_id: player.id, name: player.name,
+      team: normalizeTeam(player.team)
+    }, data, period, new Date());
+    body.replaceChildren();
+    if (!result?.days?.length) {
+      body.textContent = result?.calendar_status === "BYE"
+        ? "Bye week — no practice report expected."
+        : "Practice reporting calendar unavailable.";
+      return;
+    }
+    append(body, "div", result.injury_status === "CONFLICT"
+      ? "Injury details conflict"
+      : result.injury_status === "UNVERIFIED" && result.injury
+        ? result.injury : "Injury not reported");
+    append(body, "div", `Sleeper designation: ${player.injury || "Unavailable"}`);
+    const days = append(body, "div", "", "exposure-practice-days");
+    for (const day of result.days) {
+      const candidate = day.status === "UNVERIFIED" &&
+        ["DNP", "LP", "FP"].includes(day.candidate_status)
+        ? day.candidate_status : null;
+      const tile = append(days, "div", "", "suggestion-practice-day");
+      append(tile, "span", day.date, "suggestion-practice-label");
+      append(tile, "strong", candidate || (day.status === "UPCOMING" ? "—" : "?"),
+        `suggestion-practice-value practice-${candidate ? candidate.toLowerCase() : day.status === "UPCOMING" ? "upcoming" : "unknown"}`);
+      append(tile, "small", candidate ? day.candidate_label || candidate : day.label || "Unknown");
+      if (day.estimated === true) append(tile, "small", "Estimated");
+      if (day.preservation_status === "RETAINED") append(tile, "small", "Previously collected");
+    }
+    append(body, "small", stagingPracticeRefreshError
+      ? "Unverified · Refresh unavailable" : "Unverified · Beta");
+    const details = append(body, "details", "", "practice-source-details");
+    append(details, "summary", "Report and player association details");
+    renderPracticeIdentityAssociations(details, result);
+    const sources = append(details, "div", "Loading sources...");
+    const registry = await getPracticeTeamRegistry();
+    if (!active() || !stagingSnapshotMatchesCurrentPeriod(data)) return;
+    const dates = new Set(result.days.map(day => day.date));
+    const events = data.events.filter(event =>
+      event.team === normalizeTeam(player.team) &&
+      String(event.sleeper_id) === String(player.id) &&
+      event.identity_status === "MATCHED" && event.production_eligible === false &&
+      event.game_id != null && result.game_id != null &&
+      String(event.game_id) === String(result.game_id) &&
+      event.calendar_status === "EXPECTED_DATE" && dates.has(event.practice_date));
+    renderPracticeReportSources(sources, registry ? adapter.buildPracticeReportSources(
+      events, period, registry, data.source_metadata || [], data.team_calendars
+    ) : null);
+  }).catch(error => {
+    if (active()) body.textContent = "Practice report details unavailable.";
+    console.warn("Player Exposure practice reports unavailable:", error);
+  });
+}
+
 function renderPlayerList(players) {
   const tbody = $("playerTableBody");
   const cards = $("mobilePlayerCards");
@@ -9754,7 +9829,10 @@ function renderPlayerList(players) {
     cell.colSpan = 11;
 
     addLeagueDetails(cell);
-    if (desktopOpen) makePprChart(cell,p);
+    if (desktopOpen) {
+      renderExposurePractice(cell, p);
+      makePprChart(cell,p);
+    }
     details.appendChild(cell);
     tbody.appendChild(details);
 
@@ -9765,7 +9843,10 @@ function renderPlayerList(players) {
   trackEvent("open_player_card");
   trackChartView(p.id);
 }
-      if (!details.hidden && !cell.querySelector(".ppr-chart")) makePprChart(cell,p);
+      if (!details.hidden) {
+        renderExposurePractice(cell, p);
+        if (!cell.querySelector(".ppr-chart")) makePprChart(cell,p);
+      }
 
       toggle.textContent =
         `${details.hidden ? "▸" : "▾"} ${p.name}`;
@@ -9950,7 +10031,10 @@ append(
 
     mobileDetails.hidden = !mobileOpen;
     addLeagueDetails(mobileDetails);
-    if (mobileOpen) makePprChart(mobileDetails,p);
+    if (mobileOpen) {
+      renderExposurePractice(mobileDetails, p);
+      makePprChart(mobileDetails,p);
+    }
 
     header.addEventListener("click",() => {
       mobileDetails.hidden = !mobileDetails.hidden;
@@ -9959,7 +10043,10 @@ append(
   trackEvent("open_player_card");
   trackChartView(p.id);
 }
-      if (!mobileDetails.hidden && !mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
+      if (!mobileDetails.hidden) {
+        renderExposurePractice(mobileDetails, p);
+        if (!mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
+      }
 
       header.setAttribute(
         "aria-expanded",
