@@ -622,6 +622,7 @@ function mergeStagingSnapshots(previous, current) {
     result,
     sourceMetadata
   );
+}
 
 module.exports = {
   mergeStagingSnapshots,
