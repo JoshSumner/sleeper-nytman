@@ -1270,9 +1270,9 @@ test("classifies all practice participation transitions", () => {
     ["FP", "LP", "DOWN", "MODERATE", "caution"],
     ["LP", "DNP", "DOWN", "MODERATE", "negative"],
     ["FP", "DNP", "DOWN", "STRONG", "negative"],
-    ["DNP", "DNP", "STABLE", "NONE", "neutral"],
-    ["LP", "LP", "STABLE", "NONE", "neutral"],
-    ["FP", "FP", "STABLE", "NONE", "neutral"]
+    ["DNP", "DNP", "STABLE", "NONE", "negative"],
+    ["LP", "LP", "STABLE", "NONE", "caution"],
+    ["FP", "FP", "STABLE", "NONE", "positive-strong"]
   ];
 
   for (const [
@@ -1290,12 +1290,37 @@ test("classifies all practice participation transitions", () => {
   }
 });
 
-test("uses latest two days for direction and full history for summary", () => {
+test("uses full reported history for direction and summary", () => {
   const trend = buildTrendCard([
-    "DNP", "LP", "LP"
+    "DNP", "LP", "LP"test("classifies weekly participation patterns", () => {
+  const patterns = [
+    [["DNP", "LP", "LP"], "UP", "Improved and maintained", "positive"],
+    [["DNP", "LP", "FP"], "UP", "Strong improvement", "positive-strong"],
+    [["DNP", "FP", "FP"], "UP", "Strong improvement maintained", "positive-strong"],
+    [["FP", "FP", "FP"], "STABLE", "Consistent full participation", "positive-strong"],
+    [["LP", "LP", "LP"], "STABLE", "Consistent limited participation", "caution"],
+    [["DNP", "DNP", "DNP"], "STABLE", "Continued absence", "negative"],
+    [["FP", "LP", "LP"], "DOWN", "Reduced participation", "caution"],
+    [["FP", "LP", "DNP"], "DOWN", "Significant decline", "negative"],
+    [["DNP", "FP", "LP"], "MIXED", "Mixed participation", "caution"],
+    [["FP", "DNP", "FP"], "MIXED", "Mixed participation", "caution"],
+    [["LP", "DNP", "LP"], "MIXED", "Mixed participation", "caution"]
+  ];
+
+  for (const [statuses, direction, label, tone] of patterns) {
+    const trend = buildTrendCard(statuses).participation_trend;
+    assert.equal(trend.direction, direction);
+    assert.equal(trend.label, label);
+    assert.equal(trend.tone, tone);
+    assert.equal(trend.informational_only, true);
+  }
+});
+
+test("does not interpret missing practice reports as DNP", () => {
   ]).participation_trend;
 
-  assert.equal(trend.direction, "STABLE");
+  assert.equal(trend.direction, "UP");
+  assert.equal(trend.label, "Improved and maintained");
   assert.equal(trend.reported_day_count, 3);
 
   assert.equal(
