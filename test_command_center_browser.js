@@ -1296,7 +1296,7 @@ test("staging mode renders injury and practice details", async ({ page }) => {
   ).toContainText("Week 13");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toHaveText("Next expected report: Thursday");
 
   const reportDetails = card.locator(
@@ -1304,7 +1304,7 @@ test("staging mode renders injury and practice details", async ({ page }) => {
   );
 
   const reportToggle = reportDetails.locator(
-    "summary"
+    ":scope > summary"
   );
 
   await expect(reportToggle)
@@ -1336,6 +1336,14 @@ test("staging mode renders injury and practice details", async ({ page }) => {
     .toContainText("NFL practice reports");
   await expect(reportDetails)
     .toContainText("Beta information has not completed automated verification.");
+
+  const reportingEvidence = reportDetails.locator(
+    ".practice-reporting-evidence"
+  );
+  await expect(reportingEvidence).not.toHaveAttribute("open", "");
+  await expect(reportingEvidence.locator(".practice-report-detail").first()).not.toBeVisible();
+  await reportingEvidence.locator(":scope > summary").click();
+  await expect(reportingEvidence.locator(".practice-report-detail").first()).toBeVisible();
 
   await expect(
     reportDetails.locator(".practice-report-detail")
@@ -1446,6 +1454,14 @@ test("published hostname displays injury reporting beta", async ({ page }) => {
   expect(await page.evaluate(
     () => NFL_STAGING_PREVIEW
   )).toBe(true);
+
+  await expect(
+    card.locator(".practice-report-sources")
+  ).toContainText("Practice report sources");
+
+  await expect(
+    card.locator(".practice-report-sources")
+  ).not.toContainText("Loading practice report sources...");
 
   expect(stagingRequests).toBeGreaterThan(0);
   expect(diagnostics.errors).toEqual([]);
@@ -3983,7 +3999,7 @@ test("reporting deadline transitions without a new staging snapshot", async ({ p
   ).toHaveText("Upcoming");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toHaveText("Next expected report: Thursday");
 
   await refreshStagingAt(
@@ -4007,7 +4023,7 @@ test("reporting deadline transitions without a new staging snapshot", async ({ p
   ).toHaveText("Awaiting Report");
 
   await expect(
-    card.locator(".practice-trend")
+    card.locator(".practice-trend-note")
   ).toContainText("Awaiting");
 
   await expect(
@@ -4048,7 +4064,7 @@ test("temporary staging HTTP failure preserves current-period data", async ({ pa
     .toBe(initialRequests + 1);
 
   await card.locator(
-    ".practice-source-details summary"
+    ".practice-source-details > summary"
   ).click();
 
   await expect(
@@ -4132,7 +4148,7 @@ test("older staging snapshot cannot overwrite newer practice data", async ({ pag
     .toBe(initialRequests + 1);
 
   await card.locator(
-    ".practice-source-details summary"
+    ".practice-source-details > summary"
   ).click();
 
   await expect(
@@ -4477,7 +4493,7 @@ test("expanded report details remain open during automatic practice refresh", as
   const { card, diagnostics } = context;
   const details = card.locator(".practice-source-details");
 
-  await details.locator("summary").click();
+  await details.locator(":scope > summary").click();
   await expect(details).toHaveAttribute("open", "");
   await card.evaluate(element => {
     element.dataset.refreshTestMarker = "original";

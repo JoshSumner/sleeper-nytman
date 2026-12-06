@@ -13,6 +13,14 @@ from bs4 import BeautifulSoup
 from nfl_report_evidence_validation import classify, inspect_source, local_date, POSITION_GROUPS
 
 
+def source_capture_id(entry):
+    identity = [str(entry['game_id']), entry['final_url'],
+                entry['sha256'], entry.get('captured_at')]
+    return hashlib.sha256(json.dumps(
+        identity, ensure_ascii=True, separators=(',', ':')
+    ).encode('utf-8')).hexdigest()
+
+
 def norm(value):
     return ' '.join(str(value or '').casefold().split())
 REPORTING_PERIOD_POLICY_VERSION = '1.0'
@@ -1199,6 +1207,7 @@ def analyze(path, directory):
                 key = (r['team'], norm(r['player']), r['game_id'], r['practice_date'])
                 rowkey = (r['team'], norm(r['position']+' '+r['player']), r['day'], r['status'])
                 r['article_supported'] = rowkey in rows and r['estimated'] is False
+                r['source_capture_id'] = source_capture_id(entry)
                 groups[key].append(r)
     events = []
     for entries in groups.values():

@@ -2402,6 +2402,168 @@ th{color:var(--muted)}
   margin-top: 6px;
 }
 
+.practice-card .practice-trend-heading {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.practice-card .practice-trend-summary {
+  margin-top: 4px;
+  color: #d4d6df;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-trend-note {
+  margin-top: 5px;
+  color: #a0a7b5;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-publisher {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.practice-card .practice-source-logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.practice-card .practice-source-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-description {
+  margin-top: 4px;
+  color: var(--practice-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-report-sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-publisher
+  + .practice-source-publisher {
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-description strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-trend-heading {
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-reporting-evidence,
+.practice-card .practice-source-evidence {
+  margin: 6px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--practice-border);
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-reporting-evidence > summary,
+.practice-card .practice-source-evidence > summary {
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.practice-card .practice-reporting-evidence[open] > summary,
+.practice-card .practice-source-evidence[open] > summary {
+  color: var(--practice-text);
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-reporting-evidence,
+  .practice-card .practice-source-evidence {
+    margin: 4px 0;
+    padding: 3px 6px;
+  }
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-source-description {
+    font-size: 11px;
+  }
+
+  .practice-card .practice-report-detail {
+    padding: 6px 0;
+  }
+
+  .practice-card .practice-report-sources {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+}
+
+.practice-card .practice-source-link {
+  display: inline-block;
+  margin-top: 4px;
+  color: #d4d6df;
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-link:hover {
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-source-logo {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .practice-card .practice-source-publisher {
+    gap: 10px;
+  }
+
+  .practice-card .practice-trend-summary {
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 600px) {
   #questionableList .practice-card {
     padding: 12px;

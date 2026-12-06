@@ -109,6 +109,212 @@
       injury_date: latestDate
     };
   }
+  function buildParticipationTrend(days, calendarStatus, now) {
+    function uncertain(summary) {
+      return {
+        direction: "UNCERTAIN",
+        strength: "NONE",
+        label: "Trend uncertain",
+        tone: "neutral",
+        icon: "info",
+        summary,
+        informational_only: true
+      };
+    }
+
+    if (calendarStatus === "BYE") {
+      return uncertain(
+        "Bye week — no practice reports expected."
+      );
+    }
+
+    if (
+      calendarStatus !== "EXPECTED" ||
+      !Array.isArray(days) ||
+      !Number.isFinite(new Date(now).getTime())
+    ) {
+      return uncertain(
+        "Practice reporting schedule is unavailable."
+      );
+    }
+
+    const eligible = days.filter(day =>
+      typeof day.date === "string" &&
+      Number.isFinite(Date.parse(day.date + "T00:00:00Z")) &&
+      Date.parse(day.date + "T00:00:00Z") <=
+        new Date(now).getTime()
+    ).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+
+    if (eligible.some(day => day.status === "CONFLICT")) {
+      return uncertain(
+        "Conflicting practice reports prevent a reliable trend assessment."
+      );
+    }
+
+    const reported = eligible.filter(day =>
+      day.status === "UNVERIFIED" &&
+      Object.hasOwn(ranks, day.candidate_status)
+    );
+
+    if (
+      new Set(reported.map(day => day.date)).size !==
+      reported.length
+    ) {
+      return uncertain(
+        "Multiple reports for the same practice date require review."
+      );
+    }
+
+    if (reported.length < 2) {
+      return uncertain(
+        reported.length === 1
+          ? "One practice day reported. Additional reports are needed to establish a trend."
+          : "Not enough practice reports are available to establish a trend."
+      );
+    }
+
+    if (reported.some(day => day.estimated !== false)) {
+      return uncertain(
+        "Estimated or uncertain practice participation prevents a direct comparison of actual practice activity."
+      );
+    }
+
+    const previous = reported.at(-2);
+    const latest = reported.at(-1);
+
+    const levels = reported.map(day => ranks[day.candidate_status]);
+    const increased = levels.some((level, index) =>
+      index > 0 && level > levels[index - 1]
+    );
+    const decreased = levels.some((level, index) =>
+      index > 0 && level < levels[index - 1]
+    );
+    const change = levels.at(-1) - levels[0];
+    const maintained = levels.at(-1) === levels.at(-2);
+
+    let direction = "STABLE";
+    let strength = "NONE";
+    let label = "Consistent limited participation";
+    let tone = "caution";
+    let icon = "minus";
+
+    if (increased && decreased) {
+      direction = "MIXED";
+      label = "Mixed participation";
+      icon = "activity";
+    } else if (increased) {
+      direction = "UP";
+      strength = latest.candidate_status === "FP"
+        ? "STRONG" : "MODERATE";
+      label = strength === "STRONG"
+        ? (maintained ? "Strong improvement maintained" : "Strong improvement")
+        : (maintained ? "Improved and maintained" : "Improving participation");
+      tone = strength === "STRONG" ? "positive-strong" : "positive";
+      icon = "trending-up";
+    } else if (decreased) {
+      direction = "DOWN";
+      strength = change === -2 ? "STRONG" : "MODERATE";
+      label = strength === "STRONG"
+        ? "Significant decline"
+        : (maintained ? "Reduced participation" : "Declining participation");
+      tone = latest.candidate_status === "DNP" ? "negative" : "caution";
+      icon = "trending-down";
+    } else if (latest.candidate_status === "FP") {
+      label = "Consistent full participation";
+      tone = "positive-strong";
+      icon = "check-circle";
+    } else if (latest.candidate_status === "DNP") {
+      label = "Continued absence";
+      tone = "negative";
+    }
+    const descriptions = {
+      DNP: "no participation",
+      LP: "limited participation",
+      FP: "full participation"
+    };
+
+    const groups = [];
+
+    for (const day of reported) {
+      const weekday = new Date(
+        day.date + "T12:00:00Z"
+      ).toLocaleDateString("en-US", {
+        weekday: "long",
+        timeZone: "UTC"
+      });
+
+      const previousGroup = groups.at(-1);
+
+      if (
+        previousGroup &&
+        previousGroup.status === day.candidate_status
+      ) {
+        previousGroup.days.push(weekday);
+      } else {
+        groups.push({
+          status: day.candidate_status,
+          days: [weekday]
+        });
+      }
+    }
+
+    function joinDays(values) {
+      if (values.length === 1) return values[0];
+
+      if (values.length === 2) {
+        return values.join(" and ");
+      }
+
+      return values.slice(0, -1).join(", ") +
+        ", and " + values.at(-1);
+    }
+
+    const progression = groups.map(group =>
+      descriptions[group.status] +
+      " on " + joinDays(group.days)
+    );
+
+    let summary;
+
+    if (progression.length === 1) {
+      summary =
+        "Reports indicate " + progression[0] + ".";
+    } else {
+      summary =
+        "Reports indicate " + progression[0] +
+        ", followed by " +
+        progression.slice(1).join(", then ") + ".";
+    }
+
+    const missing = eligible.some(day =>
+      day.date >= reported[0].date &&
+      day.date <= latest.date &&
+      !reported.some(item => item.date === day.date)
+    );
+
+    if (missing) {
+      summary +=
+        " Some scheduled practice reports are unavailable.";
+    }
+
+    return {
+      direction,
+      strength,
+      label,
+      tone,
+      icon,
+      summary,
+      previous_date: previous.date,
+      latest_date: latest.date,
+      previous_status: previous.candidate_status,
+      latest_status: latest.candidate_status,
+      reported_day_count: reported.length,
+      informational_only: true
+    };
+  }
+
   function summarizePracticeReports(days, calendarStatus) {
     if (calendarStatus === "BYE") {
       return "Bye week — no practice reports expected";
@@ -216,6 +422,13 @@
             ? "BYE"
             : "NR",
         trend: "Insufficient data",
+        participation_trend: buildParticipationTrend(
+          [],
+          snapshot.teams_without_games?.includes(team)
+            ? "BYE"
+            : "NR",
+          now
+        ),
         report_summary: summarizePracticeReports(
           [],
           snapshot.teams_without_games?.includes(team)
@@ -328,6 +541,11 @@
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",
+      participation_trend: buildParticipationTrend(
+        days,
+        calendar.calendar_status,
+        now
+      ),
       report_summary: summarizePracticeReports(
         days,
         calendar.calendar_status
@@ -343,8 +561,509 @@
     };
   }
 
+  function describeSourcePeriodAssessment(assessment) {
+    if (
+      !assessment ||
+      assessment.policy_version !== "1.0" ||
+      !assessment.gate_results ||
+      typeof assessment.gate_results !== "object" ||
+      Array.isArray(assessment.gate_results)
+    ) {
+      return null;
+    }
+
+    const definitions = {
+      SOURCE_PROVENANCE: {
+        label: "Official source",
+        PASS: "Official source requirements satisfied.",
+        MISSING: "Official source evidence is incomplete.",
+        REVIEW: "Source identity needs further review.",
+        CONFLICT: "Source does not meet official source requirements."
+      },
+      CAPTURE_INTEGRITY: {
+        label: "Report integrity",
+        PASS: "Retrieved content matches the recorded capture.",
+        MISSING: "Capture integrity has not been confirmed.",
+        REVIEW: "Capture integrity needs further review.",
+        CONFLICT: "Retrieved content does not match the recorded capture."
+      },
+      REPORTING_WEEK: {
+        label: "Reporting week",
+        PASS: "Expected reporting week identified.",
+        MISSING: "Reporting week has not been confirmed.",
+        REVIEW: "Reporting week evidence needs further review.",
+        CONFLICT: "Source reporting week does not match."
+      },
+      MATCHUP: {
+        label: "Scheduled matchup",
+        PASS: "Expected matchup identified in the report.",
+        MISSING: "Full matchup confirmation is unavailable.",
+        REVIEW: "Matchup evidence needs further review.",
+        CONFLICT: "Source matchup does not match the scheduled game."
+      },
+      PRACTICE_DATE: {
+        label: "Practice date",
+        PASS: "Practice date confirmed.",
+        MISSING: "Practice date has not been independently confirmed.",
+        REVIEW: "Practice date evidence needs further review.",
+        CONFLICT: "Practice date evidence does not agree."
+      },
+      PUBLICATION_TIMING: {
+        label: "Publication timing",
+        PASS: "Publication timing confirmed.",
+        MISSING: "Publication timing has not been fully verified.",
+        REVIEW: "Publication timing needs further review.",
+        CONFLICT: "Publication timing does not match the reporting context."
+      },
+      SEASON_CONTEXT: {
+        label: "Season context",
+        PASS: "Expected NFL season confirmed.",
+        MISSING: "NFL season has not been independently confirmed.",
+        REVIEW: "Season evidence needs further review.",
+        CONFLICT: "Source season does not match."
+      },
+      CONFLICT_RESOLUTION: {
+        label: "Evidence agreement",
+        PASS: "Verification conflicts resolved.",
+        MISSING: "Full evidence agreement has not been established.",
+        REVIEW: "Evidence disagreements need further review.",
+        CONFLICT: "Unresolved verification conflicts remain."
+      }
+    };
+
+    const findings = Object.entries(definitions).map(
+      ([gate, definition]) => {
+        const value = assessment.gate_results[gate];
+
+        const outcome = [
+          "PASS", "MISSING", "REVIEW", "CONFLICT"
+        ].includes(value)
+          ? value
+          : value === undefined ? "MISSING" : "REVIEW";
+
+        return {
+          gate,
+          label: definition.label,
+          outcome,
+          message: definition[outcome]
+        };
+      }
+    );
+
+    const confirmed = findings.filter(
+      item => item.outcome === "PASS"
+    );
+
+    const missing = findings.filter(
+      item => item.outcome === "MISSING"
+    );
+
+    const review = findings.filter(
+      item => item.outcome === "REVIEW"
+    );
+
+    const conflicts = findings.filter(
+      item => item.outcome === "CONFLICT"
+    );
+
+    let status;
+    let summary;
+
+    if (
+      conflicts.length ||
+      assessment.status === "REJECTED_PERIOD"
+    ) {
+      status = "CONFLICT";
+      summary = "Source reporting context contains conflicting evidence.";
+    } else if (
+      review.length ||
+      assessment.status === "PERIOD_REVIEW_REQUIRED"
+    ) {
+      status = "REVIEW";
+      summary = "Some reporting details need further confirmation.";
+    } else if (
+      assessment.status === "VERIFIED_PERIOD" &&
+      confirmed.length === findings.length
+    ) {
+      status = "CONFIRMED";
+      summary = "Source reporting period confirmed.";
+    } else if (confirmed.length === findings.length) {
+      status = "REVIEW";
+      summary = "Reporting assessment requires further review.";
+    } else if (confirmed.length) {
+      status = "PARTIAL";
+      summary = "Some reporting context confirmed.";
+    } else {
+      status = "UNCONFIRMED";
+      summary = "Reporting context has not been confirmed.";
+    }
+
+    return {
+      status,
+      summary,
+      confirmed,
+      missing,
+      review,
+      conflicts
+    };
+  }
+
+  function resolvePracticeSourceMetadata(
+    observation,
+    event,
+    registry
+  ) {
+    if (!Array.isArray(registry)) return null;
+
+    const reference = observation.source_ref;
+
+    if (
+      !Number.isSafeInteger(reference) ||
+      reference < 1 ||
+      reference > registry.length
+    ) {
+      return null;
+    }
+
+    const record = registry[reference - 1];
+
+    if (
+      !record ||
+      typeof record.source_capture_id !== "string" ||
+      !/^[a-f0-9]{64}$/.test(record.source_capture_id) ||
+      record.url !== observation.source_url ||
+      String(record.game_id) !== String(event.game_id) ||
+      String(record.game_id) !== String(observation.game_id) ||
+      (
+        Object.hasOwn(observation, "source_capture_id") &&
+        observation.source_capture_id !== record.source_capture_id
+      )
+    ) {
+      return null;
+    }
+
+    const validText = value =>
+      typeof value === "string" && value.trim()
+        ? value.trim()
+        : null;
+
+    const validTimestamp = value =>
+      typeof value === "string" &&
+      Number.isFinite(Date.parse(value))
+        ? value
+        : null;
+
+    return {
+      source_capture_id: record.source_capture_id,
+      headline: validText(record.headline),
+      published_at: validTimestamp(record.published_at),
+      modified_at: validTimestamp(record.modified_at),
+      captured_at: validTimestamp(record.captured_at),
+      reported_season: Number.isInteger(record.reported_season)
+        ? record.reported_season
+        : null,
+      reported_week: Number.isInteger(record.reported_week)
+        ? record.reported_week
+        : null,
+      reported_season_type:
+        validText(record.reported_season_type),
+      selected_week: Number.isInteger(record.selected_week)
+        ? record.selected_week
+        : null,
+      selected_season_type:
+        validText(record.selected_season_type),
+      selected_week_source:
+        validText(record.selected_week_source),
+      freshness_status:
+        validText(record.freshness_status),
+      period_assessment:
+        describeSourcePeriodAssessment(
+          record.period_assessment
+        ),
+      freshness_evidence:
+        Array.isArray(record.freshness_evidence)
+          ? structuredClone(record.freshness_evidence)
+          : [],
+      period_conflicts:
+        Array.isArray(record.period_conflicts)
+          ? structuredClone(record.period_conflicts)
+          : []
+    };
+  }
+
+  function buildPracticeReportSources(
+    events,
+    period,
+    teamRegistry,
+    sourceMetadata = [],
+    teamCalendars = null
+  ) {
+    const publishers = new Map();
+    const dailyEvidence = new Map();
+    const teams = teamRegistry?.teams || {};
+
+    const allowedOrigins = new Map();
+
+    for (const [team, details] of Object.entries(teams)) {
+      if (!/^[A-Z]{2,3}$/.test(team)) continue;
+
+      try {
+        const domain = new URL(details.domain);
+
+        if (
+          domain.protocol !== "https:" ||
+          domain.username ||
+          domain.password ||
+          domain.port
+        ) continue;
+
+        allowedOrigins.set(domain.origin, {
+          team,
+          name: details.name
+        });
+      } catch {
+        continue;
+      }
+    }
+
+    for (const event of events || []) {
+      if (!event || typeof event.practice_date !== "string") {
+        continue;
+      }
+
+      for (const observation of event.observations || []) {
+        if (
+          observation.season !== period.season ||
+          observation.week !== period.week ||
+          observation.season_type !== period.season_type ||
+          observation.team !== event.team ||
+          String(observation.game_id) !== String(event.game_id) ||
+          observation.practice_date !== event.practice_date ||
+          !["DNP", "LP", "FP"].includes(observation.status)
+        ) continue;
+
+        let url;
+
+        try {
+          url = new URL(observation.source_url);
+        } catch {
+          continue;
+        }
+
+        if (
+          url.protocol !== "https:" ||
+          url.username ||
+          url.password ||
+          url.port
+        ) continue;
+
+        const publisher = allowedOrigins.get(url.origin);
+
+        if (!publisher) continue;
+
+        if (teamCalendars !== null) {
+          const playerCalendar = teamCalendars[event.team];
+          const publisherCalendar = teamCalendars[publisher.team];
+
+          if (
+            !playerCalendar ||
+            !publisherCalendar ||
+            String(playerCalendar.game_id) !==
+              String(event.game_id) ||
+            String(publisherCalendar.game_id) !==
+              String(event.game_id)
+          ) {
+            continue;
+          }
+        }
+
+        let sourceType;
+
+        if (
+          /^\/team\/injury-report\/week\/[A-Z]+-\d+\/?$/i
+            .test(url.pathname)
+        ) {
+          sourceType = "WEEKLY_REPORT";
+        } else if (
+          /^\/team\/injury-report\/?$/i.test(url.pathname)
+        ) {
+          sourceType = "GENERAL_REPORT";
+        } else if (
+          /^\/news\/[^/]+\/?$/i.test(url.pathname)
+        ) {
+          sourceType = "TEAM_ARTICLE";
+        } else {
+          continue;
+        }
+
+        if (sourceType === "WEEKLY_REPORT") {
+          const reportedPeriod = url.pathname.match(
+            /^\/team\/injury-report\/week\/([A-Z]+)-(\d+)\/?$/i
+          );
+
+          if (
+            !reportedPeriod ||
+            reportedPeriod[1].toUpperCase() !==
+              period.season_type ||
+            Number(reportedPeriod[2]) !== period.week
+          ) {
+            continue;
+          }
+        }
+
+        url.hash = "";
+
+        if (!publishers.has(publisher.team)) {
+          publishers.set(publisher.team, {
+            team: publisher.team,
+            name: publisher.name,
+            logo_url:
+              "https://sleepercdn.com/images/team_logos/nfl/" +
+              publisher.team.toLowerCase() + ".png",
+            sources: new Map()
+          });
+        }
+
+        const group = publishers.get(publisher.team);
+        const sourceUrl = url.href;
+
+        if (!group.sources.has(sourceUrl)) {
+          group.sources.set(sourceUrl, {
+            url: sourceUrl,
+            type: sourceType,
+            observations: new Map(),
+            captures: new Map()
+          });
+        }
+
+        const source = group.sources.get(sourceUrl);
+
+        const metadata = resolvePracticeSourceMetadata(
+          observation,
+          event,
+          sourceMetadata
+        );
+
+        if (metadata) {
+          source.captures.set(
+            metadata.source_capture_id,
+            metadata
+          );
+        }
+
+        const record = {
+          practice_date: observation.practice_date,
+          status: observation.status,
+          estimated: observation.estimated === true,
+          article_supported:
+            observation.article_supported === true
+        };
+
+        if (metadata) {
+          record.source_capture_id =
+            metadata.source_capture_id;
+        }
+
+        const key = JSON.stringify([
+          record.practice_date,
+          record.status,
+          record.estimated,
+          record.source_capture_id || null
+        ]);
+
+        if (source.observations.has(key)) {
+          const previous = source.observations.get(key);
+
+          previous.article_supported =
+            previous.article_supported ||
+            record.article_supported;
+        } else {
+          source.observations.set(key, record);
+        }
+
+        if (!dailyEvidence.has(record.practice_date)) {
+          dailyEvidence.set(record.practice_date, {
+            statuses: new Set(),
+            publishers: new Set(),
+            estimated: new Set(),
+            conflict: false
+          });
+        }
+
+        const day = dailyEvidence.get(record.practice_date);
+
+        day.statuses.add(record.status);
+        day.publishers.add(publisher.team);
+        day.estimated.add(record.estimated);
+
+        if (
+          event.verification_status === "CONFLICT" ||
+          event.preservation_status === "CONFLICT" ||
+          event.participation_agrees === false
+        ) {
+          day.conflict = true;
+        }
+      }
+    }
+
+    const sources = Array.from(
+      publishers.values(),
+      publisher => ({
+        team: publisher.team,
+        name: publisher.name,
+        logo_url: publisher.logo_url,
+        sources: Array.from(
+          publisher.sources.values(),
+          source => ({
+            url: source.url,
+            type: source.type,
+            captures: Array.from(
+              source.captures.values()
+            ),
+            observations: Array.from(
+              source.observations.values()
+            ).sort((a, b) =>
+              a.practice_date.localeCompare(b.practice_date)
+            )
+          })
+        )
+      })
+    ).sort((a, b) => a.name.localeCompare(b.name));
+
+    const days = Array.from(
+      dailyEvidence.entries(),
+      ([date, evidence]) => ({
+        practice_date: date,
+        statuses: Array.from(evidence.statuses).sort(),
+        publisher_count: evidence.publishers.size,
+        agreement:
+          evidence.conflict ||
+          evidence.statuses.size !== 1 ||
+          evidence.estimated.size !== 1
+            ? "CONFLICT"
+            : evidence.publishers.size > 1
+              ? "AGREEMENT"
+              : "SINGLE_PUBLISHER"
+      })
+    ).sort((a, b) =>
+      a.practice_date.localeCompare(b.practice_date)
+    );
+
+    return {
+      publisher_count: sources.length,
+      source_count: sources.reduce(
+        (total, publisher) =>
+          total + publisher.sources.length,
+        0
+      ),
+      publishers: sources,
+      days
+    };
+  }
+
   const api = {
-    buildStagingPracticeCard
+    buildStagingPracticeCard,
+    buildPracticeReportSources
   };
 
   if (

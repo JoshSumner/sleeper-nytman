@@ -5780,6 +5780,40 @@ function collectLineupAlerts(items) {
 
 const PRACTICE_SNAPSHOT_TTL = 5 * 60 * 1000;
 
+let practiceTeamRegistryPromise = null;
+
+function getPracticeTeamRegistry() {
+  if (!practiceTeamRegistryPromise) {
+    practiceTeamRegistryPromise = getData(
+      "./nfl_team_sources.json"
+    ).then(data => {
+      if (
+        data?.schema_version !== 1 ||
+        !data.teams ||
+        typeof data.teams !== "object" ||
+        Array.isArray(data.teams)
+      ) {
+        throw new Error(
+          "Invalid NFL team source registry"
+        );
+      }
+
+      return data;
+    }).catch(error => {
+      practiceTeamRegistryPromise = null;
+
+      console.warn(
+        "Practice source registry unavailable:",
+        error.message
+      );
+
+      return null;
+    });
+  }
+
+  return practiceTeamRegistryPromise;
+}
+
 let practiceSnapshotPromise = null;
 let practiceSnapshotLoadedAt = null;
 let practiceLastGoodSnapshot = null;
@@ -6191,6 +6225,468 @@ function renderPracticeRefreshStatus(
     );
   }
 }
+function renderPracticeReportSources(
+  container,
+  sourceReport
+) {
+  container.replaceChildren();
+
+  append(
+    container, "strong",
+    "Practice report sources"
+  );
+
+  if (!sourceReport?.publishers?.length) {
+    append(
+      container, "p",
+      "Source details are unavailable for these reports.",
+      "practice-source-description"
+    );
+
+    return;
+  }
+
+  const agreementDays = sourceReport.days.filter(
+    day => day.agreement === "AGREEMENT"
+  );
+
+  const conflictDays = sourceReport.days.filter(
+    day => day.agreement === "CONFLICT"
+  );
+
+  const singlePublisherDays = sourceReport.days.filter(
+    day => day.agreement === "SINGLE_PUBLISHER"
+  );
+
+  const sources = sourceReport.publishers.flatMap(
+    publisher => publisher.sources
+  );
+
+  const captures = sources.flatMap(
+    source => source.captures
+  );
+
+  const contextConflict = captures.some(
+    capture =>
+      capture.period_assessment?.status === "CONFLICT" ||
+      capture.period_conflicts?.length
+  );
+
+  const reliability = append(
+    container, "div", "",
+    "practice-source-description"
+  );
+
+  append(
+    reliability, "strong",
+    "Report reliability"
+  );
+
+  append(
+    reliability, "div",
+    `${sourceReport.source_count} report ` +
+      `${sourceReport.source_count === 1 ? "source" : "sources"} ` +
+      `from ${sourceReport.publisher_count} official NFL ` +
+      `${sourceReport.publisher_count === 1 ? "team" : "teams"}.`
+  );
+
+  if (conflictDays.length) {
+    append(
+      reliability, "div",
+      `Conflicting participation evidence on ` +
+        `${conflictDays.length} reported ` +
+        `${conflictDays.length === 1 ? "day" : "days"}.`,
+      "red"
+    );
+  }
+
+  if (agreementDays.length) {
+    append(
+      reliability, "div",
+      `✓ Multiple publishing teams agree on ` +
+        `${agreementDays.length} of ` +
+        `${sourceReport.days.length} reported practice days.`,
+      conflictDays.length || contextConflict
+        ? "status"
+        : "green"
+    );
+  }
+
+  if (singlePublisherDays.length) {
+    append(
+      reliability, "div",
+      `Single-team evidence on ` +
+        `${singlePublisherDays.length} reported ` +
+        `${singlePublisherDays.length === 1 ? "day" : "days"}.`,
+      "status"
+    );
+  }
+
+  if (contextConflict) {
+    append(
+      reliability, "div",
+      "Conflicting reporting-period evidence requires review.",
+      "red"
+    );
+  }
+
+  const assessments = captures
+    .map(capture => capture.period_assessment)
+    .filter(Boolean);
+
+  const confirmedGates = [
+    ["REPORTING_WEEK", "Reporting week"],
+    ["MATCHUP", "Scheduled matchup"],
+    ["SEASON_CONTEXT", "NFL season"]
+  ].filter(([gate]) =>
+    assessments.length > 0 &&
+    assessments.length === captures.length &&
+    sources.every(source =>
+      source.captures.length > 0 &&
+      source.observations.every(
+        observation => observation.source_capture_id
+      )
+    ) &&
+    assessments.every(assessment =>
+      assessment.confirmed?.some(
+        finding => finding.gate === gate
+      )
+    )
+  );
+
+  if (confirmedGates.length && !contextConflict) {
+    append(
+      reliability, "div",
+      "✓ " + confirmedGates.map(
+        ([, label]) => label
+      ).join(" · ") + " identified.",
+      "green"
+    );
+  }
+
+  append(
+    reliability, "div",
+    "Full verification remains pending. Practice reports are informational only.",
+    "status"
+  );
+
+  const sourceTypes = {
+    WEEKLY_REPORT: "Official weekly injury report",
+    GENERAL_REPORT: "Official team injury report",
+    TEAM_ARTICLE: "Official team article"
+  };
+
+  const participationLabels = {
+    DNP: "DNP",
+    LP: "Limited",
+    FP: "Full"
+  };
+
+  function formatTimestamp(value) {
+    if (
+      typeof value !== "string" ||
+      !Number.isFinite(Date.parse(value))
+    ) {
+      return null;
+    }
+
+    return new Date(value).toLocaleString(
+      "en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short"
+      }
+    );
+  }
+
+  function formatPracticeDate(value) {
+    const date = new Date(
+      `${value}T12:00:00Z`
+    );
+
+    return Number.isFinite(date.getTime())
+      ? date.toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC"
+        })
+      : value;
+  }
+
+  for (const publisher of sourceReport.publishers) {
+    const row = append(
+      container, "div", "",
+      "practice-source-publisher"
+    );
+
+    if (
+      NFL_TEAMS.has(publisher.team) &&
+      publisher.logo_url ===
+        "https://sleepercdn.com/images/team_logos/nfl/" +
+        publisher.team.toLowerCase() + ".png"
+    ) {
+      const logo = append(
+        row, "img", "",
+        "practice-source-logo"
+      );
+
+      logo.alt = "";
+      logo.loading = "lazy";
+      logo.decoding = "async";
+      logo.src = publisher.logo_url;
+
+      logo.addEventListener(
+        "error",
+        () => logo.remove(),
+        { once: true }
+      );
+    }
+
+    const content = append(
+      row, "div", "",
+      "practice-source-content"
+    );
+
+    append(
+      content, "div",
+      publisher.name,
+      "practice-source-name"
+    );
+
+    for (const source of publisher.sources) {
+      const section = append(
+        content, "div", "",
+        "practice-source-description"
+      );
+
+      section.style.marginBottom = "6px";
+
+      const latestCapture = [...source.captures].sort(
+        (a, b) =>
+          (Date.parse(b.captured_at || "") || 0) -
+          (Date.parse(a.captured_at || "") || 0)
+      )[0];
+
+      const sourceTitle =
+        source.type === "TEAM_ARTICLE" &&
+        latestCapture?.headline
+          ? latestCapture.headline
+          : sourceTypes[source.type] ||
+            "Official team report";
+
+      try {
+        const url = new URL(source.url);
+
+        if (
+          url.protocol === "https:" &&
+          !url.username &&
+          !url.password &&
+          !url.port
+        ) {
+          const link = append(
+            section, "a",
+            sourceTitle + " ↗",
+            "practice-source-link"
+          );
+
+          link.href = url.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.style.overflowWrap = "anywhere";
+        }
+      } catch {
+        append(section, "div", sourceTitle);
+      }
+
+      const publication = formatTimestamp(
+        latestCapture?.published_at
+      );
+
+      if (publication) {
+        append(
+          section, "div",
+          `Published: ${publication}`
+        );
+      }
+
+      const evidence = append(
+        section, "details", "",
+        "practice-source-evidence"
+      );
+
+      append(
+        evidence, "summary",
+        "Source evidence"
+      );
+
+      const observations = new Set();
+
+      for (const observation of source.observations) {
+        const label =
+          participationLabels[observation.status];
+
+        if (!label) continue;
+
+        observations.add(
+          `${formatPracticeDate(observation.practice_date)}: ` +
+          label +
+          (observation.estimated
+            ? " (estimated)"
+            : "")
+        );
+      }
+
+      if (observations.size) {
+        append(
+          evidence, "div",
+          [...observations].join(" · ")
+        );
+      }
+
+      const captures = [...source.captures].sort(
+        (a, b) =>
+          (Date.parse(b.captured_at || "") || 0) -
+          (Date.parse(a.captured_at || "") || 0)
+      );
+
+      for (const capture of captures) {
+        const captureRow = append(
+          evidence, "div", "",
+          "practice-source-description"
+        );
+
+        if (capture.headline) {
+          append(
+            captureRow, "strong",
+            capture.headline
+          );
+        }
+
+        const published = formatTimestamp(
+          capture.published_at
+        );
+
+        const retrieved = formatTimestamp(
+          capture.captured_at
+        );
+
+        if (published) {
+          append(
+            captureRow, "div",
+            `Published: ${published}`
+          );
+        }
+
+        if (retrieved) {
+          append(
+            captureRow, "div",
+            `Retrieved: ${retrieved}`
+          );
+        }
+
+        const assessment =
+          capture.period_assessment;
+
+        const hasConflict = Boolean(
+          assessment?.status === "CONFLICT" ||
+          capture.period_conflicts?.length
+        );
+
+        if (hasConflict) {
+          append(
+            captureRow, "div",
+            "Conflicting reporting context",
+            "red"
+          );
+
+          for (const finding of
+            assessment?.conflicts || []
+          ) {
+            append(
+              captureRow, "div",
+              finding.message,
+              "red"
+            );
+          }
+
+        } else if (assessment) {
+          append(
+            captureRow, "div",
+            assessment.summary,
+            assessment.status === "CONFIRMED"
+              ? "green"
+              : "status"
+          );
+
+          for (const finding of
+            assessment.confirmed || []
+          ) {
+            if (![
+              "REPORTING_WEEK",
+              "MATCHUP",
+              "SEASON_CONTEXT"
+            ].includes(finding.gate)) {
+              continue;
+            }
+
+            append(
+              captureRow, "div",
+              `✓ ${finding.message}`,
+              "green"
+            );
+          }
+
+          for (const finding of
+            assessment.review || []
+          ) {
+            append(
+              captureRow, "div",
+              finding.message,
+              "yellow"
+            );
+          }
+
+          if (assessment.missing?.length) {
+            append(
+              captureRow, "div",
+              "Additional confirmation needed: " +
+                assessment.missing.map(
+                  finding =>
+                    finding.label.toLowerCase()
+                ).join(", ") + "."
+            );
+          }
+
+        } else {
+          append(
+            captureRow, "div",
+            "Reporting-period assessment unavailable."
+          );
+        }
+      }
+
+      if (!captures.length) {
+        append(
+          evidence, "div",
+          "Original capture details unavailable."
+        );
+      }
+    }
+  }
+
+  append(
+    container, "p",
+    "Source links open the original website. " +
+      "Its current content may differ from the " +
+      "previously collected report.",
+    "practice-source-description"
+  );
+}
+
 function renderPracticeCard(container, player, leagues) {
   const card = append(
     container, "article", "", "practice-card"
@@ -6487,26 +6983,15 @@ function renderPracticeCard(container, player, leagues) {
       : "NFL injury snapshot — practice participation information, subject to reporting-period validation."
   );
 
-  append(
-    reportDetails, "strong",
-    "Participation definitions"
+  const practiceHelp = append(
+    reportDetails, "a",
+    "Understanding practice reports",
+    "practice-source-link"
   );
 
-  for (const definition of [
-    "DNP — Did not participate.",
-    "Limited — Limited participation.",
-    "Full — Full participation.",
-    "Estimated — Estimated practice participation.",
-    "Upcoming — Expected reporting deadline has not passed.",
-    "Awaiting Report — Expected reporting deadline has passed without a collected report.",
-    "Unverified — Collected information has not been approved for production.",
-    "Conflict — Conflicting information requires resolution."
-  ]) {
-    append(
-      reportDetails, "div",
-      definition
-    );
-  }
+  practiceHelp.href = "./help/lineup-alerts.html";
+  practiceHelp.target = "_blank";
+  practiceHelp.rel = "noopener noreferrer";
 
   append(
     reportDetails, "p",
@@ -6715,12 +7200,95 @@ function renderPracticeCard(container, player, leagues) {
         );
       }
 
-      trendElement.textContent =
-        result.report_summary ||
-        result.trend ||
-        "Practice reporting information unavailable";
+      const participationTrend =
+        result.participation_trend;
 
-      trendElement.style.color = "#a0a7b5";
+      const trendColors = {
+        "positive-strong": "#a3d36c",
+        positive: "#80b86c",
+        neutral: "#a0a7b5",
+        caution: "#f0c568",
+        negative: "#f17e88"
+      };
+
+      const trendSymbols = {
+        UP: "↗",
+        DOWN: "↘",
+        STABLE: "—",
+        MIXED: "↕",
+        UNCERTAIN: "ⓘ"
+      };
+
+      trendElement.replaceChildren();
+      trendElement.style.color = "";
+
+      function renderParticipationTrend(trend) {
+        trendElement.replaceChildren();
+
+        if (trend?.informational_only === true) {
+          const heading = append(
+            trendElement,
+            "div",
+            `${trend.icon === "check-circle" ? "✓" : (trendSymbols[trend.direction] || "ⓘ")} ${trend.label}`,
+            "practice-trend-heading"
+          );
+
+          heading.style.color =
+            trendColors[trend.tone] ||
+            trendColors.neutral;
+
+          append(
+            trendElement,
+            "div",
+            trend.summary,
+            "practice-trend-summary"
+          );
+        }
+
+        append(
+          trendElement,
+          "div",
+          result.report_summary ||
+            result.trend ||
+            "Practice reporting information unavailable",
+          "practice-trend-note"
+        );
+      }
+
+      function renderUncertainParticipation(summary) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Trend uncertain",
+          tone: "neutral",
+          summary,
+          informational_only: true
+        });
+      }
+
+      function renderUnavailableSourceTrend() {
+        if (participationTrend?.direction === "UNCERTAIN") {
+          renderParticipationTrend(participationTrend);
+        } else {
+          renderUncertainParticipation(
+            "Source evidence is unavailable for a reliable comparison."
+          );
+        }
+      }
+
+      if (
+        participationTrend?.informational_only === true &&
+        participationTrend.direction !== "UNCERTAIN"
+      ) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Checking practice reports",
+          tone: "neutral",
+          summary: "Checking available source evidence.",
+          informational_only: true
+        });
+      } else {
+        renderParticipationTrend(participationTrend);
+      }
 
       explanationElement.textContent =
         "Practice dates follow this player's game " +
@@ -6729,14 +7297,19 @@ function renderPracticeCard(container, player, leagues) {
 
       reportMetadata.replaceChildren();
 
+      const reportingEvidence = append(
+        reportMetadata, "details", "",
+        "practice-reporting-evidence"
+      );
+
       append(
-        reportMetadata, "strong",
-        "Reporting information"
+        reportingEvidence, "summary",
+        "Detailed reporting information"
       );
 
       for (const day of result.days) {
         const reportRow = append(
-          reportMetadata, "div", "",
+          reportingEvidence, "div", "",
           "practice-report-detail"
         );
 
@@ -6772,11 +7345,27 @@ function renderPracticeCard(container, player, leagues) {
           );
         }
 
-        if (day.verification_status) {
+        const verificationMessages = {
+          VERIFIED_PERIOD:
+            "Reporting period confirmed.",
+          PERIOD_REVIEW_REQUIRED:
+            "Some reporting details need further confirmation.",
+          REJECTED_PERIOD:
+            "Source reporting context does not match."
+        };
+
+        const verificationMessage =
+          verificationMessages[day.verification_status];
+
+        if (verificationMessage) {
           append(
             reportRow, "div",
-            "Verification: " +
-              day.verification_status.replace(/_/g, " ")
+            verificationMessage,
+            day.verification_status === "REJECTED_PERIOD"
+              ? "red"
+              : day.verification_status === "PERIOD_REVIEW_REQUIRED"
+                ? "yellow"
+                : "status"
           );
         }
 
@@ -6794,6 +7383,131 @@ function renderPracticeCard(container, player, leagues) {
           );
         }
       }
+
+      const sourceContainer = append(
+        reportMetadata, "div", "",
+        "practice-report-sources"
+      );
+
+      append(
+        sourceContainer, "p",
+        "Loading practice report sources...",
+        "status"
+      );
+
+      const sourceGeneration =
+        practiceSnapshotGeneration;
+
+      getPracticeTeamRegistry().then(registry => {
+        if (
+          !card.isConnected ||
+          sourceGeneration !==
+            practiceSnapshotGeneration ||
+          !stagingSnapshotMatchesCurrentPeriod(data)
+        ) {
+          return;
+        }
+
+        if (
+          !registry ||
+          !data.team_calendars ||
+          typeof adapter.buildPracticeReportSources
+            !== "function"
+        ) {
+          renderPracticeReportSources(
+            sourceContainer, null
+          );
+
+          renderUnavailableSourceTrend();
+
+          return;
+        }
+
+        const expectedDates = new Set(
+          result.days.map(day => day.date)
+        );
+
+        const playerEvents = data.events.filter(
+          event =>
+            event.team === normalizeTeam(player.team) &&
+            String(event.sleeper_id) ===
+              String(player.id) &&
+            event.identity_status === "MATCHED" &&
+            event.production_eligible === false &&
+            event.game_id != null &&
+            result.game_id != null &&
+            String(event.game_id) ===
+              String(result.game_id) &&
+            event.calendar_status === "EXPECTED_DATE" &&
+            expectedDates.has(event.practice_date)
+        );
+
+        const sourceReport =
+          adapter.buildPracticeReportSources(
+            playerEvents,
+            period,
+            registry,
+            data.source_metadata || [],
+            data.team_calendars
+          );
+
+        renderPracticeReportSources(
+          sourceContainer,
+          sourceReport
+        );
+
+        const sourceConflict =
+          sourceReport.publishers.some(
+            publisher => publisher.sources.some(
+              source => source.captures.some(
+                capture =>
+                  capture.period_assessment?.status ===
+                    "CONFLICT" ||
+                  capture.period_conflicts?.length
+              )
+            )
+          );
+
+        const participationConflict =
+          sourceReport.days.some(
+            day => day.agreement === "CONFLICT"
+          );
+
+        if (sourceConflict || participationConflict) {
+          renderUncertainParticipation(
+            "Conflicting source evidence prevents " +
+              "a reliable participation trend."
+          );
+
+        } else {
+          if (sourceReport.source_count > 0) {
+            renderParticipationTrend(participationTrend);
+          } else {
+            renderUnavailableSourceTrend();
+          }
+
+        }
+
+      }).catch(error => {
+        if (
+          !card.isConnected ||
+          sourceGeneration !==
+            practiceSnapshotGeneration
+        ) {
+          return;
+        }
+
+        console.warn(
+          "Practice report source details unavailable:",
+          error.message
+        );
+
+        renderPracticeReportSources(
+          sourceContainer, null
+        );
+
+        renderUnavailableSourceTrend();
+      });
 
       if (result.additional_candidates?.length) {
         append(

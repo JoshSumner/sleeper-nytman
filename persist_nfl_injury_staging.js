@@ -102,8 +102,7 @@ function integrateStaging(
 
 const { isExcludedPracticeEvent } = require("./build_nfl_injury_staging.js");
 
-function summarizeStaging(previous, result, previousBytes = null, outputBytes = Buffer.byteLength(JSON.stringify(result, null, 2))) {
-  const samePeriod = previous != null &&
+function summarizeStaging(previous, result, previousBytes = null, outputBytes = Buffer.byteLength(JSON.stringify(result))) {  const samePeriod = previous != null &&
     ["season", "week", "season_type"].every(key => previous[key] === result[key]);
 
   const key = event => JSON.stringify([
@@ -223,7 +222,7 @@ function main() {
 
   fs.writeFileSync(
     temporaryFile,
-    JSON.stringify(result, null, 2)
+    JSON.stringify(result)
   );
 
   fs.renameSync(
