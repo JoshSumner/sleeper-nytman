@@ -178,6 +178,204 @@ function buildMetadataSources(
   );
 }
 
+function sourceAssessmentFixture(
+  gateChanges = {},
+  status = "UNVERIFIED_PERIOD"
+) {
+  const f = sourceMetadataFixture();
+
+  f.metadata.period_assessment = {
+    policy_version: "1.0",
+    status,
+    gate_results: {
+      SOURCE_PROVENANCE: "PASS",
+      CAPTURE_INTEGRITY: "PASS",
+      REPORTING_WEEK: "PASS",
+      MATCHUP: "PASS",
+      PRACTICE_DATE: "MISSING",
+      PUBLICATION_TIMING: "MISSING",
+      SEASON_CONTEXT: "MISSING",
+      CONFLICT_RESOLUTION: "MISSING",
+      ...gateChanges
+    }
+  };
+
+  return f;
+}
+
+function resolvedSourceAssessment(f) {
+  const result = buildMetadataSources(
+    [f.observation],
+    [f.metadata]
+  );
+
+  return result.publishers[0]
+    .sources[0]
+    .captures[0]
+    .period_assessment;
+}
+
+test("describes partially confirmed reporting context", () => {
+  const result = resolvedSourceAssessment(
+    sourceAssessmentFixture()
+  );
+
+  assert.equal(result.status, "PARTIAL");
+  assert.equal(
+    result.summary,
+    "Some reporting context confirmed."
+  );
+
+  assert.equal(result.confirmed.length, 4);
+  assert.equal(result.missing.length, 4);
+  assert.equal(result.review.length, 0);
+  assert.equal(result.conflicts.length, 0);
+
+  assert.equal(
+    result.confirmed.find(
+      item => item.gate === "REPORTING_WEEK"
+    ).message,
+    "Expected reporting week identified."
+  );
+});
+
+test("prioritizes conflicting reporting evidence", () => {
+  const result = resolvedSourceAssessment(
+    sourceAssessmentFixture({
+      REPORTING_WEEK: "CONFLICT"
+    }, "REJECTED_PERIOD")
+  );
+
+  assert.equal(result.status, "CONFLICT");
+  assert.equal(result.conflicts.length, 1);
+
+  assert.equal(
+    result.conflicts[0].message,
+    "Source reporting week does not match."
+  );
+});
+
+test("distinguishes ambiguous evidence from missing evidence", () => {
+  const result = resolvedSourceAssessment(
+    sourceAssessmentFixture({
+      MATCHUP: "REVIEW"
+    }, "PERIOD_REVIEW_REQUIRED")
+  );
+
+  assert.equal(result.status, "REVIEW");
+  assert.equal(result.review.length, 1);
+  assert.equal(result.missing.length, 4);
+  assert.equal(result.conflicts.length, 0);
+});
+
+test("requires all gates and verified status for confirmed context", () => {
+  const f = sourceAssessmentFixture({
+    PRACTICE_DATE: "PASS",
+    PUBLICATION_TIMING: "PASS",
+    SEASON_CONTEXT: "PASS",
+    CONFLICT_RESOLUTION: "PASS"
+  }, "VERIFIED_PERIOD");
+
+  const result = resolvedSourceAssessment(f);
+
+  assert.equal(result.status, "CONFIRMED");
+  assert.equal(result.confirmed.length, 8);
+
+  f.metadata.period_assessment.status =
+    "UNVERIFIED_PERIOD";
+
+  assert.equal(
+    resolvedSourceAssessment(f).status,
+    "REVIEW"
+  );
+
+  f.metadata.period_assessment.status =
+    "VERIFIED_PERIOD";
+
+  f.metadata.period_assessment.gate_results.SEASON_CONTEXT =
+    "MISSING";
+
+  assert.equal(
+    resolvedSourceAssessment(f).status,
+    "PARTIAL"
+  );
+});
+
+test("does not invent verification for legacy source metadata", () => {
+  const f = sourceMetadataFixture();
+
+  assert.equal(
+    resolvedSourceAssessment(f),
+    null
+  );
+});
+
+test("handles missing and unsupported verification assessments", () => {
+  const f = sourceMetadataFixture();
+
+  for (const assessment of [
+    null,
+    {},
+    { policy_version: "1.0" },
+    {
+      policy_version: "2.0",
+      gate_results: {}
+    },
+    {
+      policy_version: "1.0",
+      gate_results: []
+    }
+  ]) {
+    f.metadata.period_assessment = assessment;
+
+    assert.equal(
+      resolvedSourceAssessment(f),
+      null
+    );
+  }
+});
+
+test("treats invalid gate outcomes conservatively", () => {
+  const f = sourceAssessmentFixture({
+    REPORTING_WEEK: "UNKNOWN"
+  });
+
+  const result = resolvedSourceAssessment(f);
+
+  assert.equal(result.status, "REVIEW");
+
+  assert.equal(
+    result.review[0].gate,
+    "REPORTING_WEEK"
+  );
+
+  f.metadata.period_assessment.gate_results = {};
+
+  const missing = resolvedSourceAssessment(f);
+
+  assert.equal(missing.status, "UNCONFIRMED");
+  assert.equal(missing.missing.length, 8);
+  assert.equal(missing.confirmed.length, 0);
+});
+
+test("verification explanations never grant production eligibility", () => {
+  const f = sourceAssessmentFixture();
+
+  f.metadata.period_assessment.production_eligible =
+    true;
+
+  const original = structuredClone(f.metadata);
+
+  const result = resolvedSourceAssessment(f);
+
+  assert.equal(
+    Object.hasOwn(result, "production_eligible"),
+    false
+  );
+
+  assert.deepEqual(f.metadata, original);
+});
+
 test("resolves compact source references to captured metadata", () => {
   const f = sourceMetadataFixture();
 
