@@ -101,6 +101,11 @@
 
     return {
       player: candidates[0],
+      match_method: exactCandidates.length > 0
+        ? "EXACT"
+        : normalizedCandidates.length > 0
+          ? "NORMALIZED"
+          : "ALIAS",
       team: matchingTeams[0].team,
       freshness: matchingTeams[0].freshness,
       source_url: matchingTeams[0].source_url
