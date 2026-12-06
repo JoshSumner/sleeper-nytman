@@ -343,6 +343,153 @@
     };
   }
 
+  function describeSourcePeriodAssessment(assessment) {
+    if (
+      !assessment ||
+      assessment.policy_version !== "1.0" ||
+      !assessment.gate_results ||
+      typeof assessment.gate_results !== "object" ||
+      Array.isArray(assessment.gate_results)
+    ) {
+      return null;
+    }
+
+    const definitions = {
+      SOURCE_PROVENANCE: {
+        label: "Official source",
+        PASS: "Official source requirements satisfied.",
+        MISSING: "Official source evidence is incomplete.",
+        REVIEW: "Source identity needs further review.",
+        CONFLICT: "Source does not meet official source requirements."
+      },
+      CAPTURE_INTEGRITY: {
+        label: "Report integrity",
+        PASS: "Retrieved content matches the recorded capture.",
+        MISSING: "Capture integrity has not been confirmed.",
+        REVIEW: "Capture integrity needs further review.",
+        CONFLICT: "Retrieved content does not match the recorded capture."
+      },
+      REPORTING_WEEK: {
+        label: "Reporting week",
+        PASS: "Expected reporting week identified.",
+        MISSING: "Reporting week has not been confirmed.",
+        REVIEW: "Reporting week evidence needs further review.",
+        CONFLICT: "Source reporting week does not match."
+      },
+      MATCHUP: {
+        label: "Scheduled matchup",
+        PASS: "Expected matchup identified in the report.",
+        MISSING: "Full matchup confirmation is unavailable.",
+        REVIEW: "Matchup evidence needs further review.",
+        CONFLICT: "Source matchup does not match the scheduled game."
+      },
+      PRACTICE_DATE: {
+        label: "Practice date",
+        PASS: "Practice date confirmed.",
+        MISSING: "Practice date has not been independently confirmed.",
+        REVIEW: "Practice date evidence needs further review.",
+        CONFLICT: "Practice date evidence does not agree."
+      },
+      PUBLICATION_TIMING: {
+        label: "Publication timing",
+        PASS: "Publication timing confirmed.",
+        MISSING: "Publication timing has not been fully verified.",
+        REVIEW: "Publication timing needs further review.",
+        CONFLICT: "Publication timing does not match the reporting context."
+      },
+      SEASON_CONTEXT: {
+        label: "Season context",
+        PASS: "Expected NFL season confirmed.",
+        MISSING: "NFL season has not been independently confirmed.",
+        REVIEW: "Season evidence needs further review.",
+        CONFLICT: "Source season does not match."
+      },
+      CONFLICT_RESOLUTION: {
+        label: "Evidence agreement",
+        PASS: "Verification conflicts resolved.",
+        MISSING: "Full evidence agreement has not been established.",
+        REVIEW: "Evidence disagreements need further review.",
+        CONFLICT: "Unresolved verification conflicts remain."
+      }
+    };
+
+    const findings = Object.entries(definitions).map(
+      ([gate, definition]) => {
+        const value = assessment.gate_results[gate];
+
+        const outcome = [
+          "PASS", "MISSING", "REVIEW", "CONFLICT"
+        ].includes(value)
+          ? value
+          : value === undefined ? "MISSING" : "REVIEW";
+
+        return {
+          gate,
+          label: definition.label,
+          outcome,
+          message: definition[outcome]
+        };
+      }
+    );
+
+    const confirmed = findings.filter(
+      item => item.outcome === "PASS"
+    );
+
+    const missing = findings.filter(
+      item => item.outcome === "MISSING"
+    );
+
+    const review = findings.filter(
+      item => item.outcome === "REVIEW"
+    );
+
+    const conflicts = findings.filter(
+      item => item.outcome === "CONFLICT"
+    );
+
+    let status;
+    let summary;
+
+    if (
+      conflicts.length ||
+      assessment.status === "REJECTED_PERIOD"
+    ) {
+      status = "CONFLICT";
+      summary = "Source reporting context contains conflicting evidence.";
+    } else if (
+      review.length ||
+      assessment.status === "PERIOD_REVIEW_REQUIRED"
+    ) {
+      status = "REVIEW";
+      summary = "Some reporting details need further confirmation.";
+    } else if (
+      assessment.status === "VERIFIED_PERIOD" &&
+      confirmed.length === findings.length
+    ) {
+      status = "CONFIRMED";
+      summary = "Source reporting period confirmed.";
+    } else if (confirmed.length === findings.length) {
+      status = "REVIEW";
+      summary = "Reporting assessment requires further review.";
+    } else if (confirmed.length) {
+      status = "PARTIAL";
+      summary = "Some reporting context confirmed.";
+    } else {
+      status = "UNCONFIRMED";
+      summary = "Reporting context has not been confirmed.";
+    }
+
+    return {
+      status,
+      summary,
+      confirmed,
+      missing,
+      review,
+      conflicts
+    };
+  }
+
   function resolvePracticeSourceMetadata(
     observation,
     event,
@@ -411,6 +558,10 @@
         validText(record.selected_week_source),
       freshness_status:
         validText(record.freshness_status),
+      period_assessment:
+        describeSourcePeriodAssessment(
+          record.period_assessment
+        ),
       freshness_evidence:
         Array.isArray(record.freshness_evidence)
           ? structuredClone(record.freshness_evidence)
