@@ -782,10 +782,12 @@ jobs:
           retention-days: 7
 
       - name: Diagnose live NFL reporting calendar
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python nfl_schedule.py
 
       - name: Diagnose live NFL injury source candidates
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python discover_nfl_injury_sources.py
 
@@ -849,31 +851,37 @@ jobs:
           python -m unittest test_nfl_page_evidence -v
 
       - name: Diagnose live NFL injury source retrieval
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 30
         run: |
           python diagnose_nfl_injury_sources.py --teams KC PHI NYG DAL
 
       - name: Diagnose live NFL practice report extraction
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 30
         run: |
           python diagnose_nfl_practice_reports.py --teams KC PHI NYG DAL
 
       - name: Capture live evidence for all scheduled NFL teams
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 30
         run: |
           python capture_nfl_report_evidence.py --teams ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS
           python -m zipfile -c nfl-report-evidence.zip nfl-report-evidence/*
 
       - name: Evaluate positive NFL practice report evidence
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python nfl_positive_verification.py nfl-report-evidence.zip
 
       - name: Evaluate official NFL injury page evidence
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
           python nfl_page_evidence.py nfl-report-evidence.zip
 
 
       - name: Generate NFL injury staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         timeout-minutes: 5
         env:
           NFL_DRY_RUN_ROSTER_PATH: ${{ runner.temp }}/nfl-dry-run-roster.json
@@ -999,6 +1007,7 @@ jobs:
           PY
 
       - name: Validate NFL injury staging snapshot
+        if: github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main'
         run: |
 
           python - <<'PY'
@@ -1059,7 +1068,7 @@ jobs:
           PY
 
       - name: Upload positive verification diagnostics
-        if: always()
+        if: always() && (github.ref == 'refs/heads/injury-report-testing' || github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4
         with:
           name: positive-verification-diagnostics
