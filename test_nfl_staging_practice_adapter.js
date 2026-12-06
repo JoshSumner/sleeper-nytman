@@ -134,6 +134,379 @@ function buildSources(events = [sourceEvent()]) {
   );
 }
 
+function sourceMetadataFixture() {
+  const observation = sourceObservation({
+    source_ref: 1
+  });
+
+  const metadata = {
+    source_capture_id: "a".repeat(64),
+    url: observation.source_url,
+    game_id: observation.game_id,
+    headline: "Week 13 injury report",
+    published_at: "2026-12-02T18:00:00Z",
+    modified_at: "2026-12-02T19:00:00Z",
+    captured_at: "2026-12-02T20:00:00Z",
+    reported_season: 2026,
+    reported_week: 13,
+    reported_season_type: "REG",
+    selected_week: 13,
+    selected_season_type: "REG",
+    selected_week_source: "selected_week_option",
+    freshness_status: "UNVERIFIED",
+    freshness_evidence: ["season matches"],
+    period_conflicts: []
+  };
+
+  return {
+    observation,
+    metadata
+  };
+}
+
+function buildMetadataSources(
+  observations,
+  metadata = [],
+  calendars = null
+) {
+  return buildPracticeReportSources(
+    [sourceEvent(observations)],
+    period,
+    teamRegistry,
+    metadata,
+    calendars
+  );
+}
+
+test("resolves compact source references to captured metadata", () => {
+  const f = sourceMetadataFixture();
+
+  const result = buildMetadataSources(
+    [f.observation],
+    [f.metadata]
+  );
+
+  const source = result.publishers[0].sources[0];
+
+  assert.equal(source.captures.length, 1);
+
+  const capture = source.captures[0];
+
+  for (const field of [
+    "source_capture_id",
+    "headline",
+    "published_at",
+    "modified_at",
+    "captured_at",
+    "reported_season",
+    "reported_week",
+    "reported_season_type",
+    "selected_week",
+    "selected_season_type",
+    "selected_week_source",
+    "freshness_status",
+    "freshness_evidence",
+    "period_conflicts"
+  ]) {
+    assert.deepEqual(
+      capture[field],
+      f.metadata[field]
+    );
+  }
+
+  assert.equal(
+    source.observations[0].source_capture_id,
+    f.metadata.source_capture_id
+  );
+});
+
+test("preserves legacy source links without captured metadata", () => {
+  const result = buildMetadataSources([
+    sourceObservation()
+  ]);
+
+  const source = result.publishers[0].sources[0];
+
+  assert.equal(result.source_count, 1);
+  assert.equal(source.captures.length, 0);
+  assert.equal(source.observations.length, 1);
+
+  assert.equal(
+    Object.hasOwn(
+      source.observations[0],
+      "source_capture_id"
+    ),
+    false
+  );
+});
+
+test("withholds metadata for invalid compact source references", () => {
+  for (const reference of [
+    0, -1, 2, 1.5, "1", null
+  ]) {
+    const f = sourceMetadataFixture();
+
+    f.observation.source_ref = reference;
+
+    const result = buildMetadataSources(
+      [f.observation],
+      [f.metadata]
+    );
+
+    assert.equal(result.source_count, 1);
+    assert.equal(
+      result.publishers[0].sources[0].captures.length,
+      0
+    );
+  }
+});
+
+test("withholds metadata with contradictory source identity", () => {
+  for (const changes of [
+    { game_id: "999" },
+    { url: "https://example.com/report" },
+    { source_capture_id: "invalid" }
+  ]) {
+    const f = sourceMetadataFixture();
+
+    Object.assign(f.metadata, changes);
+
+    const result = buildMetadataSources(
+      [f.observation],
+      [f.metadata]
+    );
+
+    assert.equal(result.source_count, 1);
+    assert.equal(
+      result.publishers[0].sources[0].captures.length,
+      0
+    );
+  }
+
+  const f = sourceMetadataFixture();
+
+  f.observation.source_capture_id = "b".repeat(64);
+
+  const result = buildMetadataSources(
+    [f.observation],
+    [f.metadata]
+  );
+
+  assert.equal(
+    result.publishers[0].sources[0].captures.length,
+    0
+  );
+});
+
+test("preserves distinct captured versions of the same source", () => {
+  const f = sourceMetadataFixture();
+
+  const laterMetadata = {
+    ...f.metadata,
+    source_capture_id: "b".repeat(64),
+    captured_at: "2026-12-02T22:00:00Z"
+  };
+
+  const laterObservation = {
+    ...f.observation,
+    source_ref: 2
+  };
+
+  const result = buildMetadataSources(
+    [f.observation, laterObservation],
+    [f.metadata, laterMetadata]
+  );
+
+  const source = result.publishers[0].sources[0];
+
+  assert.equal(result.source_count, 1);
+  assert.equal(source.captures.length, 2);
+  assert.equal(source.observations.length, 2);
+
+  assert.deepEqual(
+    source.observations.map(
+      item => item.source_capture_id
+    ).sort(),
+    [
+      f.metadata.source_capture_id,
+      laterMetadata.source_capture_id
+    ].sort()
+  );
+});
+
+test("deduplicates observations from the same captured version", () => {
+  const f = sourceMetadataFixture();
+
+  const result = buildMetadataSources(
+    [
+      f.observation,
+      structuredClone(f.observation)
+    ],
+    [f.metadata]
+  );
+
+  const source = result.publishers[0].sources[0];
+
+  assert.equal(source.captures.length, 1);
+  assert.equal(source.observations.length, 1);
+});
+
+test("does not invent missing or invalid source metadata", () => {
+  const f = sourceMetadataFixture();
+
+  Object.assign(f.metadata, {
+    headline: "   ",
+    published_at: null,
+    modified_at: "invalid-date",
+    captured_at: "invalid-date",
+    reported_season: "2026",
+    reported_week: "13",
+    freshness_evidence: null,
+    period_conflicts: null
+  });
+
+  const result = buildMetadataSources(
+    [f.observation],
+    [f.metadata]
+  );
+
+  const capture =
+    result.publishers[0].sources[0].captures[0];
+
+  for (const field of [
+    "headline",
+    "published_at",
+    "modified_at",
+    "captured_at",
+    "reported_season",
+    "reported_week"
+  ]) {
+    assert.equal(capture[field], null);
+  }
+
+  assert.deepEqual(capture.freshness_evidence, []);
+  assert.deepEqual(capture.period_conflicts, []);
+});
+
+test("rejects contradictory weekly source URLs", () => {
+  for (const reportingPeriod of [
+    "REG-12",
+    "REG-14",
+    "POST-13",
+    "PRE-13"
+  ]) {
+    const result = buildMetadataSources([
+      sourceObservation({
+        source_url:
+          "https://www.philadelphiaeagles.com/team/injury-report/week/" +
+          reportingPeriod
+      })
+    ]);
+
+    assert.equal(result.source_count, 0);
+    assert.equal(result.publisher_count, 0);
+  }
+});
+
+test("accepts official opponent sources for the correct matchup", () => {
+  const result = buildMetadataSources(
+    [
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.azcardinals.com/team/injury-report/week/REG-13"
+      })
+    ],
+    [],
+    {
+      PHI: { game_id: "100" },
+      ARI: { game_id: "100" }
+    }
+  );
+
+  assert.equal(result.publisher_count, 2);
+  assert.equal(result.source_count, 2);
+  assert.equal(result.days[0].agreement, "AGREEMENT");
+});
+
+test("rejects unrelated publishing teams when calendars are supplied", () => {
+  const result = buildMetadataSources(
+    [
+      sourceObservation(),
+      sourceObservation({
+        source_url:
+          "https://www.azcardinals.com/team/injury-report/week/REG-13"
+      })
+    ],
+    [],
+    {
+      PHI: { game_id: "100" },
+      ARI: { game_id: "999" }
+    }
+  );
+
+  assert.equal(result.publisher_count, 1);
+  assert.equal(result.publishers[0].team, "PHI");
+  assert.equal(result.source_count, 1);
+});
+
+test("rejects sources when the player calendar does not match", () => {
+  for (const calendars of [
+    {},
+    { PHI: { game_id: "999" } }
+  ]) {
+    const result = buildMetadataSources(
+      [sourceObservation()],
+      [],
+      calendars
+    );
+
+    assert.equal(result.source_count, 0);
+  }
+});
+
+test("preserves source conflicts without granting verification", () => {
+  const f = sourceMetadataFixture();
+
+  const laterMetadata = {
+    ...f.metadata,
+    source_capture_id: "b".repeat(64),
+    freshness_status: "CURRENT",
+    captured_at: "2026-12-02T22:00:00Z"
+  };
+
+  const laterObservation = {
+    ...f.observation,
+    source_ref: 2,
+    status: "DNP"
+  };
+
+  const result = buildMetadataSources(
+    [f.observation, laterObservation],
+    [f.metadata, laterMetadata]
+  );
+
+  assert.equal(result.days[0].agreement, "CONFLICT");
+
+  assert.deepEqual(
+    result.days[0].statuses,
+    ["DNP", "LP"]
+  );
+
+  assert.equal(
+    Object.hasOwn(result, "production_eligible"),
+    false
+  );
+
+  for (const capture of
+    result.publishers[0].sources[0].captures) {
+    assert.equal(
+      Object.hasOwn(capture, "production_eligible"),
+      false
+    );
+  }
+});
+
 test("attributes weekly reports to the official publishing team", () => {
   const result = buildSources();
 
