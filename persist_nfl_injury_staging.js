@@ -19,6 +19,7 @@ function readJSON(filename) {
   );
 }
 
+function integrateStaging(
   previous,
   current,
   schedule,
