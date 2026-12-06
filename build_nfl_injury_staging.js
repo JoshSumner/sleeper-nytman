@@ -97,7 +97,9 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
       [player.first_name, player.last_name].filter(Boolean).join(" "),
       team, position: player.position });
   }
-  const events = evidence.events.map(event => {
+  const preparedEvents = evidence.events.map(event => ({ ...event }));
+  attachDatedEvidence(preparedEvents, evidence, period);
+  const events = preparedEvents.map(event => {
     const observations = event.observations;
     if (!Array.isArray(observations) || !observations.length ||
         !observations.every(o => o.season === period.season &&
@@ -170,7 +172,6 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
       candidate_ids: candidates.map(p => p.id),
       production_eligible: false };
   }).filter(event => event !== null);
-  attachDatedEvidence(events, evidence, period);
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
 
