@@ -17,6 +17,15 @@
       .trim();
   }
 
+  function normalizeIdentityName(value) {
+    return normalizeName(value)
+      .replace(/\s+(?:jr|sr|ii|iii|iv|v)$/, "")
+      .replace(/\b(?:[a-z]\s+)+[a-z]\b/g, initials =>
+        initials.replace(/\s+/g, "")
+      )
+      .trim();
+  }
+
   function matchInjuryPlayer(sleeper, teams) {
     if (!sleeper || !Array.isArray(teams)) {
       return null;
@@ -43,13 +52,23 @@
       return null;
     }
 
-    const candidates = (
+    const positionCandidates = (
       matchingTeams[0].players || []
     ).filter(player =>
-      normalizeName(player.player) === name &&
       String(player.position || "").toUpperCase()
         === position
     );
+
+    const exactCandidates = positionCandidates.filter(
+      player => normalizeName(player.player) === name
+    );
+
+    const candidates = exactCandidates.length > 0
+      ? exactCandidates
+      : positionCandidates.filter(player =>
+          normalizeIdentityName(player.player) ===
+          normalizeIdentityName(sleeper.name)
+        );
 
     if (candidates.length !== 1) {
       return null;
