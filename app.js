@@ -6715,12 +6715,58 @@ function renderPracticeCard(container, player, leagues) {
         );
       }
 
-      trendElement.textContent =
-        result.report_summary ||
-        result.trend ||
-        "Practice reporting information unavailable";
+      const participationTrend =
+        result.participation_trend;
 
-      trendElement.style.color = "#a0a7b5";
+      const trendColors = {
+        "positive-strong": "#a3d36c",
+        positive: "#80b86c",
+        neutral: "#a0a7b5",
+        caution: "#f0c568",
+        negative: "#f17e88"
+      };
+
+      const trendSymbols = {
+        UP: "↗",
+        DOWN: "↘",
+        STABLE: "—",
+        UNCERTAIN: "ⓘ"
+      };
+
+      trendElement.replaceChildren();
+      trendElement.style.color = "";
+
+      if (participationTrend?.informational_only === true) {
+        const heading = append(
+          trendElement,
+          "div",
+          `${trendSymbols[participationTrend.direction] || "ⓘ"} ${participationTrend.label}`,
+          "practice-trend-heading"
+        );
+
+        heading.style.color =
+          trendColors[participationTrend.tone] ||
+          trendColors.neutral;
+
+        append(
+          trendElement,
+          "div",
+          participationTrend.summary,
+          "practice-trend-summary"
+        );
+
+        append(
+          trendElement,
+          "div",
+          result.report_summary || "",
+          "practice-trend-note"
+        );
+      } else {
+        trendElement.textContent =
+          result.report_summary ||
+          result.trend ||
+          "Practice reporting information unavailable";
+      }
 
       explanationElement.textContent =
         "Practice dates follow this player's game " +
