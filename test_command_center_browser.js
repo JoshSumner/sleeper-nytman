@@ -1553,7 +1553,7 @@ test("expanded lineup cards retain all four recommendation categories", async ({
     rows.locator(".league-action-label")
   ).toHaveText([
     "Alert",
-    "Questionable",
+    "Review",
     "Flex",
     "Points"
   ]);
