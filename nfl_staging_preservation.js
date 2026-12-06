@@ -241,6 +241,54 @@ function copyEvent(event, fields, previousDatedEvidence) {
   return result;
 }
 
+function resolveSourceReferences(snapshot) {
+  const result = structuredClone(snapshot);
+  const registry = result.source_metadata || [];
+
+  if (!Array.isArray(registry)) {
+    throw new Error("Invalid source metadata registry");
+  }
+
+  for (const event of result.events) {
+    const observations = [
+      ...event.observations,
+      ...(event.prior_observations || [])
+    ];
+
+    for (const observation of observations) {
+      if (!Object.hasOwn(observation, "source_ref")) {
+        continue;
+      }
+
+      const reference = observation.source_ref;
+
+      const record =
+        Number.isSafeInteger(reference) && reference > 0
+          ? registry[reference - 1]
+          : undefined;
+
+      if (
+        !record ||
+        typeof record.source_capture_id !== "string" ||
+        !/^[a-f0-9]{64}$/.test(record.source_capture_id) ||
+        record.url !== observation.source_url ||
+        String(record.game_id) !== String(event.game_id) ||
+        (
+          Object.hasOwn(observation, "source_capture_id") &&
+          observation.source_capture_id !== record.source_capture_id
+        )
+      ) {
+        throw new Error("Invalid practice report source reference");
+      }
+
+      observation.source_capture_id = record.source_capture_id;
+      delete observation.source_ref;
+    }
+  }
+
+  return result;
+}
+
 function mergeStagingSnapshots(previous, current) {
   validateSnapshot(current);
 
@@ -434,5 +482,6 @@ function mergeStagingSnapshots(previous, current) {
 }
 
 module.exports = {
-  mergeStagingSnapshots
+  mergeStagingSnapshots,
+  resolveSourceReferences
 };
