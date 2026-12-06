@@ -34,6 +34,101 @@ test("retains unknown or conflicting position evidence", () => {
   }
 });
 
+test("reports exact normalized and alias matching methods", () => {
+  const examples = [
+    ["Example Player", "Example Player", "a", "EXACT"],
+    ["Example Player", "Example Player Jr.", "a", "NORMALIZED"],
+    ["Bam Knight", "Zonovan Knight", "8122", "ALIAS"]
+  ];
+
+  for (const [reportName, sleeperName, id, method] of examples) {
+    const input = structuredClone(event);
+    input.player = reportName;
+    const diagnostics = {};
+
+    const result = buildStaging(
+      { events: [input] },
+      { [id]: { ...player, full_name: sleeperName } },
+      period,
+      diagnostics
+    );
+
+    assert.equal(result.events[0].sleeper_id, id);
+    assert.equal(diagnostics.matching_methods[method], 1);
+    assert.equal(diagnostics.identity_counts.MATCHED, 1);
+    assert.equal(diagnostics.matching_rate, 100);
+  }
+});
+
+test("reports excluded positions without retaining player details", () => {
+  const input = structuredClone(event);
+  input.observations[0].position = "LB";
+  const diagnostics = {};
+
+  const result = buildStaging(
+    { events: [input] }, {}, period, diagnostics
+  );
+
+  assert.equal(result.events.length, 0);
+  assert.equal(diagnostics.collected_events, 1);
+  assert.equal(diagnostics.excluded_events, 1);
+  assert.equal(diagnostics.retained_events, 0);
+  assert.deepEqual(diagnostics.excluded_by_position, { LB: 1 });
+  assert.equal(diagnostics.unresolved_events.length, 0);
+  assert.equal(diagnostics.matching_rate, null);
+});
+
+test("reports unmatched practice event identities", () => {
+  const diagnostics = {};
+
+  buildStaging({ events: [event] }, {}, period, diagnostics);
+
+  assert.equal(diagnostics.identity_counts.UNMATCHED, 1);
+  assert.equal(diagnostics.unresolved_events.length, 1);
+  assert.equal(diagnostics.unresolved_events[0].player, event.player);
+  assert.equal(diagnostics.unresolved_events[0].identity_status, "UNMATCHED");
+  assert.equal(diagnostics.matching_rate, 0);
+});
+
+test("reports ambiguous identities without counting successful matches", () => {
+  const diagnostics = {};
+
+  buildStaging(
+    { events: [event] },
+    { a: player, b: player },
+    period,
+    diagnostics
+  );
+
+  assert.equal(diagnostics.identity_counts.AMBIGUOUS, 1);
+  assert.equal(diagnostics.unresolved_events[0].identity_status, "AMBIGUOUS");
+  assert.deepEqual(diagnostics.unresolved_events[0].candidate_ids, ["a", "b"]);
+  assert.deepEqual(diagnostics.matching_methods, {
+    EXACT: 0,
+    NORMALIZED: 0,
+    ALIAS: 0
+  });
+});
+
+test("keeps collection diagnostics outside the staging snapshot", () => {
+  const diagnostics = {};
+
+  const result = buildStaging(
+    { events: [event] },
+    { a: player },
+    period,
+    diagnostics
+  );
+
+  assert.equal(result.diagnostics, undefined);
+  assert.equal(result.events[0].match_method, undefined);
+  assert.equal(diagnostics.collected_events,
+    diagnostics.excluded_events + diagnostics.retained_events);
+  assert.equal(diagnostics.identity_counts.MATCHED,
+    Object.values(diagnostics.matching_methods)
+      .reduce((total, count) => total + count, 0));
+});
+
 test("unique match remains staging only", () => {
   const result = build({ a: player });
   assert.equal(result.events[0].sleeper_id, "a");
