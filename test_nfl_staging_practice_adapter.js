@@ -1337,9 +1337,11 @@ test("does not interpret missing practice reports as DNP", () => {
     /Some scheduled practice reports are unavailable/
   );
 
-  assert.doesNotMatch(
+  assert.equal(
     trend.summary,
-    /Thursday: did not participate/
+    "Reports indicate no participation on Wednesday, " +
+      "followed by full participation on Friday. " +
+      "Some scheduled practice reports are unavailable."
   );
 });
 
