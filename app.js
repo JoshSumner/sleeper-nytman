@@ -3820,6 +3820,14 @@ function syncMondayMiraclesAvailability() {
 
     summary.textContent =
       "Not available until Monday morning";
+
+  } else if (
+    summary.textContent.trim() ===
+      "Not available until Monday morning"
+  ) {
+    summary.textContent = loadedUsername
+      ? "Monday matchup analysis available"
+      : "Load leagues to check Monday matchups.";
   }
 
   return available;
