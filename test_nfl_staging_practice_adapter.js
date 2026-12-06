@@ -1243,6 +1243,288 @@ test("Staging safeguards are required", () => {
   assert.equal(result, null);
 });
 
+function buildTrendCard(statuses) {
+  const dates = [
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04"
+  ];
+
+  const events = statuses.flatMap((status, index) =>
+    status === null
+      ? []
+      : [event(dates[index], status)]
+  );
+
+  return build(
+    snapshot(dates, events),
+    "2026-12-05T02:00:00Z"
+  );
+}
+
+test("classifies all practice participation transitions", () => {
+  const transitions = [
+    ["DNP", "FP", "UP", "STRONG", "positive-strong"],
+    ["LP", "FP", "UP", "STRONG", "positive-strong"],
+    ["DNP", "LP", "UP", "MODERATE", "positive"],
+    ["FP", "LP", "DOWN", "MODERATE", "caution"],
+    ["LP", "DNP", "DOWN", "MODERATE", "negative"],
+    ["FP", "DNP", "DOWN", "STRONG", "negative"],
+    ["DNP", "DNP", "STABLE", "NONE", "neutral"],
+    ["LP", "LP", "STABLE", "NONE", "neutral"],
+    ["FP", "FP", "STABLE", "NONE", "neutral"]
+  ];
+
+  for (const [
+    first, second, direction, strength, tone
+  ] of transitions) {
+    const trend = buildTrendCard([
+      first, second
+    ]).participation_trend;
+
+    assert.equal(trend.direction, direction);
+    assert.equal(trend.strength, strength);
+    assert.equal(trend.tone, tone);
+    assert.equal(trend.previous_status, first);
+    assert.equal(trend.latest_status, second);
+  }
+});
+
+test("uses latest two days for direction and full history for summary", () => {
+  const trend = buildTrendCard([
+    "DNP", "LP", "LP"
+  ]).participation_trend;
+
+  assert.equal(trend.direction, "STABLE");
+  assert.equal(trend.reported_day_count, 3);
+
+  assert.match(
+    trend.summary,
+    /Wednesday: did not participate/
+  );
+
+  assert.match(
+    trend.summary,
+    /Thursday: participated on a limited basis/
+  );
+
+  assert.match(
+    trend.summary,
+    /Friday: participated on a limited basis/
+  );
+});
+
+test("does not interpret missing practice reports as DNP", () => {
+  const trend = buildTrendCard([
+    "DNP", null, "FP"
+  ]).participation_trend;
+
+  assert.equal(trend.direction, "UP");
+  assert.equal(trend.reported_day_count, 2);
+
+  assert.equal(
+    trend.previous_date,
+    "2026-12-02"
+  );
+
+  assert.equal(
+    trend.latest_date,
+    "2026-12-04"
+  );
+
+  assert.match(
+    trend.summary,
+    /Some scheduled practice reports are unavailable/
+  );
+
+  assert.doesNotMatch(
+    trend.summary,
+    /Thursday: did not participate/
+  );
+});
+
+test("requires at least two reported practice days", () => {
+  for (const statuses of [
+    [],
+    ["LP"],
+    [null, "FP"]
+  ]) {
+    const trend = buildTrendCard(
+      statuses
+    ).participation_trend;
+
+    assert.equal(trend.direction, "UNCERTAIN");
+    assert.equal(trend.tone, "neutral");
+  }
+});
+
+test("withholds participation trend when reports conflict", () => {
+  const first = event("2026-12-02", "DNP");
+  const second = event("2026-12-03", "FP");
+
+  second.preservation_status = "CONFLICT";
+
+  const result = build(
+    snapshot(undefined, [first, second]),
+    "2026-12-05T02:00:00Z"
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+
+  assert.match(
+    result.participation_trend.summary,
+    /Conflicting practice reports/
+  );
+});
+
+test("does not compare estimated or uncertain practice as actual activity", () => {
+  for (const estimate of [true, null]) {
+    const first = event("2026-12-02", "DNP");
+    const second = event("2026-12-03", "FP");
+
+    second.observations[0].estimated = estimate;
+
+    const result = build(
+      snapshot(undefined, [first, second]),
+      "2026-12-05T02:00:00Z"
+    );
+
+    assert.equal(
+      result.participation_trend.direction,
+      "UNCERTAIN"
+    );
+
+    assert.match(
+      result.participation_trend.summary,
+      /Estimated or uncertain practice participation/
+    );
+  }
+});
+
+test("excludes future practice dates from trend assessment", () => {
+  const result = build(
+    snapshot(undefined, [
+      event("2026-12-02", "DNP"),
+      event("2026-12-03", "FP")
+    ]),
+    "2026-12-02T22:00:00Z"
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+});
+
+test("does not count multiple same-day events as separate practice days", () => {
+  const result = build(
+    snapshot(undefined, [
+      event("2026-12-02", "DNP"),
+      event("2026-12-02", "FP")
+    ]),
+    "2026-12-05T02:00:00Z"
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+});
+
+test("does not count duplicate calendar dates as separate practice days", () => {
+  const result = build(
+    snapshot([
+      "2026-12-02",
+      "2026-12-02"
+    ], [
+      event("2026-12-02", "LP")
+    ]),
+    "2026-12-05T02:00:00Z"
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+});
+
+test("provides appropriate trend explanation for bye weeks", () => {
+  const result = build(
+    snapshot(),
+    undefined,
+    {
+      ...player,
+      team: "BAL"
+    }
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+
+  assert.match(
+    result.participation_trend.summary,
+    /Bye week/
+  );
+});
+
+test("provides appropriate trend explanation for missing calendars", () => {
+  const result = build(
+    snapshot(),
+    undefined,
+    {
+      ...player,
+      team: "BUF"
+    }
+  );
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UNCERTAIN"
+  );
+
+  assert.match(
+    result.participation_trend.summary,
+    /schedule is unavailable/
+  );
+});
+
+test("informational participation trends preserve verification safeguards", () => {
+  const result = buildTrendCard([
+    "DNP", "LP", "FP"
+  ]);
+
+  assert.equal(
+    result.participation_trend.direction,
+    "UP"
+  );
+
+  assert.equal(
+    result.participation_trend.informational_only,
+    true
+  );
+
+  assert.equal(
+    result.trend,
+    "Insufficient verified data"
+  );
+
+  assert.equal(result.staging_only, true);
+  assert.equal(result.game_status, null);
+
+  assert.equal(
+    Object.hasOwn(
+      result.participation_trend,
+      "production_eligible"
+    ),
+    false
+  );
+});
+
 test("Unverified data does not generate a trend", () => {
   assert.equal(
     build().trend,
