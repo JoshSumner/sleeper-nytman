@@ -1,9 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { buildStaging } = require("./build_nfl_injury_staging.js");const {
+const {
   buildStaging,
   compactSourceMetadata
-} = require("./build_nfl_injury_staging.js");const period = { season: 2026, week: 13, season_type: "REG" };
+} = require("./build_nfl_injury_staging.js");
+
+const period = { season: 2026, week: 13, season_type: "REG" };
 const event = { player: "Example Player", team: "PHI", game_id: "1",
   practice_date: "2026-12-02", observations: [{ ...period, team: "PHI",
   game_id: "1", practice_date: "2026-12-02", position: "RB" }] };
