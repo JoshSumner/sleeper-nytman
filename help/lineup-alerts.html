@@ -268,7 +268,7 @@
       </div>
 
       <p class="help-muted">
-        lineups · 2 unique players
+        affected slots · 2 unique players
       </p>
 
       <div class="help-result-row">
@@ -289,10 +289,43 @@
     </p>
 
     <p>
-      The lineup count represents affected
-      player-and-league assignments, not
+      The affected slot count represents starting
+      positions that require attention, not
       necessarily seven different fantasy leagues.
-      One league can contain multiple alerted starters.
+
+      One league can contain multiple alerted
+      starters or empty starting positions.
+    </p>
+
+    <p>
+      Empty starting slots increase the affected
+      slot count but do not increase the unique
+      player count.
+    </p>
+
+    <div class="help-example-panel">
+      <h3>Example: One injured starter and one empty slot</h3>
+
+      <div class="help-metric"
+        style="color:var(--red)">
+        2
+      </div>
+
+      <p class="help-muted">
+        affected slots · 1 unique player
+      </p>
+
+      <p>
+        Both starting positions require attention,
+        but only one contains an actual player.
+      </p>
+    </div>
+
+    <p>
+      The orange Questionable / Review count
+      represents affected starting player
+      assignments, including explicit
+      zero-projection concerns.
     </p>
   </section>
 
