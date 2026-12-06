@@ -184,49 +184,51 @@
     const previous = reported.at(-2);
     const latest = reported.at(-1);
 
-    const change =
-      ranks[latest.candidate_status] -
-      ranks[previous.candidate_status];
+    const levels = reported.map(day => ranks[day.candidate_status]);
+    const increased = levels.some((level, index) =>
+      index > 0 && level > levels[index - 1]
+    );
+    const decreased = levels.some((level, index) =>
+      index > 0 && level < levels[index - 1]
+    );
+    const change = levels.at(-1) - levels[0];
+    const maintained = levels.at(-1) === levels.at(-2);
 
     let direction = "STABLE";
     let strength = "NONE";
-    let label = "Stable participation";
-    let tone = "neutral";
+    let label = "Consistent limited participation";
+    let tone = "caution";
     let icon = "minus";
 
-    if (change > 0) {
+    if (increased && decreased) {
+      direction = "MIXED";
+      label = "Mixed participation";
+      icon = "activity";
+    } else if (increased) {
       direction = "UP";
       strength = latest.candidate_status === "FP"
-        ? "STRONG"
-        : "MODERATE";
-
+        ? "STRONG" : "MODERATE";
       label = strength === "STRONG"
-        ? "Strong improvement"
-        : "Improving participation";
-
-      tone = strength === "STRONG"
-        ? "positive-strong"
-        : "positive";
-
+        ? (maintained ? "Strong improvement maintained" : "Strong improvement")
+        : (maintained ? "Improved and maintained" : "Improving participation");
+      tone = strength === "STRONG" ? "positive-strong" : "positive";
       icon = "trending-up";
-
-    } else if (change < 0) {
+    } else if (decreased) {
       direction = "DOWN";
-      strength = change === -2
-        ? "STRONG"
-        : "MODERATE";
-
+      strength = change === -2 ? "STRONG" : "MODERATE";
       label = strength === "STRONG"
         ? "Significant decline"
-        : "Declining participation";
-
-      tone = latest.candidate_status === "DNP"
-        ? "negative"
-        : "caution";
-
+        : (maintained ? "Reduced participation" : "Declining participation");
+      tone = latest.candidate_status === "DNP" ? "negative" : "caution";
       icon = "trending-down";
+    } else if (latest.candidate_status === "FP") {
+      label = "Consistent full participation";
+      tone = "positive-strong";
+      icon = "check-circle";
+    } else if (latest.candidate_status === "DNP") {
+      label = "Continued absence";
+      tone = "negative";
     }
-
     const descriptions = {
       DNP: "no participation",
       LP: "limited participation",
