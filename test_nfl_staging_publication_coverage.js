@@ -61,6 +61,27 @@ function assertInvalid(result, code, path) {
   );
 }
 
+test("permits removal only with clearly excluded historical positions", () => {
+  for (const position of ["LB", "OT", "P", "RB", "UNKNOWN", ""]) {
+    const published = snapshot();
+    published.events[0].observations = [{ position }];
+    const candidate = snapshot();
+    candidate.events.shift();
+    const result = evaluatePublicationCoverage(candidate, published);
+    assert.equal(result.valid, ["LB", "OT", "P"].includes(position));
+  }
+});
+
+test("protects conflicting dated position evidence", () => {
+  const published = snapshot();
+  published.events[0].observations = [{ position: "LB" }];
+  published.events[0].dated_evidence = { observations: [{ position: "RB" }] };
+  const candidate = snapshot();
+  candidate.events.shift();
+  assertInvalid(evaluatePublicationCoverage(candidate, published),
+    "MISSING_PUBLISHED_EVENT", "candidate.events");
+});
+
 test("accepts complete historical event coverage", () => {
   const result = evaluatePublicationCoverage(
     snapshot(),
