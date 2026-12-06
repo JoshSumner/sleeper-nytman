@@ -97,6 +97,22 @@ test("wrong-period observations cannot supply injury description", () => {
   assert.equal(build([record]).injury, null);
 });
 
+test("agreeing same-day names combine without a false conflict", () => {
+  const result = build([{ ...event(["Foot"]), player: "Example Player Jr." },
+    { ...event(["foot"]), player: "Example Player" }]);
+  assert.equal(result.injury_status, "UNVERIFIED");
+  assert.equal(result.days[0].candidate_status, "LP");
+  assert.equal(result.reported_names.length, 2);
+});
+
+test("different same-day statuses remain conflicting", () => {
+  const result = build([event(["Foot"]), { ...event(["Foot"]), status: "FP" }]);
+  assert.equal(result.days[0].status, "CONFLICT");
+});
+
+test("different same-day injuries remain conflicting", () => {
+  assert.equal(build([event(["Foot"]), event(["Knee"])]).injury_status, "CONFLICT");
+});
 test("preservation conflicts suppress injury descriptions", () => {
   const result = build([{ ...event(["Ankle"]), preservation_status: "CONFLICT" }]);
   assert.equal(result.injury, null);
