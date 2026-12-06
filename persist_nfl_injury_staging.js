@@ -100,6 +100,89 @@ function integrateStaging(
   };
 }
 
+const { isExcludedPracticeEvent } = require("./build_nfl_injury_staging.js");
+
+function summarizeStaging(previous, result, previousBytes = null, outputBytes = Buffer.byteLength(JSON.stringify(result, null, 2))) {
+  const samePeriod = previous != null &&
+    ["season", "week", "season_type"].every(key => previous[key] === result[key]);
+
+  const key = event => JSON.stringify([
+    event.team, String(event.game_id),
+    String(event.player).trim().toLowerCase(), event.practice_date
+  ]);
+
+  const positions = event => [...new Set([
+    event.observations, event.prior_observations, event.dated_evidence?.observations
+  ].flatMap(group => Array.isArray(group) ? group : [])
+    .map(item => String(item?.position || "").trim().toUpperCase() || "UNKNOWN"))].sort().join("/") || "UNKNOWN";
+
+  const finalKeys = new Set(result.events.map(key));
+
+  const removed = samePeriod ? previous.events.filter(event =>
+    !finalKeys.has(key(event)) && isExcludedPracticeEvent(event)) : [];
+
+  const removedByPosition = Object.create(null);
+
+  for (const event of removed) {
+    const position = positions(event);
+    removedByPosition[position] = (removedByPosition[position] || 0) + 1;
+  }
+
+  const byPosition = Object.create(null);
+  const unresolved = [];
+  let matched = 0;
+
+  for (const event of result.events) {
+    const position = positions(event);
+    const bucket = byPosition[position] ||= { total: 0, matched: 0 };
+
+    bucket.total++;
+
+    if (event.identity_status === "MATCHED") {
+      matched++;
+      bucket.matched++;
+    } else {
+      unresolved.push({
+        player: event.player,
+        team: event.team,
+        practice_date: event.practice_date,
+        position,
+        identity_status: event.identity_status
+      });
+    }
+  }
+
+  const rate = (count, total) => total
+    ? Number((100 * count / total).toFixed(2))
+    : null;
+
+  for (const bucket of Object.values(byPosition)) {
+    bucket.matching_rate = rate(bucket.matched, bucket.total);
+  }
+
+  return {
+    same_reporting_period: samePeriod,
+    previous_bytes: previousBytes,
+    output_bytes: outputBytes,
+    same_period_size_reduction_bytes: samePeriod && previousBytes !== null
+      ? previousBytes - outputBytes : null,
+    same_period_size_reduction_percent: samePeriod && previousBytes > 0
+      ? rate(previousBytes - outputBytes, previousBytes) : null,
+    historical_excluded_events_removed: samePeriod
+      ? removed.length : null,
+    historical_removed_by_position: removedByPosition,
+    removed_event_payload_bytes: samePeriod
+      ? removed.reduce((sum, event) =>
+          sum + Buffer.byteLength(JSON.stringify(event, null, 2)), 0)
+      : null,
+    final_events: result.events.length,
+    final_matched: matched,
+    final_matching_rate: rate(matched, result.events.length),
+    matching_by_position: byPosition,
+    unresolved_events: unresolved
+  };
+}
+
 function main() {
   const [
     currentFile,
@@ -163,13 +246,17 @@ function main() {
       Object.keys(result.team_calendars).length,
     preservation: result.preservation,
     identity_counts: result.identity_counts,
+    diagnostics: summarizeStaging(previous, result,
+      previousFile === "-" ? null : fs.statSync(previousFile).size,
+      fs.statSync(outputFile).size),
     production_verified:
       result.production_verified
   }, null, 2));
 }
 
 module.exports = {
-  integrateStaging
+  integrateStaging,
+  summarizeStaging
 };
 
 if (require.main === module) {
