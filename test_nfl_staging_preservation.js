@@ -48,6 +48,28 @@ function snapshot(
   };
 }
 
+test("removes excluded historical events without losing relevant history", () => {
+  const excluded = event();
+  excluded.observations[0].position = "LB";
+  const relevant = event("2026-12-03");
+  relevant.observations[0].position = "RB";
+  const result = mergeStagingSnapshots(snapshot([excluded, relevant]), snapshot([]));
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].practice_date, relevant.practice_date);
+  assert.equal(result.identity_counts.MATCHED, 1);
+  assert.equal(mergeStagingSnapshots(result, snapshot([])).events.length, 1);
+});
+
+test("protects relevant history when current position is excluded", () => {
+  const previous = event();
+  previous.observations[0].position = "RB";
+  const current = event();
+  current.observations[0].position = "LB";
+  const result = mergeStagingSnapshots(snapshot([previous]), snapshot([current]));
+  assert.equal(result.events.length, 1);
+  assert.equal(result.events[0].observations[0].position, "RB");
+});
+
 test("first collection adds new events", () => {
   const result = mergeStagingSnapshots(
     null,
