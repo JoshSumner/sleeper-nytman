@@ -1,5 +1,6 @@
 import unittest
-from nfl_page_evidence import position_compatible, table_rows, extract_source_metadata
+from nfl_page_evidence import position_compatible, table_rows, extract_source_metadata, annotate
+from nfl_positive_verification import source_capture_id
 
 
 class TestPageEvidence(unittest.TestCase):
@@ -50,6 +51,71 @@ class TestPageEvidence(unittest.TestCase):
         self.assertEqual(result['reported_week'], 12)
         self.assertEqual(result['period_conflicts'], ['week mismatch'])
         self.assertIsNone(result['reported_season'])
+
+    def test_capture_identity_is_deterministic(self):
+        entry = dict(self.entry, sha256='a' * 64,
+                     captured_at='2026-12-04T19:59:00Z')
+        identifier = source_capture_id(entry)
+        self.assertRegex(identifier, r'^[0-9a-f]{64}$')
+        self.assertEqual(identifier, source_capture_id(dict(entry)))
+        self.assertEqual(identifier, source_capture_id(dict(entry, game_id=1)))
+
+    def test_capture_identity_changes_with_source_version(self):
+        entry = dict(self.entry, sha256='a' * 64,
+                     captured_at='2026-12-04T19:59:00Z')
+        for changes in ({'sha256': 'b' * 64},
+                        {'captured_at': '2026-12-04T20:00:00Z'},
+                        {'game_id': '2'},
+                        {'final_url': self.entry['final_url'] + '/other'}):
+            with self.subTest(changes=changes):
+                self.assertNotEqual(source_capture_id(entry),
+                                    source_capture_id(dict(entry, **changes)))
+
+    def test_capture_identity_missing_timestamp(self):
+        entry = dict(self.entry, sha256='a' * 64)
+        self.assertEqual(source_capture_id(entry),
+                         source_capture_id(dict(entry, captured_at=None)))
+        self.assertNotEqual(source_capture_id(entry), source_capture_id(
+            dict(entry, captured_at='2026-12-04T19:59:00Z')))
+
+    def test_capture_metadata_links_to_original_observations(self):
+        import hashlib
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+
+        raw = self.html.encode('utf-8')
+        schedule = dict(self.schedule, season=2026, teams={
+            team: dict(game_id='1', reports=[dict(day='wednesday',
+                      date='2026-12-02')]) for team in self.directory})
+        record = dict(team='PHI', player='Test Player', position='RB',
+                      injury='Neck', day='wednesday', status='LP',
+                      estimated=False, source_url=self.entry['final_url'])
+        entries = [dict(self.entry, html_file='report.html',
+                        sha256=hashlib.sha256(raw).hexdigest(),
+                        captured_at=timestamp, evaluation={'records': [record]})
+                   for timestamp in ('2026-12-03T19:00:00Z',
+                                     '2026-12-04T19:00:00Z')]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'evidence.zip'
+            with ZipFile(path, 'w') as archive:
+                archive.writestr('report.html', raw)
+                archive.writestr('manifest.json', json.dumps(
+                    dict(schedule=schedule, sources=entries)))
+            result = annotate(path, self.directory)
+        self.assertEqual(len(result['events']), 1)
+        event = result['events'][0]
+        self.assertEqual(event['verification_status'], 'UNVERIFIED_PERIOD')
+        self.assertEqual(result['production_verified'], 0)
+        registry = {m['source_capture_id']: m for m in result['source_metadata']}
+        self.assertEqual(len(registry), 2)
+        self.assertEqual(len(event['observations']), 2)
+        for observation, entry in zip(event['observations'], entries):
+            identifier = source_capture_id(entry)
+            self.assertEqual(observation['source_capture_id'], identifier)
+            self.assertEqual(registry[identifier]['captured_at'], entry['captured_at'])
+            self.assertEqual(registry[identifier]['url'], observation['source_url'])
 
     def test_offensive_line(self):
         self.assertTrue(position_compatible(['OL','C/G','OT']))
