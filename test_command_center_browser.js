@@ -2574,6 +2574,100 @@ test("availability replacements take priority over points improvements", async (
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
+test("empty starting slots increase affected slots but not unique players", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    league:{
+      ...league,
+      roster_positions:["WR","WR","BN"]
+    },
+    roster:{
+      ...roster,
+      players:["123","124"],
+      starters:["123","0"]
+    },
+    players:{
+      "123":{
+        ...player,
+        injury_status:"Out"
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Available Receiver",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":10,
+      "124":8
+    }
+  });
+
+  await loadRecommendationDashboard(page);
+
+  await expect(
+    page.locator("#highPriorityCount")
+  ).toHaveText("2");
+
+  await expect(
+    page.locator("#highPriorityPlayers")
+  ).toHaveText("1");
+
+  const list = page.locator("#highPriorityList");
+
+  await expect(
+    list.locator(".alert-item")
+  ).toHaveCount(2);
+
+  const emptyAlert = list.locator(".alert-item").filter({
+    hasText:"Empty WR slot"
+  });
+
+  await expect(emptyAlert).toHaveCount(1);
+
+  await expect(
+    emptyAlert.locator(".tag.red")
+  ).toHaveText("EMPTY SLOT");
+
+  await expect(emptyAlert).toContainText(
+    "Unfilled starting position"
+  );
+
+  const result = await page.evaluate(() => {
+    const items = selectedLeagues();
+    const groups = collectLineupAlerts(items);
+
+    return {
+      playerIds:[...groups.high.keys()],
+      emptySlots:items.flatMap(
+        item => getEmptyStartingSlots(item)
+      ).length
+    };
+  });
+
+  expect(result.playerIds).toEqual(["123"]);
+  expect(result.emptySlots).toBe(1);
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  );
+
+  await expect(card).toHaveCount(1);
+
+  await expect(
+    card.locator(".suggestion-count strong")
+  ).toHaveText("2");
+
+  await expect(
+    card.locator(
+      ".league-compact-dots .league-action-dot.red"
+    )
+  ).toHaveCount(2);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 // Lineup readiness and replacement regression tests
 
 for (const scenario of [
@@ -4176,6 +4270,111 @@ test("superseded staging response cannot overwrite the current reporting period"
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+test("automatic practice refresh preserves zero-projection alerts", async ({ page }) => {
+  let snapshot = stagingSnapshot();
+
+  const diagnostics = await prepare(page,{
+    league:{
+      ...league,
+      roster_positions:["WR","WR","BN"]
+    },
+    roster:{
+      ...roster,
+      players:["123","124"],
+      starters:["123","124"]
+    },
+    players:{
+      "123":{
+        ...player,
+        injury_status:"Questionable"
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Zero Projection Receiver",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":15,
+      "124":0
+    },
+    getStagingSnapshot:() => snapshot
+  });
+
+  await loadRecommendationDashboard(page);
+
+  await page.locator(
+    "#questionableSection > summary"
+  ).click();
+
+  const list = page.locator("#questionableList");
+  const card = list.locator(".practice-card");
+  const zeroAlert = list.locator(".alert-item").filter({
+    hasText:"Zero Projection Receiver"
+  });
+
+  await expect(card).toHaveCount(1);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Limited");
+
+  await expect(zeroAlert).toBeVisible();
+
+  await expect(
+    zeroAlert.locator(".tag.orange")
+  ).toHaveText("ZERO PROJECTION");
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("2");
+
+  await expect(
+    page.locator("#questionablePlayers")
+  ).toHaveText("2");
+
+  const newer = stagingSnapshot();
+
+  newer.generated_at = new Date(
+    Date.parse(fixedDate) + 120000
+  ).toISOString();
+
+  newer.events[0].status = "FP";
+
+  snapshot = newer;
+
+  const refreshed = await refreshStagingAt(
+    page,
+    Date.parse(fixedDate) + 300001
+  );
+
+  expect(refreshed).toBe(true);
+
+  await expect(
+    card.locator(".practice-day-value").first()
+  ).toHaveText("Full");
+
+  await expect(card).toHaveCount(1);
+  await expect(zeroAlert).toHaveCount(1);
+  await expect(zeroAlert).toBeVisible();
+
+  await expect(
+    zeroAlert.locator(".tag.orange")
+  ).toHaveText("ZERO PROJECTION");
+
+  await expect(
+    page.locator("#questionableCount")
+  ).toHaveText("2");
+
+  await expect(
+    page.locator("#questionablePlayers")
+  ).toHaveText("2");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 test("expanded report details remain open during automatic practice refresh", async ({ page }) => {
   const context = await prepareStagingRecoveryTest(page);
   const { card, diagnostics } = context;
