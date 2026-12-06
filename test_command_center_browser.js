@@ -958,6 +958,191 @@ for (const width of [320,390,430,1440]) {
   });
 }
 
+// Monday Night Miracles availability regression tests
+
+for (const scenario of [
+  {
+    label:"Sunday night before midnight Central",
+    date:"2026-12-07T05:59:00Z",
+    available:false
+  },
+  {
+    label:"Monday midnight Central",
+    date:"2026-12-07T06:00:00Z",
+    available:true
+  },
+  {
+    label:"Monday afternoon Central",
+    date:"2026-12-07T20:00:00Z",
+    available:true
+  },
+  {
+    label:"Monday night before midnight Central",
+    date:"2026-12-08T05:59:00Z",
+    available:true
+  },
+  {
+    label:"Tuesday midnight Central",
+    date:"2026-12-08T06:00:00Z",
+    available:false
+  },
+  {
+    label:"Monday midnight during daylight saving time",
+    date:"2026-09-07T05:00:00Z",
+    available:true
+  },
+  {
+    label:"Sunday night during daylight saving time",
+    date:"2026-09-07T04:59:00Z",
+    available:false
+  }
+]) {
+  test(
+    `Monday Miracles availability: ${scenario.label}`,
+    async ({ page }) => {
+      await prepare(page);
+
+      await page.clock.setFixedTime(
+        new Date(scenario.date)
+      );
+
+      await page.goto(base);
+
+      const section = page.locator(
+        "#mondayMiraclesSection"
+      );
+
+      const summary = section.locator(
+        ":scope > summary"
+      );
+
+      const description = page.locator(
+        "#mondayMiraclesSectionSummary"
+      );
+
+      await expect(summary).toHaveAttribute(
+        "aria-disabled",
+        String(!scenario.available)
+      );
+
+      if (scenario.available) {
+        await expect(section).not.toHaveClass(
+          /monday-unavailable/
+        );
+
+        await expect(description).toHaveText(
+          "Load leagues to check Monday matchups."
+        );
+
+        await summary.click();
+
+        await expect(section).toHaveAttribute(
+          "open",""
+        );
+
+      } else {
+        await expect(section).toHaveClass(
+          /monday-unavailable/
+        );
+
+        await expect(description).toHaveText(
+          "Not available until Monday morning"
+        );
+
+        await summary.click();
+
+        await expect(section).not.toHaveAttribute(
+          "open",""
+        );
+
+        await summary.focus();
+        await page.keyboard.press("Enter");
+
+        await expect(section).not.toHaveAttribute(
+          "open",""
+        );
+      }
+    }
+  );
+}
+
+test(
+  "Monday Miracles follows overnight availability transitions",
+  async ({ page }) => {
+    await prepare(page,{
+      simulatedClock:true
+    });
+
+    await page.clock.setFixedTime(
+      new Date("2026-12-07T05:59:00Z")
+    );
+
+    await page.goto(base);
+
+    const section = page.locator(
+      "#mondayMiraclesSection"
+    );
+
+    const summary = section.locator(
+      ":scope > summary"
+    );
+
+    const description = page.locator(
+      "#mondayMiraclesSectionSummary"
+    );
+
+    await expect(section).toHaveClass(
+      /monday-unavailable/
+    );
+
+    await page.clock.setFixedTime(
+      new Date("2026-12-07T06:00:00Z")
+    );
+
+    await page.evaluate(() => {
+      document.dispatchEvent(
+        new Event("visibilitychange")
+      );
+    });
+
+    await expect(section).not.toHaveClass(
+      /monday-unavailable/
+    );
+
+    await expect(description).toHaveText(
+      "Load leagues to check Monday matchups."
+    );
+
+    await summary.click();
+
+    await expect(section).toHaveAttribute(
+      "open",""
+    );
+
+    await page.clock.setFixedTime(
+      new Date("2026-12-08T06:00:00Z")
+    );
+
+    await page.evaluate(() => {
+      document.dispatchEvent(
+        new Event("visibilitychange")
+      );
+    });
+
+    await expect(section).toHaveClass(
+      /monday-unavailable/
+    );
+
+    await expect(section).not.toHaveAttribute(
+      "open",""
+    );
+
+    await expect(description).toHaveText(
+      "Not available until Monday morning"
+    );
+  }
+);
+
 test("normal mode loads leagues and renders alerts", async ({ page }) => {
   const diagnostics = await prepare(page);
   const card = await loadDashboard(page, base);
