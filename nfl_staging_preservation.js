@@ -289,6 +289,134 @@ function resolveSourceReferences(snapshot) {
   return result;
 }
 
+function canonicalEvidence(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonicalEvidence);
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value).sort().map(key => [
+        key,
+        canonicalEvidence(value[key])
+      ])
+    );
+  }
+
+  return value;
+}
+
+function deduplicateSourceObservations(evidence, metadata = []) {
+  const captures = new Map();
+  const observations = new Map();
+
+  for (const record of metadata) {
+    const id = record?.source_capture_id;
+
+    if (typeof id !== "string" ||
+        !/^[a-f0-9]{64}$/.test(id)) {
+      continue;
+    }
+
+    if (
+      captures.has(id) &&
+      JSON.stringify(canonicalEvidence(captures.get(id))) !==
+        JSON.stringify(canonicalEvidence(record))
+    ) {
+      throw new Error("Conflicting source capture metadata");
+    }
+
+    captures.set(id, record);
+  }
+
+  for (const observation of evidence) {
+    const record = captures.get(
+      observation.source_capture_id
+    );
+
+    const validCapture = (
+      !Object.hasOwn(observation, "source_ref") &&
+      record &&
+      typeof observation.source_url === "string" &&
+      record.url === observation.source_url &&
+      String(record.game_id) === String(observation.game_id) &&
+      typeof record.captured_at === "string" &&
+      Number.isFinite(Date.parse(record.captured_at))
+    );
+
+    if (!validCapture) {
+      const key = JSON.stringify([
+        "EXACT",
+        observation
+      ]);
+
+      observations.set(
+        key,
+        structuredClone(observation)
+      );
+
+      continue;
+    }
+
+    const substantiveObservation = structuredClone(
+      observation
+    );
+
+    delete substantiveObservation.source_capture_id;
+    delete substantiveObservation.source_first_seen_at;
+    delete substantiveObservation.source_last_seen_at;
+
+    const substantiveMetadata = structuredClone(record);
+
+    delete substantiveMetadata.source_capture_id;
+    delete substantiveMetadata.html_sha256;
+    delete substantiveMetadata.captured_at;
+
+    const key = JSON.stringify([
+      "SOURCE_EVIDENCE",
+      canonicalEvidence(substantiveObservation),
+      canonicalEvidence(substantiveMetadata)
+    ]);
+
+    const previous = observations.get(key);
+
+    const timestamps = [
+      previous?.source_first_seen_at,
+      previous?.source_last_seen_at,
+      observation.source_first_seen_at,
+      observation.source_last_seen_at,
+      record.captured_at
+    ].filter(value =>
+      typeof value === "string" &&
+      Number.isFinite(Date.parse(value))
+    ).sort((a, b) =>
+      Date.parse(a) - Date.parse(b)
+    );
+
+    const previousCapture = captures.get(
+      previous?.source_capture_id
+    );
+
+    const useCurrent = (
+      !previous ||
+      Date.parse(record.captured_at) >=
+        Date.parse(previousCapture.captured_at)
+    );
+
+    const retained = structuredClone(
+      useCurrent ? observation : previous
+    );
+
+    retained.source_first_seen_at = timestamps[0];
+    retained.source_last_seen_at =
+      timestamps[timestamps.length - 1];
+
+    observations.set(key, retained);
+  }
+
+  return [...observations.values()];
+}
+
 function mergeStagingSnapshots(previous, current) {
   validateSnapshot(current);
 
@@ -483,5 +611,6 @@ function mergeStagingSnapshots(previous, current) {
 
 module.exports = {
   mergeStagingSnapshots,
-  resolveSourceReferences
+  resolveSourceReferences,
+  deduplicateSourceObservations
 };
