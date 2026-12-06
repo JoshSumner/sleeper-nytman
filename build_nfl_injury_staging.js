@@ -206,6 +206,84 @@ async function main() {
 
   console.log("\nNFL PRACTICE REPORT COLLECTION DIAGNOSTICS");
   console.log(JSON.stringify(diagnostics, null, 2));
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const cell = value => String(value ?? "N/A")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\|/g, "&#124;")
+      .replace(/[\r\n]+/g, " ");
+
+    const lines = [
+      "## NFL Practice Report — Collection Diagnostics",
+      "",
+      `**Reporting period:** ${season} ${season_type} Week ${week}`,
+      "",
+      "| Metric | Value |",
+      "| --- | ---: |",
+      `| Collected events | ${diagnostics.collected_events} |`,
+      `| Excluded events | ${diagnostics.excluded_events} |`,
+      `| Retained events | ${diagnostics.retained_events} |`,
+      `| Matched events | ${diagnostics.identity_counts.MATCHED} |`,
+      `| Unmatched events | ${diagnostics.identity_counts.UNMATCHED} |`,
+      `| Ambiguous events | ${diagnostics.identity_counts.AMBIGUOUS} |`,
+      `| Matching rate | ${diagnostics.matching_rate === null
+        ? "N/A" : diagnostics.matching_rate.toFixed(2) + "%"} |`,
+      "",
+      "### Matching methods",
+      "",
+      "| Method | Events |",
+      "| --- | ---: |"
+    ];
+
+    for (const [method, count] of Object.entries(diagnostics.matching_methods)) {
+      lines.push(`| ${cell(method)} | ${count} |`);
+    }
+
+    lines.push("", "### Excluded positions", "");
+
+    const excluded = Object.entries(diagnostics.excluded_by_position)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (excluded.length === 0) {
+      lines.push("No events excluded.");
+    } else {
+      lines.push("| Position | Events |", "| --- | ---: |");
+
+      for (const [position, count] of excluded) {
+        lines.push(`| ${cell(position)} | ${count} |`);
+      }
+    }
+
+    lines.push("", "### Unresolved collection identities", "");
+
+    if (diagnostics.unresolved_events.length === 0) {
+      lines.push("No unresolved collection identities.");
+    } else {
+      lines.push(
+        "| Player | Team | Position | Practice date | Status |",
+        "| --- | --- | --- | --- | --- |"
+      );
+
+      for (const event of diagnostics.unresolved_events) {
+        lines.push(
+          `| ${cell(event.player)} | ${cell(event.team)} | ${cell(event.positions.join("/"))} | ${cell(event.practice_date)} | ${cell(event.identity_status)} |`
+        );
+      }
+    }
+
+    lines.push(
+      "",
+      "_Matching rate measures assigned identities among retained collection events._",
+      ""
+    );
+
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      lines.join("\n") + "\n"
+    );
+  }
   fs.writeFileSync(output + ".tmp", JSON.stringify(result, null, 2));
   fs.renameSync(output + ".tmp", output);
   console.log(JSON.stringify(result.identity_counts));
