@@ -538,6 +538,23 @@
       team,
       game_id: calendar.game_id,
       ...resolveStagingInjury(events, period, now),
+      identity_associations: events.filter(event =>
+        event.calendar_status === "EXPECTED_DATE" &&
+        event.preservation_status !== "CONFLICT" &&
+        event.verification_status !== "CONFLICT" &&
+        event.participation_agrees !== false &&
+        event.diagnostic_class !== "POSITION_CONFLICT" &&
+        events.filter(other => other.practice_date === event.practice_date &&
+          other.calendar_status === "EXPECTED_DATE").length === 1 &&
+        ["LAST_NAME", "SPELLING"].includes(event.identity_association?.method) &&
+        event.identity_association.report_name === event.player &&
+        event.identity_association.team === team &&
+        typeof event.identity_association.sleeper_name === "string"
+      ).map(event => ({
+        ...event.identity_association,
+        practice_date: event.practice_date
+      })),
+      days,
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",
