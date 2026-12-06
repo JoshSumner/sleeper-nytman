@@ -180,8 +180,18 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
   diagnostics.matching_rate = events.length > 0
     ? Number((counts.MATCHED / events.length * 100).toFixed(2))
     : null;
-  return { ...period, generated_at: new Date().toISOString(),
-    staging_only: true, production_verified: 0, identity_counts: counts, events };
+  const snapshot = {
+    ...period,
+    generated_at: new Date().toISOString(),
+    staging_only: true,
+    production_verified: 0,
+    identity_counts: counts,
+    events
+  };
+
+  return Array.isArray(evidence.source_metadata)
+    ? compactSourceMetadata(snapshot, evidence.source_metadata)
+    : snapshot;
 }
 
 async function main() {
@@ -303,7 +313,12 @@ function compactSourceMetadata(snapshot, metadata) {
   const registry = [];
   const references = new Map();
   for (const event of result.events) {
-    for (const observation of event.observations) {
+    const observations = [
+      ...event.observations,
+      ...(event.prior_observations || [])
+    ];
+
+    for (const observation of observations) {
       const id = observation.source_capture_id;
       const record = captures.get(id);
       if (!record || record.url !== observation.source_url ||
@@ -316,7 +331,12 @@ function compactSourceMetadata(snapshot, metadata) {
       delete observation.source_capture_id;
     }
   }
-  if (registry.length) result.source_metadata = registry;
+  delete result.source_metadata;
+
+  if (registry.length) {
+    result.source_metadata = registry;
+  }
+
   return result;
 }
 
