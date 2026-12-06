@@ -2356,6 +2356,320 @@ test("bench monitoring excludes players already recommended as replacements", as
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+// Lineup readiness and replacement regression tests
+
+for (const scenario of [
+  {
+    label:"injured starter with replacement",
+    injury:"Out",
+    starterProjection:10,
+    benchProjection:8,
+    expectedReason:"AVAILABILITY REPLACEMENT",
+    expectedType:"availability"
+  },
+  {
+    label:"injured starter without replacement",
+    injury:"Out",
+    starterProjection:10,
+    benchProjection:0,
+    expectedReason:"UNRESOLVED AVAILABILITY",
+    expectedType:"availability",
+    expectedStatus:"unavailable"
+  },
+  {
+    label:"injured starter with unverified replacement",
+    injury:"Out",
+    starterProjection:10,
+    benchProjection:null,
+    expectedReason:"UNRESOLVED AVAILABILITY",
+    expectedType:"availability",
+    expectedStatus:"unverified"
+  },
+  {
+    label:"zero projection with qualifying replacement",
+    injury:null,
+    starterProjection:0,
+    benchProjection:8,
+    expectedReason:"ZERO PROJECTION REPLACEMENT",
+    expectedType:"questionable"
+  },
+  {
+    label:"zero projection below replacement threshold",
+    injury:null,
+    starterProjection:0,
+    benchProjection:2,
+    expectedReason:"ZERO PROJECTION REVIEW",
+    expectedType:"questionable",
+    expectedStatus:"unavailable"
+  },
+  {
+    label:"zero projection with unverified replacement",
+    injury:null,
+    starterProjection:0,
+    benchProjection:null,
+    expectedReason:"ZERO PROJECTION REVIEW",
+    expectedType:"questionable",
+    expectedStatus:"unverified"
+  },
+  {
+    label:"empty slot with positive replacement",
+    empty:true,
+    injury:null,
+    starterProjection:10,
+    benchProjection:1,
+    expectedReason:"EMPTY SLOT REPLACEMENT",
+    expectedType:"availability"
+  },
+  {
+    label:"empty slot without qualifying replacement",
+    empty:true,
+    injury:null,
+    starterProjection:10,
+    benchProjection:0,
+    expectedReason:"UNRESOLVED EMPTY SLOT",
+    expectedType:"availability",
+    expectedStatus:"unavailable"
+  },
+  {
+    label:"empty slot with unverified replacement",
+    empty:true,
+    injury:null,
+    starterProjection:10,
+    benchProjection:null,
+    expectedReason:"UNRESOLVED EMPTY SLOT",
+    expectedType:"availability",
+    expectedStatus:"unverified"
+  },
+  {
+    label:"missing starter projection is not zero",
+    injury:null,
+    starterProjection:null,
+    benchProjection:8,
+    expectedReason:null,
+    expectedCritical:"Starter projections incomplete"
+  },
+  {
+    label:"healthy starter with limited bench coverage",
+    injury:null,
+    starterProjection:15,
+    benchProjection:null,
+    expectedReason:null,
+    expectedLimited:"Replacement projections incomplete"
+  },
+  {
+    label:"missing lineup record is not an empty slot",
+    missing:true,
+    injury:null,
+    starterProjection:10,
+    benchProjection:8,
+    expectedReason:null,
+    expectedCritical:"Starting lineup incomplete"
+  }
+]) {
+  test(
+    `Lineup readiness: ${scenario.label}`,
+    async ({ page }) => {
+      const projections = {};
+
+      if (scenario.starterProjection !== null) {
+        projections["123"] =
+          scenario.starterProjection;
+      }
+
+      if (scenario.benchProjection !== null) {
+        projections["124"] =
+          scenario.benchProjection;
+      }
+
+      // Keep the projection dataset valid even when
+      // the evaluated players have missing projections.
+      projections["125"] = 10;
+
+      const diagnostics = await prepare(page,{
+        roster:{
+          ...roster,
+          players:["123","124"],
+          starters:["123"]
+        },
+        players:{
+          "123":{
+            ...player,
+            full_name:"Starting Receiver",
+            injury_status:scenario.injury
+          },
+          "124":{
+            ...player,
+            player_id:"124",
+            full_name:"Replacement Receiver",
+            injury_status:null
+          },
+          "125":{
+            ...player,
+            player_id:"125",
+            full_name:"Unrelated Receiver",
+            injury_status:null
+          }
+        },
+        projections
+      });
+
+      await loadRecommendationDashboard(page);
+
+      const result = await page.evaluate(
+        ({ empty,missing }) => {
+          const original = selectedLeagues()[0];
+
+          const myRoster = {
+            ...original.myRoster,
+            players:empty || missing
+              ? ["124"]
+              : ["123","124"],
+            starters:missing
+              ? []
+              : empty
+                ? ["0"]
+                : ["123"]
+          };
+
+          const item = {
+            ...original,
+            myRoster,
+            rosters:[myRoster]
+          };
+
+          const suggestions = buildSuggestions(item);
+          const coverage = getLineupSuggestionCoverage(item);
+          const critical =
+            getCriticalLineupCoverageIssues(coverage);
+
+          renderSuggestions([item]);
+
+          return {
+            suggestions,
+            coverage,
+            critical,
+            emptySlots:getEmptyStartingSlots(item).length,
+            zeroConcern:hasZeroProjectionConcern("123")
+          };
+        },
+        {
+          empty:Boolean(scenario.empty),
+          missing:Boolean(scenario.missing)
+        }
+      );
+
+      const card = page.locator(
+        "#suggestionsList .league-card"
+      );
+
+      await expect(card).toHaveCount(1);
+
+      if (scenario.expectedReason) {
+        expect(result.suggestions).toHaveLength(1);
+
+        const suggestion = result.suggestions[0];
+
+        expect(suggestion.reason).toBe(
+          scenario.expectedReason
+        );
+
+        expect(suggestion.type).toBe(
+          scenario.expectedType
+        );
+
+        if (scenario.expectedStatus) {
+          expect(suggestion.unresolved).toBe(true);
+
+          expect(suggestion.replacementStatus).toBe(
+            scenario.expectedStatus
+          );
+
+          expect(suggestion.replacementGuidance)
+            .toBeTruthy();
+        } else {
+          expect(suggestion.incomingPlayerId)
+            .toBe("124");
+        }
+
+        await expect(
+          card.locator(".suggestion-count strong")
+        ).toHaveText("1");
+
+        await expect(
+          card.locator(
+            ".league-compact-dots .league-action-dot"
+          )
+        ).toHaveCount(1);
+
+        const color =
+          scenario.expectedType === "availability"
+            ? "red"
+            : "orange";
+
+        await expect(
+          card.locator(
+            `.league-compact-dots .league-action-dot.${color}`
+          )
+        ).toHaveCount(1);
+
+      } else {
+        expect(result.suggestions).toHaveLength(0);
+
+        await expect(
+          card.locator(
+            ".league-compact-dots .league-action-dot"
+          )
+        ).toHaveCount(0);
+      }
+
+      if (scenario.expectedCritical) {
+        expect(result.critical).toContain(
+          scenario.expectedCritical
+        );
+
+        await expect(
+          card.locator(".suggestion-count strong")
+        ).toHaveText("⚠");
+
+        await expect(
+          card.locator(".suggestion-count small")
+        ).toHaveText("Incomplete");
+      }
+
+      if (scenario.expectedLimited) {
+        expect(result.coverage).toContain(
+          scenario.expectedLimited
+        );
+
+        expect(result.critical).toEqual([]);
+
+        await expect(
+          card.locator(".suggestion-count strong")
+        ).toHaveText("✓");
+
+        await expect(
+          card.locator(".suggestion-count small")
+        ).toHaveText("Reviewed");
+
+        await expect(card).toContainText(
+          "Limited bench data coverage"
+        );
+      }
+
+      expect(result.emptySlots).toBe(
+        scenario.empty ? 1 : 0
+      );
+
+      if (scenario.starterProjection === null) {
+        expect(result.zeroConcern).toBe(false);
+      }
+
+      expect(diagnostics.errors).toEqual([]);
+      expect(diagnostics.unexpectedRequests).toEqual([]);
+    }
+  );
+}
+
 test("lineup suggestions separate actionable clear and incomplete leagues", async ({ page }) => {
   const diagnostics = await prepare(page,{
     players:{
