@@ -7103,18 +7103,18 @@ async function refreshPracticeReports() {
       return false;
     }
 
-    const cards = [
-      ...container.querySelectorAll(".practice-card")
-    ];
-
-    const players = cards.map(
-      card => practiceCardContext.get(card)
+    const groups = collectLineupAlerts(
+      selectedLeagues()
     );
 
-    if (
-      !players.length ||
-      players.some(player => !player)
-    ) {
+    const players = [
+      ...groups.questionable.values()
+    ].sort((a,b) =>
+      b.leagues.length-a.leagues.length ||
+      a.name.localeCompare(b.name)
+    );
+
+    if (!players.length) {
       return false;
     }
 
