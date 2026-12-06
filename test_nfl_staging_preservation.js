@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 
 const {
   mergeStagingSnapshots,
-  resolveSourceReferences
+  resolveSourceReferences,
+  deduplicateSourceObservations
 } = require("./nfl_staging_preservation.js");
 
 function event(
@@ -186,6 +187,264 @@ test("preserves legacy snapshots without source metadata", () => {
   assert.deepEqual(
     resolveSourceReferences(input),
     input
+  );
+});
+
+function sourceDeduplicationFixture() {
+  const previous = resolveSourceReferences(
+    sourceReferenceFixture("a")
+  );
+
+  const current = resolveSourceReferences(
+    sourceReferenceFixture("b")
+  );
+
+  const oldObservation =
+    previous.events[0].observations[0];
+
+  const newObservation =
+    current.events[0].observations[0];
+
+  const oldMetadata = previous.source_metadata[0];
+  const newMetadata = current.source_metadata[0];
+
+  oldObservation.injury = "Ankle";
+  newObservation.injury = "Ankle";
+
+  oldMetadata.html_sha256 = "c".repeat(64);
+  newMetadata.html_sha256 = "d".repeat(64);
+
+  oldMetadata.headline = "Week 13 injury report";
+  newMetadata.headline = "Week 13 injury report";
+
+  newMetadata.captured_at = "2026-12-03T05:00:00Z";
+
+  return {
+    oldObservation,
+    newObservation,
+    oldMetadata,
+    newMetadata,
+    evidence: [oldObservation, newObservation],
+    metadata: [oldMetadata, newMetadata]
+  };
+}
+
+test("consolidates repeated captures of unchanged source evidence", () => {
+  const f = sourceDeduplicationFixture();
+
+  const result = deduplicateSourceObservations(
+    f.evidence,
+    f.metadata
+  );
+
+  assert.equal(result.length, 1);
+
+  assert.equal(
+    result[0].source_capture_id,
+    f.newMetadata.source_capture_id
+  );
+
+  assert.equal(
+    result[0].source_first_seen_at,
+    f.oldMetadata.captured_at
+  );
+
+  assert.equal(
+    result[0].source_last_seen_at,
+    f.newMetadata.captured_at
+  );
+});
+
+test("retains latest actual capture regardless of input order", () => {
+  const f = sourceDeduplicationFixture();
+
+  const result = deduplicateSourceObservations(
+    [...f.evidence].reverse(),
+    f.metadata
+  );
+
+  assert.equal(result.length, 1);
+
+  assert.equal(
+    result[0].source_capture_id,
+    f.newMetadata.source_capture_id
+  );
+
+  assert.equal(
+    result[0].source_first_seen_at,
+    f.oldMetadata.captured_at
+  );
+});
+
+test("preserves meaningful practice observation changes", () => {
+  for (const changes of [
+    { status: "FP" },
+    { status: "DNP" },
+    { injury: "Knee" },
+    { estimated: true },
+    { practice_date: "2026-12-03" },
+    { article_supported: true },
+    { verification_status: "ARTICLE_SUPPORTED" }
+  ]) {
+    const f = sourceDeduplicationFixture();
+
+    Object.assign(f.newObservation, changes);
+
+    const result = deduplicateSourceObservations(
+      f.evidence,
+      f.metadata
+    );
+
+    assert.equal(result.length, 2);
+  }
+});
+
+test("preserves meaningful source metadata changes", () => {
+  for (const changes of [
+    { headline: "Updated Week 13 injury report" },
+    { published_at: "2026-12-03T04:00:00Z" },
+    { modified_at: "2026-12-03T04:30:00Z" },
+    { reported_week: 13 },
+    { freshness_status: "CURRENT" },
+    { period_conflicts: ["week mismatch"] }
+  ]) {
+    const f = sourceDeduplicationFixture();
+
+    Object.assign(f.newMetadata, changes);
+
+    const result = deduplicateSourceObservations(
+      f.evidence,
+      f.metadata
+    );
+
+    assert.equal(result.length, 2);
+  }
+});
+
+test("preserves observations from different publishing websites", () => {
+  const f = sourceDeduplicationFixture();
+
+  const url =
+    "https://www.azcardinals.com/team/injury-report/";
+
+  f.newObservation.source_url = url;
+  f.newMetadata.url = url;
+
+  const result = deduplicateSourceObservations(
+    f.evidence,
+    f.metadata
+  );
+
+  assert.equal(result.length, 2);
+});
+
+test("preserves observations with missing or mismatched metadata", () => {
+  const f = sourceDeduplicationFixture();
+
+  assert.equal(
+    deduplicateSourceObservations(
+      f.evidence,
+      [f.oldMetadata]
+    ).length,
+    2
+  );
+
+  f.newMetadata.game_id = "999";
+
+  assert.equal(
+    deduplicateSourceObservations(
+      f.evidence,
+      f.metadata
+    ).length,
+    2
+  );
+
+  f.newMetadata.game_id =
+    f.newObservation.game_id;
+
+  f.newMetadata.url =
+    "https://example.com/report";
+
+  assert.equal(
+    deduplicateSourceObservations(
+      f.evidence,
+      f.metadata
+    ).length,
+    2
+  );
+});
+
+test("preserves legacy observation deduplication behavior", () => {
+  const original = event().observations[0];
+
+  const duplicate = structuredClone(original);
+
+  const changed = {
+    ...original,
+    status: "DNP"
+  };
+
+  assert.deepEqual(
+    deduplicateSourceObservations([
+      original,
+      duplicate,
+      changed
+    ]),
+    [original, changed]
+  );
+});
+
+test("repeated source deduplication preserves bounded history", () => {
+  const f = sourceDeduplicationFixture();
+
+  const first = deduplicateSourceObservations(
+    f.evidence,
+    f.metadata
+  );
+
+  const second = deduplicateSourceObservations(
+    [...first, f.newObservation],
+    f.metadata
+  );
+
+  assert.deepEqual(second, first);
+  assert.equal(second.length, 1);
+});
+
+test("source deduplication does not mutate observations or metadata", () => {
+  const f = sourceDeduplicationFixture();
+
+  const original = structuredClone([
+    f.evidence,
+    f.metadata
+  ]);
+
+  deduplicateSourceObservations(
+    f.evidence,
+    f.metadata
+  );
+
+  assert.deepEqual(
+    [f.evidence, f.metadata],
+    original
+  );
+});
+
+test("source deduplication rejects contradictory capture metadata", () => {
+  const f = sourceDeduplicationFixture();
+
+  assert.throws(
+    () => deduplicateSourceObservations(
+      f.evidence,
+      [
+        ...f.metadata,
+        {
+          ...f.oldMetadata,
+          headline: "Contradictory headline"
+        }
+      ]
+    ),
+    /Conflicting source capture metadata/
   );
 });
 
