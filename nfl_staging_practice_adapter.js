@@ -343,7 +343,92 @@
     };
   }
 
-  function buildPracticeReportSources(events, period, teamRegistry) {
+  function resolvePracticeSourceMetadata(
+    observation,
+    event,
+    registry
+  ) {
+    if (!Array.isArray(registry)) return null;
+
+    const reference = observation.source_ref;
+
+    if (
+      !Number.isSafeInteger(reference) ||
+      reference < 1 ||
+      reference > registry.length
+    ) {
+      return null;
+    }
+
+    const record = registry[reference - 1];
+
+    if (
+      !record ||
+      typeof record.source_capture_id !== "string" ||
+      !/^[a-f0-9]{64}$/.test(record.source_capture_id) ||
+      record.url !== observation.source_url ||
+      String(record.game_id) !== String(event.game_id) ||
+      String(record.game_id) !== String(observation.game_id) ||
+      (
+        Object.hasOwn(observation, "source_capture_id") &&
+        observation.source_capture_id !== record.source_capture_id
+      )
+    ) {
+      return null;
+    }
+
+    const validText = value =>
+      typeof value === "string" && value.trim()
+        ? value.trim()
+        : null;
+
+    const validTimestamp = value =>
+      typeof value === "string" &&
+      Number.isFinite(Date.parse(value))
+        ? value
+        : null;
+
+    return {
+      source_capture_id: record.source_capture_id,
+      headline: validText(record.headline),
+      published_at: validTimestamp(record.published_at),
+      modified_at: validTimestamp(record.modified_at),
+      captured_at: validTimestamp(record.captured_at),
+      reported_season: Number.isInteger(record.reported_season)
+        ? record.reported_season
+        : null,
+      reported_week: Number.isInteger(record.reported_week)
+        ? record.reported_week
+        : null,
+      reported_season_type:
+        validText(record.reported_season_type),
+      selected_week: Number.isInteger(record.selected_week)
+        ? record.selected_week
+        : null,
+      selected_season_type:
+        validText(record.selected_season_type),
+      selected_week_source:
+        validText(record.selected_week_source),
+      freshness_status:
+        validText(record.freshness_status),
+      freshness_evidence:
+        Array.isArray(record.freshness_evidence)
+          ? structuredClone(record.freshness_evidence)
+          : [],
+      period_conflicts:
+        Array.isArray(record.period_conflicts)
+          ? structuredClone(record.period_conflicts)
+          : []
+    };
+  }
+
+  function buildPracticeReportSources(
+    events,
+    period,
+    teamRegistry,
+    sourceMetadata = [],
+    teamCalendars = null
+  ) {
     const publishers = new Map();
     const dailyEvidence = new Map();
     const teams = teamRegistry?.teams || {};
@@ -407,6 +492,22 @@
 
         if (!publisher) continue;
 
+        if (teamCalendars !== null) {
+          const playerCalendar = teamCalendars[event.team];
+          const publisherCalendar = teamCalendars[publisher.team];
+
+          if (
+            !playerCalendar ||
+            !publisherCalendar ||
+            String(playerCalendar.game_id) !==
+              String(event.game_id) ||
+            String(publisherCalendar.game_id) !==
+              String(event.game_id)
+          ) {
+            continue;
+          }
+        }
+
         let sourceType;
 
         if (
@@ -424,6 +525,21 @@
           sourceType = "TEAM_ARTICLE";
         } else {
           continue;
+        }
+
+        if (sourceType === "WEEKLY_REPORT") {
+          const reportedPeriod = url.pathname.match(
+            /^\/team\/injury-report\/week\/([A-Z]+)-(\d+)\/?$/i
+          );
+
+          if (
+            !reportedPeriod ||
+            reportedPeriod[1].toUpperCase() !==
+              period.season_type ||
+            Number(reportedPeriod[2]) !== period.week
+          ) {
+            continue;
+          }
         }
 
         url.hash = "";
@@ -446,11 +562,25 @@
           group.sources.set(sourceUrl, {
             url: sourceUrl,
             type: sourceType,
-            observations: new Map()
+            observations: new Map(),
+            captures: new Map()
           });
         }
 
         const source = group.sources.get(sourceUrl);
+
+        const metadata = resolvePracticeSourceMetadata(
+          observation,
+          event,
+          sourceMetadata
+        );
+
+        if (metadata) {
+          source.captures.set(
+            metadata.source_capture_id,
+            metadata
+          );
+        }
 
         const record = {
           practice_date: observation.practice_date,
@@ -460,10 +590,16 @@
             observation.article_supported === true
         };
 
+        if (metadata) {
+          record.source_capture_id =
+            metadata.source_capture_id;
+        }
+
         const key = JSON.stringify([
           record.practice_date,
           record.status,
-          record.estimated
+          record.estimated,
+          record.source_capture_id || null
         ]);
 
         if (source.observations.has(key)) {
@@ -512,6 +648,9 @@
           source => ({
             url: source.url,
             type: source.type,
+            captures: Array.from(
+              source.captures.values()
+            ),
             observations: Array.from(
               source.observations.values()
             ).sort((a, b) =>
