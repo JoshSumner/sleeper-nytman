@@ -64,7 +64,24 @@ function attachDatedEvidence(events, evidence, period) {
     };
   }
 }
-function buildStaging(evidence, roster, period) {
+function buildStaging(evidence, roster, period, diagnostics = {}) {
+  Object.assign(diagnostics, {
+    collected_events: 0,
+    excluded_events: 0,
+    retained_events: 0,
+    excluded_by_position: {},
+    matching_methods: {
+      EXACT: 0,
+      NORMALIZED: 0,
+      ALIAS: 0
+    },
+    identity_counts: {
+      MATCHED: 0,
+      AMBIGUOUS: 0,
+      UNMATCHED: 0
+    },
+    unresolved_events: []
+  });
   if (!Number.isInteger(period.season) || !Number.isInteger(period.week) ||
       !["REG", "POST", "PRE"].includes(period.season_type)) {
     throw new Error("Invalid expected reporting period");
@@ -89,12 +106,64 @@ function buildStaging(evidence, roster, period) {
           o.practice_date === event.practice_date)) {
       throw new Error("Mixed or missing event reporting context");
     }
-    if (isExcludedPracticeEvent(event)) return null;
+    diagnostics.collected_events++;
+
+    if (isExcludedPracticeEvent(event)) {
+      diagnostics.excluded_events++;
+
+      const positions = [...new Set(
+        [
+          ...(event.observations || []),
+          ...(event.prior_observations || []),
+          ...(event.dated_evidence?.observations || [])
+        ].map(observation =>
+          String(observation.position || "").trim().toUpperCase()
+        )
+      )].sort();
+
+      const positionKey = positions.join("/") || "UNKNOWN";
+
+      diagnostics.excluded_by_position[positionKey] =
+        (diagnostics.excluded_by_position[positionKey] || 0) + 1;
+
+      return null;
+    }
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
-    const candidates = (index.get(event.team) || []).filter(player =>
-      labels.some(position => matchInjuryPlayer(player, [{
-        team: event.team, players: [{ player: event.player, position }]
-      }])));
+    const candidates = [];
+    const methodPriority = ["EXACT", "NORMALIZED", "ALIAS"];
+
+    for (const player of index.get(event.team) || []) {
+      const methods = labels.map(position =>
+        matchInjuryPlayer(player, [{
+          team: event.team,
+          players: [{ player: event.player, position }]
+        }])?.match_method
+      ).filter(Boolean);
+
+      if (methods.length > 0) {
+        candidates.push({
+          ...player,
+          match_method: methodPriority.find(method =>
+            methods.includes(method)
+          )
+        });
+      }
+    }
+
+    if (candidates.length === 1) {
+      diagnostics.matching_methods[candidates[0].match_method]++;
+    } else {
+      diagnostics.unresolved_events.push({
+        player: event.player,
+        team: event.team,
+        positions: labels,
+        practice_date: event.practice_date,
+        identity_status: candidates.length > 1
+          ? "AMBIGUOUS"
+          : "UNMATCHED",
+        candidate_ids: candidates.map(player => player.id)
+      });
+    }
     return { ...event, sleeper_id: candidates.length === 1 ? candidates[0].id : null,
       identity_status: candidates.length === 1 ? "MATCHED" :
         candidates.length > 1 ? "AMBIGUOUS" : "UNMATCHED",
@@ -104,6 +173,12 @@ function buildStaging(evidence, roster, period) {
   attachDatedEvidence(events, evidence, period);
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
+
+  diagnostics.retained_events = events.length;
+  diagnostics.identity_counts = { ...counts };
+  diagnostics.matching_rate = events.length > 0
+    ? Number((counts.MATCHED / events.length * 100).toFixed(2))
+    : null;
   return { ...period, generated_at: new Date().toISOString(),
     staging_only: true, production_verified: 0, identity_counts: counts, events };
 }
@@ -122,7 +197,15 @@ async function main() {
   if (process.env.NFL_DRY_RUN_ROSTER_PATH) {
     fs.writeFileSync(process.env.NFL_DRY_RUN_ROSTER_PATH, JSON.stringify(roster), { mode: 0o600 });
   }
-  const result = buildStaging(evidence, roster, { season: Number(season), week: Number(week), season_type });
+  const diagnostics = {};
+  const result = buildStaging(evidence, roster, {
+    season: Number(season),
+    week: Number(week),
+    season_type
+  }, diagnostics);
+
+  console.log("\nNFL PRACTICE REPORT COLLECTION DIAGNOSTICS");
+  console.log(JSON.stringify(diagnostics, null, 2));
   fs.writeFileSync(output + ".tmp", JSON.stringify(result, null, 2));
   fs.renameSync(output + ".tmp", output);
   console.log(JSON.stringify(result.identity_counts));
