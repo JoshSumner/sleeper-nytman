@@ -9658,7 +9658,7 @@ function renderExposureProfile(host, player) {
     const image = append(profile, "img", "", "exposure-profile-photo");
     image.alt = "";
     image.addEventListener("error", () => image.remove(), { once: true });
-    image.src = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.png`;
+    image.src = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
   }
 
   const identity = append(profile, "div", "", "exposure-profile-identity");
