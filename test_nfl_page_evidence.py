@@ -1,5 +1,5 @@
 import unittest
-from nfl_page_evidence import position_compatible, table_rows
+from nfl_page_evidence import position_compatible, table_rows, extract_source_metadata
 
 
 class TestPageEvidence(unittest.TestCase):
@@ -11,6 +11,45 @@ class TestPageEvidence(unittest.TestCase):
 
     def rows(self, html=None):
         return table_rows(self.html if html is None else html, self.entry, self.schedule, self.directory)
+
+    def test_source_article_metadata(self):
+        entry = dict(self.entry, source_type='NEWS_ARTICLE',
+                     sha256='example-hash', captured_at='2026-12-04T19:59:00Z',
+                     evaluation={'metadata': {'season': 2026,
+                         'published_at': '2026-12-04T14:07:00Z'},
+                         'freshness': {'status': 'UNVERIFIED',
+                                       'evidence': ['season matches']}})
+        result = extract_source_metadata(
+            '<h1 class="nfl-c-article__title">Injury Report</h1>', entry)
+        self.assertEqual(result['headline'], 'Injury Report')
+        self.assertEqual(result['published_at'], '2026-12-04T14:07:00Z')
+        self.assertEqual(result['captured_at'], '2026-12-04T19:59:00Z')
+        self.assertEqual(result['html_sha256'], 'example-hash')
+        self.assertEqual(result['reported_season'], 2026)
+        self.assertEqual(result['freshness_status'], 'UNVERIFIED')
+        self.assertNotIn('production_eligible', result)
+
+    def test_source_missing_metadata(self):
+        result = extract_source_metadata(self.html, self.entry)
+        for key in ('headline', 'published_at', 'modified_at', 'captured_at',
+                    'reported_season', 'reported_week', 'selected_week'):
+            self.assertIsNone(result[key])
+        self.assertEqual(result['freshness_evidence'], [])
+        self.assertEqual(result['period_conflicts'], [])
+
+    def test_source_selected_period_and_conflicts(self):
+        entry = dict(self.entry, evaluation={
+            'selected_week': {'week': 13, 'season_type': 'REG',
+                              'source': 'selected_week_option'},
+            'metadata': {'week': 12},
+            'period_conflicts': ['week mismatch']})
+        result = extract_source_metadata(self.html, entry)
+        self.assertEqual(result['selected_week'], 13)
+        self.assertEqual(result['selected_season_type'], 'REG')
+        self.assertEqual(result['selected_week_source'], 'selected_week_option')
+        self.assertEqual(result['reported_week'], 12)
+        self.assertEqual(result['period_conflicts'], ['week mismatch'])
+        self.assertIsNone(result['reported_season'])
 
     def test_offensive_line(self):
         self.assertTrue(position_compatible(['OL','C/G','OT']))
