@@ -2419,6 +2419,161 @@ test("unavailable selected roster displays incomplete lineup data", async ({ pag
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
+test("competing availability concerns do not reuse a bench replacement", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    league:{
+      ...league,
+      roster_positions:["WR","WR","BN"]
+    },
+    roster:{
+      ...roster,
+      players:["123","124","125"],
+      starters:["123","124"]
+    },
+    players:{
+      "123":{
+        ...player,
+        player_id:"123",
+        full_name:"First Injured Receiver",
+        injury_status:"Out"
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Second Injured Receiver",
+        injury_status:"Out"
+      },
+      "125":{
+        ...player,
+        player_id:"125",
+        full_name:"Available Receiver",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":10,
+      "124":12,
+      "125":8
+    }
+  });
+
+  await loadRecommendationDashboard(page);
+
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+
+    const suggestions = buildSuggestions(item);
+
+    renderSuggestions([item]);
+
+    return suggestions;
+  });
+
+  expect(result).toHaveLength(2);
+
+  const replacements = result.filter(
+    suggestion =>
+      suggestion.reason === "AVAILABILITY REPLACEMENT"
+  );
+
+  const unresolved = result.filter(
+    suggestion =>
+      suggestion.reason === "UNRESOLVED AVAILABILITY"
+  );
+
+  expect(replacements).toHaveLength(1);
+  expect(unresolved).toHaveLength(1);
+
+  expect(replacements[0].incomingPlayerId).toBe("125");
+
+  expect(unresolved[0].replacementStatus).toBe(
+    "committed"
+  );
+
+  expect(unresolved[0].replacementGuidance).toContain(
+    "Review competing lineup needs"
+  );
+
+  const card = page.locator(
+    "#suggestionsList .league-card"
+  );
+
+  await expect(card).toHaveCount(1);
+
+  await expect(
+    card.locator(".suggestion-count strong")
+  ).toHaveText("2");
+
+  await expect(
+    card.locator(
+      ".league-compact-dots .league-action-dot.red"
+    )
+  ).toHaveCount(2);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("availability replacements take priority over points improvements", async ({ page }) => {
+  const diagnostics = await prepare(page,{
+    league:{
+      ...league,
+      roster_positions:["WR","WR","BN"]
+    },
+    roster:{
+      ...roster,
+      players:["123","124","125"],
+      starters:["123","124"]
+    },
+    players:{
+      "123":{
+        ...player,
+        player_id:"123",
+        full_name:"Healthy Receiver",
+        injury_status:null
+      },
+      "124":{
+        ...player,
+        player_id:"124",
+        full_name:"Injured Receiver",
+        injury_status:"Out"
+      },
+      "125":{
+        ...player,
+        player_id:"125",
+        full_name:"Available Receiver",
+        injury_status:null
+      }
+    },
+    projections:{
+      "123":5,
+      "124":10,
+      "125":15
+    }
+  });
+
+  await loadRecommendationDashboard(page);
+
+  const result = await page.evaluate(() =>
+    buildSuggestions(selectedLeagues()[0])
+  );
+
+  expect(result).toHaveLength(1);
+
+  expect(result[0].type).toBe("availability");
+
+  expect(result[0].reason).toBe(
+    "AVAILABILITY REPLACEMENT"
+  );
+
+  expect(result[0].outgoingPlayerId).toBe("124");
+
+  expect(result[0].incomingPlayerId).toBe("125");
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 // Lineup readiness and replacement regression tests
 
 for (const scenario of [
