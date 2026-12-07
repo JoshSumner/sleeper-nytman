@@ -1,2 +1,36 @@
-# sleeper-nytman
-Personal fantasy football portfolio dashboard
+# Sleeper Command Center (sleeper-nytman)
+
+Personal fantasy football portfolio dashboard for Sleeper leagues. Command Center brings league, roster, lineup, matchup, player exposure and injury information together so users can make informed decisions across their portfolio.
+
+Our goal is to make Command Center intelligent enough that users rarely need to manage its settings, but transparent enough that they understand what happens when they do.
+
+## Getting started
+
+Open the deployed Command Center site, enter a Sleeper username and select Load My Leagues. Use league filters to focus the portfolio. Expand player or lineup details for supporting information. Practice reports are informational beta evidence, not guaranteed medical or lineup advice.
+
+## Repository documentation
+
+- [AGENTS.md](AGENTS.md): development and delivery rules for assistants and contributors.
+- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md): milestones, decisions, validation and outstanding work.
+- [ARCHITECTURE.md](ARCHITECTURE.md): components, data contracts, safeguards and deployment.
+- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): approved interaction and visual patterns.
+- [GitHub Issues](https://github.com/JoshSumner/sleeper-nytman/issues): authoritative backlog.
+- [GitHub Actions](https://github.com/JoshSumner/sleeper-nytman/actions): workflow and deployment evidence.
+
+User help is maintained under `help/`, including data controls, lineup alerts, lineup suggestions, auto-subs, Game Day and Monday Night Miracles.
+
+## Local development
+
+Download the intended branch ZIP and extract into a fresh folder. On a Mac, open Terminal, type `cd ` and drag the extracted folder into Terminal. Verify with `pwd`, then run:
+
+```sh
+ruby -run -e httpd . -p 8000
+```
+
+Open http://localhost:8000/ for normal local behavior or http://localhost:8000/?injuryPreview=1 for the local injury beta. For beta testing, place a current-period `nfl_injuries_staging.json` artifact in the root alongside `app.js`; do not overwrite the combined snapshot. Stop the server with Control+C. Consult the current local testing guide and workflow definitions for artifact selection and additional setup.
+
+## Development and release
+
+Use a focused branch from current `main`, follow AGENTS.md, test changes, and submit a pull request. The product owner reviews, commits and authorizes releases. Do not put credentials in browser code or public assets. Production deployment and beta publication are separate from local testing.
+
+Documentation initialized 2026-12-07 from the available feature-branch archive and recorded development history; see DEVELOPMENT_LOG.md for provenance and outstanding main-branch verification.

@@ -1,0 +1,77 @@
+# Command Center architecture
+
+## Baseline and boundaries
+
+This reference describes the inspected feature archive `cffdcfd698166afd1c204c1a5327b9fdf6327750` (`feature/injury-report-names`) and separately identifies subsequent reported changes. It is not a live main-branch audit. Update this document when contracts or architecture change.
+
+## Components
+
+| Area | Repository paths | Responsibility |
+|---|---|---|
+| Main browser application | `index.html`, `app.js` | Dashboard markup/styles, orchestration, data loading, filters, lineup and exposure views |
+| Game Day | `gameday.html`, `gameday.js`, `gameday.css`, `nfl_gameday_*.js` | Game Day presentation and game/starter/channel helpers |
+| Auto-subs | `nfl_auto_sub*.js` | Timing, schedule, optimizer, preview and recommendations |
+| Monday Night Miracles | `monday_night_miracles.js`, `monday_night_needle.js`, `monday_night_scoring.js` | Matchup analysis and scoring helpers |
+| Injury collection | `collect_nfl_injuries.py`, `injury_*parser.py`, `injury_report_extractor.py`, `nfl_injury_source_retrieval.py` | Retrieve and parse official team evidence |
+| Schedule and period | `nfl_sleeper_schedule_*.py`, `nfl_sleeper_schedule_*.js`, `nfl_sleeper_weekly_schedule.js`, `nfl_schedule.py`, `nfl_report_period.js`, `nfl_reporting_calendar.py` | Schedule validation, identity, reporting period and calendar |
+| Injury identity and verification | `nfl_injury_matching.js`, `nfl_positive_verification.py`, `nfl_injury_report_verification.py`, `nfl_report_evidence_validation.py` | Player association and evidence verification |
+| Staging and publication | `build_nfl_injury_staging.js`, `nfl_staging_*.js`, `nfl_beta_publication_decision.js`, `authorize_nfl_beta_publication.js`, `commit_nfl_beta_publication.js` | Snapshot construction, preservation, eligibility and controlled publication |
+| Browser practice adapters | `nfl_practice_adapter.js`, `nfl_staging_practice_adapter.js` | Translate snapshot evidence into UI states |
+| Deployment | `prepare_command_center_pages.js`, `.github/workflows/deploy-command-center.yml` | Allowlisted public asset packaging and Pages deployment |
+| Help and tests | `help/`, `test_*.js`, `test_*.py`, `playwright.config.js` | User guidance and automated verification |
+
+## Data flow
+
+```mermaid
+flowchart TD
+  S[Sleeper APIs] --> A[Browser app]
+  S --> C[Schedule collection and validation]
+  N[Official NFL team reports] --> P[Python collection and parsing]
+  C --> B[Staging builder and reporting calendar]
+  P --> B
+  B --> M[Identity matching and preservation]
+  M --> V[Snapshot validation and publication gates]
+  V --> J[Staging JSON]
+  J --> D[Browser practice adapter]
+  D --> A
+  K[Combined injury JSON] --> A
+  I[Sleeper CDN images] --> A
+  A --> U[Dashboard and expanded player details]
+```
+
+Conceptual flow, not a claim that every gate is fully automated or that every arrow is a direct function call.
+
+## External data contracts
+
+- Sleeper league/player data: `https://api.sleeper.app/v1`; player IDs are the identity key, not display names. Missing jersey numbers are omitted. Inspect roster-source selection before modifying historical behavior.
+- Scoring and projections: `https://api.sleeper.com/stats/nfl` and `https://api.sleeper.com/projections/nfl`. The existing exposure chart separates completed weeks from current/future projections; individual game finality does not necessarily change the chart immediately. Statistics use actual games only; null is not zero.
+- Schedule: Sleeper schedule helpers validate team coverage, reporting period and game identity. Do not infer bye from missing or unverified schedule data.
+- Official injury evidence: retain source URL, publishing team, reporting period/date, participation, injury description and identity evidence when available. `nfl_injuries_staging.json` is beta evidence; `nfl_injuries_combined.json` is the separate combined snapshot. Do not overwrite one with the other for local testing.
+- Images: `https://sleepercdn.com/content/nfl/players/{id}.jpg` and `https://sleepercdn.com/images/team_logos/nfl/{team}.png`. Image availability and CORS are external dependencies; fail gracefully.
+
+## Matching and verification
+
+`nfl_injury_matching.js` normalizes case, punctuation, initials and suffixes (Jr, Sr, II–V). Matching is constrained by team and position. Candidate priority is exact, normalized, optional unique surname, then optional spelling similarity (threshold 0.9 using restricted Damerau-Levenshtein). Multiple candidates are not accepted. Inspect caller options and staging builder before changing the policy. Designation agreement is corroborating evidence, not proof of identity. Show differing report names and assumptions. Reconcile agreeing observations for the same matched player and date; preserve genuine disagreement and unknown days. Matching coverage is not verification coverage.
+
+`app.js` has `NFL_INJURY_BETA_ENABLED = true` in the inspected archive; local hosts require `injuryPreview=1` for staging mode. Keep beta labels and snapshot validation. Do not equate beta eligibility with production-verified injury evidence. The December 4 audit documents the positive-verification foundation and remaining autonomous publication work; confirm current gates before changing them.
+
+## Player Exposure
+
+Shared desktop/mobile renderers in `app.js` create the expanded profile, practice section and SVG chart. The headshot processor samples light neutral corners, flood-fills similar edge-connected pixels and returns a transparent PNG data URL; processing is capped at 350px, cached by URL in a 64-entry in-memory map, and falls back to the original JPG. This is not AI segmentation; light clothing touching edges can be affected. Missing images must not break the card. The responsive chart uses a ResizeObserver, a 240–640 drawing-width range, 180px height and 17 weekly slots. Preserve scoring calculations when changing presentation.
+
+## Testing and deployment
+
+From repository root, use applicable workflow commands, including:
+
+```sh
+node --check app.js
+node --test $(ls test_*.js | grep -v '^test_command_center_browser.js$')
+python -m unittest discover -p 'test_*.py'
+npx playwright test --config=playwright.config.js
+```
+
+Browser workflow uses Node 22, Python 3.11 and Playwright 1.51.1 in the inspected archive. Check current workflow for dependencies. Test packaging with `node prepare_command_center_pages.js <new-empty-destination-path>` (destination must not exist). The packager copies explicit public assets and script references from entry HTML. New help pages need allowlist coverage. The Pages workflow checks the requested commit against current main and is gated by `NFL_PAGES_DEPLOY_ENABLED`. Never publish secrets or raw private evidence. Inspect current workflow settings rather than assuming deployment or scheduled publication is enabled.
+
+## Evolution principles
+
+Extract reusable modules incrementally when practical; avoid rewriting app.js wholesale. Keep data retrieval, validation, business rules and rendering separable. Document new contracts, failure states, cache lifecycle and feature flags. Use deterministic fixtures for external data and browser tests. Treat the development log and GitHub Issues as complementary, not substitutes for source inspection.

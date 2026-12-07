@@ -1,0 +1,56 @@
+# Command Center design system
+
+## Principles
+
+Mobile-first, dark, compact and readable. Show actionable information first; use expandable details for evidence. Avoid redundant labels, empty sections and unnecessary settings. Preserve keyboard navigation, visible focus, semantic controls and meaningful status text. Do not rely on color alone. Use existing CSS tokens rather than introducing competing palettes.
+
+## Reference tokens
+
+Values inspected in `index.html` at feature baseline `cffdcfd698166afd1c204c1a5327b9fdf6327750`:
+
+| Token / role | Value |
+|---|---|
+| Background | `#101319` |
+| Primary text | `#f5f6fa` |
+| Muted text | `#a0a7b5` |
+| QB chart accent | `#d68fb0` |
+| RB chart accent | `#70bea1` |
+| WR chart accent | `#79b7dc` |
+| TE chart accent | `#d9a665` |
+| K chart accent | `#a99ad9` |
+| DEF chart accent | `#aab4c2` |
+
+Reuse existing status classes and position-tinted surfaces. These are reference values, not a replacement stylesheet. Review actual tokens before editing.
+
+## Player Exposure
+
+Collapsed cards remain concise: identity, rank, position/team, roster counts, injury designation and selected-week game/scoring context. Expanded order: trading card, league assignments, relevant current NFL week practice report, full-PPR chart. Keep desktop and mobile business rules consistent.
+
+Trading card (approved Concept B): large centered transparent Sleeper portrait, faded jersey number without #, subtle original-color transparent team logo, name over lower jersey only, position/team beneath. Face and neck must remain unobstructed. Current reference: 480px max card width, 280px max portrait width, 13% logo opacity, 18% number opacity, 24px identity overlap. Long names wrap downward; test unusual portraits. Missing image/number/logo must degrade gracefully. Do not invent jersey numbers or use generated likenesses in place of real assets.
+
+## Practice reports
+
+Show a section only when meaningful player-specific evidence or injury designation exists. A healthy player with no observations should not get an empty report. A player without a current designation can still have relevant practice history. Display actual injury description, abbreviated weekday/date, evenly spaced participation indicators (DNP, LP, FP, ?), and explicit unknown/conflict/estimated states. Never infer participation. Preserve unverified/beta labels. Association and source reliability details are expandable; show both names and rationale when association differs. Publisher logos are 28px square, transparent, beside muted regular-weight 12px team names; retain source links and evidence details.
+
+## Scoring chart
+
+Full regular-season PPR chart: solid position-colored actual bars, diagonal striped projections, dashed average line, one-decimal outside-end labels (neutral actual, position-colored projected), actual-only low/average/high. Negative bars extend below zero; zero is distinguishable from missing; missing weeks have no bar or label. Preserve tooltips and avoid overlapping labels. Current responsive chart height 180px, max width 640px; use available mobile width without distortion. Do not change scoring semantics as a cosmetic change.
+
+## Help guides
+
+Use this consistent structure:
+
+1. What is this feature?
+2. Why is it useful?
+3. How does it work?
+4. What does each control do?
+5. When should I use it?
+6. When is no action necessary?
+7. Practical examples.
+8. Data sources, safeguards and limitations.
+
+Explain intelligent defaults and when manual intervention is needed. Use existing help styling, link from the relevant feature and validate deployment packaging.
+
+## Visual acceptance
+
+Check narrow mobile (including 320px), typical mobile and desktop, long names, missing images, multiple expanded cards, keyboard focus, touch interactions, status contrast and data labels. Compare against approved screenshots. Preserve visible focus even when refining its appearance. Obtain owner approval for meaningful design changes. Record accepted changes in DEVELOPMENT_LOG.md; update this reference rather than relying on conversation memory.
