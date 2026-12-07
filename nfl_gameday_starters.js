@@ -28,7 +28,7 @@ function exposure(result,stats){
  const ids=candidates.filter(id=>{if(!current.has(id)){benchUnknown++;benchIssues.push({league:e.league.name,reason:"Weekly nonstarter absent from current roster: "+(result.directory[id]?.full_name||id)+" ("+id+")"});return false;}return !excluded.has(id);});
  const b=group([{league:e.league,match:{...m,starters:ids}}],result.directory);benchUnknown+=b.unknown;for(const id of ids)if(!validator.normalizeTeam(result.directory[id]?.team)&&!validator.normalizeTeam(id))benchIssues.push({league:e.league.name,reason:"Bench NFL team unmapped: "+(result.directory[id]?.full_name||id)+" ("+id+")"});for(const p of b.players)add(p,'bench');
  }
- return {players:[...map.values()].sort((a,b)=>(b.mine.length+b.opponents.length)-(a.mine.length+a.opponents.length)||b.mine.length-a.mine.length||b.bench.length-a.bench.length||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),benchUnknown,benchIssues};
+ return {players:[...map.values()].sort((a,b)=>(b.mine.length+b.opponents.length)-(a.mine.length+a.opponents.length)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),benchUnknown,benchIssues};
 }
 const api={points,group,load,exposure,extractWeeklyPpr};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_GameDayStarters=api;
 })();

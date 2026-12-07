@@ -4116,196 +4116,60 @@ return {
 
 function renderMondayMiraclesPlayers(matchups) {
   const container = $("mondayMiraclesPlayers");
-
   if (!container) return;
-
-  container.replaceChildren();
-
   const M = globalThis.MondayNightMiracles;
-
-  if (typeof M?.playersToWatch !== "function") {
-    return;
-  }
-
-  
-  const players = M.playersToWatch(matchups)
-    .sort((a, b) => {
-      const aNet = Number(a.net);
-      const bNet = Number(b.net);
-
-      // Positive first, negative second, zero last.
-      const group = net =>
-        net > 0 ? 0 : net < 0 ? 1 : 2;
-
-      const groupDifference =
-        group(aNet) - group(bNet);
-
-      if (groupDifference !== 0) {
-        return groupDifference;
-      }
-
-      // Positive: highest to lowest.
-      if (aNet > 0) {
-        return bNet - aNet ||
-          a.name.localeCompare(b.name);
-      }
-
-      // Negative: largest deficit first.
-      if (aNet < 0) {
-        return aNet - bNet ||
-          a.name.localeCompare(b.name);
-      }
-
-      // Zero: alphabetical.
-      return a.name.localeCompare(b.name);
-    });
-
-
+  const E = globalThis.NFL_PlayerExposure;
+  if (!M || !E) return;
+  const open = new Set([...container.querySelectorAll("details[open]")].map(d => d.dataset.id));
+  container.replaceChildren();
+  const players = M.playersToWatch(matchups).map(p => {
+    const rows = side => p.appearances.filter(a => a.side === side).map(a => {
+      const opponent = side === "opponent";
+      const starters = opponent ? a.matchup.opponentMonday : a.matchup.myMonday;
+      const raw = starters.find(x => String(x.id) === p.id)?.points;
+      return { id: String(a.leagueId), name: a.leagueName,
+        points: raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null,
+        opponent: opponent ? a.matchup.opponentTeamName : "" };
+    }).sort((a,b) => String(a.name).localeCompare(String(b.name)));
+    return {...p, mine: rows("mine"), opponents: rows("opponent"), bench: [], ppr: null};
+  });
   if (!players.length) {
-    append(
-      container, "div",
-      "No Monday-night starters identified.",
-      "status"
-    );
+    append(container, "div", "No Monday-night starters identified.", "status");
     return;
   }
-
-  const heading = append(
-    container, "div", "", "monday-players-heading"
-  );
-
+  const heading = append(container, "div", "", "monday-players-heading");
   append(heading, "h3", "Players to Watch");
-
-  append(
-    heading, "span",
-    `${players.length} players`,
-    "status"
-  );
-
-  const table = append(
-    container, "table", "", "monday-players-table"
-  );
-
-  const header = append(table, "thead");
-  const headerRow = append(header, "tr");
-
-  for (const label of [
-    "Player", "Yours", "Opp.", "Net"
-  ]) {
-    append(headerRow, "th", label);
+  append(heading, "span", `${players.length} players`, "status");
+  const host = append(container, "div", "", "monday-exposure-list");
+  const period = getStagingReportingPeriod();
+  const generation = practiceSnapshotGeneration;
+  const account = accountVersion;
+  const week = currentNFLWeek;
+  let snapshot = null;
+  let pprUnavailable = false;
+  function paint() {
+    const expanded = new Set([...open, ...[...host.querySelectorAll("details[open]")].map(d => d.dataset.id)]);
+    if (host.hasChildNodes()) {
+      expanded.clear();
+      host.querySelectorAll("details[open]").forEach(d => expanded.add(d.dataset.id));
+    }
+    host.innerHTML = E.render(players, {prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,
+      designation:p=>E.designationText(playerInfo(p.id).injury),
+      practice:p=>snapshot && globalThis.NFLStagingPracticeAdapter.buildStagingPracticeCard({player_id:p.id,name:p.name,team:p.team},snapshot,period,new Date())
+    }).body;
   }
-
-  
-  const body = append(table, "tbody");
-
-  for (const player of players) {
-    const row = append(body, "tr");
-
-    const nameCell = append(row, "td");
-
-    // Make the player name expandable.
-    const playerButton = append(
-      nameCell,
-      "button",
-      player.name,
-      "monday-player-details-button"
-    );
-
-    playerButton.type = "button";
-    playerButton.setAttribute("aria-expanded", "false");
-
-    append(
-      nameCell,
-      "div",
-      player.team || "",
-      "monday-player-team"
-    );
-
-    append(row, "td", String(player.mine));
-    append(row, "td", String(player.opponents));
-
-    const netCell = append(
-      row,
-      "td",
-      player.net > 0
-        ? `+${player.net}`
-        : String(player.net)
-    );
-
-    netCell.className =
-      player.net > 0
-        ? "monday-net-positive"
-        : player.net < 0
-        ? "monday-net-negative"
-        : "monday-net-neutral";
-
-    // Find leagues where this player is starting.
-    const myLeagues = [];
-    const opponentLeagues = [];
-
-    for (const matchup of matchups) {
-      const playerMatches = p =>
-        String(p.id) === String(player.id);
-
-      if (
-        (matchup.myMonday || []).some(playerMatches)
-      ) {
-        myLeagues.push(matchup.leagueName);
-      }
-
-      if (
-        (matchup.opponentMonday || []).some(playerMatches)
-      ) {
-        opponentLeagues.push(matchup.leagueName);
-      }
-    }
-
-    myLeagues.sort((a, b) => a.localeCompare(b));
-    opponentLeagues.sort((a, b) => a.localeCompare(b));
-
-    // Hidden detail row directly below the player.
-    const detailRow = append(body, "tr");
-    detailRow.hidden = true;
-
-    const detailCell = append(detailRow, "td");
-    detailCell.colSpan = 4;
-
-    const details = append(
-      detailCell,
-      "div",
-      "",
-      "monday-player-league-details"
-    );
-
-    for (const league of myLeagues) {
-      append(
-        details,
-        "div",
-        league,
-        "monday-net-positive"
-      );
-    }
-
-    for (const league of opponentLeagues) {
-      append(
-        details,
-        "div",
-        league,
-        "monday-net-negative"
-      );
-    }
-
-    playerButton.addEventListener("click", () => {
-      const expanded = !detailRow.hidden;
-
-      detailRow.hidden = expanded;
-
-      playerButton.setAttribute(
-        "aria-expanded",
-        String(!expanded)
-      );
-    });
-  }
+  const active = () => host.isConnected && account === accountVersion && week === currentNFLWeek && generation === practiceSnapshotGeneration;
+  paint();
+  getWeeklyPpr(week).then(data => {
+    if (!active()) return;
+    players.forEach(p => { p.ppr = extractWeeklyPpr(data,p.id); });
+    paint();
+  }).catch(() => { if (active()) { pprUnavailable = true; paint(); } });
+  if (NFL_STAGING_PREVIEW && period) getStagingPracticeSnapshot().then(data => {
+    if (!active() || !stagingSnapshotMatchesCurrentPeriod(data)) return;
+    snapshot = data;
+    paint();
+  }).catch(() => {});
 }
 
 function estimatedRemainingPoints({
@@ -4778,7 +4642,6 @@ status.textContent =
     // Clear previous Players to Watch results
   
   // Clear old Monday Night Miracles content.
-  $("mondayMiraclesPlayers")?.replaceChildren();
   $("mondayMiraclesMatchups")?.replaceChildren();
   $("mondayMiraclesLongShotsList")?.replaceChildren();
 
@@ -4793,6 +4656,8 @@ status.textContent =
     renderMondayMiraclesMatchups(
       mondayMiraclesData
     );
+  } else {
+    $("mondayMiraclesPlayers")?.replaceChildren();
   }
 }
 

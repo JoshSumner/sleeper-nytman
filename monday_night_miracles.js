@@ -262,8 +262,8 @@
       }))
       .sort((a, b) =>
         b.total - a.total ||
-        Math.abs(b.net) - Math.abs(a.net) ||
-        a.name.localeCompare(b.name)
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id)
       );
   }
 

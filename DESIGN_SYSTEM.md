@@ -28,6 +28,10 @@ Collapsed cards remain concise: identity, rank, position/team, roster counts, in
 
 Trading card (approved Concept B): large centered transparent Sleeper portrait, faded jersey number without #, subtle original-color transparent team logo, name over lower jersey only, position/team beneath. Face and neck must remain unobstructed. Current reference: 480px max card width, 280px max portrait width, 13% logo opacity, 18% number opacity, 24px identity overlap. Long names wrap downward; test unusual portraits. Missing image/number/logo must degrade gracefully. Do not invent jersey numbers or use generated likenesses in place of real assets.
 
+### Shared GameDay / Monday cards (MNM.1)
+
+Use muted position-colored rounded rectangles, orange Q, red D/O/IR and a purple clipboard for current-week practice evidence without a designation. Keep accessible labels, green personal starts, faded green bench (GameDay only), red opponent starts, and nullable full-PPR summary scores. Expand for league-specific scores and qualified beta practice information.
+
 ## Practice reports
 
 Show a section only when meaningful player-specific evidence or injury designation exists. A healthy player with no observations should not get an empty report. A player without a current designation can still have relevant practice history. Display actual injury description, abbreviated weekday/date, evenly spaced participation indicators (DNP, LP, FP, ?), and explicit unknown/conflict/estimated states. Never infer participation. Preserve unverified/beta labels. Association and source reliability details are expandable; show both names and rationale when association differs. Publisher logos are 28px square, transparent, beside muted regular-weight 12px team names; retain source links and evidence details.

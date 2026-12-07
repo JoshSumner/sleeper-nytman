@@ -8,6 +8,7 @@ function preparePages(root, destination) {
     "nfl-injury-preview.html",
     "gameday.html",
     "gameday.css",
+    "player_exposure.css",
     "help/gameday.html",
     "help/monday-night-miracles.html",
     "nfl_injuries_combined.json",

@@ -5116,3 +5116,26 @@ for (const viewport of [
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
 }
+
+for (const width of [320, 1440]) {
+  test(`MNM.1 shared exposure cards at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width,height:900});
+    await prepare(page,{exposureFixtures:true});
+    await page.goto(base);
+    await page.evaluate(() => {
+      playerDatabase = {'123':{full_name:'Example Player',position:'WR',team:'PHI',injury_status:'Questionable'}};
+      const host = document.getElementById('mondayMiraclesPlayers');
+      // Isolate the component from the Monday-only feature gate.
+      document.body.append(host);
+      renderMondayMiraclesPlayers([{leagueId:'1',leagueName:'Example League',myMonday:[{id:'123',name:'Example Player',position:'WR',team:'PHI',points:0}],opponentMonday:[]}]);
+    });
+    const card=page.locator('#mondayMiraclesPlayers .exposure-player');
+    await expect(card.locator('.pos-wr')).toHaveText('WR');
+    await expect(card.locator('.status-q').first()).toHaveText('Q');
+    await card.locator('summary').click();
+    await expect(card).toHaveAttribute('open','');
+    await expect(card.locator('.exposure-league')).toContainText('Example League');
+    await expect(card.locator('.exposure-league .exposure-score')).toHaveText('0.00');
+    expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  });
+}

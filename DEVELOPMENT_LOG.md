@@ -69,3 +69,11 @@ Owner deferred the following from PR #68. A consolidated GitHub issue was drafte
 - Deferred work / risks / next step:
 
 Append meaningful milestones; reconcile pending outcomes without rewriting historical facts. Link issues and commits when verified.
+
+### 2026-12-07 — MNM.1 shared exposure cards
+
+- Branch `feature/monday-gameday`; archive baseline `4f85327272b232ba3efe266959c420c5ea5849ad` (ZIP comment, integrity verified; live HEAD and issues not checked).
+- Approved shared GameDay/Monday renderer and CSS, position/status badges, combined-start ranking with alphabetical ties. Existing matchup scoring and injury validation remain unchanged. Monday uses existing weekly PPR cache and starter assignments only; no new live scoring or bench collection.
+- Changed application entry points, GameDay adapter and sorting, Monday adapter and sorting, Pages allowlist, shared assets, tests and help/design/architecture/README.
+- Actual checks: 707/707 non-browser JS tests, 562/562 Python tests, all root JS syntax checks, Pages packaging and asset-byte regression passed. Browser tests added at 320/1440px; Playwright dependency unavailable and attempted CLI timed out. Browser/owner acceptance remains pending.
+- Commit title: `MNM.1 Share GameDay exposure cards with Monday Night Miracles`. Commit, CI, merge and deployment pending; MNM.2–4 deferred.

@@ -59,6 +59,10 @@ Conceptual flow, not a claim that every gate is fully automated or that every ar
 
 Shared desktop/mobile renderers in `app.js` create the expanded profile, practice section and SVG chart. The headshot processor samples light neutral corners, flood-fills similar edge-connected pixels and returns a transparent PNG data URL; processing is capped at 350px, cached by URL in a 64-entry in-memory map, and falls back to the original JPG. This is not AI segmentation; light clothing touching edges can be affected. Missing images must not break the card. The responsive chart uses a ResizeObserver, a 240–640 drawing-width range, 180px height and 17 weekly slots. Preserve scoring calculations when changing presentation.
 
+### GameDay and Monday Players to Watch (MNM.1)
+
+`nfl_player_exposure.js` and `player_exposure.css` share collapsed and expanded cards across GameDay and Monday Night Miracles. Each caller supplies player identity, own/opponent/bench assignment arrays, nullable full-PPR points, designation and current-period adapter output. Monday adapts existing matchup appearances without changing matchup calculations; it uses the existing weekly PPR cache and does not infer bench exposure. GameDay retains its coverage and stale-assignment indicators. Both sort combined starts descending, then name and ID. Existing validated snapshot loaders remain authoritative. Native details preserve expansion across same-view repaint.
+
 ## Testing and deployment
 
 From repository root, use applicable workflow commands, including:
