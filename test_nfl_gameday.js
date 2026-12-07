@@ -55,3 +55,10 @@ test('GameDay stadium weather classification',()=>{
   assert.equal(conditions(unavailable),'Weather unavailable');
 });
 test('failed league retains prior entries',async()=>{const league={league_id:'l',name:'League'};const match={roster_id:1,starters:['p'],players:['p'],players_points:{p:4}};const get=async path=>{if(path==='/v1/user/u')return {user_id:'u'};if(path.includes('/leagues/'))return [league];if(path.endsWith('/rosters'))return [{owner_id:'u',roster_id:1,players:['p']}];throw Error('failed');};const r=await load(get,'u',2026,13,async()=>({p:{team:'MIN',full_name:'Player'}}),{entries:[{league,match}],opponentEntries:[]});assert.equal(r.failed,1);assert.equal(r.loaded,0);assert.deepEqual(r.stale,['l']);assert.equal(r.players[0].leagues[0].points,4);});
+test('unified exposure ranks starts, excludes reserve and taxi, preserves PPR and league scores',async()=>{
+ const {exposure}=require('./nfl_gameday_starters');const league={league_id:'l',name:'Actual league'};
+ const mine={roster_id:1,owner_id:'u',players:['a','b','c','d'],reserve:['c'],taxi:['d']};
+ const get=async path=>path==='/v1/user/u'?{user_id:'u'}:path.includes('/leagues/')?[league]:path.endsWith('/rosters')?[mine,{roster_id:2,owner_id:'v'}]:path.endsWith('/users')?[{user_id:'v',display_name:'Not username'}]:[{roster_id:1,matchup_id:1,players:mine.players,starters:['a'],players_points:{a:9}},{roster_id:2,matchup_id:1,starters:['a'],players_points:{a:7}}];
+ const r=await load(get,'u',2026,13,async()=>Object.fromEntries(mine.players.map(id=>[id,{team:'MIN',full_name:id}])));const x=exposure(r,{a:{stats:{pts_ppr:0}}});
+ assert.deepEqual(x.players.map(p=>p.id),['a','b']);assert.equal(x.players[0].mine.length,1);assert.equal(x.players[0].opponents.length,1);assert.equal(x.players[0].ppr,0);assert.equal(x.players[0].mine[0].points,9);assert.equal(x.players[0].opponents[0].opponent,'Username unavailable');assert.equal(x.players[1].bench.length,1);assert.equal(x.players[1].ppr,null);
+});
