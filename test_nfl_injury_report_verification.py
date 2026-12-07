@@ -196,6 +196,24 @@ class TestNFLInjuryReportVerification(
             ["daily", "list"]
         )
 
+    def test_game_designation_preserved_without_changing_practice_status(self):
+        first = self.make_report("LP")
+        second = self.make_report("LP")
+        first["teams"][0]["players"][0]["game_status"] = "Questionable"
+        with patch.dict("nfl_injury_report_verification.PARSERS", {
+            "daily": lambda *a, **k: first,
+            "list": lambda *a, **k: second
+        }, clear=True):
+            record = self.evaluate()["records"][0]
+            self.assertEqual(record["game_status"], "QUESTIONABLE")
+            self.assertEqual(record["status"], "LP")
+            self.assertFalse(record["game_status_conflict"])
+            second["teams"][0]["players"][0]["game_status"] = "Out"
+            record = self.evaluate()["records"][0]
+            self.assertIsNone(record["game_status"])
+            self.assertTrue(record["game_status_conflict"])
+            self.assertEqual(record["status"], "LP")
+
     def test_conflicting_statuses_isolated(self):
         limited = self.make_report("LP")
         full = self.make_report("FP")

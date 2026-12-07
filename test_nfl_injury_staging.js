@@ -193,11 +193,11 @@ test("retains unknown or conflicting position evidence", () => {
   }
 });
 
-test("reports exact normalized and alias matching methods", () => {
+test("reports exact normalized and last-name matching methods", () => {
   const examples = [
     ["Example Player", "Example Player", "a", "EXACT"],
     ["Example Player", "Example Player Jr.", "a", "NORMALIZED"],
-    ["Bam Knight", "Zonovan Knight", "8122", "ALIAS"]
+    ["Bam Knight", "Zonovan Knight", "8122", "LAST_NAME"]
   ];
 
   for (const [reportName, sleeperName, id, method] of examples) {
@@ -265,7 +265,8 @@ test("reports ambiguous identities without counting successful matches", () => {
   assert.deepEqual(diagnostics.matching_methods, {
     EXACT: 0,
     NORMALIZED: 0,
-    ALIAS: 0
+    LAST_NAME: 0,
+    SPELLING: 0
   });
 });
 
@@ -286,6 +287,48 @@ test("keeps collection diagnostics outside the staging snapshot", () => {
   assert.equal(diagnostics.identity_counts.MATCHED,
     Object.values(diagnostics.matching_methods)
       .reduce((total, count) => total + count, 0));
+});
+
+test("spelling association requires a unique eligible roster candidate", () => {
+  const input = { ...event, player: "Keaton Mitchel" };
+  const correct = { ...player, full_name: "Keaton Mitchell", injury_status: "Questionable" };
+  const run = roster => buildStaging({ events: [input] }, roster, period).events[0];
+  assert.equal(run({ a: correct }).identity_association.method, "SPELLING");
+  assert.equal(run({ a: correct }).sleeper_id, "a");
+  assert.equal(run({ a: correct, b: correct }).identity_status, "AMBIGUOUS");
+  assert.equal(run({ a: { ...correct, team: "BUF" } }).identity_status, "UNMATCHED");
+  assert.equal(run({ a: { ...correct, position: "WR" } }).identity_status, "UNMATCHED");
+  assert.equal(run({ a: correct, b: { ...correct, full_name: "Keaton Mitchel" } }).sleeper_id, "b");
+  assert.equal(run({ a: correct, b: { ...correct, full_name: "Other Mitchel" } }).identity_status, "AMBIGUOUS");
+});
+
+test("game designation corroborates but does not decide player identity", () => {
+  const input = structuredClone(event);
+  input.player = "Keaton Mitchel";
+  const correct = { ...player, full_name: "Keaton Mitchell", injury_status: "Questionable" };
+  const run = (roster = { a: correct }) => buildStaging({ events: [input] }, roster, period).events[0];
+  input.observations[0].status = "LP";
+  assert.equal(run().identity_association.designation_comparison, "UNAVAILABLE");
+  input.observations[0].game_status = "Questionable";
+  assert.equal(run().identity_association.designation_comparison, "AGREES");
+  assert.equal(run({ a: correct, b: { ...correct, injury_status: "Out" } }).identity_status, "AMBIGUOUS");
+  input.observations[0].game_status = "Out";
+  assert.equal(run().identity_association.designation_comparison, "DIFFERS");
+  assert.equal(run().sleeper_id, "a");
+  input.observations[0].game_status_conflict = true;
+  assert.equal(run().identity_association.designation_comparison, "CONFLICT");
+  assert.equal(run().production_eligible, false);
+});
+
+test("weak name similarity is not rescued by a matching designation", () => {
+  const input = structuredClone(event);
+  input.player = "Kayshon Battle";
+  input.observations[0].game_status = "Questionable";
+  const result = buildStaging({ events: [input] }, { a: {
+    ...player, full_name: "Kayshon Boutte", injury_status: "Questionable"
+  } }, period).events[0];
+  assert.equal(result.identity_status, "UNMATCHED");
+  assert.equal(result.identity_association, null);
 });
 
 test("unique match remains staging only", () => {
@@ -417,4 +460,26 @@ test("missing or ambiguous comparison is not fabricated", () => {
   assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
   input.dated_comparisons = [];
   assert.equal(buildStaging(input, {}, period).events[0].dated_evidence.latest_comparison, null);
+});
+
+
+test("last-name associations require unique roster identity and consistent position", () => {
+  const input = structuredClone(event);
+  input.player = "Bam Knight";
+  const roster = { a: { ...player, full_name: "Zonovan Knight" } };
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].sleeper_id, "a");
+  roster.b = { ...player, full_name: "Other Knight" };
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].identity_status, "AMBIGUOUS");
+  roster.b.full_name = "Bam Knight";
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].sleeper_id, "b");
+  delete roster.b;
+  input.observations.push({ ...input.observations[0], position: "WR" });
+  assert.equal(buildStaging({ events: [input] }, roster, period).events[0].identity_status, "UNMATCHED");
+});
+
+test("diagnostics retain position counts and approximate associations", () => {
+  const diagnostics = {};
+  buildStaging({ events: [event] }, { "1": { ...player, full_name: "Other Player" } }, period, diagnostics);
+  assert.equal(diagnostics.by_position.RB.MATCHED, 1);
+  assert.equal(diagnostics.approximate_associations[0].method, "LAST_NAME");
 });

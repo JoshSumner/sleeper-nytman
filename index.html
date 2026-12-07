@@ -1565,7 +1565,7 @@ th{color:var(--muted)}
 .ppr-chart-heading strong{font-size:13px;color:var(--text)}
 .ppr-chart-subtitle{font-size:10px;color:var(--muted)}
 .ppr-chart-plot{min-height:145px;color:var(--muted);font-size:12px}
-.ppr-chart-svg{display:block;width:100%;max-height:180px;overflow:visible;color:var(--chart-color)}
+.ppr-chart-svg{display:block;width:100%;max-width:640px;height:180px;margin-inline:auto;overflow:visible;color:var(--chart-color)}
 .ppr-grid{stroke:#4b5260;stroke-width:.6;stroke-dasharray:3 4}
 .ppr-axis{fill:#a0a7b5;font-size:9px}
 .ppr-average{stroke:#a0a7b5;stroke-width:1;stroke-dasharray:5 4;opacity:.65}
@@ -1870,12 +1870,26 @@ th{color:var(--muted)}
 
 .ppr-chart-legend i {
   display: inline-block;
-  width: 18px;
-  border-top: 2px solid var(--chart-color);
+  width: 14px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 1px;
+  background: var(--chart-color);
 }
 
 .ppr-chart-legend .projected i {
-  border-top-style: dashed;
+  border: 1px solid var(--chart-color);
+  background: repeating-linear-gradient(135deg, var(--chart-color) 0 1px, transparent 1px 4px);
+}
+
+.ppr-chart-legend .average i {
+  height: 0;
+  background: none;
+  border-top: 1px dashed var(--muted);
+}
+
+.ppr-chart-legend {
+  flex-wrap: wrap;
 }
 
 .ppr-high {
@@ -3501,6 +3515,139 @@ button.nfl-week-return:focus-visible {
   }
 }
   
+/* Expanded Player Exposure practice reports */
+.exposure-practice { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+.exposure-practice[hidden] { display: none; }
+
+.exposure-profile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 480px;
+  margin: 0 0 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(135deg, transparent, rgba(128,128,128,.09));
+  color: var(--chart-color, var(--text));
+}
+.exposure-profile-logo {
+  position: absolute;
+  top: 12px;
+  right: 4%;
+  width: 44%;
+  height: 148px;
+  object-fit: contain;
+  background: transparent;
+  opacity: .13;
+  z-index: -1;
+  pointer-events: none;
+}
+.exposure-profile-number {
+  position: absolute;
+  top: 12px;
+  left: 5%;
+  z-index: -1;
+  font-size: clamp(72px, 24vw, 132px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  opacity: .18;
+  pointer-events: none;
+}
+.exposure-profile-portrait {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-width: 0;
+  padding-top: 8px;
+}
+.exposure-profile-photo {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  aspect-ratio: 350 / 254;
+  object-fit: contain;
+  object-position: center bottom;
+  background: transparent;
+}
+.exposure-profile-identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-top: -24px;
+  padding: 4px 12px 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: linear-gradient(to bottom, transparent, rgba(12,16,23,.72));
+}
+.exposure-profile-portrait:not(:has(img)) {
+  min-height: 104px;
+}
+.exposure-profile-portrait:not(:has(img)) + .exposure-profile-identity {
+  margin-top: 0;
+}
+.exposure-profile-identity strong {
+  font-size: clamp(18px, 5.5vw, 25px);
+  line-height: 1.15;
+  color: var(--text);
+  text-shadow: 0 2px 5px rgba(0,0,0,.85);
+}
+.exposure-profile-identity span { font-size: 12px; color: var(--muted); }
+.exposure-practice-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.exposure-practice-days .suggestion-practice-day { flex: 1 1 65px; align-items: center; min-width: 65px; }
+.exposure-practice-days .suggestion-practice-value { width: 100%; box-sizing: border-box; text-align: center; }
+.exposure-practice .practice-source-details { margin-top: 10px; overflow-wrap: anywhere; }
+
+.exposure-practice .practice-source-publisher {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.exposure-practice .practice-source-logo {
+  display: block;
+  width: 28px;
+  height: 28px;
+  max-width: 28px;
+  max-height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  filter: none;
+}
+
+.exposure-practice .practice-source-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exposure-practice .practice-source-name {
+  font-size: 12px;
+  font-weight: 400;
+  color: #a0a7b5;
+  line-height: 1.4;
+}
+
+.exposure-practice .practice-source-description {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
 </style>
 </head>
 <body>

@@ -634,6 +634,8 @@ function makePprChart(host, player) {
   });
 }
 
+let pprChartPatternSequence = 0;
+
 function drawPprChart(host, actual, projected) {
   host.replaceChildren();
 
@@ -658,12 +660,12 @@ function drawPprChart(host, actual, projected) {
     return;
   }
 
-  const W = 360;
-  const H = 174;
-  const L = 27;
-  const R = 9;
+  const W = Math.max(240, Math.min(640, host.clientWidth || 360));
+  const H = 180;
+  const L = 24;
+  const R = 5;
   const T = 18;
-  const B = 27;
+  const B = 30;
 
   const allPoints = [
     ...actualGames,
@@ -675,11 +677,11 @@ function drawPprChart(host, actual, projected) {
     Math.ceil(Math.max(...allPoints) / 5) * 5 + 5
   );
 
-  const x = week =>
-    L + (week - 1) * (W - L - R) / 16;
-
+  const bottom = Math.min(0, Math.floor(Math.min(...allPoints) / 5) * 5);
+  const slot = (W - L - R) / 17;
+  const x = week => L + (week - 0.5) * slot;
   const y = value =>
-    T + (top - value) * (H - T - B) / top;
+    T + (top - value) * (H - T - B) / (top - bottom);
 
   const ns = "http://www.w3.org/2000/svg";
 
@@ -712,8 +714,24 @@ function drawPprChart(host, actual, projected) {
     return element;
   };
 
-  // Horizontal gridlines
-  for (const tick of [0, top / 2, top]) {
+  const patternId = `ppr-projection-${++pprChartPatternSequence}`;
+  const defs = node("defs", {});
+  const pattern = node("pattern", {
+    id: patternId, width: 5, height: 5,
+    patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"
+  });
+  defs.appendChild(pattern);
+  pattern.appendChild(node("rect", {
+    width: 5, height: 5, fill: "currentColor", opacity: 0.12
+  }));
+  pattern.appendChild(node("line", {
+    x1: 0, y1: 0, x2: 0, y2: 5,
+    stroke: "currentColor", "stroke-width": 2
+  }));
+  svg.setAttribute("aria-label", "Weekly full-PPR scores and projections");
+
+  // Horizontal gridlines, including zero for negative scores.
+  for (const tick of [...new Set([bottom, 0, top / 2, top])]) {
     node("line", {
       x1: L,
       x2: W - R,
@@ -727,7 +745,7 @@ function drawPprChart(host, actual, projected) {
       y: y(tick) + 3,
       "text-anchor": "end",
       class: "ppr-axis"
-    }, Math.round(tick));
+    }, Number(tick.toFixed(1)));
   }
 
   // Average based only on actual games
@@ -758,127 +776,63 @@ function drawPprChart(host, actual, projected) {
     });
   }
 
-  // Draw solid actual segments.
-  // Missing scores create gaps.
-  let run = [];
+  // Independent bars preserve missing weeks and distinguish zero scores.
+  const actualByWeek = new Map(actualGames.map(item => [item.week, item]));
+  const projectedByWeek = new Map(projectedGames.map(item => [item.week, item]));
 
-  function drawActualRun() {
-    if (!run.length) return;
+  const scoreLabels = [];
 
-    const coords = run.map(item =>
-      `${x(item.week)},${y(item.points)}`
-    );
+  function drawBar(item, isProjected) {
+    const overlap = actualByWeek.has(item.week) && projectedByWeek.has(item.week);
+    const width = slot * (overlap ? 0.36 : 0.68);
+    const center = x(item.week) + (overlap ? (isProjected ? width / 2 : -width / 2) : 0);
+    const zero = y(0);
+    const score = y(item.points);
+    const bar = node("rect", {
+      x: center - width / 2,
+      y: item.points === 0 ? zero - 1 : Math.min(zero, score),
+      width,
+      height: Math.max(1, Math.abs(zero - score)),
+      rx: 0.7,
+      fill: isProjected ? `url(#${patternId})` : "currentColor",
+      stroke: isProjected ? "currentColor" : "none",
+      "stroke-width": 0.7
+    });
+    scoreLabels.push({ item, isProjected, center, score, overlap });
+    bar.appendChild(node("title", {},
+      `Week ${item.week}: ${item.points.toFixed(1)} PPR (${isProjected ? "projected" : "actual"})`
+    ));
+  }
 
-    if (run.length > 1) {
-      node("polygon", {
-        points:
-          `${x(run[0].week)},${y(0)} ` +
-          coords.join(" ") + " " +
-          `${x(run[run.length - 1].week)},${y(0)}`,
-        class: "ppr-fill"
-      });
+  actualGames.forEach(item => drawBar(item, false));
+  projectedGames.forEach(item => drawBar(item, true));
 
-      node("polyline", {
-        points: coords.join(" "),
-        class: "ppr-line"
-      });
+  // Keep the actual-only average visible above the bars.
+  if (average !== null) {
+    const averageLine = svg.querySelector(".ppr-average");
+    if (averageLine) svg.appendChild(averageLine);
+  }
+
+  // Outside-end labels are drawn last so the average line cannot cover them.
+  for (const { item, isProjected, center, score, overlap } of scoreLabels) {
+    const label = item.points.toFixed(1);
+    const fontSize = overlap ? 7 : 9;
+    const labelWidth = slot * (overlap ? 0.35 : 0.90);
+    const attrs = {
+      x: center,
+      y: item.points < 0 ? score + 10 : score - 4,
+      "text-anchor": "middle",
+      "font-size": fontSize,
+      "font-weight": 600,
+      fill: isProjected ? "currentColor" : "var(--muted, #aab4c2)",
+      stroke: "none",
+      "pointer-events": "none"
+    };
+    if (label.length * fontSize * 0.62 > labelWidth) {
+      attrs.textLength = labelWidth;
+      attrs.lengthAdjust = "spacingAndGlyphs";
     }
-
-    run = [];
-  }
-
-  actual.forEach((points, index) => {
-    if (points === null) {
-      drawActualRun();
-    } else {
-      run.push({
-        week: index + 1,
-        points
-      });
-    }
-  });
-
-  drawActualRun();
-
-  // Actual dots
-  for (const item of actualGames) {
-    node("circle", {
-      cx: x(item.week),
-      cy: y(item.points),
-      r: 2.6,
-      class: "ppr-dot"
-    });
-  }
-
-  // Dashed transition and projected segments.
-  // Only connect consecutive available weeks.
-  const lastActual = actualGames.length
-    ? actualGames[actualGames.length - 1]
-    : null;
-
-  const projectedByWeek = new Map(
-    projectedGames.map(item => [
-      item.week, item
-    ])
-  );
-
-  if (lastActual) {
-    const next = projectedByWeek.get(
-      lastActual.week + 1
-    );
-
-    if (next) {
-      node("line", {
-        x1: x(lastActual.week),
-        y1: y(lastActual.points),
-        x2: x(next.week),
-        y2: y(next.points),
-        class: "ppr-projection-line"
-      });
-    }
-  }
-
-  for (let week = 1; week < 17; week++) {
-    const first = projectedByWeek.get(week);
-    const second = projectedByWeek.get(week + 1);
-
-    if (!first || !second) continue;
-
-    node("line", {
-      x1: x(first.week),
-      y1: y(first.points),
-      x2: x(second.week),
-      y2: y(second.points),
-      class: "ppr-projection-line"
-    });
-  }
-
-  for (const item of projectedGames) {
-    node("circle", {
-      cx: x(item.week),
-      cy: y(item.points),
-      r: 2.5,
-      class: "ppr-projection-dot"
-    });
-  }
-
-  // Highlight actual high and low
-  if (low) {
-    node("circle", {
-      cx: x(low.week),
-      cy: y(low.points),
-      r: 5,
-      class: "ppr-low-dot"
-    });
-  }
-
-  if (high && high.week !== low.week) {
-    node("circle", {
-      cx: x(high.week),
-      cy: y(high.points),
-      r: 5,
-      class: "ppr-high-dot"
-    });
+    node("text", attrs, label);
   }
 
   // Week labels
@@ -901,6 +855,21 @@ function drawPprChart(host, actual, projected) {
 
   host.appendChild(svg);
 
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => {
+      if (!svg.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const nextWidth = Math.max(240, Math.min(640, host.clientWidth || 360));
+      if (nextWidth !== W) {
+        observer.disconnect();
+        drawPprChart(host, actual, projected);
+      }
+    });
+    observer.observe(svg);
+  }
+
   // Legend
   const legend = append(
     host, "div", "", "ppr-chart-legend"
@@ -908,7 +877,8 @@ function drawPprChart(host, actual, projected) {
 
   for (const [label, className] of [
     ["Actual", "actual"],
-    ["Projected", "projected"]
+    ["Projected", "projected"],
+    ["Average", "average"]
   ]) {
     const item = append(
       legend, "span", "", className
@@ -949,11 +919,10 @@ function drawPprChart(host, actual, projected) {
   append(
     host,
     "div",
-    "Dashed = projections · Statistics use actual games only",
+    "Striped = projections · Statistics use actual games only",
     "ppr-chart-subtitle"
   );
 }
-
 
 
 function positionRank(id,position) {
@@ -6183,6 +6152,32 @@ const NFL_STAGING_PREVIEW =
     ? NFL_INJURY_PREVIEW_REQUESTED
     : NFL_INJURY_BETA_ENABLED;
 
+function renderPracticeIdentityAssociations(container, result) {
+  const associations = result?.identity_associations || [];
+  if (!associations.length) return;
+  const section = document.createElement("div");
+  section.className = "practice-report-detail";
+  const add = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    section.appendChild(element);
+  };
+  add("strong", "Player name association");
+  for (const item of associations) {
+    add("p", `${item.practice_date}: NFL report: ${item.report_name}; Sleeper: ${item.sleeper_name}.`);
+    add("p", item.method === "LAST_NAME"
+      ? "Assumed same player: unique last name, team and position match."
+      : "Assumed same player: unique spelling, team and position match.");
+    if (Number.isFinite(item.name_similarity)) {
+      add("p", `Name similarity: ${(item.name_similarity * 100).toFixed(1)}%.`);
+    }
+    add("p", `Team: ${item.team}; position: ${item.position}.`);
+    add("p", `Game designation at collection: NFL ${item.report_game_status || "Unavailable"}; Sleeper ${item.sleeper_injury_status || "Unavailable"}. Comparison: ${item.designation_comparison || "UNAVAILABLE"}.`);
+  }
+  add("p", "This is an assumed identity association, not verification of the practice report.");
+  container.appendChild(section);
+}
+
 function renderPracticeRefreshStatus(
   warningElement,
   reportMetadata,
@@ -7296,6 +7291,7 @@ function renderPracticeCard(container, player, leagues) {
         "unverified and is not used for lineup decisions.";
 
       reportMetadata.replaceChildren();
+      renderPracticeIdentityAssociations(reportMetadata, result);
 
       const reportingEvidence = append(
         reportMetadata, "details", "",
@@ -9613,6 +9609,213 @@ card.addEventListener("toggle", () => {
 // PLAYER EXPOSURE DISPLAY
 // ----------------------------------
 
+const exposureHeadshotCache = new Map();
+
+function removeExposureHeadshotBackground(pixels, width, height) {
+  const count = width * height;
+  const corners = [0, width - 1, (height - 1) * width, count - 1];
+  const rgb = i => [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]];
+  const distance = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  const samples = corners.map(rgb);
+  const background = samples.find(a => Math.min(...a) >= 160 &&
+    Math.max(...a) - Math.min(...a) <= 18 &&
+    samples.filter(b => distance(a, b) <= 18).length >= 2);
+  if (!background) return false;
+
+  const visited = new Uint8Array(count);
+  const queue = new Int32Array(count);
+  let head = 0, tail = 0;
+  function visit(i) {
+    if (visited[i]) return;
+    visited[i] = 1;
+    if (distance(rgb(i), background) <= 28) queue[tail++] = i;
+  }
+  for (let x = 0; x < width; x++) {
+    visit(x);
+    visit((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y++) {
+    visit(y * width);
+    visit(y * width + width - 1);
+  }
+  while (head < tail) {
+    const i = queue[head++];
+    if (i % width > 0) visit(i - 1);
+    if (i % width < width - 1) visit(i + 1);
+    if (i >= width) visit(i - width);
+    if (i < count - width) visit(i + width);
+  }
+  if (tail < count * 0.05 || tail > count * 0.85) return false;
+  for (let j = 0; j < tail; j++) pixels[queue[j] * 4 + 3] = 0;
+  return true;
+}
+
+function getExposureHeadshot(url) {
+  if (exposureHeadshotCache.has(url)) return exposureHeadshotCache.get(url);
+  const task = (async () => {
+    try {
+      const source = new Image();
+      source.crossOrigin = "anonymous";
+      source.src = url;
+      await source.decode();
+      const scale = Math.min(1, 350 / Math.max(source.naturalWidth, source.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (!removeExposureHeadshotBackground(data.data, canvas.width, canvas.height)) return url;
+      ctx.putImageData(data, 0, 0);
+      return canvas.toDataURL("image/png");
+    } catch {
+      return url;
+    }
+  })();
+  exposureHeadshotCache.set(url, task);
+  if (exposureHeadshotCache.size > 64) {
+    exposureHeadshotCache.delete(exposureHeadshotCache.keys().next().value);
+  }
+  return task;
+}
+
+function renderExposureProfile(host, player) {
+  if (host.querySelector(".exposure-profile")) return;
+  const raw = playerDatabase?.[String(player.id)] || {};
+  const profile = document.createElement("section");
+  profile.className = "exposure-profile";
+  host.prepend(profile);
+
+  const team = normalizeTeam(player.team);
+  if (NFL_TEAMS.has(team)) {
+    const logo = append(profile, "img", "", "exposure-profile-logo");
+    logo.alt = "";
+    logo.decoding = "async";
+    logo.addEventListener("error", () => logo.remove(), { once: true });
+    logo.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
+  }
+
+  const number = String(raw.number ?? "").trim();
+  if (/^\d{1,2}$/.test(number)) {
+    const jersey = append(profile, "span", number, "exposure-profile-number");
+    jersey.setAttribute("aria-label", `Jersey number ${number}`);
+  }
+
+  const portrait = append(profile, "div", "", "exposure-profile-portrait");
+  if (/^\d+$/.test(String(player.id)) &&
+      !/^(DEF|DST)$/i.test(String(player.position))) {
+    const image = append(portrait, "img", "", "exposure-profile-photo");
+    image.alt = "";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    const url = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
+    getExposureHeadshot(url).then(src => {
+      if (image.isConnected) image.src = src;
+    });
+  }
+
+  const identity = append(profile, "div", "", "exposure-profile-identity");
+  append(identity, "strong", player.name);
+  append(identity, "span", `${player.position} · ${player.team}`);
+}
+function renderExposurePractice(host, player) {
+  host.querySelector(".exposure-practice")?.remove();
+  if (!NFL_STAGING_PREVIEW) return;
+
+  const hasDesignation = Boolean(player.injury &&
+    !/^(?:—|-|none|unknown|unavailable|healthy)$/i.test(String(player.injury).trim()));
+  const section = document.createElement("section");
+  section.hidden = !hasDesignation;
+  section.className = "exposure-practice";
+  host.insertBefore(section, host.querySelector(".ppr-chart"));
+  append(section, "strong", "Practice reports · Current NFL week");
+  const body = append(section, "div", "Loading practice reports...", "status");
+  const generation = practiceSnapshotGeneration;
+  const period = getStagingReportingPeriod();
+  const active = () => section.isConnected &&
+    generation === practiceSnapshotGeneration;
+
+  getStagingPracticeSnapshot().then(async data => {
+    if (!active()) return;
+    if (!stagingSnapshotMatchesCurrentPeriod(data)) {
+      if (!hasDesignation) section.remove();
+      else body.textContent = "Current practice reports unavailable.";
+      return;
+    }
+    const adapter = globalThis.NFLStagingPracticeAdapter;
+    const result = adapter.buildStagingPracticeCard({
+      player_id: player.id, name: player.name,
+      team: normalizeTeam(player.team)
+    }, data, period, new Date());
+    const hasEvidence = result?.injury_status === "CONFLICT" ||
+      Boolean(result?.injury) || result?.days?.some(day =>
+        day.status === "CONFLICT" || Boolean(day.candidate_status));
+    if (!hasDesignation && !hasEvidence) {
+      section.remove();
+      return;
+    }
+    section.hidden = false;
+    body.replaceChildren();
+    if (!result?.days?.length) {
+      body.textContent = result?.calendar_status === "BYE"
+        ? "Bye week — no practice report expected."
+        : "Practice reporting calendar unavailable.";
+      return;
+    }
+    append(body, "div", result.injury_status === "CONFLICT"
+      ? "Injury details conflict"
+      : result.injury_status === "UNVERIFIED" && result.injury
+        ? result.injury : "Injury not reported");
+    if (hasDesignation) append(body, "div", `Sleeper designation: ${player.injury}`);
+    if (!hasEvidence) {
+      append(body, "div", "Current practice reports unavailable.");
+      return;
+    }
+    const days = append(body, "div", "", "exposure-practice-days");
+    for (const day of result.days) {
+      const candidate = day.status === "UNVERIFIED" &&
+        ["DNP", "LP", "FP"].includes(day.candidate_status)
+        ? day.candidate_status : null;
+      const tile = append(days, "div", "", "suggestion-practice-day");
+      const date = new Date(day.date + "T12:00:00Z");
+      append(tile, "span", date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }), "suggestion-practice-label");
+      append(tile, "small", date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }));
+      append(tile, "strong", candidate || (day.status === "UPCOMING" ? "—" : "?"),
+        `suggestion-practice-value practice-${candidate ? candidate.toLowerCase() : day.status === "UPCOMING" ? "upcoming" : "unknown"}`);
+      if (!candidate) append(tile, "small", day.status === "AWAITING" ? "No report" : day.label || "Unknown");
+      if (day.estimated === true) append(tile, "small", "Estimated");
+      if (day.preservation_status === "RETAINED") append(tile, "small", "Previously collected");
+    }
+    append(body, "small", stagingPracticeRefreshError
+      ? "Unverified · Refresh unavailable" : "Unverified · Beta");
+    const details = append(body, "details", "", "practice-source-details");
+    append(details, "summary", "Report and player association details");
+    renderPracticeIdentityAssociations(details, result);
+    if (result.reported_names?.some(name => name !== player.name)) {
+      append(details, "p", `Sleeper: ${player.name}; NFL reports: ${result.reported_names.join(" / ")}. Reports associated by the same matched player ID and team; practice evidence remains unverified.`);
+    }
+    const sources = append(details, "div", "Loading sources...");
+    const registry = await getPracticeTeamRegistry();
+    if (!active() || !stagingSnapshotMatchesCurrentPeriod(data)) return;
+    const dates = new Set(result.days.map(day => day.date));
+    const events = data.events.filter(event =>
+      event.team === normalizeTeam(player.team) &&
+      String(event.sleeper_id) === String(player.id) &&
+      event.identity_status === "MATCHED" && event.production_eligible === false &&
+      event.game_id != null && result.game_id != null &&
+      String(event.game_id) === String(result.game_id) &&
+      event.calendar_status === "EXPECTED_DATE" && dates.has(event.practice_date));
+    renderPracticeReportSources(sources, registry ? adapter.buildPracticeReportSources(
+      events, period, registry, data.source_metadata || [], data.team_calendars
+    ) : null);
+  }).catch(error => {
+    if (active()) {
+      if (section.hidden) section.remove();
+      else body.textContent = "Practice report details unavailable.";
+    }
+    console.warn("Player Exposure practice reports unavailable:", error);
+  });
+}
+
 function renderPlayerList(players) {
   const tbody = $("playerTableBody");
   const cards = $("mobilePlayerCards");
@@ -9727,7 +9930,11 @@ function renderPlayerList(players) {
     cell.colSpan = 11;
 
     addLeagueDetails(cell);
-    if (desktopOpen) makePprChart(cell,p);
+    if (desktopOpen) {
+      renderExposureProfile(cell, p);
+      renderExposurePractice(cell, p);
+      makePprChart(cell,p);
+    }
     details.appendChild(cell);
     tbody.appendChild(details);
 
@@ -9738,7 +9945,11 @@ function renderPlayerList(players) {
   trackEvent("open_player_card");
   trackChartView(p.id);
 }
-      if (!details.hidden && !cell.querySelector(".ppr-chart")) makePprChart(cell,p);
+      if (!details.hidden) {
+        renderExposureProfile(cell, p);
+        renderExposurePractice(cell, p);
+        if (!cell.querySelector(".ppr-chart")) makePprChart(cell,p);
+      }
 
       toggle.textContent =
         `${details.hidden ? "▸" : "▾"} ${p.name}`;
@@ -9923,7 +10134,11 @@ append(
 
     mobileDetails.hidden = !mobileOpen;
     addLeagueDetails(mobileDetails);
-    if (mobileOpen) makePprChart(mobileDetails,p);
+    if (mobileOpen) {
+      renderExposureProfile(mobileDetails, p);
+      renderExposurePractice(mobileDetails, p);
+      makePprChart(mobileDetails,p);
+    }
 
     header.addEventListener("click",() => {
       mobileDetails.hidden = !mobileDetails.hidden;
@@ -9932,7 +10147,11 @@ append(
   trackEvent("open_player_card");
   trackChartView(p.id);
 }
-      if (!mobileDetails.hidden && !mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
+      if (!mobileDetails.hidden) {
+        renderExposureProfile(mobileDetails, p);
+        renderExposurePractice(mobileDetails, p);
+        if (!mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
+      }
 
       header.setAttribute(
         "aria-expanded",

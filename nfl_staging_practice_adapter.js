@@ -17,6 +17,19 @@
     LP: 1,
     FP: 2
   };
+  function practiceEventsConflict(events) {
+    const statuses = new Set(events.map(event => event.status));
+    const estimates = new Set(events.flatMap(event =>
+      (event.observations || []).map(observation => observation.estimated)
+    ).filter(value => typeof value === "boolean"));
+    return statuses.size > 1 || estimates.size > 1 || events.some(event =>
+      event.preservation_status === "CONFLICT" ||
+      event.participation_agrees === false ||
+      event.verification_status === "CONFLICT" ||
+      event.diagnostic_class === "POSITION_CONFLICT"
+    );
+  }
+
   function resolveStagingInjury(events, period, now) {
     const eligible = events.filter(event =>
       event.calendar_status === "EXPECTED_DATE" &&
@@ -43,14 +56,7 @@
       event => event.practice_date === latestDate
     );
 
-    const conflict = latest.some(event =>
-      event.preservation_status === "CONFLICT" ||
-      event.participation_agrees === false ||
-      event.verification_status === "CONFLICT" ||
-      event.diagnostic_class === "POSITION_CONFLICT"
-    );
-
-    if (conflict || latest.length !== 1) {
+    if (practiceEventsConflict(latest)) {
       return {
         injury: null,
         injury_status: "CONFLICT",
@@ -58,20 +64,16 @@
       };
     }
 
-    const event = latest[0];
-
-    const observations = (
-      event.observations || []
-    ).filter(observation =>
-      observation.season === period.season &&
-      observation.week === period.week &&
-      observation.season_type === period.season_type &&
-      observation.team === event.team &&
-      String(observation.game_id) ===
-        String(event.game_id) &&
-      observation.practice_date === latestDate
+    const observations = latest.flatMap(event =>
+      (event.observations || []).filter(observation =>
+        observation.season === period.season &&
+        observation.week === period.week &&
+        observation.season_type === period.season_type &&
+        observation.team === event.team &&
+        String(observation.game_id) === String(event.game_id) &&
+        observation.practice_date === latestDate
+      )
     );
-
     const descriptions = new Map();
 
     for (const observation of observations) {
@@ -464,12 +466,7 @@
 
       const event = matches[0];
 
-      const conflict =
-        matches.length > 1 ||
-        event?.preservation_status === "CONFLICT" ||
-        event?.participation_agrees === false ||
-        event?.verification_status === "CONFLICT" ||
-        event?.diagnostic_class === "POSITION_CONFLICT";
+      const conflict = practiceEventsConflict(matches);
 
       const deadline = Date.parse(
         report.expected_by
@@ -493,9 +490,9 @@
           : null;
 
       const estimates = candidate
-        ? (event.observations || []).map(
+        ? matches.flatMap(item => (item.observations || []).map(
             observation => observation.estimated
-          )
+          ))
         : [];
 
       const estimated =
@@ -521,7 +518,8 @@
         verification_status:
           event?.verification_status ?? null,
         preservation_status:
-          event?.preservation_status ?? null,
+          matches.some(item => item.preservation_status === "RETAINED")
+            ? "RETAINED" : event?.preservation_status ?? null,
         expected_by: report.expected_by
       };
     }).sort(
@@ -538,6 +536,27 @@
       team,
       game_id: calendar.game_id,
       ...resolveStagingInjury(events, period, now),
+      identity_associations: events.filter(event =>
+        event.calendar_status === "EXPECTED_DATE" &&
+        event.preservation_status !== "CONFLICT" &&
+        event.verification_status !== "CONFLICT" &&
+        event.participation_agrees !== false &&
+        event.diagnostic_class !== "POSITION_CONFLICT" &&
+        !practiceEventsConflict(events.filter(other =>
+          other.practice_date === event.practice_date &&
+          other.calendar_status === "EXPECTED_DATE")) &&
+        ["LAST_NAME", "SPELLING"].includes(event.identity_association?.method) &&
+        event.identity_association.report_name === event.player &&
+        event.identity_association.team === team &&
+        typeof event.identity_association.sleeper_name === "string"
+      ).map(event => ({
+        ...event.identity_association,
+        practice_date: event.practice_date
+      })),
+      reported_names: [...new Set(events.filter(event =>
+        event.calendar_status === "EXPECTED_DATE" &&
+        typeof event.player === "string"
+      ).map(event => event.player))],
       days,
       calendar_status: calendar.calendar_status,
       trend: "Insufficient verified data",

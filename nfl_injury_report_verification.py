@@ -197,6 +197,7 @@ def evaluate_report(
                             "player": name,
                             "position": position,
                             "injury": player.get("injury"),
+                            "game_status": player.get("game_status"),
                             "day": day,
                             "status": status,
                             "estimated": estimated,
@@ -238,12 +239,19 @@ def evaluate_report(
             continue
 
         record = dict(entries[0])
+        designations = {
+            str(entry["game_status"]).strip().upper()
+            for entry in entries if entry.get("game_status")
+        }
+        record["game_status_conflict"] = len(designations) > 1
+        record["game_status"] = (
+            next(iter(designations)) if len(designations) == 1 else None
+        )
 
         record["parsers"] = sorted({
             entry["parser"]
             for entry in entries
         })
-
         record["verification_status"] = (
             "REJECTED_PERIOD"
             if period_conflicts

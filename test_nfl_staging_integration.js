@@ -77,6 +77,34 @@ function schedule() {
   };
 }
 
+test("retained unmatched spelling identity is reconciled without changing evidence", () => {
+  const event = makeEvent();
+  event.player = "Keaton Mitchel";
+  event.sleeper_id = null;
+  event.identity_status = "UNMATCHED";
+  event.candidate_ids = [];
+  event.observations[0].position = "RB";
+  const roster = { "123": { full_name: "Keaton Mitchell", team: "PHI", position: "RB" } };
+  const result = integrateStaging(snapshot([event]), snapshot([]), schedule(), roster);
+  const retained = result.events[0];
+  assert.equal(retained.sleeper_id, "123");
+  assert.equal(retained.identity_association.method, "SPELLING");
+  assert.equal(retained.preservation_status, "RETAINED");
+  assert.equal(retained.status, event.status);
+  assert.deepEqual(retained.observations, event.observations);
+  assert.equal(result.identity_counts.MATCHED, 1);
+  assert.equal(retained.production_eligible, false);
+  const ambiguous = integrateStaging(snapshot([event]), snapshot([]), schedule(),
+    { ...roster, "456": roster["123"] });
+  assert.equal(ambiguous.events[0].identity_status, "AMBIGUOUS");
+  assert.equal(ambiguous.events[0].sleeper_id, null);
+  event.sleeper_id = "999";
+  event.identity_status = "MATCHED";
+  event.candidate_ids = ["999"];
+  const existing = integrateStaging(snapshot([event]), snapshot([]), schedule(), roster);
+  assert.equal(existing.events[0].sleeper_id, "999");
+});
+
 test("writes collection and preservation summaries without live data", () => {
   const fs = require("node:fs");
   const os = require("node:os");

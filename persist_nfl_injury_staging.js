@@ -11,6 +11,7 @@ const path = require("node:path");
 const {
   mergeStagingSnapshots
 } = require("./nfl_staging_preservation.js");
+const { buildStaging } = require("./build_nfl_injury_staging.js");
 
 function readJSON(filename) {
   return JSON.parse(
@@ -21,7 +22,8 @@ function readJSON(filename) {
 function integrateStaging(
   previous,
   current,
-  schedule
+  schedule,
+  roster = null
 ) {
   if (
     !schedule ||
@@ -47,6 +49,27 @@ function integrateStaging(
     previous,
     current
   );
+
+  // Reevaluate only previously unassigned, retained identities. Never
+  // silently transfer an existing player ID or resolve a preserved conflict.
+  if (roster !== null) {
+    if (!roster || Array.isArray(roster) || typeof roster !== "object" ||
+        !Object.keys(roster).length) throw new Error("Invalid reconciliation roster");
+    for (const event of merged.events) {
+      if (event.preservation_status !== "RETAINED" ||
+          event.identity_status !== "UNMATCHED" || event.sleeper_id != null ||
+          event.verification_status === "CONFLICT" ||
+          event.participation_agrees === false ||
+          event.diagnostic_class === "POSITION_CONFLICT") continue;
+      const match = buildStaging({ events: [event] }, roster, current).events[0];
+      if (!match) continue;
+      for (const key of ["sleeper_id", "identity_status", "candidate_ids", "identity_association"]) {
+        event[key] = structuredClone(match[key]);
+      }
+    }
+    merged.identity_counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
+    for (const event of merged.events) merged.identity_counts[event.identity_status]++;
+  }
 
   const calendars = structuredClone(
     schedule.teams
@@ -215,7 +238,9 @@ function main() {
   const result = integrateStaging(
     previous,
     current,
-    manifest.schedule
+    manifest.schedule,
+    process.env.NFL_DRY_RUN_ROSTER_PATH
+      ? readJSON(process.env.NFL_DRY_RUN_ROSTER_PATH) : null
   );
 
   const temporaryFile = outputFile + ".tmp";

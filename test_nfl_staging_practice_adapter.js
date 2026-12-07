@@ -1549,3 +1549,12 @@ test("Unverified data does not generate a trend", () => {
     "Insufficient verified data"
   );
 });
+
+test("exposes approximate identity evidence only for nonconflicting expected dates", () => {
+  const e = event();
+  e.identity_association = { method: "LAST_NAME", report_name: e.player,
+    sleeper_name: "Other Player", team: "PHI", position: "RB" };
+  assert.equal(build(snapshot([e.practice_date], [e])).identity_associations.length, 1);
+  e.preservation_status = "CONFLICT";
+  assert.deepEqual(build(snapshot([e.practice_date], [e])).identity_associations, []);
+});

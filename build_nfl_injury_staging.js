@@ -1,12 +1,26 @@
 const fs = require("node:fs");
-const { matchInjuryPlayer } = require("./nfl_injury_matching.js");
 const EXCLUDED_PRACTICE_POSITIONS = new Set([
   "C", "G", "OG", "T", "OT", "OL", "C/G", "T/G",
   "DL", "DE", "DT", "NT", "EDGE", "ED",
   "LB", "ILB", "OLB", "MLB", "CB", "DB", "S", "SAF", "FS", "SS",
   "P", "LS"
 ]);
+const { matchInjuryPlayer, nameSimilarity } = require("./nfl_injury_matching.js");
 
+function injuryDesignationEvidence(observations, sleeperStatus) {
+  const normalize = value => String(value || "").trim().toUpperCase();
+  const allowed = new Set(["QUESTIONABLE", "DOUBTFUL", "OUT"]);
+  const statuses = [...new Set(observations.map(o => normalize(o.game_status)).filter(Boolean))];
+  const sleeper = normalize(sleeperStatus);
+  const conflict = observations.some(o => o.game_status_conflict === true) || statuses.length > 1;
+  const report = !conflict && statuses.length === 1 && allowed.has(statuses[0]) ? statuses[0] : null;
+  return {
+    report_game_status: report,
+    sleeper_injury_status: allowed.has(sleeper) ? sleeper : null,
+    designation_comparison: conflict ? "CONFLICT" : !report || !allowed.has(sleeper)
+      ? "UNAVAILABLE" : report === sleeper ? "AGREES" : "DIFFERS"
+  };
+}
 function isExcludedPracticeEvent(event) {
   const groups = [event.observations, event.prior_observations,
     event.dated_evidence?.observations];
@@ -73,7 +87,8 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     matching_methods: {
       EXACT: 0,
       NORMALIZED: 0,
-      ALIAS: 0
+      LAST_NAME: 0,
+      SPELLING: 0
     },
     identity_counts: {
       MATCHED: 0,
@@ -95,7 +110,7 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     if (!index.has(team)) index.set(team, []);
     index.get(team).push({ id, name: player.full_name ||
       [player.first_name, player.last_name].filter(Boolean).join(" "),
-      team, position: player.position });
+      team, position: player.position, injury_status: player.injury_status });
   }
   const preparedEvents = evidence.events.map(event => ({ ...event }));
   attachDatedEvidence(preparedEvents, evidence, period);
@@ -131,19 +146,22 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
       return null;
     }
     const labels = [...new Set(observations.map(o => o.position).filter(Boolean))];
-    const candidates = [];
-    const methodPriority = ["EXACT", "NORMALIZED", "ALIAS"];
+    const potentialCandidates = [];
+    const methodPriority = ["EXACT", "NORMALIZED", "LAST_NAME", "SPELLING"];
+    const allowApproximate = labels.length === 1 &&
+      observations.every(o => o.position === labels[0]);
 
     for (const player of index.get(event.team) || []) {
       const methods = labels.map(position =>
         matchInjuryPlayer(player, [{
           team: event.team,
           players: [{ player: event.player, position }]
-        }])?.match_method
+        }], { allowLastName: allowApproximate,
+          allowSpelling: allowApproximate })?.match_method
       ).filter(Boolean);
 
       if (methods.length > 0) {
-        candidates.push({
+        potentialCandidates.push({
           ...player,
           match_method: methodPriority.find(method =>
             methods.includes(method)
@@ -151,6 +169,12 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
         });
       }
     }
+
+    const bestMethod = methodPriority.find(method =>
+      potentialCandidates.some(player => player.match_method === method));
+    const candidates = potentialCandidates.filter(player =>
+      player.match_method === bestMethod ||
+      (bestMethod === "LAST_NAME" && player.match_method === "SPELLING"));
 
     if (candidates.length === 1) {
       diagnostics.matching_methods[candidates[0].match_method]++;
@@ -166,7 +190,18 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
         candidate_ids: candidates.map(player => player.id)
       });
     }
-    return { ...event, sleeper_id: candidates.length === 1 ? candidates[0].id : null,
+    const matched = candidates.length === 1 ? candidates[0] : null;
+    const association = matched ? {
+      method: matched.match_method,
+      report_name: event.player,
+      sleeper_name: matched.name,
+      team: matched.team,
+      position: matched.position,
+      name_similarity: nameSimilarity(event.player, matched.name),
+      ...injuryDesignationEvidence(observations, matched.injury_status)
+    } : null;
+    return { ...event, identity_association: association,
+      sleeper_id: candidates.length === 1 ? candidates[0].id : null,
       identity_status: candidates.length === 1 ? "MATCHED" :
         candidates.length > 1 ? "AMBIGUOUS" : "UNMATCHED",
       candidate_ids: candidates.map(p => p.id),
@@ -175,6 +210,20 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
   const counts = { MATCHED: 0, AMBIGUOUS: 0, UNMATCHED: 0 };
   for (const event of events) counts[event.identity_status]++;
 
+  diagnostics.by_position = {};
+  diagnostics.approximate_associations = [];
+  for (const event of events) {
+    const position = [...new Set(event.observations.map(o => o.position).filter(Boolean))].sort().join("/") || "UNKNOWN";
+    const bucket = diagnostics.by_position[position] ||= { MATCHED: 0, UNMATCHED: 0, AMBIGUOUS: 0 };
+    bucket[event.identity_status]++;
+    if (["LAST_NAME", "SPELLING"].includes(event.identity_association?.method)) {
+      diagnostics.approximate_associations.push({
+        ...event.identity_association,
+        sleeper_id: event.sleeper_id,
+        practice_date: event.practice_date
+      });
+    }
+  }
   diagnostics.retained_events = events.length;
   diagnostics.identity_counts = { ...counts };
   diagnostics.matching_rate = events.length > 0
@@ -214,6 +263,13 @@ async function main() {
     week: Number(week),
     season_type
   }, diagnostics);
+
+  const diagnosticsPath = require("node:path").join(
+    require("node:path").dirname(output), "nfl_injury_matching_diagnostics.json");
+  fs.writeFileSync(diagnosticsPath, JSON.stringify({
+    season: Number(season), week: Number(week), season_type,
+    generated_at: result.generated_at, ...diagnostics
+  }, null, 2));
 
   console.log("\nNFL PRACTICE REPORT COLLECTION DIAGNOSTICS");
   console.log(JSON.stringify(diagnostics, null, 2));

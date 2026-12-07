@@ -82,7 +82,14 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
       if (!["FP", "LP", "DNP"].includes(e.status) && !(e.status === null && e.verification_status === "CONFLICT" && e.participation_agrees === false)) return block("INVALID_PARTICIPATION");
       if (e.observations.some(o => !["FP", "LP", "DNP"].includes(o.status))) return block("INVALID_OBSERVATION_STATUS");
       const match = rematched.events[i];
-      if (e.sleeper_id !== match.sleeper_id || e.identity_status !== match.identity_status || JSON.stringify([...e.candidate_ids].sort()) !== JSON.stringify([...match.candidate_ids].sort())) return block("IDENTITY_MISMATCH");
+      if (!match || e.sleeper_id !== match.sleeper_id || e.identity_status !== match.identity_status || JSON.stringify([...e.candidate_ids].sort()) !== JSON.stringify([...match.candidate_ids].sort())) {
+        return { ...block("IDENTITY_MISMATCH"), identity_details: {
+          player: e.player, team: e.team, practice_date: e.practice_date,
+          preservation_status: e.preservation_status || null,
+          stored: { sleeper_id: e.sleeper_id, identity_status: e.identity_status, candidate_ids: e.candidate_ids },
+          recalculated: match ? { sleeper_id: match.sleeper_id, identity_status: match.identity_status, candidate_ids: match.candidate_ids } : null
+        } };
+      }
     }
     if (preliminary.decision === "SKIP") return { decision: "SKIP", eligible: false, baseline_sha256 };
     // Never authorize an external write in this development module.
