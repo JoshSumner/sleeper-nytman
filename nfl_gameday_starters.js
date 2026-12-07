@@ -13,22 +13,22 @@ const rival=rivals[0];const roster=rosters.find(r=>String(r.roster_id)===String(
 try{const users=await get(base+'/users');if(!Array.isArray(users))throw Error('Invalid users');const owner=users.find(u=>roster?.owner_id!=null&&String(u.user_id)===String(roster.owner_id));if(typeof owner?.username==='string'&&owner.username.trim())opponent='@'+owner.username.trim();}catch(_){/* Keep opponent scores even if identity lookup fails. */}
 if(opponent==='Username unavailable'&&roster?.owner_id!=null)opponent=await resolveUsername(String(roster.owner_id))||opponent;
 if(opponent==='Username unavailable')issues.push({league:league.name,reason:'Opponent username unavailable'});
-opponents.push({league,match:rival,opponent});}catch(e){failed++;issues.push({league:league.name,reason:'League retrieval failed: '+(e?.message||'Unknown error')});const id=String(league.league_id);const old=previous?.entries?.filter(e=>String(e.league.league_id)===id)||[];if(old.length){entries.push(...old);opponents.push(...(previous.opponentEntries||[]).filter(e=>String(e.league.league_id)===id));stale.push(id);}}}));}const rivalGroups=group(opponents,players);return {issues,directory:players,entries,opponentEntries:opponents,stale,...group(entries,players),opponents:rivalGroups.players,opponentUnknown:rivalGroups.unknown,opponentFailed,loaded:entries.length-stale.length,eligible,failed,bestBall};}
+opponents.push({league,match:rival,opponent});}catch(e){failed++;issues.push({league:league.name,reason:'League retrieval failed: '+(e?.message||'Unknown error')});const id=String(league.league_id);const old=previous?.entries?.filter(e=>String(e.league.league_id)===id)||[];if(old.length){entries.push(...old);opponents.push(...(previous.opponentEntries||[]).filter(e=>String(e.league.league_id)===id));stale.push(id);}}}));}const rivalGroups=group(opponents,players);const mappingIssues=[];for(const [kind,items] of [["My start",entries],["Opponent start",opponents]])for(const e of items)for(const id of new Set(e.match.starters.map(String)))if(id&&id!=="0"&&!validator.normalizeTeam(players[id]?.team)&&!validator.normalizeTeam(id))mappingIssues.push({league:e.league.name,reason:kind+" unmapped: "+(players[id]?.full_name||id)+" ("+id+")"});return {mappingIssues,issues,directory:players,entries,opponentEntries:opponents,stale,...group(entries,players),opponents:rivalGroups.players,opponentUnknown:rivalGroups.unknown,opponentFailed,loaded:entries.length-stale.length,eligible,failed,bestBall};}
 function extractWeeklyPpr(data,id){
  const r=Array.isArray(data)?data.find(x=>String(x?.player_id)===String(id)):data?.[id]??(Array.isArray(data?.data)?data.data.find(x=>String(x?.player_id)===String(id)):null);
  const v=r?.stats?.pts_ppr??r?.pts_ppr;return (typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
 }
 function exposure(result,stats){
- const map=new Map();let benchUnknown=0;
+ const map=new Map();let benchUnknown=0;const benchIssues=[];
  function add(p,kind){if(!map.has(p.id))map.set(p.id,{id:p.id,name:p.name,team:p.team,position:p.position,mine:[],bench:[],opponents:[],ppr:extractWeeklyPpr(stats,p.id)});map.get(p.id)[kind].push(...p.leagues);}
  for(const p of result.players)add(p,'mine');for(const p of result.opponents)add(p,'opponents');
  for(const e of result.entries){const r=e.roster,m=e.match;const starters=new Set(m.starters.map(String));const candidates=[...new Set(m.players.map(String))].filter(id=>id&&id!=='0'&&!starters.has(id));
- if(!r||!Array.isArray(r.players)){benchUnknown+=candidates.length;continue;}
+ if(!r||!Array.isArray(r.players)){benchUnknown+=candidates.length;for(const id of candidates)benchIssues.push({league:e.league.name,reason:"Bench roster unavailable: "+id});continue;}
  const current=new Set(r.players.map(String)),excluded=new Set([...(r.reserve||[]),...(r.taxi||[])].map(String));
- const ids=candidates.filter(id=>{if(!current.has(id)){benchUnknown++;return false;}return !excluded.has(id);});
- const b=group([{league:e.league,match:{...m,starters:ids}}],result.directory);benchUnknown+=b.unknown;for(const p of b.players)add(p,'bench');
+ const ids=candidates.filter(id=>{if(!current.has(id)){benchUnknown++;benchIssues.push({league:e.league.name,reason:"Weekly nonstarter absent from current roster: "+(result.directory[id]?.full_name||id)+" ("+id+")"});return false;}return !excluded.has(id);});
+ const b=group([{league:e.league,match:{...m,starters:ids}}],result.directory);benchUnknown+=b.unknown;for(const id of ids)if(!validator.normalizeTeam(result.directory[id]?.team)&&!validator.normalizeTeam(id))benchIssues.push({league:e.league.name,reason:"Bench NFL team unmapped: "+(result.directory[id]?.full_name||id)+" ("+id+")"});for(const p of b.players)add(p,'bench');
  }
- return {players:[...map.values()].sort((a,b)=>(b.mine.length+b.opponents.length)-(a.mine.length+a.opponents.length)||b.mine.length-a.mine.length||b.bench.length-a.bench.length||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),benchUnknown};
+ return {players:[...map.values()].sort((a,b)=>(b.mine.length+b.opponents.length)-(a.mine.length+a.opponents.length)||b.mine.length-a.mine.length||b.bench.length-a.bench.length||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),benchUnknown,benchIssues};
 }
 const api={points,group,load,exposure,extractWeeklyPpr};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_GameDayStarters=api;
 })();
