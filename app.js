@@ -1930,7 +1930,16 @@ function renderWeeklyFantasyData() {
       } else {
         rosterStatus = "Current Rosters Loaded";
 
-        summaryState = defaultView
+        if (!hasVerifiedNFLSchedule(currentNFLWeek, currentSchedule)) {
+          rosterStatus += " · NFL schedule unverified";
+        } else if (!currentDataReady) {
+          rosterStatus += " · Current-week projections unavailable";
+        } else if (!defaultView) {
+          rosterStatus += " · Non-default week selection";
+        }
+
+        summaryState = defaultView &&
+          hasVerifiedNFLSchedule(currentNFLWeek, currentSchedule)
           ? "ready"
           : "attention";
       }

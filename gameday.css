@@ -13,3 +13,23 @@ main{max-width:1000px;padding:22px 12px}.screen{border:0;padding:0}.screen h1{fo
 .kickoff{font-size:15px;font-weight:700}
 @media(min-width:701px){.logo{width:min(96px,100%);height:96px}.kickoff{font-size:16px}}
 @media(max-width:350px){.logo{height:72px}.kickoff{font-size:14px}}
+/* GD2.2 unified exposure */
+.exposure-player{border-top:1px solid var(--border)}
+.exposure-player>summary{display:flex;align-items:center;gap:8px;padding:10px 0;list-style:none;cursor:pointer;min-height:44px}
+.exposure-player>summary::-webkit-details-marker{display:none}
+.exposure-identity{flex:1;min-width:0;overflow-wrap:anywhere}
+.exposure-dots{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle;margin-left:5px;max-width:100%}
+.exposure-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.exposure-dot.own{background:#5dd6a0}.exposure-dot.bench{background:#355b4d}.exposure-dot.against{background:#f08080}
+.exposure-score{font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.exposure-detail{padding:4px 8px 10px;background:#151a22;border-radius:8px}
+.exposure-league{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;font-size:12px}
+.exposure-league .league{overflow-wrap:anywhere;color:var(--muted)}
+.exposure-label{font-size:10px;color:var(--muted);font-weight:700;margin-top:8px}
+.exposure-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--muted);padding:5px 0}
+.exposure-legend span:nth-child(1){color:#5dd6a0}.exposure-legend span:nth-child(2){color:#91ad9f}.exposure-legend span:nth-child(3){color:#f08080}.exposure-legend span:last-child{margin-left:auto}
+
+.gd-injury{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:0 0 9px;margin-bottom:9px;border-bottom:1px solid #303642}.gd-injury-body{color:#f0ad65;font-size:12px;font-weight:650;overflow-wrap:anywhere;min-width:0}.gd-injury-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0}.gd-designation{border:1px solid #f0ad65;color:#f0ad65;border-radius:4px;padding:2px 5px;font-size:10px;font-weight:700;text-transform:uppercase}.gd-practice-days{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.gd-practice-day{display:flex;flex-direction:column;align-items:center;gap:2px}.gd-injury small{font-size:9px;color:#a0a7b5}.gd-practice-day b{display:grid;place-items:center;width:38px;height:24px;border-radius:5px;font-size:10px;color:white}.gd-practice-DNP{background:#991b1b}.gd-practice-LP{background:#854d0e}.gd-practice-FP{background:#166534}.gd-practice-unknown{background:#4b5563}@media(max-width:360px){.gd-practice-day b{width:34px;height:22px}}
+
+/* GD2.4 compact injury and coverage */
+.gd-injury{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-bottom:7px;margin-bottom:7px}.gd-injury-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.gd-injury-body{font-size:11px}.gd-designation{font-size:9px;padding:1px 4px}.gd-injury-right{flex-direction:row;align-items:flex-end;flex-wrap:wrap;gap:5px}.gd-practice-days{justify-content:flex-start}.gd-practice-day b{width:33px;height:21px;font-size:9px}.gd-injury small{font-size:8px}#coverage{border-top:1px solid var(--border);margin-top:8px;padding-top:8px;font-size:12px;color:var(--muted)}#coverage summary{cursor:pointer;padding:5px 0;color:var(--accent)}#coverageIssues{padding-left:18px;overflow-wrap:anywhere}#coverageIssues li{margin:4px 0}

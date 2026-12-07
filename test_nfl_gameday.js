@@ -1,5 +1,5 @@
 const test=require('node:test');const assert=require('node:assert/strict');const {windowFor}=require('./nfl_gameday_games');const {getChannel,names}=require('./nfl_gameday_channels');const {load,points}=require('./nfl_gameday_starters');
-test('Sunday windows and exclusions',()=>{assert.equal(windowFor('2026-12-06T18:00:00Z'),'Early');assert.equal(windowFor('2026-12-06T22:00:00Z'),'Late');assert.equal(windowFor('2026-12-06T22:01:00Z'),null);assert.equal(windowFor('2026-12-05T18:00:00Z'),null);});
+test('All weekly windows and boundaries',()=>{for(const [date,w] of [['2026-12-04T01:00:00Z','Thursday'],['2026-12-06T15:00:00Z','International'],['2026-12-06T18:00:00Z','Early'],['2026-12-06T21:00:00Z','Late'],['2026-12-06T22:00:00Z','Late'],['2026-12-06T22:01:00Z','Other'],['2026-12-07T01:00:00Z','SundayNight'],['2026-12-08T01:00:00Z','Monday'],['2026-12-05T18:00:00Z','Other'],['2026-09-13T17:00:00Z','Early']])assert.equal(windowFor(date),w);});
 test('all channel mappings',()=>{assert.equal(Object.keys(names).length,32);for(const t of Object.keys(names))for(const n of ['ABC','CBS','NBC','FOX'])assert.ok(Number.isFinite(getChannel(t,n)));assert.equal(getChannel('JAC','CBS'),546);});
 test('missing and zero scores',()=>{assert.equal(points({players_points:{a:0}},'a'),0);assert.equal(points({},'a'),null);});
 test('GameDay stadium weather classification',()=>{
@@ -55,3 +55,38 @@ test('GameDay stadium weather classification',()=>{
   assert.equal(conditions(unavailable),'Weather unavailable');
 });
 test('failed league retains prior entries',async()=>{const league={league_id:'l',name:'League'};const match={roster_id:1,starters:['p'],players:['p'],players_points:{p:4}};const get=async path=>{if(path==='/v1/user/u')return {user_id:'u'};if(path.includes('/leagues/'))return [league];if(path.endsWith('/rosters'))return [{owner_id:'u',roster_id:1,players:['p']}];throw Error('failed');};const r=await load(get,'u',2026,13,async()=>({p:{team:'MIN',full_name:'Player'}}),{entries:[{league,match}],opponentEntries:[]});assert.equal(r.failed,1);assert.equal(r.loaded,0);assert.deepEqual(r.stale,['l']);assert.equal(r.players[0].leagues[0].points,4);});
+test('unified exposure ranks starts, excludes reserve and taxi, preserves PPR and league scores',async()=>{
+ const {exposure}=require('./nfl_gameday_starters');const league={league_id:'l',name:'Actual league'};
+ const mine={roster_id:1,owner_id:'u',players:['a','b','c','d'],reserve:['c'],taxi:['d']};
+ const get=async path=>path==='/v1/user/u'?{user_id:'u'}:path.includes('/leagues/')?[league]:path.endsWith('/rosters')?[mine,{roster_id:2,owner_id:'v'}]:path.endsWith('/users')?[{user_id:'v',display_name:'Not username'}]:[{roster_id:1,matchup_id:1,players:mine.players,starters:['a'],players_points:{a:9}},{roster_id:2,matchup_id:1,starters:['a'],players_points:{a:7}}];
+ const r=await load(get,'u',2026,13,async()=>Object.fromEntries(mine.players.map(id=>[id,{team:'MIN',full_name:id}])));const x=exposure(r,{a:{stats:{pts_ppr:0}}});
+ assert.deepEqual(x.players.map(p=>p.id),['a','b']);assert.equal(x.players[0].mine.length,1);assert.equal(x.players[0].opponents.length,1);assert.equal(x.players[0].ppr,0);assert.equal(x.players[0].mine[0].points,9);assert.equal(x.players[0].opponents[0].opponent,'Username unavailable');assert.equal(x.players[1].bench.length,1);assert.equal(x.players[1].ppr,null);
+});
+
+test('opponent username resolves by owner ID and is deduplicated across leagues',async()=>{
+ let calls=0;const get=async path=>{
+ if(path==='/v1/user/u')return {user_id:'u'};
+ if(path==='/v1/user/v'){calls++;return {user_id:'v',username:'actualuser'};}
+ if(path.includes('/leagues/'))return [{league_id:'l',name:'League A'},{league_id:'m',name:'League B'}];
+ if(path.endsWith('/rosters'))return [{roster_id:1,owner_id:'u',players:['a']},{roster_id:2,owner_id:'v'}];
+ if(path.endsWith('/users'))return [{user_id:'v',display_name:'Not username'}];
+ return [{roster_id:1,matchup_id:1,players:['a'],starters:['a']},{roster_id:2,matchup_id:1,starters:['a'],players_points:{a:7}}];};
+ const r=await load(get,'u',2026,13,async()=>({a:{team:'MIN',full_name:'A'}}));
+ assert.equal(calls,1);assert.equal(r.opponents[0].leagues.length,2);assert.ok(r.opponents[0].leagues.every(l=>l.opponent==='@actualuser'));assert.deepEqual(r.issues,[]);
+});
+
+test('channel visibility requires resolved approved username and mapped network',()=>{
+ const {visibleChannels}=require('./nfl_gameday_channels');
+ for(const u of ['nytman',' CODEINEDREAMER ']){
+  for(const n of ['ABC','CBS','NBC','FOX'])assert.equal(visibleChannels(u,n,'JAX','CHI').length,2);
+  for(const n of ['AMZN','ESPN','NFLN','',null,'FOX/ESPN'])assert.deepEqual(visibleChannels(u,n,'JAX','CHI'),[]);
+ }
+ for(const u of [null,'','other','nytman2'])assert.deepEqual(visibleChannels(u,'FOX','JAX','CHI'),[]);
+ assert.deepEqual(visibleChannels('nytman','FOX','JAX','CHI'),[{team:'JAX',number:1021},{team:'CHI',number:1019}]);
+});
+
+test("NBC simulcast uses NBC channels only for approved users", () => {
+ const {visibleChannels}=require("./nfl_gameday_channels");
+ assert.deepEqual(visibleChannels("nytman","NBC/Peacock","HOU","PIT"),[{team:"HOU",number:1251},{team:"PIT",number:1376}]);
+ assert.deepEqual(visibleChannels("other","NBC/Peacock","HOU","PIT"),[]);
+});

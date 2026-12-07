@@ -4,10 +4,15 @@ const names={ARI:'Cardinals',ATL:'Falcons',BAL:'Ravens',BUF:'Bills',CAR:'Panther
 const validator = typeof module === 'object' && module.exports ? require('./nfl_sleeper_schedule_validation.js') : globalThis.NFL_SleeperScheduleValidation;
 function getChannel(team, network) {
   const code = validator.normalizeTeam(team);
-  const index = ['ABC','CBS','NBC','FOX'].indexOf(String(network).trim().toUpperCase());
+  const name = String(network).trim().toUpperCase();
+  const index = ['ABC','CBS','NBC','FOX'].indexOf(name === 'NBC/PEACOCK' ? 'NBC' : name);
   return code && index >= 0 ? channels[code][index] : null;
 }
-const api = {getChannel, names: Object.freeze(names)};
+function visibleChannels(username, network, away, home) {
+  if (!['nytman','codeinedreamer'].includes(String(username ?? '').trim().toLowerCase())) return [];
+  return [away, home].map(team => ({team, number:getChannel(team,network)})).filter(x => Number.isInteger(x.number) && x.number > 0);
+}
+const api = {getChannel, visibleChannels, names: Object.freeze(names)};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else globalThis.NFL_GameDayChannels = api;
 })();
