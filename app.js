@@ -660,12 +660,12 @@ function drawPprChart(host, actual, projected) {
     return;
   }
 
-  const W = 360;
-  const H = 210;
-  const L = 27;
-  const R = 9;
-  const T = 24;
-  const B = 38;
+  const W = Math.max(240, Math.min(640, host.clientWidth || 360));
+  const H = 180;
+  const L = 24;
+  const R = 5;
+  const T = 18;
+  const B = 30;
 
   const allPoints = [
     ...actualGames,
@@ -816,8 +816,8 @@ function drawPprChart(host, actual, projected) {
   // Outside-end labels are drawn last so the average line cannot cover them.
   for (const { item, isProjected, center, score, overlap } of scoreLabels) {
     const label = item.points.toFixed(1);
-    const fontSize = overlap ? 6 : 8;
-    const labelWidth = slot * (overlap ? 0.35 : 0.94);
+    const fontSize = overlap ? 7 : 9;
+    const labelWidth = slot * (overlap ? 0.35 : 0.90);
     const attrs = {
       x: center,
       y: item.points < 0 ? score + 10 : score - 4,
@@ -854,6 +854,21 @@ function drawPprChart(host, actual, projected) {
   }
 
   host.appendChild(svg);
+
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => {
+      if (!svg.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const nextWidth = Math.max(240, Math.min(640, host.clientWidth || 360));
+      if (nextWidth !== W) {
+        observer.disconnect();
+        drawPprChart(host, actual, projected);
+      }
+    });
+    observer.observe(svg);
+  }
 
   // Legend
   const legend = append(
