@@ -62,3 +62,15 @@ test('unified exposure ranks starts, excludes reserve and taxi, preserves PPR an
  const r=await load(get,'u',2026,13,async()=>Object.fromEntries(mine.players.map(id=>[id,{team:'MIN',full_name:id}])));const x=exposure(r,{a:{stats:{pts_ppr:0}}});
  assert.deepEqual(x.players.map(p=>p.id),['a','b']);assert.equal(x.players[0].mine.length,1);assert.equal(x.players[0].opponents.length,1);assert.equal(x.players[0].ppr,0);assert.equal(x.players[0].mine[0].points,9);assert.equal(x.players[0].opponents[0].opponent,'Username unavailable');assert.equal(x.players[1].bench.length,1);assert.equal(x.players[1].ppr,null);
 });
+
+test('opponent username resolves by owner ID and is deduplicated across leagues',async()=>{
+ let calls=0;const get=async path=>{
+ if(path==='/v1/user/u')return {user_id:'u'};
+ if(path==='/v1/user/v'){calls++;return {user_id:'v',username:'actualuser'};}
+ if(path.includes('/leagues/'))return [{league_id:'l',name:'League A'},{league_id:'m',name:'League B'}];
+ if(path.endsWith('/rosters'))return [{roster_id:1,owner_id:'u',players:['a']},{roster_id:2,owner_id:'v'}];
+ if(path.endsWith('/users'))return [{user_id:'v',display_name:'Not username'}];
+ return [{roster_id:1,matchup_id:1,players:['a'],starters:['a']},{roster_id:2,matchup_id:1,starters:['a'],players_points:{a:7}}];};
+ const r=await load(get,'u',2026,13,async()=>({a:{team:'MIN',full_name:'A'}}));
+ assert.equal(calls,1);assert.equal(r.opponents[0].leagues.length,2);assert.ok(r.opponents[0].leagues.every(l=>l.opponent==='@actualuser'));assert.deepEqual(r.issues,[]);
+});
