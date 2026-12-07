@@ -1,5 +1,5 @@
 const test=require('node:test');const assert=require('node:assert/strict');const {windowFor}=require('./nfl_gameday_games');const {getChannel,names}=require('./nfl_gameday_channels');const {load,points}=require('./nfl_gameday_starters');
-test('Sunday windows and exclusions',()=>{assert.equal(windowFor('2026-12-06T18:00:00Z'),'Early');assert.equal(windowFor('2026-12-06T22:00:00Z'),'Late');assert.equal(windowFor('2026-12-06T22:01:00Z'),null);assert.equal(windowFor('2026-12-05T18:00:00Z'),null);});
+test('All weekly windows and boundaries',()=>{for(const [date,w] of [['2026-12-04T01:00:00Z','Thursday'],['2026-12-06T15:00:00Z','International'],['2026-12-06T18:00:00Z','Early'],['2026-12-06T21:00:00Z','Late'],['2026-12-06T22:00:00Z','Late'],['2026-12-06T22:01:00Z','Other'],['2026-12-07T01:00:00Z','SundayNight'],['2026-12-08T01:00:00Z','Monday'],['2026-12-05T18:00:00Z','Other'],['2026-09-13T17:00:00Z','Early']])assert.equal(windowFor(date),w);});
 test('all channel mappings',()=>{assert.equal(Object.keys(names).length,32);for(const t of Object.keys(names))for(const n of ['ABC','CBS','NBC','FOX'])assert.ok(Number.isFinite(getChannel(t,n)));assert.equal(getChannel('JAC','CBS'),546);});
 test('missing and zero scores',()=>{assert.equal(points({players_points:{a:0}},'a'),0);assert.equal(points({},'a'),null);});
 test('GameDay stadium weather classification',()=>{
