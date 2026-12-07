@@ -110,7 +110,7 @@ function normalizeGameState(game) {
     metadata.has_started === true &&
     metadata.is_in_progress === true &&
     metadata.is_over === false &&
-    ["inprogress", "in_progress", "live"]
+    ["inprogress", "in_progress", "live", "halftime"]
       .includes(metadata.status)
   ) {
     return "LIVE";

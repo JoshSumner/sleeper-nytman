@@ -84,3 +84,9 @@ test('channel visibility requires resolved approved username and mapped network'
  for(const u of [null,'','other','nytman2'])assert.deepEqual(visibleChannels(u,'FOX','JAX','CHI'),[]);
  assert.deepEqual(visibleChannels('nytman','FOX','JAX','CHI'),[{team:'JAX',number:1021},{team:'CHI',number:1019}]);
 });
+
+test("NBC simulcast uses NBC channels only for approved users", () => {
+ const {visibleChannels}=require("./nfl_gameday_channels");
+ assert.deepEqual(visibleChannels("nytman","NBC/Peacock","HOU","PIT"),[{team:"HOU",number:1251},{team:"PIT",number:1376}]);
+ assert.deepEqual(visibleChannels("other","NBC/Peacock","HOU","PIT"),[]);
+});

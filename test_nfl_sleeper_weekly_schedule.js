@@ -981,3 +981,29 @@ test("production authorization binds candidate and baseline to approved context"
   const previousBytes = Buffer.from(JSON.stringify(previous));
   assert.equal(authorizePublication({...input,baselineBytes:previousBytes,currentBytes:previousBytes}).decision,"SKIP");
 });
+
+// Captured Week 13 halftime state, applied to reconciled schedule fixture.
+const halftimeMetadata = {
+  "status": "halftime",
+  "quarter": "HALF",
+  "quarter_num": 2,
+  "time_remaining": "00:00",
+  "has_started": true,
+  "is_in_progress": true,
+  "is_over": false,
+  "canceled": false,
+  "closed": false
+};
+test("accepts captured halftime state as LIVE", () => {
+  const f = fixtures();
+  setStatus(f, "in_game", halftimeMetadata);
+  const result = assertValid(f);
+  assert.ok(result.schedule.games.some(game => game.game_state === "LIVE"));
+});
+for (const flags of [{canceled:true},{has_started:false},{is_in_progress:false},{is_over:true}]) {
+  test("rejects contradictory halftime flags " + JSON.stringify(flags), () => {
+    const f = fixtures();
+    setStatus(f, "in_game", {...halftimeMetadata,...flags});
+    assertInvalid(f, "UNVERIFIED_WEEKLY_GAME_STATE");
+  });
+}
