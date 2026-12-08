@@ -221,6 +221,7 @@ let currentDataReady = false;
 let currentDataError = "";
 
 let mondayMiraclesData = [];
+let mondayLatestSchedule = null;
 let mondayMiraclesLoading = false;
 let mondayMiraclesLoadedWeek = null;
 let mondayMiraclesLoadedAccount = null;
@@ -228,6 +229,7 @@ let mondayMiraclesRequest = 0;
 
 let mondayMiraclesLastRefreshed = null;
 let mondayMiraclesError = "";
+let mondayMiraclesPartial = false;
 
 
 function normalizeTeam(team) {
@@ -1038,8 +1040,10 @@ function parseSchedule(season,weekly,week) {
     const a = game.away_team;
     const date = game.kickoff;
     const state = states[game.game_state];
-    games.set(h,{home:true,opponent:a,date,state});
-    games.set(a,{home:false,opponent:h,date,state});
+    const progress = result.enrichment?.games?.find(entry => String(entry.sleeper_game_id) === String(game.sleeper_game_id))?.game_progress ?? null;
+    const common = {date,state,progress,id:game.sleeper_game_id};
+    games.set(h,{...common,home:true,opponent:a});
+    games.set(a,{...common,home:false,opponent:h});
   }
   games.week = week;
   games.byeTeams = Object.freeze([...result.schedule.teams_without_games]);
@@ -3527,6 +3531,8 @@ function buildSuggestions(item) {
 
 function resetDashboard() {
   ++mondayMiraclesRequest;
+  mondayLatestSchedule = null;
+  mondayMiraclesPartial = false;
   mondayMiraclesLoading = false;
   mondayMiraclesData = [];
   mondayMiraclesLoadedWeek = null;
@@ -3779,10 +3785,28 @@ trackEvent("load_leagues", {
 
 
 function isMondayMiraclesAvailable(now = new Date()) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone:"America/Chicago",
-    weekday:"long"
-  }).format(now) === "Monday";
+  return globalThis.MondayMatchupView.available(now,mondayLatestSchedule?.week === currentNFLWeek ? mondayLatestSchedule : currentSchedule);
+}
+
+function mondayScheduleReady() {
+  return Boolean(playerDatabase && hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule));
+}
+
+// Ordering only: never persist scores, roster contents, or private team names.
+const mondayWatchKey = "scc-monday-watch-v1";
+let mondayWatchMemory = null;
+function mondayWatchState() {
+  const scope = JSON.stringify([String(loadedUsername).toLowerCase(),SEASON,currentNFLWeek]);
+  if (mondayWatchMemory?.scope === scope) return mondayWatchMemory;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(mondayWatchKey)); } catch (_) {}
+  mondayWatchMemory = saved?.scope === scope && Array.isArray(saved.entries) && Array.isArray(saved.players)
+    ? saved : {scope,entries:[],players:[]};
+  return mondayWatchMemory;
+}
+function saveMondayWatch(state) {
+  mondayWatchMemory = state;
+  try { localStorage.setItem(mondayWatchKey,JSON.stringify(state)); } catch (_) {}
 }
 
 function syncMondayMiraclesAvailability() {
@@ -3845,13 +3869,7 @@ async function loadMondayNightMiracles(force = false) {
   
   if (
     !loadedUsername ||
-    !playerDatabase ||
-    !currentDataReady ||
-    !Number.isInteger(currentNFLWeek) ||
-    !hasVerifiedNFLSchedule(
-      currentNFLWeek,
-      currentSchedule
-    )
+    !mondayScheduleReady()
   ) {
     return;
   }
@@ -3872,7 +3890,7 @@ async function loadMondayNightMiracles(force = false) {
   
   const account = loadedUsername;
   const week = currentNFLWeek;
-  const schedule = currentSchedule;
+  let schedule = currentSchedule;
   const currentRequest = currentVersion;
   const accountRequest = accountVersion;
 
@@ -3907,12 +3925,19 @@ if (
   const request = ++mondayMiraclesRequest;
   mondayMiraclesLoading = true;
   mondayMiraclesError = "";
+  mondayMiraclesPartial = false;
   renderMondayNightMiracles();
 
   try {
     
     const items = eligibleItems;
-
+    // Refresh the validated NFL schedule as well as Sleeper matchup totals on demand.
+    // Do not mutate the global current-week snapshot from this feature-specific request.
+    if (force) {
+      schedule = await fetchSchedule(week);
+      if (!hasMondayNFLGames(schedule)) throw new Error("Monday schedule no longer available. Previous results preserved.");
+      if (request !== mondayMiraclesRequest || currentRequest !== currentVersion || accountRequest !== accountVersion) return;
+    }
 
     const results = await Promise.allSettled(
       items.map(async item => {
@@ -3927,8 +3952,8 @@ const base =
 
 const [matchupResponse, usersResponse] =
   await Promise.allSettled([
-    fetch(`${base}/matchups/${week}`),
-    fetch(`${base}/users`)
+    fetch(`${base}/matchups/${week}`,{cache:"no-store"}),
+    fetch(`${base}/users`,{cache:"no-store"})
   ]);
 
 if (matchupResponse.status !== "fulfilled") {
@@ -3982,6 +4007,9 @@ if (
 }
 
 
+if (freshMine.matchup_id != null && !M.findOpponent(freshMine, records)) {
+  throw new Error("Opponent matchup unavailable or ambiguous.");
+}
 const matchup = M.buildMatchup({
   league,
   mine: freshMine,
@@ -4005,6 +4033,15 @@ const matchup = M.buildMatchup({
 });
 
 if (!matchup) return null;
+function standing(rosterId) {
+  const rosters = item.rosters || [];
+  const roster = rosters.find(r=>String(r.roster_id)===String(rosterId));
+  if (!roster || rosters.length < 2 || rosters.length !== Number(league.total_rosters || league.settings?.num_teams || rosters.length) || rosters.some(r => {
+    const x=r.settings;
+    return !x || [x.wins,x.losses].some(v=>globalThis.MondayMatchupView.number(v)===null) || scoreSetting(x,"fpts")===null;
+  })) return null;
+  return leagueRanks({...item,myRoster:roster}).standing;
+}
 
 function teamName(rosterId) {
   const roster = item.rosters?.find(r =>
@@ -4027,7 +4064,10 @@ function teamName(rosterId) {
 return {
   ...matchup,
   myTeamName: teamName(matchup.myRosterId),
-  opponentTeamName: teamName(matchup.opponentRosterId)
+  opponentTeamName: teamName(matchup.opponentRosterId),
+  myRank: standing(matchup.myRosterId),
+  opponentRank: standing(matchup.opponentRosterId),
+  leagueSize: item.rosters?.length ?? null
 };
 
       })
@@ -4040,37 +4080,37 @@ return {
       accountRequest !== accountVersion ||
       currentRequest !== currentVersion ||
       week !== currentNFLWeek ||
-      !currentDataReady ||
-      !isMondayMiraclesAvailable()
+      !mondayScheduleReady() ||
+      !globalThis.MondayMatchupView.available(new Date(),schedule)
     ) {
       return;
     }
 
 
     
-    // Do not overwrite existing data on failed requests.
-    const failures = results.filter(
-      result => result.status === "rejected"
-    );
-
-    if (failures.length) {
-      throw new Error(
-        `${failures.length} matchup requests failed. ` +
-        "Previous results preserved."
-      );
-    }
-
-    mondayMiraclesData = results
-      .filter(result =>
-        result.status === "fulfilled" &&
-        result.value
-      )
-      .map(result => result.value);
-
-
-    
+    // Retain the last good data for failed leagues while accepting successful ones.
+    const failures = results.filter(result=>result.status === "rejected");
+    if (failures.length === results.length) throw new Error(`${failures.length} matchup requests failed.`);
+    const prior = mondayMiraclesLoadedWeek === week && mondayMiraclesLoadedAccount === account
+      ? new Map(mondayMiraclesData.map(m=>[String(m.leagueId),m])) : new Map();
+    const next = [];
+    results.forEach((result,index)=>{
+      const id = String(items[index].league.league_id);
+      if (result.status === "fulfilled") {
+        if (result.value) next.push(result.value);
+        else if (prior.has(id)) next.push({...prior.get(id),stale:true});
+      } else if (prior.has(id)) {
+        next.push({...prior.get(id),stale:true});
+      }
+    });
+    mondayMiraclesData = next;
     mondayMiraclesLoadedWeek = week;
     mondayMiraclesLoadedAccount = account;
+    mondayMiraclesPartial = failures.length > 0;
+    mondayMiraclesError = failures.length ? `${failures.length} league requests failed. Previous results preserved where available; scores may be stale.` : "";
+    // Cache only the validated schedule enrichment for Monday's availability window.
+    mondayLatestSchedule = schedule;
+    if (failures.length) return true;
 
     // Record successful Monday matchup refresh
     mondayMiraclesLastRefreshed = new Date();
@@ -4135,6 +4175,7 @@ function renderMondayMiraclesPlayers(matchups) {
   const previousSection = container.querySelector(".monday-players-section");
   const sectionOpen = previousSection ? previousSection.open : true;
   const open = new Set([...container.querySelectorAll(".exposure-player[open]")].map(d => d.dataset.id));
+  const focused = container.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.id || "heading" : null;
   container.replaceChildren();
   const players = M.playersToWatch(matchups).map(p => {
     const rows = side => p.appearances.filter(a => a.side === side).map(a => {
@@ -4151,6 +4192,9 @@ function renderMondayMiraclesPlayers(matchups) {
     append(container, "div", "No Monday-night starters identified.", "status");
     return;
   }
+  const state = mondayWatchState();
+  const order = [...new Set([...state.players,...players.map(p=>p.id)])];
+  saveMondayWatch({...state,players:order});
   const section = append(container, "details", "", "monday-players-section");
   section.open = sectionOpen;
   const heading = append(section, "summary", "", "monday-players-heading");
@@ -4170,13 +4214,17 @@ function renderMondayMiraclesPlayers(matchups) {
       expanded.clear();
       host.querySelectorAll("details[open]").forEach(d => expanded.add(d.dataset.id));
     }
-    host.innerHTML = E.render(players, {prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,
+    const focusedId = host.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.id : null;
+    host.innerHTML = E.render(players, {order,prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,stale:matchups.filter(m=>m.stale).map(m=>String(m.leagueId)),
       designation:p=>E.designationText(playerInfo(p.id).injury),
       practice:p=>snapshot && globalThis.NFLStagingPracticeAdapter.buildStagingPracticeCard({player_id:p.id,name:p.name,team:p.team},snapshot,period,new Date())
     }).body;
+    if (focusedId) [...host.querySelectorAll("details")].find(d=>d.dataset.id===focusedId)?.querySelector("summary")?.focus({preventScroll:true});
   }
   const active = () => host.isConnected && account === accountVersion && week === currentNFLWeek && generation === practiceSnapshotGeneration;
   paint();
+  if (focused === "heading") heading.focus({preventScroll:true});
+  else if (focused) [...host.querySelectorAll("details")].find(d=>d.dataset.id===focused)?.querySelector("summary")?.focus({preventScroll:true});
   getWeeklyPpr(week).then(data => {
     if (!active()) return;
     players.forEach(p => { p.ppr = extractWeeklyPpr(data,p.id); });
@@ -4231,323 +4279,122 @@ function renderMondayMiraclesMatchups(matchups) {
   const list = $("mondayMiraclesMatchups");
   const longList = $("mondayMiraclesLongShotsList");
   const longSummary = $("mondayMiraclesLongShotsSummary");
+  const V = globalThis.MondayMatchupView;
+  const E = globalThis.NFL_PlayerExposure;
+  if (!list || !longList || !longSummary || !V || !E) return;
+  const state = mondayWatchState();
+  const models = (matchups || []).map(m=>V.evaluate(m,projectedPoints));
+  const result = V.watchlist(models,state.entries);
+  saveMondayWatch({...state,entries:result.entries});
 
-  if (!list || !longList || !longSummary) return;
-
-  list.replaceChildren();
-  longList.replaceChildren();
-
-  const valid = (matchups || []).filter(m =>
-    Number.isFinite(m.myPoints) &&
-    Number.isFinite(m.opponentPoints)
-  );
-
-  // Conservative first version:
-  // use generic PPR projections for scheduled games only.
-  function remainingProjection(players) {
-    let total = 0;
-
-    for (const player of players || []) {
-      if (player.gameState !== "Scheduled") {
-        return null;
-      }
-
-      const projection = projectedPoints(player.id);
-
-      if (
-        projection === null ||
-        !Number.isFinite(projection)
-      ) {
-        return null;
-      }
-
-      total += projection;
+  const score = v=>V.number(v)===null?"—":V.number(v).toFixed(2);
+  const tone = v=>v===null?"":v>0?"mnm-ahead":v<0?"mnm-behind":"";
+  const set = (el,value)=>{const text=String(value??"");if(el.textContent!==text)el.textContent=text;};
+  function kickoffText(p) {
+    if (!Number.isFinite(p.kickoff)) return "Kickoff unavailable";
+    return new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"}).format(new Date(p.kickoff))+" CT";
+  }
+  function gameTitle(p) {
+    if (!p.opponent || p.home == null) return p.team || "NFL game";
+    return p.home ? `${p.opponent} @ ${p.team}` : `${p.team} @ ${p.opponent}`;
+  }
+  function gameStatus(p) {
+    if(p.gameState==="Scheduled") return kickoffText(p);
+    if(p.gameState==="Final") return "Final";
+    if(p.gameState!=="Live") return "Game state unavailable";
+    const progress=p.progress||{};
+    const quarter=String(progress.quarter||"");
+    if(["HALF","HALFTIME"].includes(quarter.toUpperCase())) return "Halftime";
+    const q=quarter|| (Number.isInteger(progress.quarter_number)?`Q${progress.quarter_number}`:"");
+    return [q||"Live",progress.time_remaining||"Clock unavailable"].join(" · ");
+  }
+  function rankText(rank,size){
+    if(!Number.isInteger(rank)||rank<1) return "Standing unavailable";
+    const last=rank%100, suffix=last>=11&&last<=13?"th":({1:"st",2:"nd",3:"rd"}[rank%10]||"th");
+    return `${rank}${suffix} place${Number.isInteger(size)?` of ${size}`:""}`;
+  }
+  function tonight(el,part){
+    set(el,`Tonight: ${V.signed(part.value)}${part.partial&&part.value!==null?" · Partial":part.partial?"":""}`);
+  }
+  function cardFor(parent,id){
+    let card=[...parent.querySelectorAll(":scope > .monday-matchup-card")].find(c=>c.dataset.matchupKey===id);
+    if(card) return card;
+    card=append(parent,"article","","monday-matchup-card mnm-card");card.dataset.matchupKey=id;
+    const heading=append(card,"header","","mnm-card-header");
+    const titles=append(heading,"div","","mnm-card-titles");
+    append(titles,"div","MONDAY NIGHT MIRACLES","mnm-brand");
+    append(titles,"h4","","mnm-league-name");
+    const logo=append(heading,"img","","mnm-logo");logo.src="scc-mnm-logo.webp";logo.alt="Sleeper Command Center";logo.width=32;logo.height=32;
+    const teams=append(card,"div","","mnm-teams");
+    function team(side){
+      const el=append(teams,"div","",`mnm-team mnm-team-${side}`);
+      append(el,"div","","mnm-team-name");append(el,"div","","mnm-record");
+      append(el,"div","","mnm-total");append(el,"div","","mnm-tonight");
     }
-
-    return total;
-  }
-
-  const evaluated = valid.map(m => {
-    const myRemaining =
-      remainingProjection(m.myMonday);
-
-    const opponentRemaining =
-      remainingProjection(m.opponentMonday);
-
-    const projectedMargin =
-      myRemaining !== null &&
-      opponentRemaining !== null
-        ? m.myPoints + myRemaining -
-          m.opponentPoints - opponentRemaining
-        : null;
-
-    const projectedWinner =
-      projectedMargin === null
-        ? "Unknown"
-        : projectedMargin > 0
-        ? "Mine"
-        : projectedMargin < 0
-        ? "Opponent"
-        : "Tie";
-
-    return {
-      ...m,
-      myRemaining,
-      opponentRemaining,
-      projectedMargin,
-      projectedWinner
-    };
-  });
-
-  // This is a projected-margin ranking,
-  // NOT a calculated win probability.
-  
-  // Show only matchups projected within 40 points.
-  // Keep unknown projections out of the ranked list.
-  
-  // Rank matchups with valid projected margins.
-  const ranked = evaluated
-    .filter(m =>
-      Number.isFinite(m.projectedMargin)
-    )
-    .sort((a, b) =>
-      Math.abs(a.projectedMargin) -
-        Math.abs(b.projectedMargin) ||
-      a.leagueName.localeCompare(b.leagueName)
-    );
-
-  const main = [];
-  const longShots = [];
-  const unavailable = [];
-
-  for (const m of ranked) {
-    const margin = m.projectedMargin;
-
-    if (Math.abs(margin) <= 20) {
-      main.push(m);
-    } else if (margin < -20 && margin >= -40) {
-      longShots.push(m);
+    team("mine");append(teams,"div","","mnm-games");team("opponent");
+    const margin=append(card,"div","","mnm-margin");
+    append(margin,"div","","mnm-margin-number");
+    const bar=append(margin,"div","","mnm-bar");bar.setAttribute("aria-hidden","true");append(bar,"div","","mnm-bar-fill");append(bar,"span","","mnm-zero");
+    append(margin,"div","","mnm-margin-label");
+    const starters=append(card,"div","","mnm-starters");
+    for(const [side,label] of [["mine","MY STARTERS"],["opponent","OPPONENT STARTERS"]]){
+      const col=append(starters,"div","",`mnm-starters-${side}`);append(col,"div",label,"mnm-starter-label");append(col,"div","","mnm-starter-list");
     }
+    const challenge=append(card,"div","","mnm-challenge");
+    append(challenge,"div","TONIGHT'S CHALLENGE","mnm-challenge-label");
+    append(challenge,"div","","mnm-challenge-text");append(challenge,"div","","mnm-projection");append(challenge,"div","","mnm-lifecycle");
+    const details=append(card,"details","","mnm-card-details");append(details,"summary","League-specific scoring details");append(details,"div","","mnm-detail-content");
+    append(card,"footer","Sleeper Command Center","mnm-footer");
+    return card;
   }
-
-  // Preserve matchups without valid live projections.
-  for (const m of evaluated) {
-    if (!Number.isFinite(m.projectedMargin)) {
-      unavailable.push(m);
+  function paint(card,m,section){
+    const q=sel=>card.querySelector(sel);
+    if(!m){card.hidden=false;card.classList.add("mnm-stale");set(q(".mnm-league-name"),"Tracked matchup · data unavailable");set(q(".mnm-challenge-text"),"Current matchup data is unavailable. Tracked position retained.");set(q(".mnm-lifecycle"),"Unavailable / stale");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-projection"])q(selector).hidden=true;return;}
+    for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details"])q(selector).hidden=false;
+    card.hidden=false;card.classList.toggle("mnm-stale",Boolean(m.stale));card.classList.toggle("mnm-decided",m.final||m.status.startsWith("Likely"));
+    set(q(".mnm-league-name"),m.leagueName||"Unknown league");
+    for(const [side,name,record,rank,points,part] of [["mine",m.myTeamName,m.myRecord,m.myRank,m.myPoints,m.myTonight],["opponent",m.opponentTeamName,m.opponentRecord,m.opponentRank,m.opponentPoints,m.opponentTonight]]){
+      const team=q(`.mnm-team-${side}`);set(team.querySelector(".mnm-team-name"),name||"Unknown team");
+      const recordEl=team.querySelector(".mnm-record");set(recordEl,`${record||"—"} · ${rankText(rank,m.leagueSize)}`);
+      recordEl.className=`mnm-record ${portfolioRankColor(rank)}`;
+      set(team.querySelector(".mnm-total"),score(points));const tonightEl=team.querySelector(".mnm-tonight");tonightEl.hidden=m.pregame;tonight(tonightEl,part);
     }
-  }
-
-  unavailable.sort((a, b) =>
-    Math.abs(a.myPoints - a.opponentPoints) -
-      Math.abs(b.myPoints - b.opponentPoints) ||
-    a.leagueName.localeCompare(b.leagueName)
-  );
-
-
-
-
-  append(list, "h3", "Matchups to Watch");
-
-  if (!main.length && !unavailable.length) {
-    append(
-      list,
-      "div",
-      longShots.length
-        ? "Other qualifying matchups are under Long Shots."
-        : "No matchups projected within 40 points.",
-      "status"
-    );
-  }
-
-  function renderCard(parent, m) {
-    const card = append(
-      parent, "div", "", "monday-matchup-card"
-    );
-
-    const heading = append(
-      card, "div", "", "monday-matchup-heading"
-    );
-
-    append(heading, "strong", m.leagueName);
-
-    const status =
-      m.projectedMargin === null
-        ? "Projection unavailable"
-        : m.projectedMargin >= 0
-        ? "Projected ahead"
-        : "Projected behind";
-
-    
-    const statusLabel = append(
-      heading, "span",
-      status,
-      "monday-matchup-status"
-    );
-
-    if (Number.isFinite(m.projectedMargin)) {
-      const margin = m.projectedMargin;
-      const distance = Math.abs(margin);
-
-      const strength =
-        distance >= 15 ? "strong" :
-        distance >= 8 ? "medium" :
-        "light";
-
-      const direction =
-        margin > 0 ? "ahead" :
-        margin < 0 ? "behind" :
-        "even";
-
-      statusLabel.classList.add(
-        `monday-margin-${direction}-${strength}`
-      );
+    const games=q(".mnm-games");games.replaceChildren();
+    const all=[...m.myMonday,...m.opponentMonday];const unique=new Map();
+    for(const p of all){const id=p.gameId??`${gameTitle(p)}:${p.kickoff}`;if(!unique.has(id))unique.set(id,p);}
+    for(const p of unique.values()){const game=append(games,"div","","mnm-game");append(game,"div",gameTitle(p));append(game,"div",gameStatus(p));}
+    if(!unique.size)append(games,"div","NFL game unavailable");
+    const margin=q(".mnm-margin-number");set(margin,V.signed(m.margin));margin.className=`mnm-margin-number ${tone(m.margin)}`;
+    const fill=q(".mnm-bar-fill");fill.className=`mnm-bar-fill ${tone(m.margin)}`;fill.style.width=`${m.bar}%`;fill.style.left=`${m.margin<0?50-m.bar:50}%`;
+    set(q(".mnm-margin-label"),m.margin===null?"Current margin unavailable":m.margin===0?"Currently tied":`Current ${m.margin>0?"lead":"deficit"} · ${Math.abs(m.margin).toFixed(2)} points`);
+    for(const [side,players] of [["mine",m.myMonday],["opponent",m.opponentMonday]]){
+      const col=q(`.mnm-starters-${side} .mnm-starter-list`);col.replaceChildren();
+      if(!players.length)append(col,"div","None","mnm-player-name");
+      for(const p of players){const row=append(col,"div","","mnm-player-name");append(row,"span",p.name);const badge=append(row,"span");badge.innerHTML=E.positionBadge(p.position);if(!m.pregame){append(row,"span",score(p.points),"mnm-player-score");}}
     }
-
-
-    const teams = append(
-      card, "div", "", "monday-matchup-teams"
-    );
-
-    function team(parent, name, record, points) {
-      const column = append(
-        parent, "div", "", "monday-matchup-team"
-      );
-
-      append(column, "strong", name || "Unknown team");
-
-      append(
-        column, "div",
-        record || "—",
-        "monday-matchup-record"
-      );
-
-      append(
-        column, "div",
-        Number(points).toFixed(2),
-        "monday-matchup-score"
-      );
+    set(q(".mnm-challenge-text"),m.challenge);
+    const projected=q(".mnm-projection");projected.hidden=!m.pregame;
+    set(projected,m.projectedMargin===null?"Projected final margin unavailable":`Projected final margin: ${V.signed(m.projectedMargin)} · PPR estimate`);projected.className=`mnm-projection ${tone(m.projectedMargin)}`;
+    set(q(".mnm-lifecycle"),`${m.stale?"Stale · ":""}${section==="long"&&m.status==="Upcoming"?"Long Shot · Upcoming":m.status}`);
+    const detail=q(".mnm-detail-content");detail.replaceChildren();
+    for(const [label,players] of [["My starters",m.myMonday],["Opponent starters",m.opponentMonday]]){
+      append(detail,"div",label,"mnm-detail-label");
+      if(!players.length)append(detail,"div","None");
+      for(const p of players){const line=append(detail,"div","","mnm-detail-line");append(line,"span",`${p.name} · ${gameTitle(p)} · ${gameStatus(p)}`);append(line,"strong",score(p.points));}
     }
-
-    team(
-      teams,
-      m.myTeamName,
-      m.myRecord,
-      m.myPoints
-    );
-
-    team(
-      teams,
-      m.opponentTeamName,
-      m.opponentRecord,
-      m.opponentPoints
-    );
-
-    const detail = append(
-      card, "div", "", "monday-matchup-detail"
-    );
-
-    
-    // Monday players aligned with their respective teams
-    const playerColumns = append(
-      detail, "div", "", "monday-matchup-players"
-    );
-
-    const myPlayers = append(
-      playerColumns,
-      "div",
-      "",
-      "monday-matchup-my-players"
-    );
-
-    const opponentPlayers = append(
-      playerColumns,
-      "div",
-      "",
-      "monday-matchup-opponent-players"
-    );
-
-    function addMondayPlayers(container, players) {
-      if (!players?.length) {
-        append(container, "div", "None");
-        return;
-      }
-
-      for (const player of players) {
-        append(
-          container,
-          "div",
-          player.name,
-          "monday-matchup-player-name"
-        );
-      }
-    }
-
-    addMondayPlayers(myPlayers, m.myMonday);
-    addMondayPlayers(opponentPlayers, m.opponentMonday);
-
-
-    const target = Number(m.pointsNeeded);
-
-    if (Number.isFinite(target)) {
-      append(
-        detail, "strong",
-        target > 0
-          ? `Need +${target.toFixed(2)} net points to lead`
-          : "Currently ahead"
-      );
-    }
-
-    append(
-      detail, "div",
-      m.projectedMargin === null
-        ? "Remaining projection unavailable"
-        : `Estimated final margin: ` +
-          `${m.projectedMargin >= 0 ? "+" : ""}` +
-          `${m.projectedMargin.toFixed(2)}`,
-      "monday-matchup-projection"
-    );
+    append(detail,"div","Sleeper league-specific points. Unknown values are not zero.","mnm-footer");
   }
-
-  
-  for (const m of main) {
-    renderCard(list, m);
-  }
-
-  if (unavailable.length) {
-    append(
-      list,
-      "h3",
-      "Live / Projection Unavailable"
-    );
-
-    append(
-      list,
-      "div",
-      "Projected final margins are unavailable. " +
-      "These matchups are sorted by current score difference.",
-      "status"
-    );
-
-    for (const m of unavailable) {
-      renderCard(list, m);
-    }
-  }
-
-  for (const m of longShots) {
-    renderCard(longList, m);
-  }
-
-
-  longSummary.textContent =
-    `${longShots.length} projected long shots`;
-
-  const longSection = $("mondayMiraclesLongShots");
-
-  if (longSection) {
-    longSection.hidden = longShots.length === 0;
-  }
+  let heading=list.querySelector(":scope > h3");if(!heading)heading=append(list,"h3","Matchups to Watch");
+  const expected=new Set(result.cards.map(e=>e.id));
+  for(const host of [list,longList])for(const el of host.querySelectorAll(":scope > .monday-matchup-card"))if(!expected.has(el.dataset.matchupKey))el.remove();
+  const counts={watch:0,long:0};
+  for(const {section,model,id} of result.cards){const host=section==="watch"?list:longList;const card=cardFor(host,id);paint(card,model,section);counts[section]++;}
+  set(heading,`Matchups to Watch · ${counts.watch}`);
+  let empty=list.querySelector(":scope > .mnm-empty");if(!empty)empty=append(list,"div","","status mnm-empty");empty.hidden=counts.watch>0;
+  set(empty,counts.long?"Other qualifying matchups are under Long Shots.":"No qualifying Monday matchups identified.");
+  set(longSummary,`${counts.long} long shots`);
+  const longSection=$("mondayMiraclesLongShots");if(longSection)longSection.hidden=!counts.long;
 }
-
 
 async function refreshMondayMiraclesManually() {
   if (!syncMondayMiraclesAvailability()) return;
@@ -4607,7 +4454,6 @@ function renderMondayNightMiracles() {
   }
 
   if (
-    currentDataReady &&
     hasVerifiedNFLSchedule(
       currentNFLWeek,
       currentSchedule
@@ -4638,23 +4484,22 @@ function renderMondayNightMiracles() {
   
 const loaded = mondayMiraclesLoadedWeek === currentNFLWeek &&
     mondayMiraclesLoadedAccount === loadedUsername;
-  const ready = Boolean(playerDatabase && currentDataReady && hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule));
+  const ready = mondayScheduleReady();
   const button = $("refreshMondayMiracles");
   if (button) button.disabled = mondayMiraclesLoading || !ready;
   summary.textContent = mondayMiraclesLoading ? "Loading Monday matchups..." : loaded
-    ? `${mondayMiraclesData.length} Monday matchups · ${eligible.length} eligible leagues`
+    ? `${mondayMiraclesData.length} Monday matchups · ${eligible.length} eligible leagues${mondayMiraclesPartial?" · Partial":""}`
     : `${eligible.length} eligible leagues · Monday matchup analysis pending`;
   status.textContent = mondayMiraclesLoading ? "Checking Monday-night starters and opponents..."
     : mondayMiraclesError || (!ready ? "Waiting for current NFL schedule and player data."
       : loaded ? "" : !eligible.length ? "No eligible leagues available for Monday analysis." : "Monday matchup analysis pending.");
   status.hidden = !status.textContent;
-  if (loaded && (mondayMiraclesLoading || mondayMiraclesError)) return;
+  if (loaded && mondayMiraclesLoading) return;
+  if (loaded && mondayMiraclesError && !mondayMiraclesPartial) return;
 
     // Clear previous Players to Watch results
   
-  // Clear old Monday Night Miracles content.
-  $("mondayMiraclesMatchups")?.replaceChildren();
-  $("mondayMiraclesLongShotsList")?.replaceChildren();
+  // Keep keyed matchup cards mounted across successful refreshes.
 
   if (
     mondayMiraclesLoadedWeek === currentNFLWeek &&
@@ -4669,6 +4514,8 @@ const loaded = mondayMiraclesLoadedWeek === currentNFLWeek &&
     );
   } else {
     $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
   }
 }
 
@@ -10437,6 +10284,8 @@ function checkMondayMiraclesAvailability() {
     ++mondayMiraclesRequest;
     mondayMiraclesLoading = false;
     mondayMiraclesData = [];
+    mondayLatestSchedule = null;
+    mondayMiraclesPartial = false;
     mondayMiraclesLoadedWeek = null;
     mondayMiraclesLoadedAccount = null;
     mondayMiraclesLastRefreshed = null;

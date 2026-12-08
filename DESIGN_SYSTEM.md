@@ -62,3 +62,7 @@ Check narrow mobile (including 320px), typical mobile and desktop, long names, m
 ### MNM.1A disclosure and loading
 
 Players to Watch is an independent native disclosure, initially open, with its state retained during rendering. Injury/practice badges immediately follow the player name, before position and team. Monday analysis loads automatically; Refresh Scores is a secondary optional action. Loading, pending and failed retrieval are distinct from confirmed empty results. The approved MNM pregame/live branded matchup cards, scoring and watchlist lifecycle remain MNM.2–3 scope, not implemented by this correction.
+
+### MNM.2–3 branded matchup cards
+
+Approved design: compact screenshot-ready card, uppercase purple feature label, league heading and supplied SCC logo (32 CSS px), team names, records and available standings, prominent actual totals, centered NFL matchup/time or live clock, signed current margin with centered zero and fixed ±40-point bar (cap fill, not numeric margin), green My Starters/red Opponent Starters headings and shared rectangular position badges, Tonight’s Challenge panel and subtle SCC footer. No hashtag or sharing overlay. Pregame projections explicitly labeled PPR estimates; live cards show actual league-specific points tonight and suppress projections. Expanded scoring details retain state. Narrow screens stack the game context above the two team columns. Use text alongside margin colors, no fabricated score, projection or clock. Keep Long Shots collapsed by default.
