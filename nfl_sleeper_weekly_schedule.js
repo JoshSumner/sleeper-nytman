@@ -213,9 +213,11 @@ function buildEnrichment(game) {
 function adaptSleeperWeeklySchedule(
   seasonSchedule,
   weeklyScores,
-  expectedPeriod
+  expectedPeriod,
+  options = {}
 ) {
   const errors = [];
+  const reconciledStatuses = [];
 
   function addError(code, path, message) {
     errors.push({
@@ -492,7 +494,17 @@ function adaptSleeperWeeklySchedule(
     }
 
     if (game.status !== expected.status) {
-      addError(
+      // Browser-only recovery: weekly scores carry independently checked state
+      // flags. Never downgrade a started game to scheduled or accept unknown
+      // statuses. Collection/publication callers retain strict equality.
+      const seasonState = ({pre_game:"SCHEDULED",in_game:"LIVE",in_progress:"LIVE",live:"LIVE",complete:"FINAL"})[expected.status];
+      const forward = (seasonState === "SCHEDULED" && gameState === "LIVE") ||
+        (seasonState === "LIVE" && gameState === "FINAL");
+      const sameLive = seasonState === "LIVE" && gameState === "LIVE";
+      if (options.allowBrowserStatusLag === true && validKickoff &&
+          Number.isFinite(options.now) && options.now >= kickoff && (forward || sameLive)) {
+        reconciledStatuses.push({game_id:game.game_id,season_status:expected.status,weekly_status:game.status});
+      } else addError(
         "CROSS_ENDPOINT_STATUS_MISMATCH",
         `${path}.status`,
         "Season schedule and weekly game status disagree"
@@ -597,13 +609,34 @@ function adaptSleeperWeeklySchedule(
         clone(seasonSchedule),
 
       raw_weekly_scores:
-        clone(weeklyScores)
+        clone(weeklyScores),
+      ...(reconciledStatuses.length ? {reconciled_statuses:reconciledStatuses} : {})
     }
   );
 }
 
+// Refetch both endpoints on status-only disagreement. Only after bounded
+// retries may the browser accept a coherent, forward weekly state.
+async function loadBrowserWeeklySchedule(fetchSeason, fetchWeekly, period, {
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = () => Date.now()
+} = {}) {
+  let season, weekly, result;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    [season, weekly] = await Promise.all([fetchSeason(), fetchWeekly()]);
+    result = adaptSleeperWeeklySchedule(season, weekly, period);
+    if (result.valid || !result.errors.length ||
+        !result.errors.every(e => e.code === "CROSS_ENDPOINT_STATUS_MISMATCH")) return result;
+    if (attempt < 2) await sleep(1000 * (attempt + 1));
+  }
+  return adaptSleeperWeeklySchedule(season, weekly, period, {
+    allowBrowserStatusLag:true, now:now()
+  });
+}
+
 const api = {
-  adaptSleeperWeeklySchedule
+  adaptSleeperWeeklySchedule,
+  loadBrowserWeeklySchedule
 };
 
 if (typeof module === "object" && module.exports) {
