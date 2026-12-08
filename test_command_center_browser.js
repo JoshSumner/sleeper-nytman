@@ -5219,3 +5219,37 @@ for (const width of [320, 390, 1440]) {
     expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   });
 }
+
+// Reproduce a season feed stuck at pre_game while weekly scores have moved live.
+function liveLagWeekly(week) {
+  const rows = weeklySchedule(week);
+  if (week === 13) {
+    const game = rows[0];
+    game.status = 'in_progress';
+    Object.assign(game.metadata,{status:'inprogress',has_started:true,is_in_progress:true,is_over:false,quarter:'Q1',time_remaining:'09:30'});
+  }
+  return rows;
+}
+
+test('dashboard reconciles persistent live status lag and keeps kickoff locked', async ({page}) => {
+  const diagnostics = await prepare(page,{getWeeklySchedule:liveLagWeekly});
+  await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
+  await page.goto(base);
+  await expect(page.locator('#currentWeekStatus')).toContainText('Weekly scores used for delayed season game status');
+  const state = await page.evaluate(() => {
+    const live = [...currentSchedule.entries()].find(([,g])=>g.state==='Live');
+    return {verified:hasVerifiedNFLSchedule(13,currentSchedule),lag:currentSchedule.statusLagCount,locked:live?timing(live[0],currentSchedule):null};
+  });
+  expect(state).toEqual({verified:true,lag:1,locked:'locked'});
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test('GameDay loads live game after persistent season status lag',async ({page})=>{
+  const diagnostics = await prepare(page,{getWeeklySchedule:liveLagWeekly,exposureFixtures:true});
+  await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
+  await page.goto(base+'/gameday.html');
+  await expect(page.locator('.week')).toContainText('Week 13');
+  await expect(page.locator('.status')).toContainText('Weekly scores used for delayed season game status');
+  await expect(page.locator('.game-state.live')).toHaveText('Q1 · 09:30');
+  expect(diagnostics.errors).toEqual([]);
+});

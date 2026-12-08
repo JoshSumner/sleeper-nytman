@@ -1007,3 +1007,48 @@ for (const flags of [{canceled:true},{has_started:false},{is_in_progress:false},
     assertInvalid(f, "UNVERIFIED_WEEKLY_GAME_STATE");
   });
 }
+
+const {loadBrowserWeeklySchedule} = require('./nfl_sleeper_weekly_schedule.js');
+function lagFixture(seasonStatus='pre_game', weeklyStatus='in_progress') {
+  const f=fixtures();
+  const final=weeklyStatus==='complete';
+  setStatus(f,weeklyStatus,{status:final?'closed':'inprogress',has_started:true,is_in_progress:!final,is_over:final});
+  f.season.find(g=>g.game_id===f.weekly[0].game_id).status=seasonStatus;
+  return f;
+}
+async function browserLoad(f, {now=f.weekly[0].start_time+1000, recover=false}={}) {
+  let calls=0, weeklyCalls=0; const waits=[];
+  const result=await loadBrowserWeeklySchedule(async()=>{
+    calls++;
+    return recover&&calls>1?f.season.map(g=>g.game_id===f.weekly[0].game_id?{...g,status:f.weekly[0].status}:g):f.season;
+  },async()=>{weeklyCalls++;return f.weekly;},f.period,{now:()=>now,sleep:async ms=>waits.push(ms)});
+  return {result,calls,weeklyCalls,waits};
+}
+test('browser retries both endpoints and recovers strict agreement',async()=>{
+  const f=lagFixture(); const r=await browserLoad(f,{recover:true});
+  assert.equal(r.result.valid,true);assert.equal(r.calls,2);assert.equal(r.weeklyCalls,2);assert.deepEqual(r.waits,[1000]);assert.equal(r.result.diagnostics.reconciled_statuses,undefined);
+});
+test('browser accepts coherent forward live state only after bounded retries',async()=>{
+  const f=lagFixture();assertInvalid(f,'CROSS_ENDPOINT_STATUS_MISMATCH');const r=await browserLoad(f);
+  assert.equal(r.result.valid,true);assert.equal(r.calls,3);assert.equal(r.weeklyCalls,3);assert.deepEqual(r.waits,[1000,2000]);assert.equal(r.result.schedule.games.find(g=>g.sleeper_game_id===f.weekly[0].game_id).game_state,'LIVE');assert.equal(r.result.diagnostics.reconciled_statuses.length,1);
+});
+test('browser accepts coherent live-to-final transition after kickoff',async()=>{
+  const f=lagFixture('in_game','complete');const r=await browserLoad(f);assert.equal(r.result.valid,true);assert.equal(r.result.schedule.games.find(g=>g.sleeper_game_id===f.weekly[0].game_id).game_state,'FINAL');
+});
+test('browser accepts equivalent live status aliases',async()=>{
+  const r=await browserLoad(lagFixture('live','in_progress'));assert.equal(r.result.valid,true);
+});
+test('browser never accepts a forward mismatch before kickoff',async()=>{
+  const f=lagFixture();const r=await browserLoad(f,{now:f.weekly[0].start_time-1});assert.equal(r.result.valid,false);assert.equal(r.result.schedule,null);
+});
+test('browser never downgrades a started game to pregame',async()=>{
+  const f=fixtures();f.season.find(g=>g.game_id===f.weekly[0].game_id).status='in_progress';const r=await browserLoad(f);assert.equal(r.result.valid,false);
+});
+test('browser rejects unknown season status and skipped transition',async()=>{
+  for(const f of [lagFixture('postponed'),lagFixture('pre_game','complete'),lagFixture('complete')]) {const r=await browserLoad(f);assert.equal(r.result.valid,false);}
+});
+test('browser rejects other validation errors without retry or reconciliation',async()=>{
+  for(const mutate of [f=>f.weekly[0].metadata.canceled=true,f=>f.weekly[0].metadata.is_over=true,f=>f.weekly[0].metadata.home_team='ZZZ',f=>f.weekly[0].metadata.date_time='invalid',f=>f.weekly.pop(),f=>f.weekly[0].metadata.week=99]){
+    const f=lagFixture();mutate(f);const r=await browserLoad(f);assert.equal(r.result.valid,false);assert.equal(r.calls,1);assert.equal(r.result.schedule,null);
+  }
+});

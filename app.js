@@ -1024,11 +1024,7 @@ function playerAlertPriority(id) {
 // NFL SCHEDULE
 // ----------------------------------
 
-function parseSchedule(season,weekly,week) {
-  const result = globalThis.NFL_SleeperWeeklySchedule
-    .adaptSleeperWeeklySchedule(season,weekly,{
-      season:Number(SEASON),week,season_type:"REG"
-    });
+function parseSchedule(result,week) {
   if (!result.valid) {
     throw new Error("Sleeper schedule validation failed: " +
       result.errors.map(error => error.code).join(", "));
@@ -1046,6 +1042,7 @@ function parseSchedule(season,weekly,week) {
     games.set(a,{...common,home:false,opponent:h});
   }
   games.week = week;
+  games.statusLagCount = result.diagnostics?.reconciled_statuses?.length || 0;
   games.byeTeams = Object.freeze([...result.schedule.teams_without_games]);
   if (!hasVerifiedNFLSchedule(week,games)) {
     throw new Error("Incomplete validated NFL schedule");
@@ -1054,11 +1051,12 @@ function parseSchedule(season,weekly,week) {
 }
 
 async function fetchSchedule(week) {
-  const [season,weekly] = await Promise.all([
-    getData(`${SLEEPER_SCHEDULE_API}/schedule/nfl/regular/${SEASON}`),
-    getData(`${SLEEPER_SCHEDULE_API}/scores/nfl/regular/${SEASON}/${week}`)
-  ]);
-  return parseSchedule(season,weekly,week);
+  const result = await globalThis.NFL_SleeperWeeklySchedule.loadBrowserWeeklySchedule(
+    () => getData(`${SLEEPER_SCHEDULE_API}/schedule/nfl/regular/${SEASON}`),
+    () => getData(`${SLEEPER_SCHEDULE_API}/scores/nfl/regular/${SEASON}/${week}`),
+    {season:Number(SEASON),week,season_type:"REG"}
+  );
+  return parseSchedule(result,week);
 }
 
 function scheduleInfo(team,schedule) {
@@ -1279,7 +1277,8 @@ if (
       : "Bye schedule unverified";
 
     text("currentWeekStatus",
-      `Current NFL week: ${week} · ${byeNote}.`
+      `Current NFL week: ${week} · ${byeNote}.` +
+      (schedule.statusLagCount ? " Weekly scores used for delayed season game status." : "")
     );
 
     text("projectionStatus",
@@ -2170,7 +2169,8 @@ async function loadSelectedSchedule(version) {
     selectedScheduleWeek = week;
 
         text("scheduleStatus",
-      `Week ${week}: ${games.size/2} NFL games retrieved.`
+      `Week ${week}: ${games.size/2} NFL games retrieved.` +
+      (games.statusLagCount ? " Weekly scores used for delayed season game status." : "")
     );
   } catch(error) {
     if (version !== historyVersion) return;
