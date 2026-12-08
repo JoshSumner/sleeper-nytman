@@ -5139,3 +5139,37 @@ for (const width of [320, 1440]) {
     expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   });
 }
+
+test('MNM.1A waits for player directory and loads on expansion without duplicate requests', async ({page}) => {
+  await prepare(page);
+  await loadRecommendationDashboard(page);
+  await page.clock.setFixedTime(new Date('2026-12-07T18:00:00Z'));
+  await page.route('**/v1/league/100/matchups/13', route => route.fulfill({json:[
+    {roster_id:1,matchup_id:1,starters:['123'],players_points:{'123':0},points:10},
+    {roster_id:2,matchup_id:1,starters:[],points:5}
+  ],headers:{'Access-Control-Allow-Origin':'*'}}));
+  const before=await page.evaluate(async()=>{
+    const saved=playerDatabase;
+    playerDatabase=null;
+    for(const game of currentSchedule.values()) game.date='2026-12-08T01:15:00Z';
+    const before=mondayMiraclesRequest;
+    await loadMondayNightMiracles();
+    if(mondayMiraclesRequest!==before) throw new Error('Requested before player directory ready');
+    playerDatabase=saved;
+    renderMondayNightMiracles();
+    return before;
+  });
+  await page.locator('#mondayMiraclesSection > summary').click();
+  await expect(page.locator('#mondayMiraclesSectionSummary')).toContainText('1 Monday matchups');
+  await expect(page.locator('#mondayMiraclesStatus')).toBeHidden();
+  await page.locator('.monday-players-heading').click();
+  await expect(page.locator('.monday-players-section')).not.toHaveAttribute('open','');
+  await page.locator('#mondayMiraclesSection > summary').click();
+  await page.locator('#mondayMiraclesSection > summary').click();
+  expect(await page.evaluate(()=>mondayMiraclesRequest)).toBe(before+1);
+  await page.route('**/v1/league/100/matchups/13', route => route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}}));
+  await page.locator('#refreshMondayMiracles').click();
+  await expect(page.locator('#mondayMiraclesStatus')).toContainText('Previous results preserved');
+  await expect(page.locator('#mondayMiraclesSectionSummary')).toContainText('1 Monday matchups');
+  await expect(page.locator('.monday-players-section')).not.toHaveAttribute('open','');
+});

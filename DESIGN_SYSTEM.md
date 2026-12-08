@@ -58,3 +58,7 @@ Explain intelligent defaults and when manual intervention is needed. Use existin
 ## Visual acceptance
 
 Check narrow mobile (including 320px), typical mobile and desktop, long names, missing images, multiple expanded cards, keyboard focus, touch interactions, status contrast and data labels. Compare against approved screenshots. Preserve visible focus even when refining its appearance. Obtain owner approval for meaningful design changes. Record accepted changes in DEVELOPMENT_LOG.md; update this reference rather than relying on conversation memory.
+
+### MNM.1A disclosure and loading
+
+Players to Watch is an independent native disclosure, initially open, with its state retained during rendering. Injury/practice badges immediately follow the player name, before position and team. Monday analysis loads automatically; Refresh Scores is a secondary optional action. Loading, pending and failed retrieval are distinct from confirmed empty results. The approved MNM pregame/live branded matchup cards, scoring and watchlist lifecycle remain MNM.2–3 scope, not implemented by this correction.

@@ -79,3 +79,7 @@ Browser workflow uses Node 22, Python 3.11 and Playwright 1.51.1 in the inspecte
 ## Evolution principles
 
 Extract reusable modules incrementally when practical; avoid rewriting app.js wholesale. Keep data retrieval, validation, business rules and rendering separable. Document new contracts, failure states, cache lifecycle and feature flags. Use deterministic fixtures for external data and browser tests. Treat the development log and GitHub Issues as complementary, not substitutes for source inspection.
+
+### MNM.1A loading readiness
+
+Monday matchup retrieval requires a loaded account, player directory, current-week data and verified schedule. The player directory is loaded after the initial league render, so starting earlier can incorrectly classify all starters as absent. Dashboard readiness renders and first expansion both invoke the guarded loader; in-flight and successful same-account/week requests are deduplicated. Account reset invalidates requests and clears results. Failed refreshes retain same-period results and show a stale warning; manual Refresh Scores invalidates the weekly PPR cache. No automatic live polling is introduced.

@@ -36,3 +36,5 @@ Use a focused branch from current `main`, follow AGENTS.md, test changes, and su
 Documentation initialized 2026-12-07 from the available feature-branch archive and recorded development history; see DEVELOPMENT_LOG.md for provenance and outstanding main-branch verification.
 
 GameDay and Monday Night Miracles Players to Watch share the compact exposure renderer (`nfl_player_exposure.js`, `player_exposure.css`); see ARCHITECTURE.md and DESIGN_SYSTEM.md.
+
+Monday Night Miracles loads automatically when required league, player and schedule data are ready. Expand Players to Watch for shared exposure details; Refresh Scores is optional for newer results or retrying a failed request.

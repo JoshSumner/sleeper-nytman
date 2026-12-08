@@ -122,3 +122,11 @@ test('MNM.1 public package includes shared exposure assets',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mnm-pages-'));
  try{const site=path.join(dir,'site');const files=require('./prepare_command_center_pages').preparePages(__dirname,site);for(const name of ['nfl_player_exposure.js','player_exposure.css']){assert.ok(files.includes(name));assert.deepEqual(fs.readFileSync(path.join(site,name)),fs.readFileSync(path.join(__dirname,name)));}}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('MNM.1A injury indicator precedes position and team',()=>{
+ const E=require('./nfl_player_exposure');
+ const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[],opponents:[],bench:[]};
+ const html=E.render([p],{designation:()=> 'Questionable'}).body;
+ assert.ok(html.indexOf('</strong>')<html.indexOf('status-q'));
+ assert.ok(html.indexOf('status-q')<html.indexOf('pos-wr'));
+});

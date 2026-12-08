@@ -2787,6 +2787,10 @@ th{color:var(--muted)}
   gap: 12px;
 }
 
+.monday-players-heading { cursor: pointer; list-style: none; min-height: 44px; }
+.monday-players-heading::-webkit-details-marker { display: none; }
+.monday-players-heading:focus-visible { outline: 2px solid #9b91f6; }
+.monday-players-section[open] > summary .exposure-chevron { transform: rotate(225deg); }
 .monday-players-heading h3 {
   margin: 0;
   font-size: 16px;
@@ -3122,11 +3126,11 @@ th{color:var(--muted)}
 }
 
 #refreshMondayMiracles {
-  background: #7565df;
-  color: #fff;
-  border: none;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 11px 16px;
+  padding: 8px 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -4002,7 +4006,7 @@ button.nfl-week-return:focus-visible {
     id="refreshMondayMiracles"
     type="button"
   >
-    Refresh Matchups
+    Refresh Scores
   </button>
 
   <span
@@ -4015,6 +4019,7 @@ button.nfl-week-return:focus-visible {
 
     <p
       id="mondayMiraclesStatus"
+      role="status"
       class="status"
     >
       Monday Night Miracles is not loaded.
