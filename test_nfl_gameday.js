@@ -123,10 +123,16 @@ test('MNM.1 public package includes shared exposure assets',()=>{
  try{const site=path.join(dir,'site');const files=require('./prepare_command_center_pages').preparePages(__dirname,site);for(const name of ['nfl_player_exposure.js','player_exposure.css']){assert.ok(files.includes(name));assert.deepEqual(fs.readFileSync(path.join(site,name)),fs.readFileSync(path.join(__dirname,name)));}}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('MNM.1A injury indicator precedes position and team',()=>{
+test('UI-POLISH.1 position precedes name and injury indicator',()=>{
  const E=require('./nfl_player_exposure');
  const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[],opponents:[],bench:[]};
  const html=E.render([p],{designation:()=> 'Questionable'}).body;
  assert.ok(html.indexOf('</strong>')<html.indexOf('status-q'));
- assert.ok(html.indexOf('status-q')<html.indexOf('pos-wr'));
+ assert.ok(html.indexOf('pos-wr')<html.indexOf('<strong>'));
+});
+
+test('UI-POLISH.1 records use standings, ties, chopped exclusion and missing data',()=>{
+ const E=require('./nfl_player_exposure');const mine={roster_id:1,settings:{wins:5,losses:4,ties:1,fpts:100}};const rival={roster_id:2,settings:{wins:5,losses:4,ties:1,fpts:101}};
+ const r=E.teamRecord({},mine,[mine,rival]);assert.deepEqual(r,{record:'5-4-1',rank:2});assert.equal(E.teamRecord({settings:{type:3}},mine,[mine]),null);assert.equal(E.teamRecord({}, {settings:{}},[]),null);assert.equal(E.rankColor(11),'portfolio-rank-bottom');
+ const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[{name:'League',teamRecord:r,points:0}],opponents:[],bench:[]};assert.match(E.render([p]).body,/League <span class="exposure-record portfolio-rank-elite">\(5-4-1\)/);
 });

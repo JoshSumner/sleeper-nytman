@@ -20,3 +20,29 @@
 .gd-injury{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-bottom:7px;margin-bottom:7px}.gd-injury-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.gd-injury-body{font-size:11px}.gd-designation{font-size:9px;padding:1px 4px}.gd-injury-right{flex-direction:row;align-items:flex-end;flex-wrap:wrap;gap:5px}.gd-practice-days{justify-content:flex-start}.gd-practice-day b{width:33px;height:21px;font-size:9px}.gd-injury small{font-size:8px}
 .exposure-player>summary:focus-visible{outline:2px solid #9b91f6;outline-offset:2px}.exposure-player .starter-count{color:var(--muted);font-size:11px;font-weight:400}.exposure-player .opponent-user{display:block;overflow-wrap:anywhere;color:var(--muted)}.exposure-player .empty{color:var(--muted);font-size:12px}.exposure-chevron{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:solid var(--muted);border-width:0 2px 2px 0;margin:0 3px 4px 0;flex-shrink:0}.exposure-player[open]>summary .exposure-chevron{transform:rotate(225deg)}
 .exposure-position,.exposure-status{display:inline-flex;align-items:center;justify-content:center;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;line-height:1.5;vertical-align:middle;white-space:nowrap}.exposure-position{background:#303642;color:#c2cad6}.pos-qb{background:#49303f;color:#d68fb0}.pos-rb{background:#253e36;color:#70bea1}.pos-wr{background:#293e50;color:#79b7dc}.pos-te{background:#493b2b;color:#d9a665}.pos-k{background:#39334e;color:#a99ad9}.pos-def{background:#343e48;color:#aab4c2}.status-q{background:#503721;color:#ffb56b;border-color:#ffb56b}.status-red{background:#502b34;color:#ff9a9a;border-color:#ff9a9a}.status-practice{background:#39304e;color:#c7a9ff}.exposure-legend{color:var(--muted)}
+
+/* Shared portfolio record colors (also used by standalone GameDay). */
+.portfolio-rank-elite {
+  color: #22c55e;
+}
+
+.portfolio-rank-strong {
+  color: #5dd6a0;
+}
+
+.portfolio-rank-good {
+  color: #a3d977;
+}
+
+.portfolio-rank-middle {
+  color: #f4c45e;
+}
+
+.portfolio-rank-low {
+  color: #fb923c;
+}
+
+.portfolio-rank-bottom {
+  color: #ff454f;
+}
+.exposure-record,.inline-league-record{white-space:nowrap;font-weight:600;font-size:.85em}
