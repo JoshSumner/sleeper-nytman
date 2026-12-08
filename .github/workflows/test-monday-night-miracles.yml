@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - monday-night-miracles
+      - 'feature/**'
   pull_request:
     branches:
       - main
@@ -39,3 +40,8 @@ jobs:
           node --check monday_night_scoring.js
           node --check test_monday_night_scoring.js
           node --test test_monday_night_scoring.js
+
+      - name: Test matchup presentation and watchlist
+        run: |
+          node --check monday_matchup_view.js
+          node --test test_monday_matchup_view.js
