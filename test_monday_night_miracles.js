@@ -237,3 +237,14 @@ test('MNM.1 equal combined starts are alphabetical regardless of net',()=>{
  assert.deepEqual(players.map(p=>p.id),['a','z']);
  assert.deepEqual(players.map(p=>p.net),[0,2]);
 });
+
+test("full lineup preserves roster slots, empty slots, actual zero and negative points",()=>{
+ const rows=M.fullLineup({roster_positions:["QB","BN","SUPER_FLEX","IDP","IR"]},{starters:["a","0","b"],players_points:{a:0,b:-2}},{starters:["c"],players_points:{}},id=>({name:id}));
+ assert.deepEqual(rows.map(r=>r.slot),["QB","SUPER_FLEX","IDP"]);
+ assert.deepEqual(rows.map(r=>r.mine.points),[0,null,-2]);
+ assert.equal(rows[1].mine.name,"Empty slot");assert.equal(rows[2].opponent.name,"Unavailable");assert.equal(rows[0].opponent.points,null);
+});
+test("full lineup retains starters when slot configuration is missing",()=>{
+ const rows=M.fullLineup({}, {starters:["a"]}, {},()=>null);
+ assert.deepEqual(rows,[{slot:"—",mine:{name:"Player a",points:null},opponent:{name:"Unavailable",points:null}}]);
+});

@@ -69,3 +69,6 @@ Approved design: compact screenshot-ready card, uppercase purple feature label, 
 
 ### Release UI polish
 Shared exposure position badges precede player names; injury badges follow names. Inline parenthesized personal team records follow league names in Lineup Suggestions and GameDay exposure, using existing six portfolio rank colors; omit chopped or unavailable records. Monday matchup logo uses transparency and doubles as a labeled 44px minimum refresh button; retain the section refresh control.
+
+
+Monday Full Lineups is a separate native disclosure, collapsed initially and retained on keyed refresh. My starters left, shared roster slot badge center, opponent right; actual points adjacent to the badge, compact names on mobile, authoritative totals below.

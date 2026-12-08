@@ -139,6 +139,23 @@
     return result;
   }
 
+  // Match starters by configured slot index, never by natural position.
+  function fullLineup(league, mine, opponent, getPlayer) {
+    const slots = Array.isArray(league?.roster_positions) ? league.roster_positions.filter(p => !["BN", "IR", "TAXI"].includes(String(p).toUpperCase())) : [];
+    const a = Array.isArray(mine?.starters) ? mine.starters : null;
+    const b = Array.isArray(opponent?.starters) ? opponent.starters : null;
+    function entry(matchup, ids, i) {
+      if (!ids || i >= ids.length) return {name: "Unavailable", points: null};
+      const id = ids[i];
+      if (id == null || id === "" || String(id) === "0") return {name: "Empty slot", points: null};
+      const player = getPlayer(String(id));
+      return {name: player?.name || `Player ${id}`, points: finitePoints(matchup.players_points?.[id])};
+    }
+    return Array.from({length: Math.max(slots.length, a?.length || 0, b?.length || 0)}, (_, i) => ({
+      slot: String(slots[i] || "—"), mine: entry(mine, a, i), opponent: entry(opponent, b, i)
+    }));
+  }
+
   function buildMatchup({
     league,
     mine,
@@ -200,6 +217,7 @@
         opponent.points
       ),
 
+      fullLineup: fullLineup(league, mine, opponent, getPlayer),
       myMonday,
       opponentMonday
     };
@@ -285,6 +303,7 @@
     pointsToWin,
     mondayStarters,
     buildMatchup,
+    fullLineup,
     playersToWatch
   };
 
