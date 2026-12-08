@@ -3295,15 +3295,15 @@ test("lineup suggestions separate actionable clear and incomplete leagues", asyn
   );
 
   await expect(
-    actionable.locator(".league-title")
+    actionable.locator(".league-title .league-name-text")
   ).toHaveText("Actionable League");
 
   await expect(
-    clear.locator(".league-title")
+    clear.locator(".league-title .league-name-text")
   ).toHaveText("Clear League");
 
   await expect(
-    incomplete.locator(".league-title")
+    incomplete.locator(".league-title .league-name-text")
   ).toHaveText("Incomplete League");
 
   await expect(clear.locator(":scope > summary"))
@@ -3428,7 +3428,7 @@ test("zero-suggestion leagues sort by bench injury count and preserve expanded s
   await expect(clear).toBeVisible();
 
   await expect(
-    clear.locator(".league-title")
+    clear.locator(".league-title .league-name-text")
   ).toHaveText([
     "Gamma League",
     "Beta League",
@@ -3467,7 +3467,7 @@ test("zero-suggestion leagues sort by bench injury count and preserve expanded s
   await expect(gamma).toHaveAttribute("open","");
 
   await expect(
-    clear.locator(".league-title")
+    clear.locator(".league-title .league-name-text")
   ).toHaveText([
     "Gamma League",
     "Beta League",
@@ -5173,7 +5173,7 @@ test('MNM.1A waits for player directory and loads on expansion without duplicate
   await page.locator('#mondayMiraclesSection > summary').click();
   expect(await page.evaluate(()=>mondayMiraclesRequest)).toBe(before+1);
   await page.route('**/v1/league/100/matchups/13', route => route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}}));
-  await page.locator('#refreshMondayMiracles').click();
+  await page.locator('#mondayMiraclesMatchups .mnm-logo-refresh').first().click();
   await expect(page.locator('#mondayMiraclesStatus')).toContainText('Previous results preserved');
   await expect(page.locator('#mondayMiraclesSectionSummary')).toContainText('1 Monday matchups');
   await expect(page.locator('.monday-players-section')).not.toHaveAttribute('open','');
@@ -5193,6 +5193,7 @@ for (const width of [320, 390, 1440]) {
       const section = $('mondayMiraclesSection'); section.open = true;
       const makePlayer=(id,name,position,team,opponent,home)=>({id,name,position,team,opponent,home,gameState:'Scheduled',kickoff:Date.parse('2026-12-08T01:15:00Z'),gameId:'game-1',points:0});
       window.mnmCardFixture={leagueId:'mnm-league',leagueName:'Royal Rumble',myRosterId:1,opponentRosterId:2,matchupId:3,myTeamName:'Skol33',opponentTeamName:'A long opponent team name that wraps on narrow screens',myRecord:'8-4',opponentRecord:'6-6',myRank:3,opponentRank:7,leagueSize:12,myPoints:121.88,opponentPoints:113.6,myMonday:[makePlayer('barner','AJ Barner','TE','SEA','DAL',true)],opponentMonday:[makePlayer('lamb','CeeDee Lamb','WR','DAL','SEA',false)]};
+      window.mnmCardFixture.fullLineup=[{slot:"SUPER_FLEX",mine:{name:"Matthew Stafford",points:0},opponent:{name:"Kirk Cousins",points:null}}];
       renderMondayMiraclesMatchups([window.mnmCardFixture]);
     });
     // Set the date after the ordinary fixture startup has settled.
@@ -5203,9 +5204,13 @@ for (const width of [320, 390, 1440]) {
     await expect(card.locator('.mnm-margin-number')).toHaveText('+8.28');
     await expect(card.locator('.mnm-projection')).toContainText('-1.09');
     await expect(card.locator('.mnm-challenge-text')).toContainText('8.27');
+    await expect(card.getByRole('button',{name:'Refresh Scores'})).toHaveCount(1);
     await expect(card.locator('.mnm-logo')).toHaveAttribute('src','scc-mnm-logo.webp');
     await expect.poll(()=>card.locator('.mnm-logo').evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
-    await card.locator('details > summary').click();
+    await card.locator('.mnm-card-details:not(.mnm-full-lineup) > summary').click();
+    await expect(card.locator('.mnm-full-lineup')).not.toHaveAttribute('open','');
+    await card.locator('.mnm-full-lineup > summary').click();
+    await expect(card.locator('.mnm-lineup-row strong')).toHaveText(['0.00','—']);
     await page.evaluate(()=>{
       const m=window.mnmCardFixture;m.myPoints=131.68;m.opponentPoints=126;
       for(const [p,points] of [[m.myMonday[0],9.8],[m.opponentMonday[0],12.4]]){p.gameState='Live';p.points=points;p.progress={quarter:'Q2',time_remaining:'05:21'};}
@@ -5215,7 +5220,8 @@ for (const width of [320, 390, 1440]) {
     await expect(card.locator('.mnm-games')).toContainText('05:21');
     await expect(card.locator('.mnm-team-mine .mnm-tonight')).toHaveText('Tonight: +9.80');
     await expect(card.locator('.mnm-projection')).toBeHidden();
-    await expect(card.locator('details')).toHaveAttribute('open','');
+    await expect(card.locator('.mnm-card-details:not(.mnm-full-lineup)')).toHaveAttribute('open','');
+    await expect(card.locator('.mnm-full-lineup')).toHaveAttribute('open','');
     expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   });
 }
