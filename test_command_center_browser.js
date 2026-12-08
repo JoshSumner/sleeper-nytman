@@ -1195,6 +1195,11 @@ for (const scenario of [
   {
     label:"Tuesday midnight Central",
     date:"2026-12-08T06:00:00Z",
+    available:true
+  },
+  {
+    label:"Tuesday 6 AM Central",
+    date:"2026-12-08T12:00:00Z",
     available:false
   },
   {
@@ -1331,7 +1336,7 @@ test(
     );
 
     await page.clock.setFixedTime(
-      new Date("2026-12-08T06:00:00Z")
+      new Date("2026-12-08T12:00:00Z")
     );
 
     await page.evaluate(() => {
@@ -5114,5 +5119,103 @@ for (const viewport of [
 
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+for (const width of [320, 1440]) {
+  test(`MNM.1 shared exposure cards at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width,height:900});
+    await prepare(page,{exposureFixtures:true});
+    await page.goto(base);
+    await page.evaluate(() => {
+      playerDatabase = {'123':{full_name:'Example Player',position:'WR',team:'PHI',injury_status:'Questionable'}};
+      const host = document.getElementById('mondayMiraclesPlayers');
+      // Isolate the component from the Monday-only feature gate.
+      document.body.append(host);
+      renderMondayMiraclesPlayers([{leagueId:'1',leagueName:'Example League',myMonday:[{id:'123',name:'Example Player',position:'WR',team:'PHI',points:0}],opponentMonday:[]}]);
+    });
+    const card=page.locator('#mondayMiraclesPlayers .exposure-player');
+    await expect(card.locator('.pos-wr')).toHaveText('WR');
+    await expect(card.locator('.status-q').first()).toHaveText('Q');
+    await card.locator('summary').click();
+    await expect(card).toHaveAttribute('open','');
+    await expect(card.locator('.exposure-league')).toContainText('Example League');
+    await expect(card.locator('.exposure-league .exposure-score')).toHaveText('0.00');
+    expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  });
+}
+
+test('MNM.1A waits for player directory and loads on expansion without duplicate requests', async ({page}) => {
+  await prepare(page);
+  await loadRecommendationDashboard(page);
+  await page.clock.setFixedTime(new Date('2026-12-07T18:00:00Z'));
+  await page.route('**/v1/league/100/matchups/13', route => route.fulfill({json:[
+    {roster_id:1,matchup_id:1,starters:['123'],players_points:{'123':0},points:10},
+    {roster_id:2,matchup_id:1,starters:[],points:5}
+  ],headers:{'Access-Control-Allow-Origin':'*'}}));
+  const before=await page.evaluate(async()=>{
+    const saved=playerDatabase;
+    playerDatabase=null;
+    for(const game of currentSchedule.values()) game.date='2026-12-08T01:15:00Z';
+    const before=mondayMiraclesRequest;
+    await loadMondayNightMiracles();
+    if(mondayMiraclesRequest!==before) throw new Error('Requested before player directory ready');
+    playerDatabase=saved;
+    renderMondayNightMiracles();
+    return before;
+  });
+  await page.locator('#mondayMiraclesSection > summary').click();
+  await expect(page.locator('#mondayMiraclesSectionSummary')).toContainText('1 Monday matchups');
+  await expect(page.locator('#mondayMiraclesStatus')).toBeHidden();
+  await page.locator('.monday-players-heading').click();
+  await expect(page.locator('.monday-players-section')).not.toHaveAttribute('open','');
+  await page.locator('#mondayMiraclesSection > summary').click();
+  await page.locator('#mondayMiraclesSection > summary').click();
+  expect(await page.evaluate(()=>mondayMiraclesRequest)).toBe(before+1);
+  await page.route('**/v1/league/100/matchups/13', route => route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}}));
+  await page.locator('#refreshMondayMiracles').click();
+  await expect(page.locator('#mondayMiraclesStatus')).toContainText('Previous results preserved');
+  await expect(page.locator('#mondayMiraclesSectionSummary')).toContainText('1 Monday matchups');
+  await expect(page.locator('.monday-players-section')).not.toHaveAttribute('open','');
+});
+
+for (const width of [320, 390, 1440]) {
+  test(`MNM.2–3 branded matchup card and live refresh at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await prepare(page);
+    await page.goto(base);
+    await page.waitForFunction(()=>currentDataReady);
+    const make = async () => page.evaluate(() => {
+      loadedUsername = 'mnm-card-fixture';
+      currentNFLWeek = 13;
+      currentDataReady = true;
+      currentProjections = new Map([['barner',10],['lamb',19.37]]);
+      const section = $('mondayMiraclesSection'); section.open = true;
+      const makePlayer=(id,name,position,team,opponent,home)=>({id,name,position,team,opponent,home,gameState:'Scheduled',kickoff:Date.parse('2026-12-08T01:15:00Z'),gameId:'game-1',points:0});
+      window.mnmCardFixture={leagueId:'mnm-league',leagueName:'Royal Rumble',myRosterId:1,opponentRosterId:2,matchupId:3,myTeamName:'Skol33',opponentTeamName:'A long opponent team name that wraps on narrow screens',myRecord:'8-4',opponentRecord:'6-6',myRank:3,opponentRank:7,leagueSize:12,myPoints:121.88,opponentPoints:113.6,myMonday:[makePlayer('barner','AJ Barner','TE','SEA','DAL',true)],opponentMonday:[makePlayer('lamb','CeeDee Lamb','WR','DAL','SEA',false)]};
+      renderMondayMiraclesMatchups([window.mnmCardFixture]);
+    });
+    // Set the date after the ordinary fixture startup has settled.
+    await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
+    await make();
+    const card=page.locator('#mondayMiraclesMatchups .mnm-card');
+    await expect(card.locator('.mnm-league-name')).toHaveText('Royal Rumble');
+    await expect(card.locator('.mnm-margin-number')).toHaveText('+8.28');
+    await expect(card.locator('.mnm-projection')).toContainText('-1.09');
+    await expect(card.locator('.mnm-challenge-text')).toContainText('8.27');
+    await expect(card.locator('.mnm-logo')).toHaveAttribute('src','scc-mnm-logo.webp');
+    await expect.poll(()=>card.locator('.mnm-logo').evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
+    await card.locator('details > summary').click();
+    await page.evaluate(()=>{
+      const m=window.mnmCardFixture;m.myPoints=131.68;m.opponentPoints=126;
+      for(const [p,points] of [[m.myMonday[0],9.8],[m.opponentMonday[0],12.4]]){p.gameState='Live';p.points=points;p.progress={quarter:'Q2',time_remaining:'05:21'};}
+      renderMondayMiraclesMatchups([m]);
+    });
+    await expect(card.locator('.mnm-margin-number')).toHaveText('+5.68');
+    await expect(card.locator('.mnm-games')).toContainText('05:21');
+    await expect(card.locator('.mnm-team-mine .mnm-tonight')).toHaveText('Tonight: +9.80');
+    await expect(card.locator('.mnm-projection')).toBeHidden();
+    await expect(card.locator('details')).toHaveAttribute('open','');
+    expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   });
 }

@@ -59,6 +59,10 @@ Conceptual flow, not a claim that every gate is fully automated or that every ar
 
 Shared desktop/mobile renderers in `app.js` create the expanded profile, practice section and SVG chart. The headshot processor samples light neutral corners, flood-fills similar edge-connected pixels and returns a transparent PNG data URL; processing is capped at 350px, cached by URL in a 64-entry in-memory map, and falls back to the original JPG. This is not AI segmentation; light clothing touching edges can be affected. Missing images must not break the card. The responsive chart uses a ResizeObserver, a 240–640 drawing-width range, 180px height and 17 weekly slots. Preserve scoring calculations when changing presentation.
 
+### GameDay and Monday Players to Watch (MNM.1)
+
+`nfl_player_exposure.js` and `player_exposure.css` share collapsed and expanded cards across GameDay and Monday Night Miracles. Each caller supplies player identity, own/opponent/bench assignment arrays, nullable full-PPR points, designation and current-period adapter output. Monday adapts existing matchup appearances without changing matchup calculations; it uses the existing weekly PPR cache and does not infer bench exposure. GameDay retains its coverage and stale-assignment indicators. Both sort combined starts descending, then name and ID. Existing validated snapshot loaders remain authoritative. Native details preserve expansion across same-view repaint.
+
 ## Testing and deployment
 
 From repository root, use applicable workflow commands, including:
@@ -75,3 +79,13 @@ Browser workflow uses Node 22, Python 3.11 and Playwright 1.51.1 in the inspecte
 ## Evolution principles
 
 Extract reusable modules incrementally when practical; avoid rewriting app.js wholesale. Keep data retrieval, validation, business rules and rendering separable. Document new contracts, failure states, cache lifecycle and feature flags. Use deterministic fixtures for external data and browser tests. Treat the development log and GitHub Issues as complementary, not substitutes for source inspection.
+
+### MNM.1A loading readiness
+
+Monday matchup retrieval requires a loaded account, player directory, current-week data and verified schedule. The player directory is loaded after the initial league render, so starting earlier can incorrectly classify all starters as absent. Dashboard readiness renders and first expansion both invoke the guarded loader; in-flight and successful same-account/week requests are deduplicated. Account reset invalidates requests and clears results. Failed refreshes retain same-period results and show a stale warning; manual Refresh Scores invalidates the weekly PPR cache. No automatic live polling is introduced.
+
+### MNM.2–3 matchup scoring and watchlist
+
+`monday_matchup_view.js` derives display models from existing `monday_night_miracles.js` matchup totals and per-player league-specific `players_points`, and never adds Monday starter scores to totals. Missing scores remain nullable; sum available starter points and mark partial totals. Pregame projection margins use existing generic full-PPR estimates (not league-adjusted probabilities), and are hidden after play starts. Schedule game progress comes from the existing validated weekly adapter enrichment; the Monday loader fetches that schedule on manual refresh. Multiple games retain per-player state and clock; absent clock is explicitly unavailable. Monday loading can proceed with a verified schedule even if projections are unavailable.
+
+The view ranks initial candidates by 60/30/10 weighted competitiveness, relative league standing and winning percentage, renormalizing available factors. Watch: absolute margin <=20; Long Shots: <=40 or at least two active trailing-side players for larger margins; omit a trailing user with no active starters and deficit >3 on initial selection. These are deterministic heuristics, not probabilities. Existing tracked entries retain their section and order, and new contenders append. A local-storage record stores only stable matchup IDs, player IDs and section/order, scoped to username/season/week; no score or roster contents are stored. Storage failure falls back to memory. Same-session failed league refreshes retain prior values with stale labels, and successful leagues can update independently. Missing tracked entries remain placeholders on reload until data returns. All-failure refresh preserves prior display and warning. Keyed matchup cards preserve the native details control and its focus. Manual refresh only; no automatic live-score polling. The Tuesday 6 AM Central cutoff extends for a validated Monday game still scheduled or live on Tuesday.

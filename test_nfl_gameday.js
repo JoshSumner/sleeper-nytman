@@ -90,3 +90,43 @@ test("NBC simulcast uses NBC channels only for approved users", () => {
  assert.deepEqual(visibleChannels("nytman","NBC/Peacock","HOU","PIT"),[{team:"HOU",number:1251},{team:"PIT",number:1376}]);
  assert.deepEqual(visibleChannels("other","NBC/Peacock","HOU","PIT"),[]);
 });
+
+test('MNM.1 shared exposure ordering ignores personal-start and bench tie breakers',()=>{
+ const E=require('./nfl_player_exposure');
+ const row={id:'l',name:'League',points:0};
+ const a={id:'a',name:'Alpha',mine:[],opponents:[row,row],bench:[],position:'QB',team:'MIN',ppr:0};
+ const z={id:'z',name:'Zulu',mine:[row,row],opponents:[],bench:[row,row,row],position:'RB',team:'MIN',ppr:-1};
+ const b={id:'b',name:'Bench',mine:[],opponents:[],bench:[row,row,row,row],position:'WR',team:'MIN',ppr:null};
+ const html=E.render([z,b,a],{open:new Set(['player-a'])});
+ assert.equal(html.count,'3 players · 4 combined starts');
+ assert.ok(html.body.indexOf('Alpha')<html.body.indexOf('Zulu'));
+ assert.ok(html.body.indexOf('Zulu')<html.body.indexOf('Bench</strong>'));
+ assert.match(html.body,/data-id="player-a" open/);
+ assert.match(html.body,/0\.00/);assert.match(html.body,/-1\.00/);assert.match(html.body,/—/);
+ assert.match(html.body,/pos-qb/);assert.match(html.body,/pos-rb/);
+});
+test('MNM.1 shared status badges prioritize active designations and withhold empty practice',()=>{
+ const E=require('./nfl_player_exposure');
+ const report={injury_status:'UNVERIFIED',injury:'Knee',days:[{status:'UNVERIFIED',candidate_status:'LP',date:'2026-12-03'}]};
+ for(const [raw,code,kind] of [['Questionable','Q','status-q'],['Doubtful','D','status-red'],['Out','O','status-red'],['Injured Reserve','IR','status-red']]){
+  const badge=E.injuryBadge(raw,report);assert.match(badge,new RegExp(kind));assert.ok(badge.endsWith('>'+code+'</span>'));assert.doesNotMatch(badge,/status-practice/);
+ }
+ assert.match(E.injuryBadge('Healthy',report),/status-practice/);
+ assert.equal(E.injuryBadge('',{days:[{status:'UPCOMING'}]}),'');
+ assert.equal(E.injuryBadge('',null),'');
+ const html=E.render([{id:'a',name:'<script>',team:'MIN',position:'WR',mine:[],opponents:[],bench:[],ppr:null}],{practice:()=>report}).body;
+ assert.match(html,/&lt;script&gt;/);assert.match(html,/Unverified · Beta/);assert.match(html,/Knee/);assert.match(html,/gd-practice-LP/);
+});
+test('MNM.1 public package includes shared exposure assets',()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mnm-pages-'));
+ try{const site=path.join(dir,'site');const files=require('./prepare_command_center_pages').preparePages(__dirname,site);for(const name of ['nfl_player_exposure.js','player_exposure.css']){assert.ok(files.includes(name));assert.deepEqual(fs.readFileSync(path.join(site,name)),fs.readFileSync(path.join(__dirname,name)));}}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('MNM.1A injury indicator precedes position and team',()=>{
+ const E=require('./nfl_player_exposure');
+ const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[],opponents:[],bench:[]};
+ const html=E.render([p],{designation:()=> 'Questionable'}).body;
+ assert.ok(html.indexOf('</strong>')<html.indexOf('status-q'));
+ assert.ok(html.indexOf('status-q')<html.indexOf('pos-wr'));
+});

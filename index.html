@@ -2787,6 +2787,10 @@ th{color:var(--muted)}
   gap: 12px;
 }
 
+.monday-players-heading { cursor: pointer; list-style: none; min-height: 44px; }
+.monday-players-heading::-webkit-details-marker { display: none; }
+.monday-players-heading:focus-visible { outline: 2px solid #9b91f6; }
+.monday-players-section[open] > summary .exposure-chevron { transform: rotate(225deg); }
 .monday-players-heading h3 {
   margin: 0;
   font-size: 16px;
@@ -3122,11 +3126,11 @@ th{color:var(--muted)}
 }
 
 #refreshMondayMiracles {
-  background: #7565df;
-  color: #fff;
-  border: none;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 11px 16px;
+  padding: 8px 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -3649,6 +3653,8 @@ button.nfl-week-return:focus-visible {
   line-height: 1.5;
 }
 </style>
+<link rel="stylesheet" href="player_exposure.css">
+<link rel="stylesheet" href="monday_matchup.css">
 </head>
 <body>
 
@@ -4001,7 +4007,7 @@ button.nfl-week-return:focus-visible {
     id="refreshMondayMiracles"
     type="button"
   >
-    Refresh Matchups
+    Refresh Scores
   </button>
 
   <span
@@ -4014,6 +4020,7 @@ button.nfl-week-return:focus-visible {
 
     <p
       id="mondayMiraclesStatus"
+      role="status"
       class="status"
     >
       Monday Night Miracles is not loaded.
@@ -4506,10 +4513,11 @@ button.nfl-week-return:focus-visible {
 
 
 <script src="monday_night_miracles.js"></script>
+<script src="monday_matchup_view.js"></script>
 <script src="monday_night_scoring.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="app.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="app.js"></script>
 
 </body>
 </html>

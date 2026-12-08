@@ -9,6 +9,10 @@
 (function (root) {
   "use strict";
 
+  function finitePoints(value) {
+    return (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value)) ? Number(value) : null;
+  }
+
   function isChopped(league) {
     return Number(league?.settings?.type) === 3;
   }
@@ -41,9 +45,9 @@
   function getRecord(roster) {
     const settings = roster?.settings || {};
 
-    const wins = Number(settings.wins);
-    const losses = Number(settings.losses);
-    const ties = Number(settings.ties ?? 0);
+    const wins = finitePoints(settings.wins);
+    const losses = finitePoints(settings.losses);
+    const ties = finitePoints(settings.ties ?? 0);
 
     if (
       !Number.isInteger(wins) ||
@@ -62,8 +66,8 @@
   }
 
   function pointsToWin(myPoints, opponentPoints) {
-    const mine = Number(myPoints);
-    const theirs = Number(opponentPoints);
+    const mine = finitePoints(myPoints);
+    const theirs = finitePoints(opponentPoints);
 
     if (
       !Number.isFinite(mine) ||
@@ -85,7 +89,7 @@
     matchup,
     getPlayer,
     getGame,
-    timeZone = "America/New_York"
+    timeZone = "America/Chicago"
   }) {
     if (
       !matchup ||
@@ -96,9 +100,11 @@
     }
 
     const result = [];
+    const seen = new Set();
 
     for (const id of matchup.starters || []) {
-      if (!id || id === "0") continue;
+      if (!id || String(id) === "0" || seen.has(String(id))) continue;
+      seen.add(String(id));
 
       const player = getPlayer(String(id));
       if (!player?.team) continue;
@@ -122,8 +128,11 @@
         position: player.position,
         kickoff,
         gameState: game.state || "Unknown",
-        points:
-          matchup.players_points?.[id] ?? null
+        opponent: game.opponent ?? null,
+        home: typeof game.home === "boolean" ? game.home : null,
+        gameId: game.id ?? null,
+        progress: game.progress ?? null,
+        points: finitePoints(matchup.players_points?.[id])
       });
     }
 
@@ -175,6 +184,7 @@
     return {
       leagueId: String(league.league_id),
       leagueName: league.name,
+      matchupId: mine.matchup_id,
 
       myRosterId: mine.roster_id,
       opponentRosterId: opponent.roster_id,
@@ -182,8 +192,8 @@
       myRecord: getRecord(myRoster),
       opponentRecord: getRecord(opponentRoster),
 
-      myPoints: Number(mine.points),
-      opponentPoints: Number(opponent.points),
+      myPoints: finitePoints(mine.points),
+      opponentPoints: finitePoints(opponent.points),
 
       pointsNeeded: pointsToWin(
         mine.points,
@@ -262,8 +272,8 @@
       }))
       .sort((a, b) =>
         b.total - a.total ||
-        Math.abs(b.net) - Math.abs(a.net) ||
-        a.name.localeCompare(b.name)
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id)
       );
   }
 

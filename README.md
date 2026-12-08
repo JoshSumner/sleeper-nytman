@@ -34,3 +34,9 @@ Open http://localhost:8000/ for normal local behavior or http://localhost:8000/?
 Use a focused branch from current `main`, follow AGENTS.md, test changes, and submit a pull request. The product owner reviews, commits and authorizes releases. Do not put credentials in browser code or public assets. Production deployment and beta publication are separate from local testing.
 
 Documentation initialized 2026-12-07 from the available feature-branch archive and recorded development history; see DEVELOPMENT_LOG.md for provenance and outstanding main-branch verification.
+
+GameDay and Monday Night Miracles Players to Watch share the compact exposure renderer (`nfl_player_exposure.js`, `player_exposure.css`); see ARCHITECTURE.md and DESIGN_SYSTEM.md.
+
+Monday Night Miracles loads automatically when required league, player and schedule data are ready. Expand Players to Watch for shared exposure details; Refresh Scores is optional for newer results or retrying a failed request.
+
+Monday Night Miracles matchup cards show current scores, standings, Monday game states, signed margins and Tonight’s Challenge. Watchlist membership and ordering persist for the same account/season/week. Use Refresh Scores to retrieve updated league totals and validated NFL game states. See the Monday Night Miracles help guide.

@@ -230,3 +230,10 @@ test("does not double-count duplicate starters", () => {
 
   assert.equal(result[0].mine, 1);
 });
+
+test('MNM.1 equal combined starts are alphabetical regardless of net',()=>{
+ const alpha={id:'a',name:'Alpha'},zulu={id:'z',name:'Zulu'};
+ const players=M.playersToWatch([{leagueId:'1',myMonday:[alpha,zulu],opponentMonday:[alpha]},{leagueId:'2',myMonday:[zulu],opponentMonday:[]}]);
+ assert.deepEqual(players.map(p=>p.id),['a','z']);
+ assert.deepEqual(players.map(p=>p.net),[0,2]);
+});

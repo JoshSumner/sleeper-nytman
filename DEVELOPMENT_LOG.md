@@ -1,6 +1,10 @@
 # Command Center development journal
 
-## Current handoff — 2026-12-07
+## Current handoff — 2026-12-07 — MNM.4
+
+Owner accepted all 13 MNM.2–3 local functional/visual checks (desktop and iPhone, including live scoring, refresh/order, expansion, Long Shots and no new console errors) and reported all workflows passed. Verified feature archive `7e3880f0e42c51c92faa437a1ff6754b6aeeb376` and main archive `4f85327272b232ba3efe266959c420c5ea5849ad`. MNM.4 candidate restores the omitted dedicated Monday workflow update and reconciles this journal. No application behavior changes. Final candidate CI, current live main comparison, remaining targeted acceptance and owner merge authorization are pending. See MNM.4 entry below.
+
+## Previous handoff — DOCS.1 — 2026-12-07
 
 Documentation initialization (DOCS.1). Last inspected source: feature/injury-report-names archive with commit `cffdcfd698166afd1c204c1a5327b9fdf6327750`. Subsequent QA changes and successful workflows were reported by the owner; PR [#68](https://github.com/JoshSumner/sleeper-nytman/pull/68) was shown open, with latest visible commit `54405ae`, six successful checks, three skipped checks and no merge conflicts. Squash merge was recommended. Actual merge commit, deployment and production smoke test are not established by available evidence. Verify main before applying future changes. No application changes or new regression runs were performed for DOCS.1.
 
@@ -69,3 +73,38 @@ Owner deferred the following from PR #68. A consolidated GitHub issue was drafte
 - Deferred work / risks / next step:
 
 Append meaningful milestones; reconcile pending outcomes without rewriting historical facts. Link issues and commits when verified.
+
+### 2026-12-07 — MNM.1 shared exposure cards
+
+- Branch `feature/monday-gameday`; archive baseline `4f85327272b232ba3efe266959c420c5ea5849ad` (ZIP comment, integrity verified; live HEAD and issues not checked).
+- Approved shared GameDay/Monday renderer and CSS, position/status badges, combined-start ranking with alphabetical ties. Existing matchup scoring and injury validation remain unchanged. Monday uses existing weekly PPR cache and starter assignments only; no new live scoring or bench collection.
+- Changed application entry points, GameDay adapter and sorting, Monday adapter and sorting, Pages allowlist, shared assets, tests and help/design/architecture/README.
+- Actual checks: 707/707 non-browser JS tests, 562/562 Python tests, all root JS syntax checks, Pages packaging and asset-byte regression passed. Browser tests added at 320/1440px; Playwright dependency unavailable and attempted CLI timed out. Browser/owner acceptance remains pending.
+- Commit title: `MNM.1 Share GameDay exposure cards with Monday Night Miracles`. Commit, CI, merge and deployment pending; MNM.2–4 deferred.
+
+### 2026-12-07 — MNM.1A loading and acceptance corrections
+
+- Branch `feature/monday-gameday`, archive baseline `c28acfe957e041d16367a7ba12849d1356bad4c8`; ZIP integrity verified, live HEAD/issues not checked. Owner reported MNM.1 workflows passed and local screenshots confirmed shared badges and practice display, but initial Monday results were empty until manual refresh. Approved design handoff governs scope.
+- Source-confirmed race: initial league render precedes player directory retrieval; Monday starter lookup can return no team and cache an empty result. Guard retrieval on directory readiness, trigger on expansion, deduplicate, invalidate on account reset, preserve prior results on failed refresh and retry after superseded current-week request. Remove placeholder; optional Refresh Scores, independent Players to Watch disclosure and corrected badge placement. Restore help updates. No scoring or matchup card redesign.
+- Tests: 708/708 non-browser JS, 562/562 Python, root JS syntax and production asset byte checks passed. Added browser regression for directory readiness, expansion, duplicate requests and failed refresh retention; Playwright unavailable, not executed. Packaging check initially used an existing destination and was rerun with a new child directory successfully. Local live acceptance and CI pending.
+- Delivery `MNM.1A-complete-files.zip`; commit title `MNM.1A Fix Monday loading and exposure acceptance gaps`. No commit/deploy. MNM.2 scoring, MNM.3 branded cards/watchlist and MNM.4 release validation deferred.
+
+### 2026-12-07 — MNM.2 + MNM.3 combined candidate
+
+- Branch `feature/monday-gameday`, verified uploaded archive baseline `df4caeaa4649ea6694d7bd36422b27bbeb211373`; live HEAD/Issues not checked. Owner accepted MNM.1A and approved combined scoring + matchup presentation delivery.
+- Added `monday_matchup_view.js`, `monday_matchup.css`, optimized supplied logo `scc-mnm-logo.webp` and focused regression tests. Integrated nullable authoritative matchup totals, league-specific Monday points, existing validated schedule enrichment, pregame-only PPR projections, dynamic challenge, fixed margin bar, standings, branded responsive cards and keyed watchlist. Preserve initial ordering and section across refresh/reload, append new contenders, keep failed leagues' last good values where available. No automatic live polling or new data provider.
+- Reuse existing shared position badges and player exposure. Extend Monday availability into Tuesday morning and while a validated Monday game is unfinished on Tuesday. Tests update availability expectations.
+- Actual validation: 720/720 non-browser JavaScript tests and 562/562 Python tests passed; all root JS syntax checks passed. New browser tests at 320, 390 and 1440 px added. Node Playwright package unavailable; attempted Python Playwright with system Chromium, but browser navigation was blocked by environment administrator policy. Browser CI and owner acceptance remain pending.
+- Delivery `MNM.2-MNM.3-complete-files.zip`; commit title `MNM.2-3 Implement branded Monday matchup cards and scoring`. No commit, merge, or deployment performed. MNM.4 release readiness remains outstanding.
+
+
+### 2026-12-07 — MNM.4 release-readiness audit
+
+- Verified ZIP CRC and embedded commit metadata for `feature/monday-gameday` at `7e3880f0e42c51c92faa437a1ff6754b6aeeb376` and `main` at `4f85327272b232ba3efe266959c420c5ea5849ad`. Archive evidence only; live HEAD, ancestry, Issues, branch protection, settings and individual workflow logs not inspected.
+- Owner reported all workflows passed for the supplied feature and all 13 local acceptance checks passed. These included automatic loading, branded layout/logo, totals/standings, kickoff/clock, margin, challenge, live actuals, stable refresh order, expanded details, collapsed Long Shots, desktop/iPhone and no new console errors. MNM.1/1A previously accepted, with designation edge cases covered by regression tests rather than individually evidenced live.
+- Feature versus main: 155 versus 149 files; six added, 17 modified, no removed. Every JSON file is identical, including both injury snapshots. Combined snapshot SHA-256 `18ab92a4f2a55b037e5a684749b8147a259ab42a039c09771fedafc776a42227`; staging snapshot `e06956c52338ab16cf2483b32b4d5935231f9a43caed19b47954113e2e859a70`. Recheck live main immediately before merging; preserve any newer data-only publication.
+- Delivery reconciliation: 15/16 MNM.2–3 files match supplied feature bytes. `.github/workflows/test-monday-night-miracles.yml` was unchanged from main, so the dedicated matchup model tests and feature push trigger were omitted. Restore the exact previously delivered workflow (feature/** trigger and new matchup test step); no change to app or data. Commit and confirm this specific workflow runs before merge.
+- Actual independent regression on exact supplied feature: Node 22.16.0, 720/720 non-browser JS; Python 3.13.5, 562/562 unittest; zero failures. After workflow restoration, all root JS syntax checks passed, dedicated Monday test scope 37/37 passed (subset, not additive), 41 public packaged files byte-identical to source. Node Playwright unavailable locally; browser suite not independently rerun. Owner workflow pass is aggregate evidence, not individual browser test logs.
+- Approved acceptance matrix reconciliation (MNM_APPROVED_DESIGN, section 9): source/unit evidence for T01–T10, T14–T15, T17, T19–T22, T24–T26, with T08 numeric sign/bar direction supported by source rather than a dedicated end-to-end reversal test. T05, T06, T11, T19, T23, T24 additionally supported by relevant owner acceptance or existing browser fixtures; T11 keyboard focus/scroll not explicitly owner-tested. T12 partial league failure handling inspected, full failure browser fixture exists, targeted partial-failure browser test not confirmed. T13 missing clock fallback inspected, no independently executed browser check. T16 scoped username/week reset inspected; browser transition test not confirmed. T18 JSON round-trip ordering unit-tested; actual browser reload persistence not separately confirmed. T20 cutoff/DST/unfinished-game cases unit-tested. These are evidence classifications, not a claim of 26 end-to-end passes.
+- Remaining gate: run and inspect corrected CI (including browser and dedicated Monday suite), verify same-period reload and scope isolation, focus/scroll, partial refresh and unavailable clock in targeted acceptance or deterministic browser fixtures; confirm no unresolved P0/P1 issues. Check main has not advanced or reconcile data and code. No automatic live polling or new functionality in MNM.4.
+- Delivery `MNM.4-complete-files.zip`: workflow and this journal only. No deletion, rename, production snapshot, deployment settings or app changes. Commit title `MNM.4 Restore Monday CI coverage and reconcile release audit`. Candidate commit/CI pending; no merge, deployment or production smoke test authorized or performed. Prefer squash merge only after gates; rollback via revert PR of squash commit while preserving subsequent production snapshot updates. Verify Pages deployment for current main, normal and beta behavior, mobile/desktop and Monday refresh. Keep branch until production smoke passes.
