@@ -75,3 +75,6 @@ Monday Full Lineups is a separate native disclosure, collapsed initially and ret
 
 ### UI-PLUS.3 — Portfolio and suggestion typography
 Portfolio rank groups use twelve equal columns with muted labels beneath the dots, including empty ranks. The refresh timestamp and chevron share a row. Suggestion league headings use 18px (17px at narrow widths) and 12px records; other league headings are unchanged.
+
+### League alert grouping
+Player View remains default. League View uses purple outlined pressed buttons, shared record colors and compact three-column practice cards. Beta disclosure is section-level; estimated, retained, conflict and refresh warnings remain visible. Source details remain accessible.

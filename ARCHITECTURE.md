@@ -96,3 +96,6 @@ Dashboard and GameDay use the shared `loadBrowserWeeklySchedule` helper in `nfl_
 
 
 Full Lineups uses the same weekly matchup starters arrays and players_points as Monday analysis, aligned by configured non-bench roster slot index. Missing slots or points remain unavailable; totals are authoritative matchup totals. No new requests or scoring calculations.
+
+### Lineup alert grouping
+League View groups existing category assignments by league ID, including empty slots, without new roster requests. Shared teamRecord and practice-card renderer preserve standings and source-gated trend logic. Counts are distinct league IDs; refresh reuses existing snapshot lifecycle.

@@ -2866,6 +2866,15 @@ test("empty starting slots increase affected slots but not unique players", asyn
     "Unfilled starting position"
   );
 
+  await expect(page.locator("#highPriorityLeagues")).toHaveText("1");
+  await page.locator('[data-alert-view="league"]').click();
+  await expect(page.locator('[data-alert-view="league"]')).toHaveAttribute("aria-pressed","true");
+  await expect(list.locator(".league-alert-card")).toHaveCount(1);
+  await expect(list).toContainText("Empty WR slot");
+  await expect(page.locator("#highPriorityCount")).toHaveText("2");
+  await page.locator('[data-alert-view="player"]').click();
+  await expect(list.locator(".alert-item")).toHaveCount(2);
+
   const result = await page.evaluate(() => {
     const items = selectedLeagues();
     const groups = collectLineupAlerts(items);

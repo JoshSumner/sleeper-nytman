@@ -130,3 +130,6 @@ Append meaningful milestones; reconcile pending outcomes without rewriting histo
 
 ### 2026-12-08 — UI-PLUS.3 (candidate, not committed)
 Branch: `feature/ui-refinements-plus`; archive baseline `a176f4a6aa3afee79054646d6dcfc0d7fda76f09`. Implemented approved portfolio rank labels, slightly larger dots, timestamp/chevron alignment and scoped suggestion typography. Changed app.js, index.html, test_command_center_browser.js, DESIGN_SYSTEM.md and this journal. Added browser rank-label assertion. Syntax checks passed; 731 JavaScript non-browser tests and 562 Python tests passed. Browser execution, CI, owner acceptance and deployment pending. UI-PLUS.1 and UI-PLUS.2 not included in this candidate; no recommendation or alert logic changed.
+
+### 2026-12-08 — UI-PLUS.3 acceptance and UI-PLUS.1 candidate
+Owner reported all UI-PLUS.3 checks passed. Updated feature/ui-refinements-plus archive CRC passed; embedded baseline 22c497873d1e001c514bf5843c907e1f28b8cd0b. Live HEAD and Issues not checked. UI-PLUS.1 adds grouping toggle, counts, shared records and compact practice cards with existing trend/source safeguards. No snapshot or recommendation changes. Browser regression added for empty-slot grouping and toggle. 731 non-browser JS and 562 Python tests passed; browser execution pending. No commit or deployment. UI-PLUS.2 remains pending.
