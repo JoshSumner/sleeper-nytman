@@ -6,6 +6,8 @@ on:
       - injury-report-testing
       - sunday-gameday-testing
       - portfolio-health-indicator
+      - 'fix/**'
+      - 'hotfix/**'
       - 'feature/**'
       - main
   workflow_dispatch:
@@ -50,9 +52,11 @@ jobs:
           node --check validate_nfl_staging_snapshot.js
           node --check test_command_center_browser.js
           node --check playwright.config.js
-          node --test test_thursday_suggestions.js
 
 
+
+      - name: Run Thursday optimization regression tests
+        run: node --test test_thursday_suggestions.js
 
       - name: Install Playwright test package
         timeout-minutes: 3

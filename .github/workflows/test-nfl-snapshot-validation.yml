@@ -6,6 +6,7 @@ on:
       - injury-report-testing
       - sunday-gameday-testing
       - 'feature/**'
+      - 'hotfix/**'
       - main
   workflow_dispatch:
 
