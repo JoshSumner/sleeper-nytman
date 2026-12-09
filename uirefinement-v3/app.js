@@ -1,0 +1,10727 @@
+
+/* =========================================
+   NFL Injury Report Data Loader
+   ========================================= */
+
+let nflInjuryData = null;
+let nflInjuryLoadError = null;
+
+async function loadNFLInjuryData() {
+  try {
+    const response = await fetch(
+      "./nfl_injuries_combined.json",
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `HTTP ${response.status}`
+      );
+    }
+
+    const data = await response.json();
+
+    if (
+      !data ||
+      !Array.isArray(data.teams) ||
+      !data.coverage ||
+      !Number.isInteger(data.season) ||
+      !Number.isInteger(data.week)
+    ) {
+      throw new Error(
+        "Invalid NFL injury report structure"
+      );
+    }
+
+    nflInjuryData = data;
+    nflInjuryLoadError = null;
+
+    console.log(
+      "NFL injury data loaded:",
+      data.season,
+      "Week",
+      data.week,
+      data.coverage.total_players,
+      "players"
+    );
+
+    return data;
+
+  } catch (error) {
+    nflInjuryData = null;
+    nflInjuryLoadError = error.message;
+
+    console.warn(
+      "NFL injury data unavailable:",
+      error.message
+    );
+
+    return null;
+  }
+}
+
+"use strict";
+
+const SEASON = "2026";
+const API = "https://api.sleeper.app/v1";
+const STATS_API = "https://api.sleeper.com/stats/nfl";
+const PROJ_API = "https://api.sleeper.com/projections/nfl";
+const SLEEPER_SCHEDULE_API = "https://api.sleeper.app";
+const MIN_GAIN = 2.5;
+const USERNAME_KEY = "sleeper_command_center_username";
+
+
+
+// =========================================
+// v7.7.10 — Google Analytics Feature Tracking
+// =========================================
+
+// Send anonymous feature usage events to GA4.
+// Analytics failures must never interrupt the app.
+function trackEvent(eventName, parameters = {}) {
+  try {
+    if (typeof window.gtag === "function") {
+      window.gtag("event", eventName, parameters);
+    }
+  } catch (error) {
+    console.warn("Analytics tracking unavailable:", error);
+  }
+}
+
+// Prevent duplicate PPR chart-view events
+// for the same player during one page visit.
+const trackedChartViews = new Set();
+
+function trackChartView(playerId) {
+  const id = String(playerId);
+
+  if (trackedChartViews.has(id)) return;
+
+  trackedChartViews.add(id);
+  trackEvent("view_ppr_chart");
+}
+
+
+const NFL_TEAMS = new Set([
+  "ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE",
+  "DAL","DEN","DET","GB","HOU","IND","JAX","KC",
+  "LAC","LAR","LV","MIA","MIN","NE","NO","NYG",
+  "NYJ","PHI","PIT","SEA","SF","TB","TEN","WAS"
+]);
+
+const STATUS_ORDER = {
+  Starting:0, Bench:1, "Not Starting":1, IR:2, Taxi:3
+};
+
+const $ = id => document.getElementById(id);
+
+function text(id,value) {
+  const el = $(id);
+  if (el) el.textContent = String(value);
+}
+
+function append(parent,tag,value="",className="") {
+  const el = document.createElement(tag);
+  el.textContent = String(value);
+  if (className) el.className = className;
+  parent.appendChild(el);
+  return el;
+}
+
+let leagueData = [];
+let playerDatabase = null;
+let seasonPprRanks = new Map();
+let seasonRanksStatus = "Not loaded";
+const weeklyPprCache = new Map();
+
+// v7.7.9 — Future PPR projection cache
+const futurePprCache = new Map();
+
+async function getFuturePpr(week) {
+  const key = `${SEASON}:${week}`;
+
+  if (!futurePprCache.has(key)) {
+    const url =
+      `${PROJ_API}/${SEASON}/${week}` +
+      "?season_type=regular";
+
+    const promise = getData(url)
+      .then(rows => {
+        if (!Array.isArray(rows)) {
+          throw new Error(
+            `Invalid Week ${week} projections`
+          );
+        }
+
+        const points = new Map();
+
+        for (const row of rows) {
+          if (
+            row.category !== "proj" ||
+            String(row.season) !== SEASON ||
+            Number(row.week) !== week
+          ) {
+            continue;
+          }
+
+          const value = row.stats?.pts_ppr;
+
+          if (
+            row.player_id != null &&
+            typeof value === "number" &&
+            Number.isFinite(value) &&
+            value >= 0
+          ) {
+            points.set(
+              String(row.player_id),
+              value
+            );
+          }
+        }
+
+        return points;
+      })
+      .catch(error => {
+        futurePprCache.delete(key);
+        throw error;
+      });
+
+    futurePprCache.set(key, promise);
+  }
+
+  return futurePprCache.get(key);
+}
+
+let weeklyPprGeneration = 0;
+let loadedUsername = "";
+let rosterMode = "current";
+let portfolioLastLoaded = null;
+
+let accountVersion = 0;
+let historyVersion = 0;
+let currentVersion = 0;
+
+let weeklyData = new Map();
+let weeklyDataFailures = new Map();
+let scoreWeek = null;
+let selectedSchedule = new Map();
+let selectedScheduleWeek = null;
+
+
+let currentNFLWeek = null;
+
+// Follow the current NFL week unless the user
+// explicitly selects another week.
+let manualWeekSelection = false;
+
+let currentNFLReportingPeriod = null;
+let currentSchedule = new Map();
+let currentProjections = new Map();
+let currentDataReady = false;
+let currentDataError = "";
+
+let mondayMiraclesData = [];
+let mondayLatestSchedule = null;
+let mondayMiraclesLoading = false;
+let mondayMiraclesLoadedWeek = null;
+let mondayMiraclesLoadedAccount = null;
+let mondayMiraclesRequest = 0;
+
+let mondayMiraclesLastRefreshed = null;
+let mondayMiraclesError = "";
+let mondayMiraclesPartial = false;
+
+
+function normalizeTeam(team) {
+  const t = String(team || "").toUpperCase();
+  return ({
+    WSH:"WAS",JAC:"JAX",LA:"LAR",
+    OAK:"LV",SD:"LAC",STL:"LAR"
+  })[t] || t;
+}
+
+function formatPoints(value) {
+  return value == null || !Number.isFinite(Number(value))
+    ? "—" : Number(value).toFixed(1);
+}
+
+function ordinal(n) {
+  if (!Number.isInteger(n) || n < 1) return "—";
+  const suffix = n%100 >= 11 && n%100 <= 13
+    ? "th"
+    : ({1:"st",2:"nd",3:"rd"})[n%10] || "th";
+  return `${n}${suffix}`;
+}
+
+function rankColor(rank) {
+  if (rank == null) return "";
+  return rank <= 5 ? "green" :
+    rank <= 8 ? "yellow" : "red";
+}
+
+function portfolioRankColor(rank) {
+  return globalThis.NFL_PlayerExposure.rankColor(rank);
+}
+
+
+async function getData(url) {
+  const response = await fetch(url,{cache:"no-store"});
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+// ----------------------------------
+// USERNAME PERSISTENCE
+// ----------------------------------
+
+function saveUsername(username) {
+  try {
+    localStorage.setItem(USERNAME_KEY,username);
+  } catch(error) {
+    console.warn("Username could not be saved",error);
+  }
+}
+
+function restoreUsername() {
+  try {
+    const saved = localStorage.getItem(USERNAME_KEY);
+    if (saved) $("sleeperUsername").value = saved;
+  } catch(error) {
+    console.warn("Username could not be restored",error);
+  }
+}
+
+// ----------------------------------
+// LEAGUE FILTERS
+// ----------------------------------
+
+function leagueType(league) {
+  if (league.settings?.type == null) return "Other";
+  return ({
+    0:"Redraft",
+    1:"Keeper",
+    2:"Dynasty",
+    3:"Chopped"
+  })[Number(league.settings.type)] || "Other";
+}
+
+function isBestBall(league) {
+  return Number(league.settings?.best_ball) === 1;
+}
+
+function isEmptyLeague(rosters) {
+  return rosters.length > 0 && rosters.every(r =>
+    Array.isArray(r.players) && r.players.length === 0
+  );
+}
+
+function selectedLeagues() {
+  const types = new Set(
+    [...document.querySelectorAll(
+      "#baseFilters input:checked"
+    )].map(el => el.value)
+  );
+
+  return leagueData.filter(item =>
+    !item.failed &&
+    types.has(leagueType(item.league)) &&
+    (!$("excludeEmptyLeagues").checked || !item.empty) &&
+    (!$("excludeBestBall").checked ||
+      !isBestBall(item.league))
+  );
+}
+
+// Counts are based on loaded leagues before filters.
+// They remain stable when checkboxes change.
+function updateLeagueFilterCounts() {
+  const counts = {
+    Dynasty:0,
+    Redraft:0,
+    Keeper:0,
+    Chopped:0,
+    Other:0,
+    BestBall:0
+  };
+
+  for (const item of leagueData) {
+    if (item.failed) continue;
+
+    const type = leagueType(item.league);
+    counts[type]++;
+
+    if (isBestBall(item.league)) {
+      counts.BestBall++;
+    }
+  }
+
+  for (const type of Object.keys(counts)) {
+    text(`count${type}`,`(${counts[type]})`);
+  }
+}
+
+// ----------------------------------
+// PLAYERS AND INJURIES
+// ----------------------------------
+
+async function loadPlayerDatabase() {
+  if (playerDatabase) return;
+
+  const data = await getData(`${API}/players/nfl`);
+
+  if (!data || typeof data !== "object" ||
+      Array.isArray(data)) {
+    throw new Error("Invalid player directory");
+  }
+
+  playerDatabase = data;
+}
+
+// v7.7.7 — Calculate player age to one decimal place
+function playerAge(player) {
+  const birthDate = player.birth_date;
+
+  if (birthDate) {
+    const birth = new Date(birthDate + "T00:00:00Z");
+
+    if (!Number.isNaN(birth.getTime())) {
+      const now = new Date();
+
+      const age =
+        (now.getTime() - birth.getTime()) /
+        (365.2425 * 24 * 60 * 60 * 1000);
+
+      if (age >= 0 && age < 100) {
+        return age.toFixed(1);
+      }
+    }
+  }
+
+  // Fallback if Sleeper provides age but no birth date
+  const age = Number(player.age);
+
+  if (Number.isFinite(age) && age > 0 && age < 100) {
+    return age.toFixed(1);
+  }
+
+  return null;
+}
+
+function playerInfo(id) {
+  const p = playerDatabase?.[String(id)] || {};
+
+  return {
+    id:String(id),
+    name:p.full_name ||
+      [p.first_name,p.last_name].filter(Boolean).join(" ") ||
+      `Player ${id}`,
+    
+position:p.position || "—",
+team:normalizeTeam(p.team),
+age:playerAge(p),
+
+injury:p.injury_status || "—",
+
+depthChartPosition:
+  String(p.depth_chart_position || "")
+    .trim()
+    .toUpperCase() || null,
+
+depthChartOrder:
+  p.depth_chart_order != null &&
+  p.depth_chart_order !== "" &&
+  Number.isInteger(Number(p.depth_chart_order)) &&
+  Number(p.depth_chart_order) > 0
+    ? Number(p.depth_chart_order)
+    : null,
+
+
+    eligible:Array.isArray(p.fantasy_positions)
+      ? p.fantasy_positions.map(x =>
+          String(x).toUpperCase())
+      : p.position
+        ? [String(p.position).toUpperCase()]
+        : []
+  };
+}
+
+function injuryPriority(value) {
+  const s = String(value || "").trim().toLowerCase();
+
+  if ([
+    "out","o","ir","injured reserve",
+    "doubtful","d"
+  ].includes(s)) return "high";
+
+  if (["questionable","q"].includes(s)) {
+    return "questionable";
+  }
+
+  return "none";
+}
+
+function injuryClass(value) {
+  const priority = injuryPriority(value);
+
+  if (priority === "high") return "injury-out";
+  if (priority === "questionable") {
+    return "injury-questionable";
+  }
+
+  return value === "—" ? "injury-healthy" : "injury-other";
+}
+
+function statusClass(status) {
+  return ({
+    Starting:"status-starting",
+    Bench:"status-bench",
+    "Not Starting":"status-not-starting",
+    IR:"status-ir",
+    Taxi:"status-taxi"
+  })[status] || "";
+}
+
+// ----------------------------------
+// SEASON-TO-DATE FULL-PPR POSITION RANKS
+// ----------------------------------
+
+// Full-PPR season game log, loaded lazily when a player is expanded.
+function lastCompletedNFLWeek() {
+  if (!Number.isInteger(currentNFLWeek)) return 0;
+  const games = [...currentSchedule.values()];
+  const allFinal = games.length > 0 && games.every(g => g.state === "Final");
+  return Math.max(0, Math.min(18, currentNFLWeek - (allFinal ? 0 : 1)));
+}
+
+function extractWeeklyPpr(data, playerId) {
+  let record;
+  if (Array.isArray(data)) {
+    record = data.find(r => String(r?.player_id) === String(playerId));
+  } else if (data && typeof data === "object") {
+    record = data[String(playerId)];
+    if (!record && Array.isArray(data.data)) {
+      record = data.data.find(r => String(r?.player_id) === String(playerId));
+    }
+  }
+  if (!record || typeof record !== "object") return null;
+  const raw = record.stats?.pts_ppr ?? record.pts_ppr;
+  if (raw == null || raw === "") return null;
+  const points = Number(raw);
+  return Number.isFinite(points) ? points : null;
+}
+
+async function getWeeklyPpr(week) {
+  const key = `${SEASON}:${week}`;
+  if (!weeklyPprCache.has(key)) {
+    const url = `${STATS_API}/${SEASON}/${week}?season_type=regular`;
+    const promise = getData(url).catch(error => {
+      weeklyPprCache.delete(key);
+      throw error;
+    });
+    weeklyPprCache.set(key,promise);
+  }
+  return weeklyPprCache.get(key);
+}
+
+// =========================================
+// v7.7.9 — Actual + Projected PPR Graph
+// =========================================
+
+function makePprChart(host, player) {
+  const wrap = append(
+    host, "section", "", "ppr-chart"
+  );
+
+  const heading = append(
+    wrap, "div", "", "ppr-chart-heading"
+  );
+
+  append(
+    heading,
+    "strong",
+    "Full-PPR points per game"
+  );
+
+  append(
+    heading,
+    "span",
+    `${SEASON} regular season`,
+    "ppr-chart-subtitle"
+  );
+
+  const plot = append(
+    wrap,
+    "div",
+    "Loading scoring and projections...",
+    "ppr-chart-plot"
+  );
+
+  const generation = weeklyPprGeneration;
+  const lastCompleted = lastCompletedNFLWeek();
+  const currentWeek = currentNFLWeek;
+
+  if (!Number.isInteger(currentWeek)) {
+    plot.textContent =
+      "Current NFL week is unavailable.";
+    return;
+  }
+
+  const actualWeeks = Array.from(
+    { length: lastCompleted },
+    (_, i) => i + 1
+  );
+
+  const futureWeeks = Array.from(
+    { length: Math.max(0, 18 - currentWeek) },
+    (_, i) => currentWeek + i
+  ).filter(week => week <= 17);
+
+  const requests = [
+    ...actualWeeks.map(week =>
+      getWeeklyPpr(week)
+    ),
+    ...futureWeeks.map(week =>
+      getFuturePpr(week)
+    )
+  ];
+
+  Promise.allSettled(requests).then(results => {
+    if (
+      generation !== weeklyPprGeneration ||
+      !wrap.isConnected
+    ) {
+      return;
+    }
+
+    const actual = Array(17).fill(null);
+    const projected = Array(17).fill(null);
+
+    actualWeeks.forEach((week, index) => {
+      const result = results[index];
+
+      if (result.status === "fulfilled") {
+        actual[week - 1] = extractWeeklyPpr(
+          result.value,
+          player.id
+        );
+      }
+    });
+
+    futureWeeks.forEach((week, index) => {
+      const result = results[
+        actualWeeks.length + index
+      ];
+
+      if (result.status === "fulfilled") {
+        projected[week - 1] =
+          result.value.get(String(player.id)) ?? null;
+      }
+    });
+
+    drawPprChart(
+      plot,
+      actual,
+      projected
+    );
+  });
+}
+
+let pprChartPatternSequence = 0;
+
+function drawPprChart(host, actual, projected) {
+  host.replaceChildren();
+
+  const actualGames = actual
+    .map((points, i) => ({
+      points,
+      week: i + 1
+    }))
+    .filter(item => item.points !== null);
+
+  const projectedGames = projected
+    .map((points, i) => ({
+      points,
+      week: i + 1
+    }))
+    .filter(item => item.points !== null);
+
+  if (!actualGames.length &&
+      !projectedGames.length) {
+    host.textContent =
+      "No PPR scoring data available.";
+    return;
+  }
+
+  const W = Math.max(240, Math.min(640, host.clientWidth || 360));
+  const H = 180;
+  const L = 24;
+  const R = 5;
+  const T = 18;
+  const B = 30;
+
+  const allPoints = [
+    ...actualGames,
+    ...projectedGames
+  ].map(item => item.points);
+
+  const top = Math.max(
+    5,
+    Math.ceil(Math.max(...allPoints) / 5) * 5 + 5
+  );
+
+  const bottom = Math.min(0, Math.floor(Math.min(...allPoints) / 5) * 5);
+  const slot = (W - L - R) / 17;
+  const x = week => L + (week - 0.5) * slot;
+  const y = value =>
+    T + (top - value) * (H - T - B) / (top - bottom);
+
+  const ns = "http://www.w3.org/2000/svg";
+
+  const svg = document.createElementNS(
+    ns, "svg"
+  );
+
+  svg.setAttribute(
+    "viewBox",
+    `0 0 ${W} ${H}`
+  );
+
+  svg.setAttribute("role", "img");
+  svg.classList.add("ppr-chart-svg");
+
+  const node = (tag, attrs, content) => {
+    const element = document.createElementNS(
+      ns, tag
+    );
+
+    for (const [key, value] of Object.entries(attrs)) {
+      element.setAttribute(key, String(value));
+    }
+
+    if (content != null) {
+      element.textContent = String(content);
+    }
+
+    svg.appendChild(element);
+    return element;
+  };
+
+  const patternId = `ppr-projection-${++pprChartPatternSequence}`;
+  const defs = node("defs", {});
+  const pattern = node("pattern", {
+    id: patternId, width: 5, height: 5,
+    patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"
+  });
+  defs.appendChild(pattern);
+  pattern.appendChild(node("rect", {
+    width: 5, height: 5, fill: "currentColor", opacity: 0.12
+  }));
+  pattern.appendChild(node("line", {
+    x1: 0, y1: 0, x2: 0, y2: 5,
+    stroke: "currentColor", "stroke-width": 2
+  }));
+  svg.setAttribute("aria-label", "Weekly full-PPR scores and projections");
+
+  // Horizontal gridlines, including zero for negative scores.
+  for (const tick of [...new Set([bottom, 0, top / 2, top])]) {
+    node("line", {
+      x1: L,
+      x2: W - R,
+      y1: y(tick),
+      y2: y(tick),
+      class: "ppr-grid"
+    });
+
+    node("text", {
+      x: L - 5,
+      y: y(tick) + 3,
+      "text-anchor": "end",
+      class: "ppr-axis"
+    }, Number(tick.toFixed(1)));
+  }
+
+  // Average based only on actual games
+  let average = null;
+  let low = null;
+  let high = null;
+
+  if (actualGames.length) {
+    average = actualGames.reduce(
+      (sum, item) => sum + item.points,
+      0
+    ) / actualGames.length;
+
+    low = actualGames.reduce(
+      (a, b) => b.points < a.points ? b : a
+    );
+
+    high = actualGames.reduce(
+      (a, b) => b.points > a.points ? b : a
+    );
+
+    node("line", {
+      x1: L,
+      x2: W - R,
+      y1: y(average),
+      y2: y(average),
+      class: "ppr-average"
+    });
+  }
+
+  // Independent bars preserve missing weeks and distinguish zero scores.
+  const actualByWeek = new Map(actualGames.map(item => [item.week, item]));
+  const projectedByWeek = new Map(projectedGames.map(item => [item.week, item]));
+
+  const scoreLabels = [];
+
+  function drawBar(item, isProjected) {
+    const overlap = actualByWeek.has(item.week) && projectedByWeek.has(item.week);
+    const width = slot * (overlap ? 0.36 : 0.68);
+    const center = x(item.week) + (overlap ? (isProjected ? width / 2 : -width / 2) : 0);
+    const zero = y(0);
+    const score = y(item.points);
+    const bar = node("rect", {
+      x: center - width / 2,
+      y: item.points === 0 ? zero - 1 : Math.min(zero, score),
+      width,
+      height: Math.max(1, Math.abs(zero - score)),
+      rx: 0.7,
+      fill: isProjected ? `url(#${patternId})` : "currentColor",
+      stroke: isProjected ? "currentColor" : "none",
+      "stroke-width": 0.7
+    });
+    scoreLabels.push({ item, isProjected, center, score, overlap });
+    bar.appendChild(node("title", {},
+      `Week ${item.week}: ${item.points.toFixed(1)} PPR (${isProjected ? "projected" : "actual"})`
+    ));
+  }
+
+  actualGames.forEach(item => drawBar(item, false));
+  projectedGames.forEach(item => drawBar(item, true));
+
+  // Keep the actual-only average visible above the bars.
+  if (average !== null) {
+    const averageLine = svg.querySelector(".ppr-average");
+    if (averageLine) svg.appendChild(averageLine);
+  }
+
+  // Outside-end labels are drawn last so the average line cannot cover them.
+  for (const { item, isProjected, center, score, overlap } of scoreLabels) {
+    const label = item.points.toFixed(1);
+    const fontSize = overlap ? 7 : 9;
+    const labelWidth = slot * (overlap ? 0.35 : 0.90);
+    const attrs = {
+      x: center,
+      y: item.points < 0 ? score + 10 : score - 4,
+      "text-anchor": "middle",
+      "font-size": fontSize,
+      "font-weight": 600,
+      fill: isProjected ? "currentColor" : "var(--muted, #aab4c2)",
+      stroke: "none",
+      "pointer-events": "none"
+    };
+    if (label.length * fontSize * 0.62 > labelWidth) {
+      attrs.textLength = labelWidth;
+      attrs.lengthAdjust = "spacingAndGlyphs";
+    }
+    node("text", attrs, label);
+  }
+
+  // Week labels
+  for (let week = 1; week <= 17; week++) {
+    if (
+      week !== 1 &&
+      week !== 17 &&
+      week % 2 === 0
+    ) {
+      continue;
+    }
+
+    node("text", {
+      x: x(week),
+      y: H - 7,
+      "text-anchor": "middle",
+      class: "ppr-axis"
+    }, `W${week}`);
+  }
+
+  host.appendChild(svg);
+
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => {
+      if (!svg.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const nextWidth = Math.max(240, Math.min(640, host.clientWidth || 360));
+      if (nextWidth !== W) {
+        observer.disconnect();
+        drawPprChart(host, actual, projected);
+      }
+    });
+    observer.observe(svg);
+  }
+
+  // Legend
+  const legend = append(
+    host, "div", "", "ppr-chart-legend"
+  );
+
+  for (const [label, className] of [
+    ["Actual", "actual"],
+    ["Projected", "projected"],
+    ["Average", "average"]
+  ]) {
+    const item = append(
+      legend, "span", "", className
+    );
+
+    append(item, "i");
+    append(item, "span", label);
+  }
+
+  // Actual-only statistics
+  if (actualGames.length) {
+    const footer = append(
+      host, "div", "", "ppr-chart-footer"
+    );
+
+    append(
+      footer,
+      "span",
+      `Low ${low.points.toFixed(1)} · W${low.week}`,
+      "ppr-low"
+    );
+
+    append(
+      footer,
+      "span",
+      `Avg ${average.toFixed(1)}`,
+      "ppr-avg"
+    );
+
+    append(
+      footer,
+      "span",
+      `High ${high.points.toFixed(1)} · W${high.week}`,
+      "ppr-high"
+    );
+  }
+
+  append(
+    host,
+    "div",
+    "Striped = projections · Statistics use actual games only",
+    "ppr-chart-subtitle"
+  );
+}
+
+
+function positionRank(id,position) {
+  const rank = seasonPprRanks.get(String(id));
+  const pos = String(position || "").toUpperCase();
+  if (!rank || rank.position !== pos) return null;
+  return `${pos}${rank.value}`;
+}
+
+async function loadSeasonPprRanks(request) {
+  // This is an optional enhancement: a stats failure must not
+  // interrupt league loading, alerts or the optimizer.
+  seasonPprRanks = new Map();
+  seasonRanksStatus = "Loading";
+  const url = `${STATS_API}/${SEASON}?season_type=regular` +
+    `&position[]=QB&position[]=RB&position[]=WR` +
+    `&position[]=TE&position[]=K&order_by=pts_ppr`;
+
+  try {
+    const data = await getData(url);
+    if (request !== accountVersion) return;
+    const rows = Array.isArray(data) ? data :
+      (Array.isArray(data?.data) ? data.data :
+      (data && typeof data === "object" ? Object.values(data) : []));
+    const next = new Map();
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const id = row.player_id ?? row.player?.player_id;
+      const position = String(
+        row.player?.position || row.position ||
+        playerDatabase?.[String(id)]?.position || ""
+      ).toUpperCase();
+      const rank = Number(row.stats?.pos_rank_ppr ?? row.pos_rank_ppr);
+      if (id == null || !["QB","RB","WR","TE","K"].includes(position) ||
+          !Number.isInteger(rank) || rank < 1) continue;
+      next.set(String(id),{position,value:rank});
+    }
+    seasonPprRanks = next;
+    seasonRanksStatus = `${next.size} PPR ranks loaded`;
+  } catch (error) {
+    if (request !== accountVersion) return;
+    seasonRanksStatus = `PPR ranks unavailable: ${error.message}`;
+    console.warn(seasonRanksStatus);
+  }
+  if (request === accountVersion) renderDashboard();
+}
+
+// ----------------------------------
+// BYE-WEEK LOGIC
+// ----------------------------------
+
+
+function byeStatus(team,week) {
+  const code = normalizeTeam(team);
+  if (!NFL_TEAMS.has(code) ||
+      !hasVerifiedNFLSchedule(week,currentSchedule)) {
+    return "unknown";
+  }
+  return currentSchedule.byeTeams.includes(code)
+    ? "bye" : "not_bye";
+}
+
+
+function currentBye(id) {
+  if (currentNFLWeek == null) return "unknown";
+
+  return byeStatus(
+    playerInfo(id).team,
+    currentNFLWeek
+  );
+}
+
+function playerReasons(id) {
+  const info = playerInfo(id);
+  const reasons = [];
+
+  if (currentBye(id) === "bye") {
+    reasons.push("BYE WEEK");
+  }
+
+  const priority = injuryPriority(info.injury);
+
+  if (priority !== "none") {
+    reasons.push(String(info.injury).toUpperCase());
+  }
+
+  return reasons;
+}
+
+function playerAlertPriority(id) {
+  if (currentBye(id) === "bye") return "high";
+  return injuryPriority(playerInfo(id).injury);
+}
+
+// ----------------------------------
+// NFL SCHEDULE
+// ----------------------------------
+
+function parseSchedule(result,week) {
+  if (!result.valid) {
+    throw new Error("Sleeper schedule validation failed: " +
+      result.errors.map(error => error.code).join(", "));
+  }
+  const games = new Map();
+  const states = {SCHEDULED:"Scheduled",LIVE:"Live",FINAL:"Final"};
+  for (const game of result.schedule.games) {
+    const h = game.home_team;
+    const a = game.away_team;
+    const date = game.kickoff;
+    const state = states[game.game_state];
+    const progress = result.enrichment?.games?.find(entry => String(entry.sleeper_game_id) === String(game.sleeper_game_id))?.game_progress ?? null;
+    const common = {date,state,progress,id:game.sleeper_game_id};
+    games.set(h,{...common,home:true,opponent:a});
+    games.set(a,{...common,home:false,opponent:h});
+  }
+  games.week = week;
+  games.statusLagCount = result.diagnostics?.reconciled_statuses?.length || 0;
+  games.byeTeams = Object.freeze([...result.schedule.teams_without_games]);
+  if (!hasVerifiedNFLSchedule(week,games)) {
+    throw new Error("Incomplete validated NFL schedule");
+  }
+  return games;
+}
+
+async function fetchSchedule(week) {
+  const result = await globalThis.NFL_SleeperWeeklySchedule.loadBrowserWeeklySchedule(
+    () => getData(`${SLEEPER_SCHEDULE_API}/schedule/nfl/regular/${SEASON}`),
+    () => getData(`${SLEEPER_SCHEDULE_API}/scores/nfl/regular/${SEASON}/${week}`),
+    {season:Number(SEASON),week,season_type:"REG"}
+  );
+  return parseSchedule(result,week);
+}
+
+function scheduleInfo(team,schedule) {
+  const game = schedule.get(normalizeTeam(team));
+
+  if (!game) {
+    return {
+      state:"Unknown",
+      date:null,
+      text:"Game / bye unverified"
+    };
+  }
+
+  const date = new Date(game.date);
+
+  const time = Number.isNaN(date.getTime())
+    ? "Time unavailable"
+    : new Intl.DateTimeFormat(undefined,{
+        weekday:"short",
+        month:"short",
+        day:"numeric",
+        hour:"numeric",
+        minute:"2-digit"
+      }).format(date);
+
+  return {
+    ...game,
+    text:`${game.home ? "vs" : "@"} ` +
+      `${game.opponent} · ${time}`
+  };
+}
+
+function shortTime(team,schedule) {
+  const game = scheduleInfo(team,schedule);
+
+  if (!game.date) return game.text;
+
+  const date = new Date(game.date);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Time unavailable";
+  }
+
+  return new Intl.DateTimeFormat(undefined,{
+    weekday:"short",
+    hour:"numeric",
+    minute:"2-digit"
+  }).format(date);
+}
+
+function timing(team,schedule) {
+  const game = scheduleInfo(team,schedule);
+  const kickoff = Date.parse(game.date || "");
+
+  if (!Number.isFinite(kickoff)) return "unknown";
+
+  if (
+    game.state === "Live" ||
+    game.state === "Final" ||
+    Date.now() >= kickoff
+  ) return "locked";
+
+  return game.state === "Scheduled"
+    ? "upcoming" : "unknown";
+}
+
+function currentTiming(id) {
+  if (currentBye(id) === "bye") return "bye";
+
+  return timing(
+    playerInfo(id).team,
+    currentSchedule
+  );
+}
+
+function gameInfo(team) {
+  return scheduleInfo(team,selectedSchedule);
+}
+
+// ----------------------------------
+// CURRENT NFL WEEK AND PROJECTIONS
+// ----------------------------------
+
+
+async function refreshCurrentWeek() {
+  const request = ++currentVersion;
+  const previousPracticePeriod =
+    getStagingReportingPeriod();
+
+  currentDataReady = false;
+  currentNFLWeek = null;
+  currentNFLReportingPeriod = null;
+  currentSchedule = new Map();
+  currentProjections = new Map();
+  currentDataError = "";
+
+  text(
+    "currentWeekStatus",
+    "Checking current NFL week..."
+  );
+
+  renderDashboard();
+
+  try {
+    const state = await getData(`${API}/state/nfl`);
+
+    if (request !== currentVersion) return;
+
+    const week = Number(state.week);
+
+    if (
+      String(state.season) !== SEASON ||
+      String(state.season_type).toLowerCase() !== "regular" ||
+      !Number.isInteger(week) ||
+      week < 1 || week > 18
+    ) {
+      throw new Error(
+        "Current-week data unavailable outside " +
+        "the 2026 regular season."
+      );
+    }
+
+    
+        currentNFLWeek = week;
+
+
+currentNFLReportingPeriod = {
+  season: Number(state.season),
+  week,
+  season_type: state.season_type
+};
+
+const nextPracticePeriod =
+  getStagingReportingPeriod();
+
+if (
+  JSON.stringify(previousPracticePeriod) !==
+  JSON.stringify(nextPracticePeriod)
+) {
+  invalidatePracticeSnapshotCaches();
+}
+
+    const results = await Promise.allSettled([
+      fetchSchedule(week),
+      getData(
+        `${PROJ_API}/${SEASON}/${week}` +
+        "?season_type=regular"
+      )
+    ]);
+
+    if (request !== currentVersion) return;
+
+    
+    // Schedule selection should not depend
+    // on the availability of projections.
+    if (results[0].status === "fulfilled") {
+      currentSchedule = results[0].value;
+    }
+
+    syncDefaultNFLWeek();
+
+    if (results.some(r =>
+      r.status !== "fulfilled"
+    )) {
+      throw new Error(
+        "Current schedule or projections unavailable."
+      );
+    }
+
+
+    
+    const schedule = results[0].value;
+    const rows = results[1].value;
+
+    // Resolve the default scoring week using
+    // verified schedule completion.
+    currentSchedule = schedule;
+
+    syncDefaultNFLWeek();
+
+
+    if (!Array.isArray(rows)) {
+      throw new Error("Invalid projection response");
+    }
+
+    const next = new Map();
+
+    for (const row of rows) {
+      if (
+        String(row.season) !== SEASON ||
+        Number(row.week) !== week ||
+        row.category !== "proj"
+      ) continue;
+
+      const pts = row.stats?.pts_ppr;
+
+      if (
+        row.player_id &&
+        typeof pts === "number" &&
+        Number.isFinite(pts)
+      ) {
+        next.set(String(row.player_id),pts);
+      }
+    }
+
+    if (!next.size) {
+      throw new Error("No usable PPR projections");
+    }
+
+    currentSchedule = schedule;
+    currentProjections = next;
+    currentDataReady = true;
+
+    const byeTeams = schedule.byeTeams;
+
+    const byeNote = byeTeams
+      ? `${byeTeams.length} verified bye teams`
+      : "Bye schedule unverified";
+
+    text("currentWeekStatus",
+      `Current NFL week: ${week} · ${byeNote}.` +
+      (schedule.statusLagCount ? " Weekly scores used for delayed season game status." : "")
+    );
+
+    text("projectionStatus",
+      `${next.size} current-week PPR projections loaded.`
+    );
+
+  } catch(error) {
+    if (request !== currentVersion) return;
+
+    currentDataError = error.message;
+
+    text("currentWeekStatus",
+      `Current-week data unavailable: ${error.message}`
+    );
+
+    text("projectionStatus","Projections not ready.");
+  }
+
+  renderDashboard();
+}
+
+function projectedPoints(id) {
+  return currentDataReady
+    ? currentProjections.get(String(id)) ?? null
+    : null;
+}
+
+function hasZeroProjectionConcern(id) {
+  return Boolean(
+    currentDataReady &&
+    playerDatabase?.[String(id)] &&
+    playerAlertPriority(id) === "none" &&
+    currentTiming(id) === "upcoming" &&
+    projectedPoints(id) === 0
+  );
+}
+// ----------------------------------
+// SELECTED-WEEK SCHEDULE AND SCORES
+// ----------------------------------
+
+
+
+function hasVerifiedNFLSchedule(week, schedule) {
+  if (
+    !Number.isInteger(week) ||
+    week < 1 ||
+    week > 18 ||
+    !(schedule instanceof Map) ||
+    !schedule.size
+  ) {
+    return false;
+  }
+
+  const byeTeams = schedule.byeTeams;
+
+  if (schedule.week !== week || !Array.isArray(byeTeams)) return false;
+
+  const byes = new Set(byeTeams);
+
+  if (
+    Array.isArray(byeTeams) &&
+    byes.size !== byeTeams.length
+  ) {
+    return false;
+  }
+
+  if (
+    [...byes].some(team => !NFL_TEAMS.has(team))
+  ) {
+    return false;
+  }
+
+  if (
+    schedule.size + byes.size !== NFL_TEAMS.size
+  ) {
+    return false;
+  }
+
+  for (const team of NFL_TEAMS) {
+    const scheduled = schedule.has(team);
+    const bye = byes.has(team);
+
+    if (scheduled === bye) return false;
+  }
+
+  for (const [team, game] of schedule) {
+    if (!NFL_TEAMS.has(team)) return false;
+
+    if (
+      !game ||
+      !NFL_TEAMS.has(game.opponent) ||
+      game.opponent === team ||
+      !Number.isFinite(Date.parse(game.date))
+    ) {
+      return false;
+    }
+
+    const opponent = schedule.get(game.opponent);
+
+    if (
+      !opponent ||
+      opponent.opponent !== team ||
+      opponent.state !== game.state ||
+      opponent.date !== game.date ||
+      typeof game.home !== "boolean" ||
+      typeof opponent.home !== "boolean" ||
+      opponent.home === game.home
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isNFLWeekComplete(week, schedule) {
+  return (
+    hasVerifiedNFLSchedule(week, schedule) &&
+    [...schedule.values()].every(
+      game => game.state === "Final"
+    )
+  );
+}
+
+function resolveDefaultNFLWeek(
+  reportingWeek,
+  schedule
+) {
+  if (
+    !Number.isInteger(reportingWeek) ||
+    reportingWeek < 1 ||
+    reportingWeek > 18
+  ) {
+    return null;
+  }
+
+  // Do not advance beyond the regular season.
+  if (reportingWeek === 18) {
+    return 18;
+  }
+
+  // Advance only when the entire reporting
+  // week's schedule is confirmed complete.
+  if (
+    isNFLWeekComplete(
+      reportingWeek,
+      schedule
+    )
+  ) {
+    return reportingWeek + 1;
+  }
+
+  return reportingWeek;
+}
+
+function isEliminatedChoppedRoster(item) {
+  if (
+    !item ||
+    item.failed ||
+    !item.league ||
+    !item.myRoster ||
+    leagueType(item.league) !== "Chopped"
+  ) {
+    return false;
+  }
+
+  const eliminated =
+    item.myRoster.settings?.eliminated;
+
+  return (
+    typeof eliminated === "number" &&
+    Number.isInteger(eliminated) &&
+    eliminated > 0
+  );
+}
+
+function renderWeeklyFantasyCoverage() {
+  const container = $("weeklyFantasyCoverage");
+
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (
+    !loadedUsername ||
+    $("loadButton").disabled ||
+    $("refreshScores").disabled ||
+    !hasSelectedNFLWeek() ||
+    scoreWeek !== Number($("gameWeek").value)
+  ) {
+    return;
+  }
+
+  const selected = selectedLeagues();
+
+  const selectedIds = new Set(
+    selected.map(item =>
+      String(item.league.league_id)
+    )
+  );
+
+  function hasWeeklyRecord(item) {
+    const match = weeklyData.get(
+      String(item.league.league_id)
+    );
+
+    return (
+      !!match &&
+      Array.isArray(match.players) &&
+      Array.isArray(match.starters)
+    );
+  }
+
+  const available = selected.filter(
+    hasWeeklyRecord
+  );
+
+  const selectedMissing =
+    selected.length - available.length;
+
+  const coverageRow = append(
+    container,
+    "div",
+    "",
+    "weekly-data-coverage-row"
+  );
+
+  append(
+    coverageRow,
+    "span",
+    "Selected league records available"
+  );
+
+  append(
+    coverageRow,
+    "strong",
+    `${available.length} of ${selected.length}`,
+    !selected.length
+      ? ""
+      : selectedMissing === 0
+        ? "green"
+        : "yellow"
+  );
+
+  if (!selected.length) {
+    append(
+      container,
+      "p",
+      "No leagues selected by your filters.",
+      "status"
+    );
+
+  } else if (selectedMissing === 0) {
+    append(
+      container,
+      "p",
+      "All selected league records available.",
+      "green"
+    );
+
+  } else {
+    append(
+      container,
+      "p",
+      `${selectedMissing} selected ` +
+        `${selectedMissing === 1 ? "league has" : "leagues have"} ` +
+        "unavailable weekly data.",
+      "yellow"
+    );
+  }
+
+  const unavailable = leagueData.filter(item =>
+    !item.failed &&
+    item.myRoster &&
+    !hasWeeklyRecord(item)
+  );
+
+  const selectedWithoutRoster = selected.filter(
+    item => !item.myRoster
+  );
+
+  const missing = [
+    ...unavailable,
+    ...selectedWithoutRoster
+  ];
+
+  if (!missing.length) return;
+
+  missing.sort((a, b) => {
+    const aIncluded = selectedIds.has(
+      String(a.league.league_id)
+    );
+
+    const bIncluded = selectedIds.has(
+      String(b.league.league_id)
+    );
+
+    return (
+      Number(bIncluded) - Number(aIncluded) ||
+      (a.league.name || "").localeCompare(
+        b.league.name || ""
+      )
+    );
+  });
+
+  const heading = append(
+    container,
+    "div",
+    `Unavailable weekly data · ${missing.length} ` +
+      `${missing.length === 1 ? "league" : "leagues"}`,
+    "weekly-data-missing-heading"
+  );
+
+  if (selectedMissing > 0) {
+    heading.classList.add("yellow");
+  }
+
+  for (const item of missing) {
+    const id = String(item.league.league_id);
+
+    const included = selectedIds.has(id);
+
+    const row = append(
+      container,
+      "div",
+      "",
+      "weekly-data-missing-league"
+    );
+
+    append(
+      row,
+      "strong",
+      item.league.name || "Unnamed league",
+      included ? "yellow" : ""
+    );
+
+    const reason = !item.myRoster
+      ? "Current roster record unavailable."
+      : weeklyDataFailures.get(id) ||
+        "Weekly roster record unavailable.";
+
+    append(
+      row,
+      "p",
+      reason,
+      "status"
+    );
+
+    if (!included) {
+      const emptyExcluded =
+        $("excludeEmptyLeagues").checked &&
+        item.empty;
+
+      append(
+        row,
+        "p",
+        emptyExcluded
+          ? "Excluded by your filters · Empty league"
+          : "Excluded by your current league filters",
+        "status"
+      );
+
+    } else {
+      append(
+        row,
+        "p",
+        "Included in your selected leagues.",
+        "status yellow"
+      );
+    }
+  }
+
+  if (
+    selected.length > 0 &&
+    selectedMissing === 0
+  ) {
+    append(
+      container,
+      "p",
+      "These unavailable records do not affect " +
+        "your selected leagues.",
+      "status"
+    );
+  }
+}
+
+
+function renderCurrentRosterCoverage() {
+  const container = $("currentRosterCoverage");
+  const retrieved = $("currentRosterRetrieved");
+
+  if (!container || !retrieved) return;
+
+  container.replaceChildren();
+
+  retrieved.textContent =
+    "Current rosters not yet retrieved.";
+
+  if ($("loadButton")?.disabled) {
+    container.textContent =
+      "Retrieving league and roster data...";
+    return;
+  }
+
+  if (!loadedUsername) {
+    container.textContent =
+      "Load your leagues to check roster availability.";
+    return;
+  }
+
+  const items = selectedLeagues();
+
+  const eliminated = items.filter(
+    isEliminatedChoppedRoster
+  );
+
+  const expected = items.filter(item =>
+    !isEliminatedChoppedRoster(item)
+  );
+
+  const available = expected.filter(item =>
+    !item.failed &&
+    item.myRoster &&
+    Array.isArray(item.myRoster.players) &&
+    Array.isArray(item.myRoster.starters)
+  );
+
+  const successful = leagueData.filter(
+    item => !item.failed
+  ).length;
+
+  function coverageRow(label, value, color = "") {
+    const row = append(
+      container,
+      "div",
+      "",
+      "weekly-data-coverage-row"
+    );
+
+    append(row, "span", label);
+    append(row, "strong", value, color);
+  }
+
+  coverageRow(
+    "Leagues successfully retrieved",
+    `${successful} of ${leagueData.length}`,
+    successful === leagueData.length
+      ? "green"
+      : "yellow"
+  );
+
+  coverageRow(
+    "Leagues included by filters",
+    items.length
+  );
+
+  coverageRow(
+    "Active rosters available",
+    `${available.length} of ${expected.length}`,
+    !expected.length
+      ? ""
+      : available.length === expected.length
+        ? "green"
+        : "yellow"
+  );
+
+  coverageRow(
+    "Eliminated Guillotine teams",
+    eliminated.length
+  );
+
+  if (eliminated.length) {
+    append(
+      container,
+      "p",
+      "Eliminated teams do not count as missing " +
+        "current rosters. Historical records may " +
+        "still be available.",
+      "status"
+    );
+  }
+
+  
+  const failedLeagues = leagueData.filter(
+    item => item.failed
+  );
+
+  const missingRosters = expected.filter(
+    item =>
+      !item.failed &&
+      (
+        !item.myRoster ||
+        !Array.isArray(item.myRoster.players) ||
+        !Array.isArray(item.myRoster.starters)
+      )
+  );
+
+  function renderUnavailableLeagues(
+    heading,
+    affected,
+    getReason
+  ) {
+    if (!affected.length) return;
+
+    append(
+      container,
+      "div",
+      `${heading} · ${affected.length} ` +
+        `${affected.length === 1 ? "league" : "leagues"}`,
+      "weekly-data-missing-heading yellow"
+    );
+
+    const sorted = [...affected].sort((a, b) =>
+      (a.league?.name || "").localeCompare(
+        b.league?.name || ""
+      )
+    );
+
+    for (const item of sorted) {
+      const row = append(
+        container,
+        "div",
+        "",
+        "weekly-data-missing-league"
+      );
+
+      append(
+        row,
+        "strong",
+        item.league?.name || "Unnamed league",
+        "yellow"
+      );
+
+      append(
+        row,
+        "p",
+        getReason(item),
+        "status"
+      );
+    }
+  }
+
+  renderUnavailableLeagues(
+    "League retrieval failures",
+    failedLeagues,
+    () =>
+      "League roster request failed. " +
+      "Use Load My Leagues to retry."
+  );
+
+  renderUnavailableLeagues(
+    "Unavailable current rosters",
+    missingRosters,
+    item =>
+      !item.myRoster
+        ? "No matching roster was identified."
+        : "Current player or starting lineup " +
+          "records are unavailable."
+  );
+
+  if (portfolioLastLoaded) {
+    retrieved.textContent =
+      "Current rosters last retrieved: " +
+      portfolioLastLoaded.toLocaleString();
+  }
+
+}
+
+function renderWeeklyFantasyData() {
+  renderCurrentRosterCoverage();
+  renderWeeklyFantasyCoverage();
+
+  const summary = $("weeklyFantasyDataSummary");
+  const note = $("modeNote");
+  const selector = $("gameWeek");
+
+  if (!summary || !note || !selector) return;
+
+  const week = Number(selector.value);
+
+  const validWeek =
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18;
+
+  const weekLabel = validWeek
+    ? `Week ${week}`
+    : "Week unverified";
+
+  const current = rosterMode === "current";
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const defaultView =
+    current &&
+    !manualWeekSelection &&
+    currentDataReady &&
+    resolvedWeek !== null &&
+    week === resolvedWeek;
+
+  let rosterStatus = "";
+  let summaryState = "neutral";
+
+  if ($("loadButton")?.disabled) {
+    rosterStatus = "Loading Rosters...";
+
+  } else if (!loadedUsername) {
+    rosterStatus = "Load your leagues to get started";
+
+  } else {
+        const items = selectedLeagues();
+
+    const coverageItems = current
+      ? items.filter(item =>
+          !isEliminatedChoppedRoster(item)
+        )
+      : items;
+
+    const currentAvailable = coverageItems.filter(item =>
+      !item.failed &&
+      item.myRoster &&
+      (
+        !current ||
+        (
+          Array.isArray(item.myRoster.players) &&
+          Array.isArray(item.myRoster.starters)
+        )
+      )
+    );
+
+    const expected = coverageItems.length;
+
+        if (!items.length) {
+      rosterStatus = "No Leagues Selected";
+      summaryState = "attention";
+
+    } else if (!expected) {
+      rosterStatus = "No Active Current Rosters";
+      summaryState = "neutral";
+
+    } else if (current) {
+      if (!currentAvailable.length) {
+        rosterStatus = "Current Rosters Unavailable";
+        summaryState = "attention";
+
+      } else if (currentAvailable.length < expected) {
+        rosterStatus = "Current Rosters Partially Loaded";
+        summaryState = "attention";
+
+      } else {
+        rosterStatus = "Current Rosters Loaded";
+
+        if (!hasVerifiedNFLSchedule(currentNFLWeek, currentSchedule)) {
+          rosterStatus += " · NFL schedule unverified";
+        } else if (!currentDataReady) {
+          rosterStatus += " · Current-week projections unavailable";
+        } else if (!defaultView) {
+          rosterStatus += " · Non-default week selection";
+        }
+
+        summaryState = defaultView &&
+          hasVerifiedNFLSchedule(currentNFLWeek, currentSchedule)
+          ? "ready"
+          : "attention";
+      }
+
+    } else if ($("refreshScores")?.disabled) {
+      rosterStatus = "Loading Weekly Rosters...";
+
+    } else {
+      const available =
+        validWeek &&
+        scoreWeek === week &&
+        weeklyData instanceof Map
+          ? currentAvailable.filter(item => {
+              const match = weeklyData.get(
+                String(item.league.league_id)
+              );
+
+              return (
+                match &&
+                Array.isArray(match.players) &&
+                Array.isArray(match.starters)
+              );
+            }).length
+          : 0;
+
+      if (!available) {
+        rosterStatus = "Weekly Rosters Unavailable";
+
+      } else if (available < expected) {
+        rosterStatus = "Weekly Rosters Partially Loaded";
+
+      } else {
+        rosterStatus = "Weekly Rosters Loaded";
+      }
+
+      summaryState = "attention";
+    }
+  }
+
+  summary.textContent =
+    `${weekLabel} · ${rosterStatus}`;
+
+  summary.classList.toggle(
+    "weekly-data-summary-ready",
+    summaryState === "ready"
+  );
+
+  summary.classList.toggle(
+    "weekly-data-summary-attention",
+    summaryState === "attention"
+  );
+
+  const accountSummary = $(
+    "accountWeeklyFantasyDataSummary"
+  );
+
+  if (accountSummary) {
+    accountSummary.textContent =
+      summary.textContent;
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-ready",
+      summaryState === "ready"
+    );
+
+    accountSummary.classList.toggle(
+      "weekly-data-summary-attention",
+      summaryState === "attention"
+    );
+  }
+
+  const scoreLabel = validWeek
+    ? `Week ${week}`
+    : "the selected week";
+
+  note.textContent = current
+    ? "Shows your latest loaded roster assignments " +
+      `with fantasy scores from ${scoreLabel}. ` +
+      "Recommended for everyday lineup management. " +
+      "Use Load My Leagues to update current rosters."
+    : "Shows roster membership and starting lineups " +
+      `recorded by Sleeper for ${scoreLabel}. ` +
+      "Use this view to review weekly roster assignments. " +
+      "Injury designations remain current. " +
+      "Historical IR and Taxi assignments are unavailable.";
+}
+
+
+
+function renderNFLWeekSelection() {
+  const indicator = $("nflCurrentWeekIndicator");
+  const mode = $("nflWeekSelectionMode");
+  const returnButton = $("returnToCurrentWeek");
+
+  if (!indicator || !mode || !returnButton) {
+    return;
+  }
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  const selectedWeek = Number(
+    $("gameWeek").value
+  );
+
+  indicator.textContent =
+    resolvedWeek !== null
+      ? `Current: Week ${resolvedWeek}`
+      : "Current week unverified";
+
+  mode.classList.toggle(
+    "manual",
+    manualWeekSelection
+  );
+
+  mode.classList.toggle(
+    "unavailable",
+    resolvedWeek === null
+  );
+
+    if (manualWeekSelection) {
+    mode.textContent =
+      "Viewing a manually selected week";
+  } else if (resolvedWeek === null) {
+    mode.textContent =
+      "Current NFL week could not be verified";
+  } else if (selectedWeek !== resolvedWeek) {
+    mode.textContent =
+      "Keeping the previously selected week";
+  } else {
+    mode.textContent =
+      "Automatically follows the current NFL week";
+  }
+
+    returnButton.hidden = !manualWeekSelection;
+  returnButton.disabled = resolvedWeek === null;
+
+  renderWeeklyFantasyData();
+}
+
+
+
+function syncDefaultNFLWeek(
+  { allowBackward = false } = {}
+) {
+  if (manualWeekSelection) return false;
+
+  const resolvedWeek = resolveDefaultNFLWeek(
+    currentNFLWeek,
+    currentSchedule
+  );
+
+  if (resolvedWeek === null) return false;
+
+  const selector = $("gameWeek");
+
+  if (!selector) return false;
+
+  const previousWeek = Number(selector.value);
+
+  if (
+    !allowBackward &&
+    hasSelectedNFLWeek() &&
+    resolvedWeek < previousWeek
+  ) {
+    return false;
+  }
+
+  const nextWeek = String(resolvedWeek);
+
+  if (selector.value === nextWeek) {
+    return false;
+  }
+
+  selector.value = nextWeek;
+
+  return selector.value === nextWeek;
+}
+
+
+
+
+function hasSelectedNFLWeek() {
+  const value = $("gameWeek")?.value;
+  const week = Number(value);
+
+  return (
+    !!value &&
+    Number.isInteger(week) &&
+    week >= 1 &&
+    week <= 18
+  );
+}
+
+
+async function loadSelectedSchedule(version) {
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scheduleStatus",
+      "Select an NFL week to load the schedule."
+    );
+    return;
+  }
+
+  const week = Number($("gameWeek").value);
+
+
+  selectedSchedule = new Map();
+  selectedScheduleWeek = null;
+
+  text("scheduleStatus",
+    `Loading Week ${week} schedule...`
+  );
+
+  try {
+    const games = await fetchSchedule(week);
+
+    if (version !== historyVersion) return;
+
+    selectedSchedule = games;
+    selectedScheduleWeek = week;
+
+        text("scheduleStatus",
+      `Week ${week}: ${games.size/2} NFL games retrieved.` +
+      (games.statusLagCount ? " Weekly scores used for delayed season game status." : "")
+    );
+  } catch(error) {
+    if (version !== historyVersion) return;
+
+    text("scheduleStatus",
+      `Schedule unavailable: ${error.message}`
+    );
+  }
+
+  renderDashboard();
+}
+
+function weeklyMatchup(leagueId) {
+  return weeklyData.get(String(leagueId)) || null;
+}
+
+function scoreForPlayer(leagueId,id) {
+  if (
+    scoreWeek !== Number($("gameWeek").value)
+  ) return null;
+
+  const scores =
+    weeklyMatchup(leagueId)?.players_points;
+
+  if (
+    !scores ||
+    !Object.prototype.hasOwnProperty.call(
+      scores,String(id)
+    )
+  ) return null;
+
+  const value = scores[String(id)];
+
+  if (value == null || value === "") return null;
+
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function averagePoints(player) {
+  const values = player.leagues
+    .map(l => scoreForPlayer(l.id,player.id))
+    .filter(v => v != null);
+
+  return values.length
+    ? values.reduce((a,b) => a+b,0)/values.length
+    : null;
+}
+
+
+async function loadScores(version) {
+  if (!loadedUsername) return;
+
+  if (!hasSelectedNFLWeek()) {
+    text(
+      "scoreStatus",
+      "Select an NFL week to load scores."
+    );
+    return;
+  }
+
+
+  const account = accountVersion;
+  const week = Number($("gameWeek").value);
+
+  const items = leagueData.filter(
+    x => !x.failed && x.myRoster
+  );
+
+    weeklyData = new Map();
+  weeklyDataFailures = new Map();
+  scoreWeek = null;
+
+  $("refreshScores").disabled = true;
+
+    text("scoreStatus",
+    `Retrieving Week ${week} fantasy scores and weekly rosters...`
+  );
+
+  text("scoreUpdated",
+    "Fantasy data retrieval in progress."
+  );
+
+  renderWeeklyFantasyData();
+
+  try {
+    const results = await Promise.allSettled(
+      items.map(async item => {
+        const rows = await getData(
+          `${API}/league/${item.league.league_id}` +
+          `/matchups/${week}`
+        );
+
+        if (!Array.isArray(rows)) {
+          throw new Error("Invalid matchups");
+        }
+
+        const match = rows.find(r =>
+          String(r.roster_id) ===
+          String(item.myRoster.roster_id)
+        );
+
+        if (
+          !match ||
+          !Array.isArray(match.players) ||
+          !Array.isArray(match.starters)
+        ) {
+          throw new Error("Weekly roster unavailable");
+        }
+
+        return [
+          String(item.league.league_id),
+          match
+        ];
+      })
+    );
+
+    if (
+      version !== historyVersion ||
+      account !== accountVersion
+    ) return;
+
+        const next = new Map();
+    const failures = new Map();
+
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        next.set(...result.value);
+      } else {
+        const item = items[index];
+
+        const reason =
+          result.reason?.message || "";
+
+        const description =
+          reason === "Weekly roster unavailable"
+            ? "Weekly roster record unavailable."
+            : reason === "Invalid matchups"
+              ? "Invalid weekly matchup response."
+              : "Weekly data request failed.";
+
+        failures.set(
+          String(item.league.league_id),
+          description
+        );
+      }
+    });
+
+    weeklyData = next;
+    weeklyDataFailures = failures;
+    scoreWeek = week;
+
+        const missing = items.length - next.size;
+
+    text("scoreStatus",
+      `Week ${week}: ${next.size} of ` +
+      `${items.length} weekly league records available.` +
+      (
+        missing > 0
+          ? ` ${missing} unavailable.`
+          : ""
+      )
+    );
+
+    text("scoreUpdated",
+      next.size > 0
+        ? "Fantasy data last retrieved: " +
+          new Date().toLocaleString()
+        : "No usable fantasy data retrieved."
+    );
+
+  } catch(error) {
+    if (version === historyVersion) {
+      text("scoreStatus",error.message);
+    }
+  } finally {
+    if (version === historyVersion) {
+      $("refreshScores").disabled = false;
+      renderDashboard();
+    }
+  }
+}
+
+function refreshHistoricalData() {
+  const version = ++historyVersion;
+
+  return Promise.all([
+    loadSelectedSchedule(version),
+    loadScores(version)
+  ]);
+}
+
+// ----------------------------------
+// LEAGUE RANKINGS
+// ----------------------------------
+
+function scoreSetting(settings,field) {
+  if (!settings || settings[field] == null) {
+    return null;
+  }
+
+  const whole = Number(settings[field]);
+  const decimal = Number(
+    settings[field+"_decimal"] || 0
+  );
+
+  return Number.isFinite(whole) &&
+    Number.isFinite(decimal)
+    ? whole + decimal/100
+    : null;
+}
+
+function leagueRanks(item) {
+  const rosters = item.rosters || [];
+  const settings = item.myRoster?.settings || {};
+  const id = String(item.myRoster?.roster_id || "");
+
+  const wins = Number(settings.wins || 0);
+  const losses = Number(settings.losses || 0);
+  const ties = Number(settings.ties || 0);
+
+  const record = `${wins}-${losses}` +
+    (ties ? `-${ties}` : "");
+
+  function rank(field,ascending) {
+    const mine = scoreSetting(settings,field);
+
+    if (
+      mine == null ||
+      rosters.some(r =>
+        scoreSetting(r.settings,field) == null
+      )
+    ) return null;
+
+    return 1 + rosters.filter(r => {
+      const value = scoreSetting(r.settings,field);
+      return ascending ? value < mine : value > mine;
+    }).length;
+  }
+
+  const standings = [...rosters].sort((a,b) => {
+    const x = a.settings || {};
+    const y = b.settings || {};
+
+    const wx = Number(x.wins || 0) +
+      Number(x.ties || 0)/2;
+
+    const wy = Number(y.wins || 0) +
+      Number(y.ties || 0)/2;
+
+    return wy-wx ||
+      (scoreSetting(y,"fpts") || 0) -
+      (scoreSetting(x,"fpts") || 0);
+  });
+
+  const standing = standings.findIndex(r =>
+    String(r.roster_id) === id
+  ) + 1;
+
+  return {
+    record,
+    standing:standing || null,
+    pf:rank("fpts",false),
+    maxPf:rank("ppts",true)
+  };
+}
+
+// ----------------------------------
+// PORTFOLIO SUMMARY
+// ----------------------------------
+
+function updatePortfolioLoadedTime() {
+  text("portfolioRefreshTime",
+    portfolioLastLoaded
+      ? "Last loaded: " +
+        portfolioLastLoaded.toLocaleString(undefined,{
+          month:"short",
+          day:"numeric",
+          hour:"numeric",
+          minute:"2-digit"
+        })
+      : "Not loaded yet"
+  );
+}
+
+function renderPortfolioHealth(ranked) {
+  const indicator = $("portfolioHealthIndicator");
+  const track = $("portfolioHealthTrack");
+
+  track.replaceChildren();
+  indicator.hidden = true;
+
+  const places = ranked
+    .map(league => league.place)
+    .filter(place =>
+      Number.isInteger(place) && place >= 1
+    );
+
+  if (!places.length) {
+    indicator.setAttribute(
+      "aria-label",
+      "No estimated league standings available"
+    );
+    return;
+  }
+
+  const groups = Array.from(
+    {length:12},
+    () => []
+  );
+
+  for (const place of places) {
+    groups[Math.min(place,12)-1].push(place);
+  }
+
+  for (const [index, group] of groups.entries()) {
+    const rankGroup = document.createElement("span");
+    rankGroup.className = "portfolio-health-rank";
+
+    const dots = append(rankGroup,"span","","portfolio-health-dots");
+    for (const place of group) {
+      const dot = document.createElement("span");
+
+      dot.className =
+        `portfolio-health-dot ${portfolioRankColor(place)}`;
+
+      dots.appendChild(dot);
+    }
+
+    append(rankGroup,"span",index === 11 ? "12+" : String(index+1),"portfolio-health-label");
+    track.appendChild(rankGroup);
+  }
+
+  const distribution = groups
+    .map((group,index) => {
+      if (!group.length) return "";
+
+      const label = index === 11
+        ? "12th place or lower"
+        : `${ordinal(index+1)} place`;
+
+      return `${label}: ${group.length}`;
+    })
+    .filter(Boolean)
+    .join(", ");
+
+  indicator.setAttribute(
+    "aria-label",
+    `Estimated standings for ${places.length} ranked teams. ${distribution}.`
+  );
+
+  indicator.hidden = false;
+}
+
+function renderPortfolioStandings(items) {
+  const container = $("portfolioStandings");
+  container.replaceChildren();
+
+  // Chopped leagues are excluded only here.
+  const ranked = items
+    .filter(item =>
+      item.myRoster &&
+      leagueType(item.league) !== "Chopped"
+    )
+    .map(item => {
+      const ranks = leagueRanks(item);
+      const dynasty =
+        leagueType(item.league) === "Dynasty";
+
+      return {
+        name:item.league.name || "Unnamed league",
+        place:ranks.standing,
+        pf:ranks.pf,
+        maxPf:dynasty ? ranks.maxPf : null
+      };
+    })
+    .sort((a,b) =>
+      (a.place ?? Infinity) -
+        (b.place ?? Infinity) ||
+      (a.pf ?? Infinity) -
+        (b.pf ?? Infinity) ||
+      a.name.localeCompare(b.name)
+    );
+
+  renderPortfolioHealth(ranked);
+
+  const header = append(
+    container,"div","","portfolio-standing-row"
+  );
+
+  for (const label of [
+    "League","Place*","PF","Rev Max"
+  ]) {
+    append(
+      header,"span",label,
+      "portfolio-standing-header"
+    );
+  }
+
+  for (const league of ranked) {
+    const row = append(
+      container,"div","","portfolio-standing-row"
+    );
+
+    append(
+      row,"span",league.name,
+      "portfolio-standing-name"
+    );
+
+    for (const rank of [
+      league.place,
+      league.pf,
+      league.maxPf
+    ]) {
+      append(
+        row,"span",ordinal(rank),
+        
+`portfolio-standing-place ${portfolioRankColor(rank)}`
+
+      );
+    }
+  }
+
+  if (!ranked.length) {
+    append(
+      container,"p",
+      "No league standings available.",
+      "status"
+    );
+  }
+}
+
+// ----------------------------------
+// POSITION ELIGIBILITY
+// ----------------------------------
+
+function displayPosition(slot) {
+  const names = {
+    WRT:"FLEX",
+    FLEX:"FLEX",
+    WRTQ:"SUPER FLEX",
+    SUPER_FLEX:"SUPER FLEX",
+    SUPERFLEX:"SUPER FLEX",
+    REC_FLEX:"REC FLEX",
+    WRRB_FLEX:"RB/WR FLEX"
+  };
+
+  const code = String(slot).toUpperCase();
+  return names[code] || code;
+}
+
+function eligibleFor(id,slot) {
+  const positions = playerInfo(id).eligible;
+  const s = String(slot).toUpperCase();
+
+  if (!positions.length) return false;
+  if (positions.includes(s)) return true;
+
+  const groups = {
+    FLEX:["RB","WR","TE"],
+    WRT:["RB","WR","TE"],
+    SUPER_FLEX:["QB","RB","WR","TE"],
+    SUPERFLEX:["QB","RB","WR","TE"],
+    WRTQ:["QB","RB","WR","TE"],
+    REC_FLEX:["WR","TE"],
+    WRRB_FLEX:["WR","RB"]
+  };
+
+  return (groups[s] || []).some(
+    p => positions.includes(p)
+  );
+}
+
+function flexibleSlot(slot) {
+  return [
+    "FLEX","WRT",
+    "SUPER_FLEX","SUPERFLEX",
+    "WRTQ","REC_FLEX","WRRB_FLEX"
+  ].includes(String(slot).toUpperCase());
+}
+
+function getEmptyStartingSlots(item) {
+  if (
+    !currentDataReady ||
+    !playerDatabase ||
+    !item?.myRoster ||
+    isBestBall(item.league) ||
+    isEliminatedChoppedRoster(item) ||
+    !Array.isArray(item.myRoster.players) ||
+    !item.myRoster.players.length ||
+    !Array.isArray(item.myRoster.starters) ||
+    !Array.isArray(item.league.roster_positions) ||
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,currentSchedule
+    )
+  ) return [];
+
+  const hasUpcomingGame =
+    [...currentSchedule.keys()].some(
+      team => timing(team,currentSchedule) === "upcoming"
+    );
+
+  if (!hasUpcomingGame) return [];
+
+  return lineupSlots(item).filter(
+    slot =>
+      item.myRoster.starters[slot.index] === "0" ||
+      item.myRoster.starters[slot.index] === 0
+  );
+}
+
+function lineupSlots(item) {
+  const positions =
+    item.league.roster_positions || [];
+
+  const starters =
+    item.myRoster?.starters || [];
+
+  const slots = [];
+  let index = 0;
+
+  for (const position of positions) {
+    if (["BN","IR","TAXI"].includes(
+      String(position).toUpperCase()
+    )) continue;
+
+    if (index >= starters.length) break;
+
+    slots.push({
+      id:String(starters[index] || ""),
+      slot:position,
+      index
+    });
+
+    index++;
+  }
+
+  return slots;
+}
+
+// ----------------------------------
+// LINEUP OPTIMIZER
+// ----------------------------------
+function buildBenchInjuryMonitoring(
+  item,
+  suggestions = [],
+  snapshot = null
+) {
+  if (
+    !item?.myRoster ||
+    !playerDatabase ||
+    isBestBall(item.league)
+  ) return [];
+
+  const roster = item.myRoster;
+
+  const starters = new Set(
+    (roster.starters || []).map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const recommended = new Set(
+    suggestions
+      .map(suggestion => suggestion.incomingPlayerId)
+      .filter(Boolean)
+      .map(String)
+  );
+
+  const period = getStagingReportingPeriod();
+
+  const adapter =
+    globalThis.NFLStagingPracticeAdapter;
+
+  const practiceAvailable = Boolean(
+    NFL_STAGING_PREVIEW &&
+    snapshot &&
+    period &&
+    stagingSnapshotMatchesCurrentPeriod(snapshot) &&
+    typeof adapter?.buildStagingPracticeCard ===
+      "function"
+  );
+
+  const bench = [...new Set(
+    (roster.players || []).map(String)
+  )].filter(id =>
+    id &&
+    id !== "0" &&
+    !starters.has(id) &&
+    !reserve.has(id) &&
+    !taxi.has(id) &&
+    !recommended.has(id)
+  );
+
+  const monitored = [];
+
+  for (const id of bench) {
+    const player = playerInfo(id);
+
+    const designation = String(
+      player.injury || ""
+    ).trim();
+
+    const hasDesignation = ![
+      "",
+      "—",
+      "-",
+      "healthy",
+      "active",
+      "none",
+      "n/a"
+    ].includes(designation.toLowerCase());
+
+    let practice = null;
+
+    if (practiceAvailable) {
+      try {
+        practice = adapter.buildStagingPracticeCard(
+          {
+            player_id:player.id,
+            name:player.name,
+            team:normalizeTeam(player.team)
+          },
+          snapshot,
+          period,
+          new Date()
+        );
+      } catch (error) {
+        console.warn(
+          "Bench practice report unavailable:",
+          player.id,
+          error.message
+        );
+      }
+    }
+
+    const hasPracticeReport = Boolean(
+      practice?.days?.some(day =>
+        day.status === "UNVERIFIED" ||
+        day.status === "CONFLICT"
+      )
+    );
+
+    if (!hasDesignation && !hasPracticeReport) {
+      continue;
+    }
+
+    monitored.push({
+      playerId:id,
+      name:player.name,
+      position:player.position,
+      team:player.team,
+      designation:hasDesignation
+        ? designation
+        : null,
+      injury:practice?.injury || null,
+      injuryStatus:
+        practice?.injury_status || "UNAVAILABLE",
+      practice,
+      hasPracticeReport,
+      practiceAvailable,
+      kickoff:scheduleInfo(
+        player.team,currentSchedule
+      ).date || null
+    });
+  }
+
+  return monitored;
+}
+function buildSuggestions(item) {
+  if (
+    !currentDataReady ||
+    isBestBall(item.league) ||
+    !item.myRoster ||
+    !playerDatabase
+  ) return [];
+  const roster = item.myRoster;
+  const slots = lineupSlots(item).map(s => ({...s}));
+  const originalSlots = slots.map(s => ({...s}));
+  const suggestions = [];
+
+  const active = new Set(
+    slots.map(s => s.id)
+      .filter(id => id && id !== "0")
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const bench = [...new Set(
+    (roster.players || []).map(String)
+  )].filter(id =>
+    id && id !== "0" &&
+    !active.has(id) &&
+    !reserve.has(id) &&
+    !taxi.has(id)
+  );
+
+  
+  const changedSlots = new Set();
+  const usedBench = new Set();
+  const coveredQuestionable = new Set();
+  const coveredAvailability = new Set();
+
+
+  function isQuestionable(id) {
+    return injuryPriority(
+      playerInfo(id).injury
+    ) === "questionable";
+  }
+
+  function safeBench(id) {
+    const info = playerInfo(id);
+
+    return NFL_TEAMS.has(info.team) &&
+      playerAlertPriority(id) !== "high" &&
+      currentTiming(id) === "upcoming";
+  }
+
+  function add(type,title,detail,meta,ids=[],extra={}) {
+    const questionableIds = [
+      ...new Set(ids.filter(isQuestionable))
+    ];
+
+    for (const id of questionableIds) {
+      coveredQuestionable.add(id);
+    }
+
+    suggestions.push({
+      type,title,detail,meta,
+      questionableIds,
+      questionableNames:questionableIds.map(
+        id => playerInfo(id).name
+      ),
+      ...extra
+    });
+  }
+
+  // 1. PRIORITY AVAILABILITY REPLACEMENTS
+  // Positive projection; no 2.5-point threshold.
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+
+    const state = currentTiming(slot.id);
+    const confirmedBye = currentBye(slot.id) === "bye";
+
+    if (
+      !confirmedBye &&
+      (
+        state !== "upcoming" ||
+        playerAlertPriority(slot.id) !== "high"
+      )
+    ) continue;
+
+    let best = null;
+
+    for (const id of bench) {
+      if (usedBench.has(id)) continue;
+      if (!safeBench(id)) continue;
+      if (!eligibleFor(id,slot.slot)) continue;
+
+      const pts = projectedPoints(id);
+      if (pts == null || pts <= 0) continue;
+
+      if (!best || pts > best.points) {
+        best = {id,points:pts};
+      }
+    }
+
+    if (!best) continue;
+
+    const outgoing = playerInfo(slot.id);
+    const incoming = playerInfo(best.id);
+
+    const availabilityReasons = playerReasons(slot.id);
+
+    add(
+      "availability",
+      `${incoming.name} → ${displayPosition(slot.slot)}`,
+      `Replace ${outgoing.name} ` +
+        `(${availabilityReasons.join(" + ")}) ` +
+        `with ${incoming.name}.`,
+      `Projected ${formatPoints(best.points)} PPR · ` +
+        shortTime(incoming.team,currentSchedule),
+      [best.id,slot.id],
+      {
+        reason:confirmedBye
+          ? "BYE REPLACEMENT"
+          : "AVAILABILITY REPLACEMENT",
+        availabilityReasons:[...availabilityReasons],
+        outgoingPlayerId:String(slot.id),
+        incomingPlayerId:String(best.id),
+        lineupSlot:slot.slot,
+        incomingProjection:best.points,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
+    );
+
+    
+    // The replacement recommendation already
+    // addresses this starter's availability issue.
+    coveredAvailability.add(slot.id);
+
+    usedBench.add(best.id);
+    changedSlots.add(slot.index);
+    slot.id = best.id;
+
+  }
+
+  // 1A. EMPTY STARTING SLOT REPLACEMENTS
+  for (const empty of getEmptyStartingSlots(item)) {
+    const slot = slots.find(
+      entry => entry.index === empty.index
+    );
+
+    if (!slot || changedSlots.has(slot.index)) {
+      continue;
+    }
+
+    let best = null;
+    let replacementUnverified = false;
+    let replacementCommitted = false;
+
+    for (const id of bench) {
+      if (!playerDatabase[id]) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!eligibleFor(id,slot.slot)) continue;
+      if (playerAlertPriority(id) === "high") continue;
+
+      if (currentTiming(id) === "unknown") {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!safeBench(id)) continue;
+
+      const pts = projectedPoints(id);
+
+      if (!Number.isFinite(pts)) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (pts <= 0) continue;
+
+      if (usedBench.has(id)) {
+        replacementCommitted = true;
+        continue;
+      }
+
+      if (!best || pts > best.points) {
+        best = {id,points:pts};
+      }
+    }
+
+    if (best) {
+      const incoming = playerInfo(best.id);
+
+      add(
+        "availability",
+        `${incoming.name} → ${displayPosition(slot.slot)}`,
+        `Fill empty ${displayPosition(slot.slot)} slot ` +
+          `with ${incoming.name}.`,
+        `Projected ${formatPoints(best.points)} PPR · ` +
+          shortTime(incoming.team,currentSchedule),
+        [best.id],
+        {
+          reason:"EMPTY SLOT REPLACEMENT",
+          lineupSlot:slot.slot,
+          lineupSlotIndex:slot.index,
+          incomingPlayerId:String(best.id),
+          incomingProjection:best.points,
+          incomingKickoff:scheduleInfo(
+            incoming.team,currentSchedule
+          ).date || null
+        }
+      );
+
+      usedBench.add(best.id);
+      slot.id = best.id;
+
+    } else {
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement data incomplete. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Eligible replacement assigned elsewhere. Review competing lineup needs."
+            : "No qualifying bench replacement identified. Explore waivers or free agency.";
+
+      add(
+        "availability",
+        `Empty ${displayPosition(slot.slot)} slot`,
+        "EMPTY STARTING SLOT",
+        replacementGuidance,
+        [],
+        {
+          reason:"UNRESOLVED EMPTY SLOT",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
+          lineupSlot:slot.slot,
+          lineupSlotIndex:slot.index
+        }
+      );
+    }
+
+    changedSlots.add(slot.index);
+  }
+
+  // 1B. EXPLICIT ZERO-PROJECTION REVIEWS
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+    if (changedSlots.has(slot.index)) continue;
+    if (!hasZeroProjectionConcern(slot.id)) continue;
+
+    const outgoing = playerInfo(slot.id);
+
+    let best = null;
+    let replacementUnverified = false;
+    let replacementCommitted = false;
+
+    for (const id of bench) {
+      if (!playerDatabase[id]) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!eligibleFor(id,slot.slot)) continue;
+      if (playerAlertPriority(id) === "high") continue;
+
+      const state = currentTiming(id);
+
+      if (state === "unknown") {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (!safeBench(id)) continue;
+
+      const pts = projectedPoints(id);
+
+      if (!Number.isFinite(pts)) {
+        replacementUnverified = true;
+        continue;
+      }
+
+      if (pts < MIN_GAIN) continue;
+
+      if (usedBench.has(id)) {
+        replacementCommitted = true;
+        continue;
+      }
+
+      if (!best || pts > best.points) {
+        best = {id,points:pts};
+      }
+    }
+
+    if (best) {
+      const incoming = playerInfo(best.id);
+
+      add(
+        "questionable",
+        `${incoming.name} → ${displayPosition(slot.slot)}`,
+        `Review ${outgoing.name} (0.0 projected PPR). ` +
+          `Consider starting ${incoming.name}.`,
+        `Projected ${formatPoints(best.points)} PPR · ` +
+          shortTime(incoming.team,currentSchedule),
+        [best.id,slot.id],
+        {
+          reason:"ZERO PROJECTION REPLACEMENT",
+          affectedPlayerId:String(slot.id),
+          outgoingPlayerId:String(slot.id),
+          incomingPlayerId:String(best.id),
+          lineupSlot:slot.slot,
+          outgoingProjection:0,
+          incomingProjection:best.points,
+          projectedGain:best.points
+        }
+      );
+
+      usedBench.add(best.id);
+      changedSlots.add(slot.index);
+      slot.id = best.id;
+
+    } else {
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement data incomplete. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Qualifying replacement assigned elsewhere. Review competing lineup needs."
+            : "No qualifying bench upgrade identified. Review starter and waiver options.";
+
+      add(
+        "questionable",
+        outgoing.name,
+        `ZERO PROJECTION · ${displayPosition(slot.slot)}`,
+        replacementGuidance,
+        [],
+        {
+          reason:"ZERO PROJECTION REVIEW",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          outgoingProjection:0
+        }
+      );
+
+      changedSlots.add(slot.index);
+    }
+  }
+
+  // 2. ORDINARY PROJECTED-POINTS SWAPS
+  // Minimum improvement: +2.5 PPR.
+  while (true) {
+    let best = null;
+
+    for (const slot of slots) {
+      if (!slot.id || slot.id === "0") continue;
+      if (changedSlots.has(slot.index)) continue;
+
+      if (playerAlertPriority(slot.id) === "high") {
+        continue;
+      }
+
+      if (currentTiming(slot.id) !== "upcoming") {
+        continue;
+      }
+
+      const current = projectedPoints(slot.id);
+      if (current == null) continue;
+
+      for (const id of bench) {
+        if (usedBench.has(id)) continue;
+        if (!safeBench(id)) continue;
+        if (!eligibleFor(id,slot.slot)) continue;
+
+        const candidate = projectedPoints(id);
+        if (candidate == null) continue;
+
+        const gain = candidate-current;
+        if (gain < MIN_GAIN) continue;
+
+        if (
+          !best ||
+          gain > best.gain ||
+          (gain === best.gain &&
+           slot.index < best.slot.index)
+        ) {
+          best = {
+            slot,
+            candidateId:id,
+            currentId:slot.id,
+            current,
+            candidate,
+            gain
+          };
+        }
+      }
+    }
+
+    if (!best) break;
+
+    usedBench.add(best.candidateId);
+    changedSlots.add(best.slot.index);
+
+    const incoming = playerInfo(best.candidateId);
+    const outgoing = playerInfo(best.currentId);
+
+    add(
+      "points",
+      `${incoming.name} → ${displayPosition(best.slot.slot)}`,
+      `Start ${incoming.name}; bench ${outgoing.name}.`,
+      `${formatPoints(best.candidate)} vs ` +
+        `${formatPoints(best.current)} PPR · ` +
+        `+${formatPoints(best.gain)}`,
+      [best.candidateId,best.currentId],
+      {
+        outgoingPlayerId:String(best.currentId),
+        incomingPlayerId:String(best.candidateId),
+        lineupSlot:best.slot.slot,
+        outgoingProjection:best.current,
+        incomingProjection:best.candidate,
+        projectedGain:best.gain,
+        outgoingKickoff:scheduleInfo(
+          outgoing.team,currentSchedule
+        ).date || null,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
+    );
+
+    best.slot.id = best.candidateId;
+  }
+
+  // 3. FLEX AND SUPER FLEX KICKOFF OPTIMIZATION
+  const usedFlexSlots = new Set();
+
+  for (const flex of slots) {
+    if (!flexibleSlot(flex.slot)) continue;
+    if (!flex.id || flex.id === "0") continue;
+
+    if (
+      changedSlots.has(flex.index) ||
+      usedFlexSlots.has(flex.index)
+    ) continue;
+
+    if (
+      currentTiming(flex.id) !== "upcoming" ||
+      playerAlertPriority(flex.id) === "high"
+    ) continue;
+
+    const flexPlayer = playerInfo(flex.id);
+
+    const flexTime = Date.parse(
+      scheduleInfo(
+        flexPlayer.team,currentSchedule
+      ).date || ""
+    );
+
+    if (!Number.isFinite(flexTime)) continue;
+
+    let best = null;
+
+    for (const fixed of slots) {
+      if (flexibleSlot(fixed.slot)) continue;
+      if (!fixed.id || fixed.id === "0") continue;
+
+      if (
+        changedSlots.has(fixed.index) ||
+        usedFlexSlots.has(fixed.index)
+      ) continue;
+
+      if (
+        currentTiming(fixed.id) !== "upcoming" ||
+        playerAlertPriority(fixed.id) === "high"
+      ) continue;
+
+      if (
+        !eligibleFor(fixed.id,flex.slot) ||
+        !eligibleFor(flex.id,fixed.slot)
+      ) continue;
+
+      const fixedPlayer = playerInfo(fixed.id);
+
+      const fixedTime = Date.parse(
+        scheduleInfo(
+          fixedPlayer.team,currentSchedule
+        ).date || ""
+      );
+
+      if (!Number.isFinite(fixedTime)) continue;
+
+      const difference = fixedTime-flexTime;
+      if (difference <= 0) continue;
+
+      if (!best || difference > best.difference) {
+        best = {fixed,fixedPlayer,difference};
+      }
+    }
+
+    if (!best) continue;
+
+    const earlier = playerInfo(flex.id);
+    const later = best.fixedPlayer;
+
+    add(
+      "flex",
+      `${later.name} → ${displayPosition(flex.slot)}`,
+      `Swap with ${earlier.name} in ` +
+        `${displayPosition(best.fixed.slot)}.`,
+      `${shortTime(earlier.team,currentSchedule)}` +
+        ` → ${shortTime(later.team,currentSchedule)}`,
+      [flex.id,best.fixed.id],
+      {
+        earlierPlayerId:String(flex.id),
+        laterPlayerId:String(best.fixed.id),
+        earlierFromSlot:flex.slot,
+        earlierToSlot:best.fixed.slot,
+        laterFromSlot:best.fixed.slot,
+        laterToSlot:flex.slot,
+        earlierKickoff:scheduleInfo(
+          earlier.team,currentSchedule
+        ).date || null,
+        laterKickoff:scheduleInfo(
+          later.team,currentSchedule
+        ).date || null
+      }
+    );
+
+    usedFlexSlots.add(flex.index);
+    usedFlexSlots.add(best.fixed.index);
+
+    const oldId = flex.id;
+    flex.id = best.fixed.id;
+    best.fixed.id = oldId;
+  }
+
+  // 4. STANDALONE AVAILABILITY WARNINGS
+  for (const slot of originalSlots) {
+    if (!slot.id || slot.id === "0") continue;
+
+    const info = playerInfo(slot.id);
+    const priority = playerAlertPriority(slot.id);
+    const gameState = currentTiming(slot.id);
+
+    if (priority === "none") continue;
+
+    if (
+      gameState === "locked" ||
+      gameState === "unknown"
+    ) continue;
+
+    
+    if (priority === "high") {
+      // Do not duplicate an availability warning
+      // when a replacement has already been suggested.
+      if (coveredAvailability.has(slot.id)) continue;
+
+      const reasons = playerReasons(slot.id);
+
+      let replacementUnverified = false;
+      let replacementCommitted = false;
+
+      for (const id of bench) {
+        if (!playerDatabase[id]) {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (!eligibleFor(id,slot.slot)) continue;
+        if (playerAlertPriority(id) === "high") continue;
+
+        const candidateState = currentTiming(id);
+
+        if (candidateState === "unknown") {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (candidateState !== "upcoming") continue;
+
+        const projection = projectedPoints(id);
+
+        if (!Number.isFinite(projection)) {
+          replacementUnverified = true;
+          continue;
+        }
+
+        if (projection <= 0) continue;
+
+        if (usedBench.has(id)) {
+          replacementCommitted = true;
+          continue;
+        }
+
+        replacementUnverified = true;
+      }
+
+      const replacementStatus =
+        replacementUnverified
+          ? "unverified"
+          : replacementCommitted
+            ? "committed"
+            : "unavailable";
+
+      const replacementGuidance =
+        replacementStatus === "unverified"
+          ? "Replacement options unverified. Review roster and waiver options."
+          : replacementStatus === "committed"
+            ? "Eligible replacement assigned to another recommendation. Review competing lineup needs."
+            : "No qualifying bench replacement identified. Explore waivers or free agency.";
+
+      add(
+        "availability",
+        info.name,
+        `${reasons.join(" + ")} · ` +
+          displayPosition(slot.slot),
+        (
+          gameState === "bye"
+            ? "No game this week"
+            : shortTime(info.team,currentSchedule)
+        ) + " · " + replacementGuidance,
+        [],
+        {
+          reason:"UNRESOLVED AVAILABILITY",
+          unresolved:true,
+          replacementStatus,
+          replacementGuidance,
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          availabilityReasons:[...reasons],
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
+      );
+
+    } else if (
+      priority === "questionable" &&
+      !coveredQuestionable.has(slot.id)
+    ) {
+      add(
+        "questionable",
+        info.name,
+        `QUESTIONABLE · ${displayPosition(slot.slot)}`,
+        shortTime(info.team,currentSchedule),
+        [],
+        {
+          practicePlayerId:String(slot.id),
+          affectedPlayerId:String(slot.id),
+          lineupSlot:slot.slot,
+          kickoff:scheduleInfo(
+            info.team,currentSchedule
+          ).date || null
+        }
+      );
+    }
+  }
+
+  return suggestions;
+}
+
+// ----------------------------------
+// ACCOUNT LOADING
+// ----------------------------------
+
+function resetDashboard() {
+  alertViewRows.clear();
+  ++mondayMiraclesRequest;
+  mondayLatestSchedule = null;
+  mondayMiraclesPartial = false;
+  mondayMiraclesLoading = false;
+  mondayMiraclesData = [];
+  mondayMiraclesLoadedWeek = null;
+  mondayMiraclesLoadedAccount = null;
+  mondayMiraclesLastRefreshed = null;
+  mondayMiraclesError = "";
+  for (const id of ["mondayMiraclesPlayers", "mondayMiraclesMatchups", "mondayMiraclesNeedle", "mondayMiraclesLongShotsList"]) $(id)?.replaceChildren();
+  text("mondayMiraclesLastRefreshed", "Not refreshed yet.");
+  renderPortfolioHealth([]);
+
+  leagueData = [];
+  seasonPprRanks = new Map();
+  seasonRanksStatus = "Not loaded";
+    ++weeklyPprGeneration;
+  weeklyData = new Map();
+  weeklyDataFailures = new Map();
+  scoreWeek = null;
+  portfolioLastLoaded = null;
+
+  for (const id of [
+    "leagueCount","uniqueCount",
+    "highPriorityCount","highPriorityPlayers",
+    "questionableCount","questionablePlayers","highPriorityLeagues","questionableLeagues"
+  ]) text(id,"--");
+
+  for (const id of [
+    "portfolioStandings",
+    "playerTableBody",
+    "mobilePlayerCards",
+    "highPriorityList",
+    "questionableList",
+    "lockedList",
+    "unverifiedList",
+    "suggestionsList"
+  ]) $(id).replaceChildren();
+
+  for (const type of [
+    "Dynasty","Redraft","Keeper",
+    "Chopped","Other","BestBall"
+  ]) {
+    text(`count${type}`,"(—)");
+  }
+  $("refreshScores").disabled = false;
+
+  text("scoreStatus",
+    "Load your leagues to retrieve fantasy scores and weekly rosters."
+  );
+
+  text("scoreUpdated",
+    "Fantasy data not yet retrieved."
+  );
+
+  renderWeeklyFantasyData();
+  // A new load starts with the Questionable card closed.
+  $("questionableSection").open = false;
+
+  updatePortfolioLoadedTime();
+
+  text("suggestionsSectionSummary",
+    "Load leagues to see current-week suggestions."
+  );
+
+  text("exposureSectionSummary",
+    "Load leagues to see player exposure."
+  );
+}
+
+async function loadLeagues() {
+  const username = $("sleeperUsername").value.trim();
+
+  if (!username) {
+    text("status","Enter a Sleeper username.");
+    return;
+  }
+
+  const request = ++accountVersion;
+  ++historyVersion;
+
+  loadedUsername = "";
+  resetDashboard();
+
+    $("loadButton").disabled = true;
+  text("loadButton","Loading...");
+  text("status",`Looking up ${username}...`);
+
+  renderWeeklyFantasyData();
+
+  try {
+    const user = await getData(
+      `${API}/user/${encodeURIComponent(username)}`
+    );
+
+    if (request !== accountVersion) return;
+
+    if (!user?.user_id) {
+      throw new Error("Sleeper username not found");
+    }
+
+    const userId = String(user.user_id);
+
+    const leagues = await getData(
+      `${API}/user/${userId}/leagues/nfl/${SEASON}`
+    );
+
+    if (request !== accountVersion) return;
+
+    if (!Array.isArray(leagues)) {
+      throw new Error("Invalid league response");
+    }
+
+    text("status",
+      `Loading ${leagues.length} rosters...`
+    );
+
+    const results = await Promise.allSettled(
+      leagues.map(async league => {
+        const rosters = await getData(
+          `${API}/league/${league.league_id}/rosters`
+        );
+
+        if (!Array.isArray(rosters)) {
+          throw new Error("Invalid rosters");
+        }
+
+        const myRoster = rosters.find(r =>
+          String(r.owner_id) === userId ||
+          (r.co_owners || []).some(
+            id => String(id) === userId
+          )
+        );
+
+        return {
+          league,
+          rosters,
+          myRoster,
+          empty:isEmptyLeague(rosters)
+        };
+      })
+    );
+
+    if (request !== accountVersion) return;
+
+    leagueData = results.map((result,i) =>
+      result.status === "fulfilled"
+        ? result.value
+        : {
+            league:leagues[i],
+            failed:true
+          }
+    );
+
+    // AUTO-SUB DIAGNOSTIC — DEVELOPMENT ONLY
+    // Runs after all league requests have completed.
+    if (globalThis.NFLAutoSubs) {
+      const autoSubSummary =
+        NFLAutoSubs.detectAutoSubLeagues(leagueData);
+
+      console.log("AUTO-SUB LEAGUE DIAGNOSTIC");
+
+      console.log({
+        totalLeagues: autoSubSummary.totalLeagues,
+        enabledLeagues: autoSubSummary.enabledLeagues,
+        totalAllowedPairs:
+          autoSubSummary.totalAllowedPairs,
+        unknownLeagues: autoSubSummary.unknownLeagues
+      });
+
+      console.table(
+        autoSubSummary.leagues
+          .filter(league => league.enabled)
+          .map(league => ({
+            league: league.leagueName,
+            maxSubs: league.maxSubs,
+            startTimeRule: league.startTimeRule,
+            starterActiveRule: league.starterActiveRule
+          }))
+      );
+    } else {
+      console.warn(
+        "Auto-Sub detection module not loaded"
+      );
+    }
+
+    loadedUsername = username;
+    saveUsername(username);
+
+
+
+// v7.7.10 — Track successful league loads
+trackEvent("load_leagues", {
+  league_count: leagueData.filter(
+    item => !item.failed
+  ).length
+});
+
+    portfolioLastLoaded = new Date();
+    updatePortfolioLoadedTime();
+
+    const failed = leagueData.filter(
+      x => x.failed
+    ).length;
+
+    text("status",
+      `Loaded ${leagues.length-failed} of ` +
+        `${leagues.length} leagues for ${username}.`
+    );
+
+    renderDashboard();
+
+    try {
+      await loadPlayerDatabase();
+
+      if (request !== accountVersion) return;
+
+    } catch(error) {
+      console.warn("Player directory:",error);
+
+      text("status",
+        "Leagues loaded, but player directory unavailable."
+      );
+    }
+
+    renderDashboard();
+
+    if (request === accountVersion) {
+      // Rankings are independent of the selected scoring week.
+      await Promise.all([
+        loadSeasonPprRanks(request),
+        refreshHistoricalData()
+      ]);
+    }
+
+  } catch(error) {
+    if (request !== accountVersion) return;
+
+    loadedUsername = "";
+    resetDashboard();
+    text("status",`Error: ${error.message}`);
+
+    } finally {
+    if (request === accountVersion) {
+      $("loadButton").disabled = false;
+      text("loadButton","Load My Leagues");
+
+      renderWeeklyFantasyData();
+    }
+  }
+}
+
+
+
+function isMondayMiraclesAvailable(now = new Date()) {
+  return globalThis.MondayMatchupView.available(now,mondayLatestSchedule?.week === currentNFLWeek ? mondayLatestSchedule : currentSchedule);
+}
+
+function mondayScheduleReady() {
+  return Boolean(playerDatabase && hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule));
+}
+
+// Ordering only: never persist scores, roster contents, or private team names.
+const mondayWatchKey = "scc-monday-watch-v1";
+let mondayWatchMemory = null;
+function mondayWatchState() {
+  const scope = JSON.stringify([String(loadedUsername).toLowerCase(),SEASON,currentNFLWeek]);
+  if (mondayWatchMemory?.scope === scope) return mondayWatchMemory;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(mondayWatchKey)); } catch (_) {}
+  mondayWatchMemory = saved?.scope === scope && Array.isArray(saved.entries) && Array.isArray(saved.players)
+    ? saved : {scope,entries:[],players:[]};
+  return mondayWatchMemory;
+}
+function saveMondayWatch(state) {
+  mondayWatchMemory = state;
+  try { localStorage.setItem(mondayWatchKey,JSON.stringify(state)); } catch (_) {}
+}
+
+function syncMondayMiraclesAvailability() {
+  const section = $("mondayMiraclesSection");
+  const summary = $("mondayMiraclesSectionSummary");
+
+  const available = isMondayMiraclesAvailable();
+
+  if (!section || !summary) return available;
+
+  section.classList.toggle(
+    "monday-unavailable",
+    !available
+  );
+
+  section.querySelector("summary")?.setAttribute(
+    "aria-disabled",
+    String(!available)
+  );
+
+  if (!available) {
+    section.open = false;
+
+    summary.textContent =
+      "Not available until Monday morning";
+
+  } else if (
+    summary.textContent.trim() ===
+      "Not available until Monday morning"
+  ) {
+    summary.textContent = loadedUsername
+      ? "Monday matchup analysis available"
+      : "Load leagues to check Monday matchups.";
+  }
+
+  return available;
+}
+
+function hasMondayNFLGames(schedule) {
+  if (!(schedule instanceof Map)) return false;
+
+  return [...schedule.values()].some(game => {
+    const date = new Date(game.date);
+
+    return (
+      game.date != null &&
+      Number.isFinite(date.getTime()) &&
+      new Intl.DateTimeFormat("en-US", {
+        timeZone:"America/Chicago",
+        weekday:"long"
+      }).format(date) === "Monday"
+    );
+  });
+}
+
+async function loadMondayNightMiracles(force = false) {
+  if (!syncMondayMiraclesAvailability()) return;
+
+  
+  
+  if (
+    !loadedUsername ||
+    !mondayScheduleReady()
+  ) {
+    return;
+  }
+
+
+
+  if (!hasMondayNFLGames(currentSchedule)) {
+    renderMondayNightMiracles();
+    return;
+  }
+
+  const M = globalThis.MondayNightMiracles;
+
+  if (typeof M?.buildMatchup !== "function") {
+    return;
+  }
+
+  
+  const account = loadedUsername;
+  const week = currentNFLWeek;
+  let schedule = currentSchedule;
+  const currentRequest = currentVersion;
+  const accountRequest = accountVersion;
+
+
+  const eligibleItems = leagueData.filter(item =>
+    !item.failed &&
+    item.league &&
+    item.myRoster &&
+    !M.isChopped(item.league)
+  );
+
+  
+  if (!eligibleItems.length) {
+    renderMondayNightMiracles();
+    return;
+  }
+
+
+   
+  
+if (
+  mondayMiraclesLoading ||
+  (
+    !force &&
+    mondayMiraclesLoadedWeek === week &&
+    mondayMiraclesLoadedAccount === account
+  )
+) {
+  return;
+}
+
+  const request = ++mondayMiraclesRequest;
+  mondayMiraclesLoading = true;
+  mondayMiraclesError = "";
+  mondayMiraclesPartial = false;
+  renderMondayNightMiracles();
+
+  try {
+    
+    const items = eligibleItems;
+    // Refresh the validated NFL schedule as well as Sleeper matchup totals on demand.
+    // Do not mutate the global current-week snapshot from this feature-specific request.
+    if (force) {
+      schedule = await fetchSchedule(week);
+      if (!hasMondayNFLGames(schedule)) throw new Error("Monday schedule no longer available. Previous results preserved.");
+      if (request !== mondayMiraclesRequest || currentRequest !== currentVersion || accountRequest !== accountVersion) return;
+    }
+
+    const results = await Promise.allSettled(
+      items.map(async item => {
+        
+const league = item.league;
+const leagueId = String(league.league_id);
+
+
+        
+const base =
+  `https://api.sleeper.app/v1/league/${leagueId}`;
+
+const [matchupResponse, usersResponse] =
+  await Promise.allSettled([
+    fetch(`${base}/matchups/${week}`,{cache:"no-store"}),
+    fetch(`${base}/users`,{cache:"no-store"})
+  ]);
+
+if (matchupResponse.status !== "fulfilled") {
+  throw new Error("Matchup request failed");
+}
+
+const response = matchupResponse.value;
+
+if (!response.ok) {
+  throw new Error(
+    `Matchup HTTP ${response.status}`
+  );
+}
+
+const records = await response.json();
+
+if (!Array.isArray(records)) {
+  throw new Error("Invalid matchup response");
+}
+
+const freshMine = records.find(record =>
+  String(record.roster_id) ===
+  String(item.myRoster.roster_id)
+);
+
+if (!freshMine) {
+  throw new Error(
+    "Your matchup was missing from the fresh response."
+  );
+}
+
+let users = [];
+
+if (
+  usersResponse.status === "fulfilled" &&
+  usersResponse.value.ok
+) {
+  try {
+    const data = await usersResponse.value.json();
+
+    if (Array.isArray(data)) {
+      users = data;
+    }
+  } catch (error) {
+    console.warn(
+      "Monday Miracles users unavailable:",
+      league.name,
+      error
+    );
+  }
+}
+
+
+if (freshMine.matchup_id != null && !M.findOpponent(freshMine, records)) {
+  throw new Error("Opponent matchup unavailable or ambiguous.");
+}
+const matchup = M.buildMatchup({
+  league,
+  mine: freshMine,
+  records,
+  myRoster: item.myRoster,
+
+  getRoster: rosterId =>
+    item.rosters?.find(roster =>
+      String(roster.roster_id) ===
+      String(rosterId)
+    ),
+
+  getPlayer: id => playerInfo(id),
+
+  
+  getGame: team =>
+    schedule.get(
+      normalizeTeam(team)
+    )
+
+});
+
+if (!matchup) return null;
+function standing(rosterId) {
+  const rosters = item.rosters || [];
+  const roster = rosters.find(r=>String(r.roster_id)===String(rosterId));
+  if (!roster || rosters.length < 2 || rosters.length !== Number(league.total_rosters || league.settings?.num_teams || rosters.length) || rosters.some(r => {
+    const x=r.settings;
+    return !x || [x.wins,x.losses].some(v=>globalThis.MondayMatchupView.number(v)===null) || scoreSetting(x,"fpts")===null;
+  })) return null;
+  return leagueRanks({...item,myRoster:roster}).standing;
+}
+
+function teamName(rosterId) {
+  const roster = item.rosters?.find(r =>
+    String(r.roster_id) === String(rosterId)
+  );
+
+  const user = users.find(u =>
+    String(u.user_id) ===
+    String(roster?.owner_id)
+  );
+
+  return (
+    user?.metadata?.team_name ||
+    user?.display_name ||
+    user?.username ||
+    `Roster ${rosterId}`
+  );
+}
+
+return {
+  ...matchup,
+  myTeamName: teamName(matchup.myRosterId),
+  opponentTeamName: teamName(matchup.opponentRosterId),
+  myRank: standing(matchup.myRosterId),
+  opponentRank: standing(matchup.opponentRosterId),
+  leagueSize: item.rosters?.length ?? null
+};
+
+      })
+    );
+
+    
+    if (
+      request !== mondayMiraclesRequest ||
+      account !== loadedUsername ||
+      accountRequest !== accountVersion ||
+      currentRequest !== currentVersion ||
+      week !== currentNFLWeek ||
+      !mondayScheduleReady() ||
+      !globalThis.MondayMatchupView.available(new Date(),schedule)
+    ) {
+      return;
+    }
+
+
+    
+    // Retain the last good data for failed leagues while accepting successful ones.
+    const failures = results.filter(result=>result.status === "rejected");
+    if (failures.length === results.length) throw new Error(`${failures.length} matchup requests failed.`);
+    const prior = mondayMiraclesLoadedWeek === week && mondayMiraclesLoadedAccount === account
+      ? new Map(mondayMiraclesData.map(m=>[String(m.leagueId),m])) : new Map();
+    const next = [];
+    results.forEach((result,index)=>{
+      const id = String(items[index].league.league_id);
+      if (result.status === "fulfilled") {
+        if (result.value) next.push(result.value);
+        else if (prior.has(id)) next.push({...prior.get(id),stale:true});
+      } else if (prior.has(id)) {
+        next.push({...prior.get(id),stale:true});
+      }
+    });
+    mondayMiraclesData = next;
+    mondayMiraclesLoadedWeek = week;
+    mondayMiraclesLoadedAccount = account;
+    mondayMiraclesPartial = failures.length > 0;
+    mondayMiraclesError = failures.length ? `${failures.length} league requests failed. Previous results preserved where available; scores may be stale.` : "";
+    // Cache only the validated schedule enrichment for Monday's availability window.
+    mondayLatestSchedule = schedule;
+    if (failures.length) return true;
+
+    // Record successful Monday matchup refresh
+    mondayMiraclesLastRefreshed = new Date();
+
+    const refreshedLabel =
+      $("mondayMiraclesLastRefreshed");
+
+    if (refreshedLabel) {
+      refreshedLabel.textContent =
+        "Last refreshed: " +
+        mondayMiraclesLastRefreshed.toLocaleTimeString(
+          [],
+          {
+            hour: "numeric",
+            minute: "2-digit"
+          }
+        );
+    }
+
+
+    console.log(
+      "MONDAY NIGHT MIRACLES LOADED",
+      {
+        week,
+        matchups: mondayMiraclesData.length,
+        failedRequests: results.filter(
+          result => result.status === "rejected"
+        ).length
+      }
+    );
+    return true;
+  
+  } catch (error) {
+    console.warn(
+      "Monday Night Miracles load failed:",
+      error
+    );
+
+    if (request === mondayMiraclesRequest && accountRequest === accountVersion && currentRequest === currentVersion) {
+      mondayMiraclesError = "Matchup retrieval failed. " + (mondayMiraclesLoadedWeek === week && mondayMiraclesLoadedAccount === account ? "Previous results preserved; scores may be stale." : "Retry using Refresh Scores.");
+    }
+
+    return false;
+
+
+  } finally {
+    if (request === mondayMiraclesRequest) {
+      mondayMiraclesLoading = false;
+      renderMondayNightMiracles();
+      if (currentRequest !== currentVersion && accountRequest === accountVersion) void loadMondayNightMiracles();
+    }
+  }
+}
+
+
+function renderMondayMiraclesPlayers(matchups) {
+  const container = $("mondayMiraclesPlayers");
+  if (!container) return;
+  const M = globalThis.MondayNightMiracles;
+  const E = globalThis.NFL_PlayerExposure;
+  if (!M || !E) return;
+  const previousSection = container.querySelector(".monday-players-section");
+  const sectionOpen = previousSection ? previousSection.open : true;
+  const open = new Set([...container.querySelectorAll(".exposure-player[open]")].map(d => d.dataset.id));
+  const focused = container.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.id || "heading" : null;
+  container.replaceChildren();
+  const players = M.playersToWatch(matchups).map(p => {
+    const rows = side => p.appearances.filter(a => a.side === side).map(a => {
+      const opponent = side === "opponent";
+      const starters = opponent ? a.matchup.opponentMonday : a.matchup.myMonday;
+      const raw = starters.find(x => String(x.id) === p.id)?.points;
+      return { id: String(a.leagueId), name: a.leagueName,
+        points: raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null,
+        opponent: opponent ? a.matchup.opponentTeamName : "" };
+    }).sort((a,b) => String(a.name).localeCompare(String(b.name)));
+    return {...p, mine: rows("mine"), opponents: rows("opponent"), bench: [], ppr: null};
+  });
+  if (!players.length) {
+    append(container, "div", "No Monday-night starters identified.", "status");
+    return;
+  }
+  const state = mondayWatchState();
+  const order = [...new Set([...state.players,...players.map(p=>p.id)])];
+  saveMondayWatch({...state,players:order});
+  const section = append(container, "details", "", "monday-players-section");
+  section.open = sectionOpen;
+  const heading = append(section, "summary", "", "monday-players-heading");
+  append(heading, "h3", "Players to Watch");
+  append(heading, "span", `${players.length} players`, "status");
+  append(heading, "span", "", "exposure-chevron");
+  const host = append(section, "div", "", "monday-exposure-list");
+  const period = getStagingReportingPeriod();
+  const generation = practiceSnapshotGeneration;
+  const account = accountVersion;
+  const week = currentNFLWeek;
+  let snapshot = null;
+  let pprUnavailable = false;
+  function paint() {
+    const expanded = new Set([...open, ...[...host.querySelectorAll("details[open]")].map(d => d.dataset.id)]);
+    if (host.hasChildNodes()) {
+      expanded.clear();
+      host.querySelectorAll("details[open]").forEach(d => expanded.add(d.dataset.id));
+    }
+    const focusedId = host.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.id : null;
+    host.innerHTML = E.render(players, {order,prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,stale:matchups.filter(m=>m.stale).map(m=>String(m.leagueId)),
+      designation:p=>E.designationText(playerInfo(p.id).injury),
+      practice:p=>snapshot && globalThis.NFLStagingPracticeAdapter.buildStagingPracticeCard({player_id:p.id,name:p.name,team:p.team},snapshot,period,new Date())
+    }).body;
+    if (focusedId) [...host.querySelectorAll("details")].find(d=>d.dataset.id===focusedId)?.querySelector("summary")?.focus({preventScroll:true});
+  }
+  const active = () => host.isConnected && account === accountVersion && week === currentNFLWeek && generation === practiceSnapshotGeneration;
+  paint();
+  if (focused === "heading") heading.focus({preventScroll:true});
+  else if (focused) [...host.querySelectorAll("details")].find(d=>d.dataset.id===focused)?.querySelector("summary")?.focus({preventScroll:true});
+  getWeeklyPpr(week).then(data => {
+    if (!active()) return;
+    players.forEach(p => { p.ppr = extractWeeklyPpr(data,p.id); });
+    paint();
+  }).catch(() => { if (active()) { pprUnavailable = true; paint(); } });
+  if (NFL_STAGING_PREVIEW && period) getStagingPracticeSnapshot().then(data => {
+    if (!active() || !stagingSnapshotMatchesCurrentPeriod(data)) return;
+    snapshot = data;
+    paint();
+  }).catch(() => {});
+}
+
+function estimatedRemainingPoints({
+  projectedTotal,
+  actualPoints,
+  gameState
+}) {
+  if (gameState === "Final") {
+    return 0;
+  }
+
+  if (
+    !Number.isFinite(projectedTotal) ||
+    projectedTotal < 0
+  ) {
+    return null;
+  }
+
+  if (gameState === "Scheduled") {
+    return projectedTotal;
+  }
+
+  if (gameState === "Live") {
+    if (
+      !Number.isFinite(actualPoints) ||
+      actualPoints < 0
+    ) {
+      return null;
+    }
+
+    return Math.max(
+      0,
+      projectedTotal - actualPoints
+    );
+  }
+
+  return null;
+}
+
+
+function renderMondayMiraclesMatchups(matchups) {
+  const list = $("mondayMiraclesMatchups");
+  const longList = $("mondayMiraclesLongShotsList");
+  const longSummary = $("mondayMiraclesLongShotsSummary");
+  const V = globalThis.MondayMatchupView;
+  const E = globalThis.NFL_PlayerExposure;
+  if (!list || !longList || !longSummary || !V || !E) return;
+  const state = mondayWatchState();
+  const models = (matchups || []).map(m=>V.evaluate(m,projectedPoints));
+  const result = V.watchlist(models,state.entries);
+  saveMondayWatch({...state,entries:result.entries});
+
+  const score = v=>V.number(v)===null?"—":V.number(v).toFixed(2);
+  const tone = v=>v===null?"":v>0?"mnm-ahead":v<0?"mnm-behind":"";
+  const set = (el,value)=>{const text=String(value??"");if(el.textContent!==text)el.textContent=text;};
+  function kickoffText(p) {
+    if (!Number.isFinite(p.kickoff)) return "Kickoff unavailable";
+    return new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"}).format(new Date(p.kickoff))+" CT";
+  }
+  function gameTitle(p) {
+    if (!p.opponent || p.home == null) return p.team || "NFL game";
+    return p.home ? `${p.opponent} @ ${p.team}` : `${p.team} @ ${p.opponent}`;
+  }
+  function gameStatus(p) {
+    if(p.gameState==="Scheduled") return kickoffText(p);
+    if(p.gameState==="Final") return "Final";
+    if(p.gameState!=="Live") return "Game state unavailable";
+    const progress=p.progress||{};
+    const quarter=String(progress.quarter||"");
+    if(["HALF","HALFTIME"].includes(quarter.toUpperCase())) return "Halftime";
+    const q=quarter|| (Number.isInteger(progress.quarter_number)?`Q${progress.quarter_number}`:"");
+    return [q||"Live",progress.time_remaining||"Clock unavailable"].join(" · ");
+  }
+  function rankText(rank,size){
+    if(!Number.isInteger(rank)||rank<1) return "Standing unavailable";
+    const last=rank%100, suffix=last>=11&&last<=13?"th":({1:"st",2:"nd",3:"rd"}[rank%10]||"th");
+    return `${rank}${suffix} place${Number.isInteger(size)?` of ${size}`:""}`;
+  }
+  function tonight(el,part){
+    set(el,`Tonight: ${V.signed(part.value)}${part.partial&&part.value!==null?" · Partial":part.partial?"":""}`);
+  }
+  function cardFor(parent,id){
+    let card=[...parent.querySelectorAll(":scope > .monday-matchup-card")].find(c=>c.dataset.matchupKey===id);
+    if(card) return card;
+    card=append(parent,"article","","monday-matchup-card mnm-card");card.dataset.matchupKey=id;
+    const heading=append(card,"header","","mnm-card-header");
+    const titles=append(heading,"div","","mnm-card-titles");
+    append(titles,"div","MONDAY NIGHT MIRACLES","mnm-brand");
+    append(titles,"h4","","mnm-league-name");
+    const refresh=append(heading,"button","","mnm-logo-refresh");refresh.type="button";refresh.disabled=mondayMiraclesLoading||Boolean($("refreshMondayMiracles")?.disabled);refresh.title="Refresh Scores";refresh.setAttribute("aria-label","Refresh Scores");refresh.addEventListener("click",refreshMondayMiraclesManually);
+    const logo=append(refresh,"img","","mnm-logo");logo.src="scc-mnm-logo.webp";logo.alt="";logo.width=32;logo.height=32;
+    const teams=append(card,"div","","mnm-teams");
+    function team(side){
+      const el=append(teams,"div","",`mnm-team mnm-team-${side}`);
+      append(el,"div","","mnm-team-name");append(el,"div","","mnm-record");
+      append(el,"div","","mnm-total");append(el,"div","","mnm-tonight");
+    }
+    team("mine");append(teams,"div","","mnm-games");team("opponent");
+    const margin=append(card,"div","","mnm-margin");
+    append(margin,"div","","mnm-margin-number");
+    const bar=append(margin,"div","","mnm-bar");bar.setAttribute("aria-hidden","true");append(bar,"div","","mnm-bar-fill");append(bar,"span","","mnm-zero");
+    append(margin,"div","","mnm-margin-label");
+    const starters=append(card,"div","","mnm-starters");
+    for(const [side,label] of [["mine","MY STARTERS"],["opponent","OPPONENT STARTERS"]]){
+      const col=append(starters,"div","",`mnm-starters-${side}`);append(col,"div",label,"mnm-starter-label");append(col,"div","","mnm-starter-list");
+    }
+    const challenge=append(card,"div","","mnm-challenge");
+    append(challenge,"div","TONIGHT'S CHALLENGE","mnm-challenge-label");
+    append(challenge,"div","","mnm-challenge-text");append(challenge,"div","","mnm-projection");append(challenge,"div","","mnm-lifecycle");
+    const details=append(card,"details","","mnm-card-details");append(details,"summary","League-specific scoring details");append(details,"div","","mnm-detail-content");
+    const lineup=append(card,"details","","mnm-card-details mnm-full-lineup");append(lineup,"summary","Full Lineups");append(lineup,"div","","mnm-lineup-content");
+    append(card,"footer","Sleeper Command Center","mnm-footer");
+    return card;
+  }
+  function paint(card,m,section){
+    const q=sel=>card.querySelector(sel);
+    if(!m){card.hidden=false;card.classList.add("mnm-stale");set(q(".mnm-league-name"),"Tracked matchup · data unavailable");set(q(".mnm-challenge-text"),"Current matchup data is unavailable. Tracked position retained.");set(q(".mnm-lifecycle"),"Unavailable / stale");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup",".mnm-projection"])q(selector).hidden=true;return;}
+    for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup"])q(selector).hidden=false;
+    card.hidden=false;card.classList.toggle("mnm-stale",Boolean(m.stale));card.classList.toggle("mnm-decided",m.final||m.status.startsWith("Likely"));
+    set(q(".mnm-league-name"),m.leagueName||"Unknown league");
+    for(const [side,name,record,rank,points,part] of [["mine",m.myTeamName,m.myRecord,m.myRank,m.myPoints,m.myTonight],["opponent",m.opponentTeamName,m.opponentRecord,m.opponentRank,m.opponentPoints,m.opponentTonight]]){
+      const team=q(`.mnm-team-${side}`);set(team.querySelector(".mnm-team-name"),name||"Unknown team");
+      const recordEl=team.querySelector(".mnm-record");set(recordEl,`${record||"—"} · ${rankText(rank,m.leagueSize)}`);
+      recordEl.className=`mnm-record ${portfolioRankColor(rank)}`;
+      set(team.querySelector(".mnm-total"),score(points));const tonightEl=team.querySelector(".mnm-tonight");tonightEl.hidden=m.pregame;tonight(tonightEl,part);
+    }
+    const games=q(".mnm-games");games.replaceChildren();
+    const all=[...m.myMonday,...m.opponentMonday];const unique=new Map();
+    for(const p of all){const id=p.gameId??`${gameTitle(p)}:${p.kickoff}`;if(!unique.has(id))unique.set(id,p);}
+    for(const p of unique.values()){const game=append(games,"div","","mnm-game");append(game,"div",gameTitle(p));append(game,"div",gameStatus(p));}
+    if(!unique.size)append(games,"div","NFL game unavailable");
+    const margin=q(".mnm-margin-number");set(margin,V.signed(m.margin));margin.className=`mnm-margin-number ${tone(m.margin)}`;
+    const fill=q(".mnm-bar-fill");fill.className=`mnm-bar-fill ${tone(m.margin)}`;fill.style.width=`${m.bar}%`;fill.style.left=`${m.margin<0?50-m.bar:50}%`;
+    set(q(".mnm-margin-label"),m.margin===null?"Current margin unavailable":m.margin===0?"Currently tied":`Current ${m.margin>0?"lead":"deficit"} · ${Math.abs(m.margin).toFixed(2)} points`);
+    for(const [side,players] of [["mine",m.myMonday],["opponent",m.opponentMonday]]){
+      const col=q(`.mnm-starters-${side} .mnm-starter-list`);col.replaceChildren();
+      if(!players.length)append(col,"div","None","mnm-player-name");
+      for(const p of players){const row=append(col,"div","","mnm-player-name");append(row,"span",p.name);const badge=append(row,"span");badge.innerHTML=E.positionBadge(p.position);if(!m.pregame){append(row,"span",score(p.points),"mnm-player-score");}}
+    }
+    set(q(".mnm-challenge-text"),m.challenge);
+    const projected=q(".mnm-projection");projected.hidden=!m.pregame;
+    set(projected,m.projectedMargin===null?"Projected final margin unavailable":`Projected final margin: ${V.signed(m.projectedMargin)} · PPR estimate`);projected.className=`mnm-projection ${tone(m.projectedMargin)}`;
+    set(q(".mnm-lifecycle"),`${m.stale?"Stale · ":""}${section==="long"&&m.status==="Upcoming"?"Long Shot · Upcoming":m.status}`);
+    const detail=q(".mnm-detail-content");detail.replaceChildren();
+    for(const [label,players] of [["My starters",m.myMonday],["Opponent starters",m.opponentMonday]]){
+      append(detail,"div",label,"mnm-detail-label");
+      if(!players.length)append(detail,"div","None");
+      for(const p of players){const line=append(detail,"div","","mnm-detail-line");append(line,"span",`${p.name} · ${gameTitle(p)} · ${gameStatus(p)}`);append(line,"strong",score(p.points));}
+    }
+    append(detail,"div","Sleeper league-specific points. Unknown values are not zero.","mnm-footer");
+    const lineup=q(".mnm-lineup-content");lineup.replaceChildren();
+    const labels=append(lineup,"div","","mnm-lineup-labels");
+    append(labels,"span","MY STARTERS");append(labels,"span","OPPONENT STARTERS");
+    function lineupName(row, player) {
+      const el=append(row,"span","","mnm-lineup-name");
+      const name=player.name;
+      append(el,"span",name,"mnm-lineup-full-name");
+      const parts=name.split(/\s+/);
+      const short=parts.length>1 && !/^(Empty slot|Player )/.test(name)?`${parts[0][0]}. ${parts.slice(1).join(" ")}`:name;
+      append(el,"span",short,"mnm-lineup-short-name");el.title=name;
+    }
+    for(const r of m.fullLineup||[]){
+      const row=append(lineup,"div","","mnm-lineup-row");
+      lineupName(row,r.mine);append(row,"strong",score(r.mine.points));
+      const slot=append(row,"span","","mnm-lineup-slot");slot.innerHTML=E.positionBadge(r.slot);
+      append(row,"strong",score(r.opponent.points));lineupName(row,r.opponent);
+    }
+    if(!m.fullLineup?.length)append(lineup,"div","Starting lineups unavailable.","mnm-footer");
+    const totals=append(lineup,"div","","mnm-lineup-labels mnm-lineup-totals");
+    append(totals,"strong",score(m.myPoints));append(totals,"span","TOTAL");append(totals,"strong",score(m.opponentPoints));
+    append(lineup,"div","Actual league points · — unavailable","mnm-footer");
+  }
+  let heading=list.querySelector(":scope > h3");if(!heading)heading=append(list,"h3","Matchups to Watch");
+  const expected=new Set(result.cards.map(e=>e.id));
+  for(const host of [list,longList])for(const el of host.querySelectorAll(":scope > .monday-matchup-card"))if(!expected.has(el.dataset.matchupKey))el.remove();
+  const counts={watch:0,long:0};
+  for(const {section,model,id} of result.cards){const host=section==="watch"?list:longList;const card=cardFor(host,id);paint(card,model,section);counts[section]++;}
+  set(heading,`Matchups to Watch · ${counts.watch}`);
+  let empty=list.querySelector(":scope > .mnm-empty");if(!empty)empty=append(list,"div","","status mnm-empty");empty.hidden=counts.watch>0;
+  set(empty,counts.long?"Other qualifying matchups are under Long Shots.":"No qualifying Monday matchups identified.");
+  set(longSummary,`${counts.long} long shots`);
+  const longSection=$("mondayMiraclesLongShots");if(longSection)longSection.hidden=!counts.long;
+}
+
+async function refreshMondayMiraclesManually() {
+  if (!syncMondayMiraclesAvailability()) return;
+
+  const button = $("refreshMondayMiracles");
+
+  if (mondayMiraclesLoading || button?.disabled) return;
+  document.querySelectorAll(".mnm-logo-refresh").forEach(el=>{el.disabled=true;});
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Refreshing...";
+  }
+
+  try {
+    weeklyPprCache.delete(`${SEASON}:${currentNFLWeek}`);
+    await loadMondayNightMiracles(true);
+  } finally {
+    if (button) {
+      button.textContent = "Refresh Scores";
+      renderMondayNightMiracles();
+    }
+  }
+}
+
+function renderMondayNightMiracles() {
+  if (!syncMondayMiraclesAvailability()) return;
+
+  const summary = $("mondayMiraclesSectionSummary");
+  const status = $("mondayMiraclesStatus");
+
+  if (!summary || !status) return;
+  status.hidden = false;
+
+  const module = globalThis.MondayNightMiracles;
+
+  if (
+    typeof module?.buildMatchup !== "function" ||
+    typeof module?.playersToWatch !== "function"
+  ) {
+    summary.textContent =
+      "Monday Night Miracles unavailable.";
+
+    status.textContent =
+      "Monday Night Miracles module not loaded.";
+
+    return;
+  }
+
+  if (!loadedUsername) {
+    summary.textContent =
+      "Load leagues to check Monday matchups.";
+
+    status.textContent =
+      "Load your Sleeper leagues to continue.";
+
+    return;
+  }
+
+  if (
+    hasVerifiedNFLSchedule(
+      currentNFLWeek,
+      currentSchedule
+    ) &&
+    !hasMondayNFLGames(currentSchedule)
+  ) {
+    summary.textContent =
+      "No Monday NFL games this week.";
+
+    status.textContent =
+      "Monday Night Miracles has no games to analyze this week.";
+
+    $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesNeedle")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
+
+    return;
+  }
+
+  const eligible = leagueData.filter(item =>
+    !item.failed &&
+    item.league &&
+    item.myRoster &&
+    !module.isChopped(item.league)
+  );
+
+  
+const loaded = mondayMiraclesLoadedWeek === currentNFLWeek &&
+    mondayMiraclesLoadedAccount === loadedUsername;
+  const ready = mondayScheduleReady();
+  const button = $("refreshMondayMiracles");
+  if (button) button.disabled = mondayMiraclesLoading || !ready;
+  document.querySelectorAll(".mnm-logo-refresh").forEach(el=>{el.disabled=mondayMiraclesLoading||!ready;});
+  summary.textContent = mondayMiraclesLoading ? "Loading Monday matchups..." : loaded
+    ? `${mondayMiraclesData.length} Monday matchups · ${eligible.length} eligible leagues${mondayMiraclesPartial?" · Partial":""}`
+    : `${eligible.length} eligible leagues · Monday matchup analysis pending`;
+  status.textContent = mondayMiraclesLoading ? "Checking Monday-night starters and opponents..."
+    : mondayMiraclesError || (!ready ? "Waiting for current NFL schedule and player data."
+      : loaded ? "" : !eligible.length ? "No eligible leagues available for Monday analysis." : "Monday matchup analysis pending.");
+  status.hidden = !status.textContent;
+  if (loaded && mondayMiraclesLoading) return;
+  if (loaded && mondayMiraclesError && !mondayMiraclesPartial) return;
+
+    // Clear previous Players to Watch results
+  
+  // Keep keyed matchup cards mounted across successful refreshes.
+
+  if (
+    mondayMiraclesLoadedWeek === currentNFLWeek &&
+    mondayMiraclesLoadedAccount === loadedUsername
+  ) {
+    renderMondayMiraclesPlayers(
+      mondayMiraclesData
+    );
+
+    renderMondayMiraclesMatchups(
+      mondayMiraclesData
+    );
+  } else {
+    $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
+  }
+}
+
+
+function validateAutoSubRosterCapacity(item) {
+  const roster = item?.myRoster;
+  const league = item?.league;
+  const settings = league?.settings;
+
+  function validLimit(value) {
+    return (
+      value != null &&
+      value !== "" &&
+      Number.isInteger(Number(value)) &&
+      Number(value) >= 0
+    );
+  }
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(league?.roster_positions) ||
+    !league.roster_positions.length ||
+    !validLimit(settings?.reserve_slots) ||
+    !validLimit(settings?.taxi_slots)
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster capacity unverified."
+    };
+  }
+
+  const players = new Set(
+    roster.players.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  // Reject inconsistent roster membership data.
+  if (
+    [...reserve].some(id =>
+      !players.has(id) || taxi.has(id)
+    ) ||
+    [...taxi].some(id => !players.has(id))
+  ) {
+    return {
+      verified: false,
+      eligible: false,
+      reason: "Roster membership unverified."
+    };
+  }
+
+  const regularPlayers = [...players].filter(
+    id => !reserve.has(id) && !taxi.has(id)
+  ).length;
+
+  const regularLimit =
+    league.roster_positions.length;
+
+  const reserveLimit =
+    Number(settings.reserve_slots);
+
+  const taxiLimit =
+    Number(settings.taxi_slots);
+
+  const issues = [];
+
+  if (regularPlayers > regularLimit) {
+    issues.push("Regular roster over limit");
+  }
+
+  if (reserve.size > reserveLimit) {
+    issues.push("IR over limit");
+  }
+
+  if (taxi.size > taxiLimit) {
+    issues.push("Taxi squad over limit");
+  }
+
+  return {
+    verified: true,
+    eligible: issues.length === 0,
+    reason: issues.join(" · "),
+    regularPlayers,
+    regularLimit,
+    reservePlayers: reserve.size,
+    reserveLimit,
+    taxiPlayers: taxi.size,
+    taxiLimit
+  };
+}
+
+
+
+function formatAutoSubTime(value) {
+  if (value == null || value === "") return "—";
+
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "—";
+  }
+
+  return date.toLocaleString("en-US", {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+}
+
+function autoSubGameDetails(playerId) {
+  const player = playerInfo(playerId);
+
+  const game = currentSchedule.get(
+    player?.team
+  );
+
+  if (!game?.date) {
+    return "Game unavailable";
+  }
+
+  const opponent = game.opponent
+    ? `${game.home === true
+        ? "vs"
+        : game.home === false
+        ? "@"
+        : ""} ${game.opponent}`.trim()
+    : "Opponent TBD";
+
+  return `${opponent} · ` +
+    formatAutoSubTime(game.date);
+}
+
+function autoSubRuleSummary(settings) {
+  const max = settings?.max_subs;
+  const timeRule =
+    settings?.sub_start_time_eligibility;
+  const activeRule =
+    settings?.sub_lock_if_starter_active;
+
+  const count = Number(max);
+
+  const limit =
+    max != null &&
+    max !== "" &&
+    Number.isInteger(count) &&
+    count > 0
+      ? `${count} Auto-Sub${count === 1 ? "" : "s"}`
+      : "Limit unverified";
+
+  const timing =
+    timeRule === 0 || timeRule === "0"
+      ? "Earlier subs allowed"
+      : timeRule === 1 || timeRule === "1"
+      ? "No earlier subs"
+      : "Timing rule unverified";
+
+  const active =
+    activeRule === 0 || activeRule === "0"
+      ? "Active lock off"
+      : activeRule === 1 || activeRule === "1"
+      ? "Active lock on"
+      : "Active lock unverified";
+
+  return `${limit} · ${timing} · ${active}`;
+}
+
+
+
+
+function renderAutoSubs() {
+  const list = $("autoSubsList");
+  const status = $("autoSubsStatus");
+  const summary = $("autoSubsSectionSummary");
+
+  if (!list || !status || !summary) return;
+
+  list.replaceChildren();
+
+  const detector = globalThis.NFLAutoSubs;
+  const rosterModule =
+    globalThis.NFLAutoSubRecommendations;
+  const scheduleModule =
+    globalThis.NFLAutoSubSchedule;
+  const optimizer =
+    globalThis.NFLAutoSubOptimizer;
+
+  const lineupOptimizer =
+    globalThis.NFLAutoSubLineupOptimizer;
+
+  if (
+    typeof detector?.detectAutoSubLeagues !== "function"
+  ) {
+    status.textContent =
+      "Auto-Sub detection module unavailable.";
+    summary.textContent =
+      "Auto-Sub information unavailable.";
+    return;
+  }
+
+  const items = selectedLeagues().filter(
+    item => !item.failed
+  );
+
+  const detected =
+    detector.detectAutoSubLeagues(items);
+
+  const enabled = detected.leagues.filter(
+    league => league.enabled && league.verified
+  );
+
+  summary.textContent =
+    `${enabled.length} enabled leagues · ` +
+    `${detected.totalAllowedPairs} maximum pairings`;
+
+  if (!enabled.length) {
+    status.textContent =
+      "No Auto-Sub-enabled leagues in selected leagues.";
+    return;
+  }
+
+  
+  const modulesReady =
+    typeof rosterModule?.getRosterCandidates ===
+      "function" &&
+    typeof rosterModule?.eligibleForSlot ===
+      "function" &&
+    typeof scheduleModule?.evaluatePlayerPair ===
+      "function" &&
+    typeof optimizer?.optimizePairings ===
+      "function" &&
+    typeof lineupOptimizer?.generateCombinedLineups ===
+      "function" &&
+    typeof lineupOptimizer?.selectBestLineup ===
+      "function";
+
+  const period =
+    typeof currentNFLReportingPeriod !== "undefined"
+      ? currentNFLReportingPeriod
+      : null;
+
+  const periodMatches =
+    period &&
+    Number(period.week) === Number(currentNFLWeek) &&
+    Number(period.season) === Number(SEASON) &&
+    String(period.season_type).toLowerCase() ===
+      "regular";
+
+  
+  // Validate schedule coverage, including verified bye teams.
+  const scheduleCoverageReady =
+    hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule);
+
+  const dataReady =
+    modulesReady &&
+    currentDataReady &&
+    periodMatches &&
+    scheduleCoverageReady &&
+    currentProjections instanceof Map &&
+    currentProjections.size > 0;
+
+
+  
+  
+  status.textContent = dataReady
+    ? "All times local. Generic PPR projections. Existing assignments unverified. Confirm in Sleeper."
+    : "Recommendations unavailable until current NFL data is verified.";
+
+
+
+  for (const league of enabled) {
+    const row = append(
+      list, "div", "", "auto-sub-league"
+    );
+
+    
+    const leagueItem = items.find(entry =>
+      String(entry.league?.league_id) ===
+      String(league.leagueId)
+    );
+
+    const leagueHeader = append(
+      row, "div", "", "auto-sub-league-header"
+    );
+
+    append(
+      leagueHeader, "strong",
+      league.leagueName
+    );
+
+    if (leagueItem?.myRoster) {
+      const ranks = leagueRanks(leagueItem);
+
+      const standing = append(
+        leagueHeader, "div", "",
+        "auto-sub-league-standing"
+      );
+
+      append(
+        standing, "span",
+        ranks.record || "—",
+        "status"
+      );
+
+      append(
+        standing, "span",
+        ordinal(ranks.standing),
+        `auto-sub-league-place ${portfolioRankColor(ranks.standing)}`
+      );
+    }
+
+    append(
+      row, "div",
+      autoSubRuleSummary(
+        leagueItem?.league?.settings
+      ),
+      "status auto-sub-league-rules"
+    );
+
+
+    if (!dataReady) {
+      append(
+        row, "div",
+        "Current-week recommendation data unavailable.",
+        "status"
+      );
+      continue;
+    }
+
+    const item = items.find(entry =>
+      String(entry.league?.league_id) ===
+        league.leagueId
+    );
+
+    if (!item?.myRoster) {
+      append(
+        row, "div",
+        "Your roster is unavailable.",
+        "status"
+      );
+      continue;
+    }
+
+    const capacity =
+      validateAutoSubRosterCapacity(item);
+
+    if (!capacity.verified || !capacity.eligible) {
+      append(
+        row, "div",
+        capacity.verified
+          ? `${capacity.reason}. Resolve in Sleeper before assigning Auto-Subs.`
+          : "Roster capacity unverified. Check roster in Sleeper.",
+        "status"
+      );
+
+      continue;
+    }
+
+
+    try {
+      const roster =
+        rosterModule.getRosterCandidates(
+          item.myRoster,
+          item.league.roster_positions,
+          playerInfo
+        );
+
+      if (!roster) {
+        append(
+          row, "div",
+          "Unable to evaluate roster eligibility.",
+          "status"
+        );
+        continue;
+      }
+
+      
+      
+      // Use one consistent evaluation time for all
+      // original and alternative lineup calculations.
+      const now = Date.now();
+
+      function isEligible(player, slot) {
+        return rosterModule.eligibleForSlot(
+          player?.eligible?.length
+            ? player.eligible
+            : player?.position,
+          slot
+        );
+      }
+
+      // Only move players whose games have not started.
+      // Missing or uncertain schedule data blocks movement.
+      function canMove(starter) {
+        const game = currentSchedule.get(
+          starter.player?.team
+        );
+
+        if (!game?.date) return false;
+
+        const kickoff = Date.parse(game.date);
+
+        return (
+          String(game.state).trim().toLowerCase() ===
+            "scheduled" &&
+          Number.isFinite(kickoff) &&
+          kickoff > now
+        );
+      }
+
+      function evaluateLineup(
+        lineup,
+        minProjection = 2
+      ) {
+        const pairings = optimizer.optimizePairings({
+          starters: lineup,
+          bench: roster.bench,
+          maxSubs: league.maxSubs,
+          minProjection,
+
+          getKickoff: player =>
+            currentSchedule.get(player?.team)?.date
+            ?? null,
+
+          getProjection: id =>
+            currentProjections.get(String(id)),
+
+          isEligible: (starter, sub) =>
+            isEligible(sub.player, starter.slot),
+
+          evaluateTiming: (starter, sub) =>
+            scheduleModule.evaluatePlayerPair({
+              starter: starter.player,
+              substitute: sub.player,
+              schedule: currentSchedule,
+              settings: item.league.settings,
+              now
+            })
+        });
+
+        return {
+          lineup,
+          pairings,
+          score: pairings.reduce(
+            (sum, p) => sum + p.score, 0
+          ),
+          projectedPPR: pairings.reduce(
+            (sum, p) => sum + p.projectedPPR, 0
+          )
+        };
+      }
+
+      // Preserve the original unfiltered comparison
+      // so lineup improvements are not overstated.
+      const originalBaseline =
+        evaluateLineup(roster.starters, 0);
+
+      // Only meaningful substitutes are displayed.
+      const original =
+        evaluateLineup(roster.starters, 2);
+
+      const candidates =
+        lineupOptimizer.generateCombinedLineups({
+          starters: roster.starters,
+          isEligible,
+          canMove,
+          maxSwaps: 3
+        });
+
+      const alternatives = candidates.map(candidate => ({
+        ...candidate,
+        ...evaluateLineup(candidate.lineup, 2)
+      }));
+
+      const selection =
+        lineupOptimizer.selectBestLineup({
+          original: originalBaseline,
+          alternatives,
+          minPPRGain: 2,
+          minPriorityGain: 0.10
+        });
+
+      const chosen = selection?.lineupChanged
+        ? selection
+        : {
+            ...original,
+            moves: [],
+            lineupChanged: false,
+            pprGain: 0,
+            scoreGain: 0
+          };
+
+      const pairings = chosen.pairings;
+
+
+      
+      // Track successfully evaluated leagues
+      // for actionable recommendation sorting.
+      row.dataset.recommendationCount =
+        String(pairings.length);
+
+      if (!pairings.length) {
+        append(
+          row, "div",
+          "No eligible upcoming pairings identified.",
+          "status"
+        );
+        continue;
+      }
+
+       
+      // Show lineup adjustments before the recommended
+      // Auto-Sub assignments.
+      if (chosen.lineupChanged) {
+        const adjustment = append(
+          row, "div", "",
+          "auto-sub-lineup-adjustment"
+        );
+
+        append(
+          adjustment, "strong",
+          "Lineup adjustment"
+        );
+
+        for (const move of chosen.moves) {
+          append(
+            adjustment, "div",
+            `${move.playerName}: ` +
+            `${move.fromSlot} → ${move.toSlot}`,
+            "auto-sub-lineup-move"
+          );
+        }
+
+        append(
+          adjustment, "div",
+          `+${chosen.pprGain.toFixed(2)} ` +
+          "potential replacement PPR",
+          "auto-sub-lineup-gain"
+        );
+
+        
+        const moveDeadlines = chosen.moves.map(move => {
+          const player = roster.starters[
+            move.fromIndex
+          ]?.player;
+
+          return Date.parse(
+            currentSchedule.get(player?.team)?.date
+          );
+        });
+
+        const deadline = Math.min(
+          ...moveDeadlines,
+          ...pairings.map(p => p.deadline)
+        );
+
+        if (Number.isFinite(deadline)) {
+          
+          append(
+            adjustment, "div",
+            "Complete moves & assignments before: " +
+            formatAutoSubTime(deadline),
+            "status auto-sub-deadline"
+          );
+
+        }
+      }
+
+
+
+      for (const pairing of pairings) {
+        const detail = append(
+          row, "div", "", "auto-sub-suggestion"
+        );
+
+        
+        const starterLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
+        );
+
+        const injuryLabel =
+          pairing.starterStatus === "doubtful"
+            ? "D" : "Q";
+
+        append(
+          starterLine, "span",
+          `${pairing.starterName} · ${injuryLabel}`,
+          "auto-sub-starter-name"
+        );
+
+        append(
+          starterLine, "span",
+          autoSubGameDetails(pairing.starterId),
+          "status auto-sub-game-details"
+        );
+
+        const substituteLine = append(
+          detail, "div", "",
+          "auto-sub-player-line"
+        );
+
+        append(
+          substituteLine, "span",
+          `→ ${pairing.substituteName}`,
+          "auto-sub-substitute-name"
+        );
+
+        append(
+          substituteLine, "span",
+          autoSubGameDetails(pairing.substituteId),
+          "status auto-sub-game-details"
+        );
+
+        append(
+          substituteLine, "strong",
+          pairing.projectedPPR.toFixed(2),
+          "auto-sub-player-projection"
+        );
+
+        if (pairing.directBackup) {
+          append(
+            detail, "div",
+            "Potential direct backup",
+            "status auto-sub-backup-note"
+          );
+        }
+
+      
+
+        
+        append(
+          detail, "div",
+          `Deadline: ${formatAutoSubTime(pairing.deadline)}`,
+          "status auto-sub-deadline"
+        );
+
+
+       
+      }
+    } catch (error) {
+      console.warn(
+        "Auto-Sub recommendation failed:",
+        league.leagueName,
+        error
+      );
+
+      
+      append(
+        row, "div",
+        "Recommendations unavailable for this league.",
+        "status"
+      );
+    }
+  }
+
+  // Prioritize actionable leagues without hiding
+  // leagues that have no recommendations.
+  const leagueRows = [...list.children].filter(
+    row => row.classList.contains("auto-sub-league")
+  );
+
+  function leaguePriority(row) {
+    const count = row.dataset.recommendationCount;
+
+    if (count === undefined) return 1;
+
+    return Number(count) > 0 ? 0 : 2;
+  }
+
+  leagueRows.sort((a, b) =>
+    leaguePriority(a) - leaguePriority(b)
+  );
+
+  for (const row of leagueRows) {
+    list.appendChild(row);
+  }
+
+  if (dataReady) {
+    const recommendationCount = leagueRows.reduce(
+      (sum, row) =>
+        sum + Number(
+          row.dataset.recommendationCount || 0
+        ),
+      0
+    );
+
+    const actionableLeagues = leagueRows.filter(
+      row => Number(
+        row.dataset.recommendationCount || 0
+      ) > 0
+    ).length;
+
+    summary.textContent =
+      `${recommendationCount} recommendations · ` +
+      `${actionableLeagues} of ${enabled.length} ` +
+      "enabled leagues";
+  }
+}
+
+
+
+// ----------------------------------
+// PLAYER EXPOSURE
+// ----------------------------------
+
+function exposureData(items,mode=rosterMode) {
+  const exposure = new Map();
+
+  const totals = {
+    spots:0,starting:0,bench:0,
+    ir:0,taxi:0,included:0,missing:0
+  };
+
+  for (const item of items) {
+    if (!item.myRoster) {
+      totals.missing++;
+      continue;
+    }
+
+    const leagueId = String(item.league.league_id);
+    const match = weeklyMatchup(leagueId);
+
+    if (
+      mode === "weekly" &&
+      (
+        scoreWeek !== Number($("gameWeek").value) ||
+        !match
+      )
+    ) {
+      totals.missing++;
+      continue;
+    }
+
+    const roster = item.myRoster;
+
+    const players = mode === "weekly"
+      ? (match.players || []).map(String)
+      : (roster.players || []).map(String);
+
+    const starters = new Set(
+      (
+        mode === "weekly"
+          ? match.starters
+          : roster.starters || []
+      ).map(String)
+    );
+
+    const ir = new Set(
+      (roster.reserve || []).map(String)
+    );
+
+    const taxi = new Set(
+      (roster.taxi || []).map(String)
+    );
+
+    totals.included++;
+
+    for (const id of new Set(players)) {
+      if (!id || id === "0") continue;
+
+      const status = starters.has(id)
+        ? "Starting"
+        : mode === "weekly"
+        ? "Not Starting"
+        : ir.has(id)
+        ? "IR"
+        : taxi.has(id)
+        ? "Taxi"
+        : "Bench";
+
+      if (!exposure.has(id)) {
+        exposure.set(id,{
+          ...playerInfo(id),
+          owned:0,starting:0,bench:0,
+          reserve:0,taxi:0,leagues:[]
+        });
+      }
+
+      const p = exposure.get(id);
+      p.owned++;
+
+      if (status === "Starting") {
+        p.starting++;
+        totals.starting++;
+      } else if (status === "IR") {
+        p.reserve++;
+        totals.ir++;
+      } else if (status === "Taxi") {
+        p.taxi++;
+        totals.taxi++;
+      } else {
+        p.bench++;
+        totals.bench++;
+      }
+
+      totals.spots++;
+
+      p.leagues.push({
+        id:leagueId,
+        name:item.league.name || "Unnamed league",
+        status
+      });
+    }
+  }
+
+  
+// v7.7.7 — Rostership, position, position rank
+const positionOrder = {
+  QB: 0,
+  RB: 1,
+  WR: 2,
+  TE: 3,
+  K: 4,
+  DEF: 5,
+  DST: 5
+};
+
+const sortedPlayers = [...exposure.values()].sort(
+  (a, b) => {
+    // 1. Rostership: highest first
+    if (a.owned !== b.owned) {
+      return b.owned - a.owned;
+    }
+
+    // 2. Position: QB, RB, WR, TE, etc.
+    const aPosition = String(a.position).toUpperCase();
+    const bPosition = String(b.position).toUpperCase();
+
+    const aOrder = positionOrder[aPosition] ?? 99;
+    const bOrder = positionOrder[bPosition] ?? 99;
+
+    if (aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+
+    // 3. Season-to-date PPR position rank
+    const aRank = seasonPprRanks.get(a.id)?.value;
+    const bRank = seasonPprRanks.get(b.id)?.value;
+
+    const aValue = Number.isFinite(aRank)
+      ? aRank
+      : Infinity;
+
+    const bValue = Number.isFinite(bRank)
+      ? bRank
+      : Infinity;
+
+    if (aValue !== bValue) {
+      return aValue - bValue;
+    }
+
+    // 4. Alphabetical tiebreaker
+    return a.name.localeCompare(b.name);
+  }
+);
+
+return {
+  totals,
+  players: sortedPlayers
+};
+
+}
+
+// ----------------------------------
+// CURRENT-WEEK LINEUP ALERTS
+// ----------------------------------
+
+function collectLineupAlerts(items) {
+  const groups = {
+    high:new Map(),
+    questionable:new Map(),
+    locked:new Map(),
+    unverified:new Map()
+  };
+
+  if (!playerDatabase) return groups;
+
+  for (const item of items) {
+    if (
+      !item.myRoster ||
+      isEliminatedChoppedRoster(item) ||
+      (
+        Array.isArray(item.myRoster.players) &&
+        item.myRoster.players.length === 0
+      )
+    ) continue;
+
+    const leagueId = String(item.league.league_id);
+    const leagueName =
+      item.league.name || "Unnamed league";
+
+    const starters = new Set(
+      (item.myRoster.starters || [])
+        .map(String)
+        .filter(id => id && id !== "0")
+    );
+
+    for (const id of starters) {
+      const info = playerInfo(id);
+      const zeroProjection =
+        hasZeroProjectionConcern(id) &&
+        !isBestBall(item.league) &&
+        !isEliminatedChoppedRoster(item);
+
+      const priority = zeroProjection
+        ? "questionable"
+        : playerAlertPriority(id);
+
+      if (priority === "none") continue;
+
+      const state = currentDataReady
+        ? currentTiming(id)
+        : "unknown";
+
+      const category =
+        state === "locked" ? "locked" :
+        state === "unknown" ? "unverified" :
+        priority === "high" ? "high" :
+        "questionable";
+
+      const map = groups[category];
+
+      if (!map.has(id)) {
+        map.set(id,{
+          ...info,
+          priority,
+          reasons:zeroProjection
+            ? ["ZERO PROJECTION"]
+            : playerReasons(id),
+          leagues:[],
+          gameTime:state === "bye"
+            ? "No game this week"
+            : currentDataReady
+              ? shortTime(info.team,currentSchedule)
+              : "Schedule unavailable"
+        });
+      }
+
+      map.get(id).leagues.push({
+        id:leagueId,
+        name:leagueName,
+        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters),
+        place:leagueType(item.league) === "Chopped"
+          ? null
+          : leagueRanks(item).standing
+      });
+    }
+  }
+
+  return groups;
+}
+
+
+
+/* NFL practice snapshot — independent of league loading. */
+
+const PRACTICE_SNAPSHOT_TTL = 5 * 60 * 1000;
+
+let practiceTeamRegistryPromise = null;
+
+function getPracticeTeamRegistry() {
+  if (!practiceTeamRegistryPromise) {
+    practiceTeamRegistryPromise = getData(
+      "./nfl_team_sources.json"
+    ).then(data => {
+      if (
+        data?.schema_version !== 1 ||
+        !data.teams ||
+        typeof data.teams !== "object" ||
+        Array.isArray(data.teams)
+      ) {
+        throw new Error(
+          "Invalid NFL team source registry"
+        );
+      }
+
+      return data;
+    }).catch(error => {
+      practiceTeamRegistryPromise = null;
+
+      console.warn(
+        "Practice source registry unavailable:",
+        error.message
+      );
+
+      return null;
+    });
+  }
+
+  return practiceTeamRegistryPromise;
+}
+
+let practiceSnapshotPromise = null;
+let practiceSnapshotLoadedAt = null;
+let practiceLastGoodSnapshot = null;
+let practiceSnapshotRefreshError = null;
+
+// Development-only staging snapshot.
+let stagingPracticeSnapshotPromise = null;
+let stagingPracticeSnapshotLoadedAt = null;
+let stagingPracticeLastGoodSnapshot = null;
+let stagingPracticeRefreshError = null;
+let practiceSnapshotGeneration = 0;
+
+function invalidatePracticeSnapshotCaches() {
+  ++practiceSnapshotGeneration;
+
+  practiceSnapshotPromise = null;
+  practiceSnapshotLoadedAt = null;
+  practiceLastGoodSnapshot = null;
+  practiceSnapshotRefreshError = null;
+
+  stagingPracticeSnapshotPromise = null;
+  stagingPracticeSnapshotLoadedAt = null;
+  stagingPracticeLastGoodSnapshot = null;
+  stagingPracticeRefreshError = null;
+
+  practiceRefreshLastAttempt = null;
+  practiceRefreshSignature = null;
+}
+function stagingSnapshotMatchesCurrentPeriod(data) {
+  const period = getStagingReportingPeriod();
+
+  return Boolean(
+    data &&
+    period &&
+    data.season === period.season &&
+    data.week === period.week &&
+    data.season_type === period.season_type
+  );
+}
+
+function getStagingPracticeSnapshot() {
+  if (!NFL_STAGING_PREVIEW) {
+    return Promise.reject(
+      new Error("Staging preview is disabled")
+    );
+  }
+
+  if (
+    stagingPracticeSnapshotLoadedAt !== null &&
+    Date.now() - stagingPracticeSnapshotLoadedAt >= PRACTICE_SNAPSHOT_TTL
+  ) {
+    stagingPracticeSnapshotPromise = null;
+    stagingPracticeSnapshotLoadedAt = null;
+  }
+
+  if (!stagingPracticeSnapshotPromise) {
+    const generation = practiceSnapshotGeneration;
+
+    stagingPracticeSnapshotPromise = fetch(
+      "./nfl_injuries_staging.json",
+      { cache: "no-store" }
+    ).then(async response => {
+      if (!response.ok) {
+        throw new Error(
+          `Staging snapshot HTTP ${response.status}`
+        );
+      }
+
+      const data = await response.json();
+
+      const validator =
+        globalThis.NFLStagingSnapshotValidation;
+
+      if (
+        typeof validator?.validateStagingSnapshot
+          !== "function"
+      ) {
+        throw new Error(
+          "NFL staging snapshot validator unavailable"
+        );
+      }
+
+      const validation =
+        validator.validateStagingSnapshot(data);
+
+      if (!validation.valid) {
+        console.warn(
+          "NFL staging snapshot validation failed:",
+          validation.errors
+        );
+
+        throw new Error(
+          "Invalid NFL staging snapshot"
+        );
+      }
+
+      if (generation !== practiceSnapshotGeneration) {
+        throw new Error(
+          "Staging snapshot request superseded"
+        );
+      }
+
+      const previous =
+        stagingSnapshotMatchesCurrentPeriod(
+          stagingPracticeLastGoodSnapshot
+        )
+          ? stagingPracticeLastGoodSnapshot
+          : null;
+
+      if (previous) {
+        if (!stagingSnapshotMatchesCurrentPeriod(data)) {
+          throw new Error(
+            "Staging snapshot reporting period mismatch"
+          );
+        }
+
+        if (
+          Date.parse(data.generated_at) <
+          Date.parse(previous.generated_at)
+        ) {
+          throw new Error(
+            "Older staging snapshot rejected"
+          );
+        }
+      }
+
+      if (stagingSnapshotMatchesCurrentPeriod(data)) {
+        stagingPracticeLastGoodSnapshot = data;
+      }
+
+      stagingPracticeRefreshError = null;
+      stagingPracticeSnapshotLoadedAt = Date.now();
+
+      return data;
+
+    }).catch(error => {
+      if (generation !== practiceSnapshotGeneration) {
+        throw error;
+      }
+
+      stagingPracticeRefreshError = error.message;
+
+      if (
+        stagingSnapshotMatchesCurrentPeriod(
+          stagingPracticeLastGoodSnapshot
+        )
+      ) {
+        console.warn(
+          "Staging refresh failed. Current-period snapshot retained:",
+          error.message
+        );
+
+        stagingPracticeSnapshotLoadedAt = Date.now();
+
+        return stagingPracticeLastGoodSnapshot;
+      }
+
+      stagingPracticeSnapshotPromise = null;
+      stagingPracticeSnapshotLoadedAt = null;
+
+      throw error;
+    });
+  }
+
+  return stagingPracticeSnapshotPromise;
+}
+
+function getStagingReportingPeriod() {
+  const period = currentNFLReportingPeriod;
+
+  if (!period) return null;
+
+  const seasonType = ({
+    regular: "REG",
+    reg: "REG",
+    preseason: "PRE",
+    pre: "PRE",
+    postseason: "POST",
+    post: "POST"
+  })[
+    String(period.season_type)
+      .trim()
+      .toLowerCase()
+  ];
+
+  const season = Number(period.season);
+  const week = Number(period.week);
+
+  if (
+    !seasonType ||
+    !Number.isInteger(season) ||
+    season < 2000 ||
+    !Number.isInteger(week) ||
+    week < 1
+  ) {
+    return null;
+  }
+
+  return {
+    season,
+    week,
+    season_type: seasonType
+  };
+}
+function isValidPracticeSnapshot(data) {
+  return Boolean(
+    data &&
+    Number.isInteger(data.season) &&
+    Number.isInteger(data.week) &&
+    data.week >= 1 &&
+    ["REG", "PRE", "POST"].includes(
+      data.season_type
+    ) &&
+    typeof data.generated_at === "string" &&
+    Number.isFinite(
+      Date.parse(data.generated_at)
+    ) &&
+    Array.isArray(data.teams) &&
+    data.coverage &&
+    typeof data.coverage === "object" &&
+    !Array.isArray(data.coverage) &&
+    data.teams.every(team =>
+      team &&
+      typeof team.team === "string" &&
+      Array.isArray(team.players) &&
+      team.players.every(player =>
+        player &&
+        typeof player.player === "string" &&
+        player.practice &&
+        typeof player.practice === "object" &&
+        !Array.isArray(player.practice)
+      )
+    )
+  );
+}
+
+function practiceSnapshotMatchesCurrentPeriod(data) {
+  const period = getStagingReportingPeriod();
+
+  return Boolean(
+    isValidPracticeSnapshot(data) &&
+    period &&
+    data.season === period.season &&
+    data.week === period.week &&
+    data.season_type === period.season_type
+  );
+}
+function getPracticeSnapshot() {
+  if (
+    practiceSnapshotLoadedAt !== null &&
+    Date.now() - practiceSnapshotLoadedAt >= PRACTICE_SNAPSHOT_TTL
+  ) {
+    practiceSnapshotPromise = null;
+    practiceSnapshotLoadedAt = null;
+  }
+
+  if (!practiceSnapshotPromise) {
+    const generation = practiceSnapshotGeneration;
+
+    practiceSnapshotPromise = fetch(
+      "./nfl_injuries_combined.json",
+      { cache: "no-store" }
+    ).then(async response => {
+      if (!response.ok) {
+        throw new Error(
+          `Injury JSON HTTP ${response.status}`
+        );
+      }
+
+      const data = await response.json();
+
+      if (!isValidPracticeSnapshot(data)) {
+        throw new Error("Invalid injury JSON");
+      }
+
+      if (generation !== practiceSnapshotGeneration) {
+        throw new Error(
+          "Practice snapshot request superseded"
+        );
+      }
+
+      const previous =
+        practiceSnapshotMatchesCurrentPeriod(
+          practiceLastGoodSnapshot
+        )
+          ? practiceLastGoodSnapshot
+          : null;
+
+      if (previous) {
+        if (!practiceSnapshotMatchesCurrentPeriod(data)) {
+          throw new Error(
+            "Practice snapshot reporting period mismatch"
+          );
+        }
+
+        if (
+          Date.parse(data.generated_at) <
+          Date.parse(previous.generated_at)
+        ) {
+          throw new Error(
+            "Older practice snapshot rejected"
+          );
+        }
+      }
+
+      if (practiceSnapshotMatchesCurrentPeriod(data)) {
+        practiceLastGoodSnapshot = data;
+      }
+
+      practiceSnapshotRefreshError = null;
+      practiceSnapshotLoadedAt = Date.now();
+
+      return data;
+
+    }).catch(error => {
+      if (generation !== practiceSnapshotGeneration) {
+        throw error;
+      }
+
+      practiceSnapshotRefreshError = error.message;
+
+      if (
+        practiceSnapshotMatchesCurrentPeriod(
+          practiceLastGoodSnapshot
+        )
+      ) {
+        console.warn(
+          "Practice refresh failed. Current-period snapshot retained:",
+          error.message
+        );
+
+        practiceSnapshotLoadedAt = Date.now();
+
+        return practiceLastGoodSnapshot;
+      }
+
+      practiceSnapshotPromise = null;
+      practiceSnapshotLoadedAt = null;
+
+      throw error;
+    });
+  }
+
+  return practiceSnapshotPromise;
+}
+/* =========================================
+   Practice Participation Card — Preview
+   ========================================= */
+
+const PRACTICE_CARD_PREVIEW = true;
+
+// Dynamic injury reporting — public beta and local development.
+const NFL_INJURY_BETA_ENABLED = true;
+
+const NFL_LOCAL_DEVELOPMENT =
+  ["localhost", "127.0.0.1", "[::1]"].includes(
+    window.location.hostname
+  );
+
+const NFL_INJURY_PREVIEW_REQUESTED =
+  new URLSearchParams(
+    window.location.search
+  ).get("injuryPreview") === "1";
+
+const NFL_STAGING_PREVIEW =
+  NFL_LOCAL_DEVELOPMENT
+    ? NFL_INJURY_PREVIEW_REQUESTED
+    : NFL_INJURY_BETA_ENABLED;
+
+function renderPracticeIdentityAssociations(container, result) {
+  const associations = result?.identity_associations || [];
+  if (!associations.length) return;
+  const section = document.createElement("div");
+  section.className = "practice-report-detail";
+  const add = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    section.appendChild(element);
+  };
+  add("strong", "Player name association");
+  for (const item of associations) {
+    add("p", `${item.practice_date}: NFL report: ${item.report_name}; Sleeper: ${item.sleeper_name}.`);
+    add("p", item.method === "LAST_NAME"
+      ? "Assumed same player: unique last name, team and position match."
+      : "Assumed same player: unique spelling, team and position match.");
+    if (Number.isFinite(item.name_similarity)) {
+      add("p", `Name similarity: ${(item.name_similarity * 100).toFixed(1)}%.`);
+    }
+    add("p", `Team: ${item.team}; position: ${item.position}.`);
+    add("p", `Game designation at collection: NFL ${item.report_game_status || "Unavailable"}; Sleeper ${item.sleeper_injury_status || "Unavailable"}. Comparison: ${item.designation_comparison || "UNAVAILABLE"}.`);
+  }
+  add("p", "This is an assumed identity association, not verification of the practice report.");
+  container.appendChild(section);
+}
+
+function renderPracticeRefreshStatus(
+  warningElement,
+  reportMetadata,
+  data,
+  staging
+) {
+  const error = staging
+    ? stagingPracticeRefreshError
+    : practiceSnapshotRefreshError;
+
+  const currentPeriod = staging
+    ? stagingSnapshotMatchesCurrentPeriod(data)
+    : practiceSnapshotMatchesCurrentPeriod(data);
+
+  const retained = Boolean(error && currentPeriod);
+
+  warningElement.hidden = !retained;
+
+  warningElement.textContent = retained
+    ? "Refresh unavailable · Previous snapshot retained"
+    : "";
+
+  if (retained) {
+    append(
+      reportMetadata, "strong",
+      "Refresh information"
+    );
+
+    append(
+      reportMetadata, "p",
+      "The latest retrieval attempt failed. " +
+      "Previously collected current-period data " +
+      "has been retained. Command Center will " +
+      "automatically retry."
+    );
+
+    append(
+      reportMetadata, "p",
+      `Refresh detail: ${error}`
+    );
+  }
+}
+function renderPracticeReportSources(
+  container,
+  sourceReport
+) {
+  container.replaceChildren();
+
+  append(
+    container, "strong",
+    "Practice report sources"
+  );
+
+  if (!sourceReport?.publishers?.length) {
+    append(
+      container, "p",
+      "Source details are unavailable for these reports.",
+      "practice-source-description"
+    );
+
+    return;
+  }
+
+  const agreementDays = sourceReport.days.filter(
+    day => day.agreement === "AGREEMENT"
+  );
+
+  const conflictDays = sourceReport.days.filter(
+    day => day.agreement === "CONFLICT"
+  );
+
+  const singlePublisherDays = sourceReport.days.filter(
+    day => day.agreement === "SINGLE_PUBLISHER"
+  );
+
+  const sources = sourceReport.publishers.flatMap(
+    publisher => publisher.sources
+  );
+
+  const captures = sources.flatMap(
+    source => source.captures
+  );
+
+  const contextConflict = captures.some(
+    capture =>
+      capture.period_assessment?.status === "CONFLICT" ||
+      capture.period_conflicts?.length
+  );
+
+  const reliability = append(
+    container, "div", "",
+    "practice-source-description"
+  );
+
+  append(
+    reliability, "strong",
+    "Report reliability"
+  );
+
+  append(
+    reliability, "div",
+    `${sourceReport.source_count} report ` +
+      `${sourceReport.source_count === 1 ? "source" : "sources"} ` +
+      `from ${sourceReport.publisher_count} official NFL ` +
+      `${sourceReport.publisher_count === 1 ? "team" : "teams"}.`
+  );
+
+  if (conflictDays.length) {
+    append(
+      reliability, "div",
+      `Conflicting participation evidence on ` +
+        `${conflictDays.length} reported ` +
+        `${conflictDays.length === 1 ? "day" : "days"}.`,
+      "red"
+    );
+  }
+
+  if (agreementDays.length) {
+    append(
+      reliability, "div",
+      `✓ Multiple publishing teams agree on ` +
+        `${agreementDays.length} of ` +
+        `${sourceReport.days.length} reported practice days.`,
+      conflictDays.length || contextConflict
+        ? "status"
+        : "green"
+    );
+  }
+
+  if (singlePublisherDays.length) {
+    append(
+      reliability, "div",
+      `Single-team evidence on ` +
+        `${singlePublisherDays.length} reported ` +
+        `${singlePublisherDays.length === 1 ? "day" : "days"}.`,
+      "status"
+    );
+  }
+
+  if (contextConflict) {
+    append(
+      reliability, "div",
+      "Conflicting reporting-period evidence requires review.",
+      "red"
+    );
+  }
+
+  const assessments = captures
+    .map(capture => capture.period_assessment)
+    .filter(Boolean);
+
+  const confirmedGates = [
+    ["REPORTING_WEEK", "Reporting week"],
+    ["MATCHUP", "Scheduled matchup"],
+    ["SEASON_CONTEXT", "NFL season"]
+  ].filter(([gate]) =>
+    assessments.length > 0 &&
+    assessments.length === captures.length &&
+    sources.every(source =>
+      source.captures.length > 0 &&
+      source.observations.every(
+        observation => observation.source_capture_id
+      )
+    ) &&
+    assessments.every(assessment =>
+      assessment.confirmed?.some(
+        finding => finding.gate === gate
+      )
+    )
+  );
+
+  if (confirmedGates.length && !contextConflict) {
+    append(
+      reliability, "div",
+      "✓ " + confirmedGates.map(
+        ([, label]) => label
+      ).join(" · ") + " identified.",
+      "green"
+    );
+  }
+
+  append(
+    reliability, "div",
+    "Full verification remains pending. Practice reports are informational only.",
+    "status"
+  );
+
+  const sourceTypes = {
+    WEEKLY_REPORT: "Official weekly injury report",
+    GENERAL_REPORT: "Official team injury report",
+    TEAM_ARTICLE: "Official team article"
+  };
+
+  const participationLabels = {
+    DNP: "DNP",
+    LP: "Limited",
+    FP: "Full"
+  };
+
+  function formatTimestamp(value) {
+    if (
+      typeof value !== "string" ||
+      !Number.isFinite(Date.parse(value))
+    ) {
+      return null;
+    }
+
+    return new Date(value).toLocaleString(
+      "en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short"
+      }
+    );
+  }
+
+  function formatPracticeDate(value) {
+    const date = new Date(
+      `${value}T12:00:00Z`
+    );
+
+    return Number.isFinite(date.getTime())
+      ? date.toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC"
+        })
+      : value;
+  }
+
+  for (const publisher of sourceReport.publishers) {
+    const row = append(
+      container, "div", "",
+      "practice-source-publisher"
+    );
+
+    if (
+      NFL_TEAMS.has(publisher.team) &&
+      publisher.logo_url ===
+        "https://sleepercdn.com/images/team_logos/nfl/" +
+        publisher.team.toLowerCase() + ".png"
+    ) {
+      const logo = append(
+        row, "img", "",
+        "practice-source-logo"
+      );
+
+      logo.alt = "";
+      logo.loading = "lazy";
+      logo.decoding = "async";
+      logo.src = publisher.logo_url;
+
+      logo.addEventListener(
+        "error",
+        () => logo.remove(),
+        { once: true }
+      );
+    }
+
+    const content = append(
+      row, "div", "",
+      "practice-source-content"
+    );
+
+    append(
+      content, "div",
+      publisher.name,
+      "practice-source-name"
+    );
+
+    for (const source of publisher.sources) {
+      const section = append(
+        content, "div", "",
+        "practice-source-description"
+      );
+
+      section.style.marginBottom = "6px";
+
+      const latestCapture = [...source.captures].sort(
+        (a, b) =>
+          (Date.parse(b.captured_at || "") || 0) -
+          (Date.parse(a.captured_at || "") || 0)
+      )[0];
+
+      const sourceTitle =
+        source.type === "TEAM_ARTICLE" &&
+        latestCapture?.headline
+          ? latestCapture.headline
+          : sourceTypes[source.type] ||
+            "Official team report";
+
+      try {
+        const url = new URL(source.url);
+
+        if (
+          url.protocol === "https:" &&
+          !url.username &&
+          !url.password &&
+          !url.port
+        ) {
+          const link = append(
+            section, "a",
+            sourceTitle + " ↗",
+            "practice-source-link"
+          );
+
+          link.href = url.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.style.overflowWrap = "anywhere";
+        }
+      } catch {
+        append(section, "div", sourceTitle);
+      }
+
+      const publication = formatTimestamp(
+        latestCapture?.published_at
+      );
+
+      if (publication) {
+        append(
+          section, "div",
+          `Published: ${publication}`
+        );
+      }
+
+      const evidence = append(
+        section, "details", "",
+        "practice-source-evidence"
+      );
+
+      append(
+        evidence, "summary",
+        "Source evidence"
+      );
+
+      const observations = new Set();
+
+      for (const observation of source.observations) {
+        const label =
+          participationLabels[observation.status];
+
+        if (!label) continue;
+
+        observations.add(
+          `${formatPracticeDate(observation.practice_date)}: ` +
+          label +
+          (observation.estimated
+            ? " (estimated)"
+            : "")
+        );
+      }
+
+      if (observations.size) {
+        append(
+          evidence, "div",
+          [...observations].join(" · ")
+        );
+      }
+
+      const captures = [...source.captures].sort(
+        (a, b) =>
+          (Date.parse(b.captured_at || "") || 0) -
+          (Date.parse(a.captured_at || "") || 0)
+      );
+
+      for (const capture of captures) {
+        const captureRow = append(
+          evidence, "div", "",
+          "practice-source-description"
+        );
+
+        if (capture.headline) {
+          append(
+            captureRow, "strong",
+            capture.headline
+          );
+        }
+
+        const published = formatTimestamp(
+          capture.published_at
+        );
+
+        const retrieved = formatTimestamp(
+          capture.captured_at
+        );
+
+        if (published) {
+          append(
+            captureRow, "div",
+            `Published: ${published}`
+          );
+        }
+
+        if (retrieved) {
+          append(
+            captureRow, "div",
+            `Retrieved: ${retrieved}`
+          );
+        }
+
+        const assessment =
+          capture.period_assessment;
+
+        const hasConflict = Boolean(
+          assessment?.status === "CONFLICT" ||
+          capture.period_conflicts?.length
+        );
+
+        if (hasConflict) {
+          append(
+            captureRow, "div",
+            "Conflicting reporting context",
+            "red"
+          );
+
+          for (const finding of
+            assessment?.conflicts || []
+          ) {
+            append(
+              captureRow, "div",
+              finding.message,
+              "red"
+            );
+          }
+
+        } else if (assessment) {
+          append(
+            captureRow, "div",
+            assessment.summary,
+            assessment.status === "CONFIRMED"
+              ? "green"
+              : "status"
+          );
+
+          for (const finding of
+            assessment.confirmed || []
+          ) {
+            if (![
+              "REPORTING_WEEK",
+              "MATCHUP",
+              "SEASON_CONTEXT"
+            ].includes(finding.gate)) {
+              continue;
+            }
+
+            append(
+              captureRow, "div",
+              `✓ ${finding.message}`,
+              "green"
+            );
+          }
+
+          for (const finding of
+            assessment.review || []
+          ) {
+            append(
+              captureRow, "div",
+              finding.message,
+              "yellow"
+            );
+          }
+
+          if (assessment.missing?.length) {
+            append(
+              captureRow, "div",
+              "Additional confirmation needed: " +
+                assessment.missing.map(
+                  finding =>
+                    finding.label.toLowerCase()
+                ).join(", ") + "."
+            );
+          }
+
+        } else {
+          append(
+            captureRow, "div",
+            "Reporting-period assessment unavailable."
+          );
+        }
+      }
+
+      if (!captures.length) {
+        append(
+          evidence, "div",
+          "Original capture details unavailable."
+        );
+      }
+    }
+  }
+
+  append(
+    container, "p",
+    "Source links open the original website. " +
+      "Its current content may differ from the " +
+      "previously collected report.",
+    "practice-source-description"
+  );
+}
+
+function renderPracticeCard(container, player, leagues, compact = false) {
+  const card = append(
+    container, "article", "", "practice-card"
+  );
+
+  card.dataset.playerId = String(player.id);
+  if (compact) card.classList.add("league-alert-practice");
+
+  practiceCardContext.set(card, {
+    ...player,
+    leagues: [...leagues]
+  });
+
+  const notice = append(
+    card, "div",
+    "LOADING OFFICIAL PRACTICE SNAPSHOT",
+    "practice-sample-label"
+  );
+
+  const header = append(
+    card, "div", "", "practice-header"
+  );
+
+  const left = append(header, "div");
+
+  append(
+    left, "div", player.name,
+    "practice-player-name"
+  );
+
+  append(
+    left, "div",
+    `${player.position} · ${player.team}`,
+    "practice-player-meta"
+  );
+
+  if (compact) {
+    const meta = left.querySelector(".practice-player-meta");
+    meta.replaceChildren();
+    append(meta, "span", player.position, `league-alert-position pos-${String(player.position).toLowerCase()}`);
+    meta.append(` · ${player.team}`);
+  }
+  const right = append(header, "div");
+
+  // Preserve the existing Sleeper alert designation.
+  append(
+    right, "span",
+    compact ? player.reasons.map(reason => reason === "IR" ? reason : reason.toLowerCase().replace(/^./, c => c.toUpperCase())).join(" · ") : "QUESTIONABLE",
+    "practice-game-badge"
+  );
+
+  const injuryElement = append(
+    right, "div",
+    player.injury || "Not specified",
+    "practice-injury"
+  );
+
+  const lineupInfo = append(
+    card, "div", "", "practice-lineups"
+  );
+
+  lineupInfo.style.display = "flex";
+  lineupInfo.style.alignItems = "center";
+  lineupInfo.style.justifyContent = "space-between";
+  lineupInfo.style.flexWrap = "wrap";
+  lineupInfo.style.gap = "6px 12px";
+
+  const lineupCount = append(
+    lineupInfo, "div", "", "practice-lineup-count"
+  );
+
+  append(
+    lineupCount, "span",
+    leagues.length,
+    "practice-lineup-number"
+  );
+
+  append(
+    lineupCount, "span",
+    `starting ${leagues.length === 1
+      ? "lineup" : "lineups"}`
+  );
+
+  const matchup = append(
+    lineupInfo, "div", "", "practice-matchup"
+  );
+
+  matchup.style.display = "flex";
+  matchup.style.alignItems = "center";
+  matchup.style.justifyContent = "flex-end";
+  matchup.style.flexWrap = "wrap";
+  matchup.style.gap = "6px";
+  matchup.style.marginLeft = "auto";
+
+  const game = scheduleInfo(
+    player.team, currentSchedule
+  );
+
+  if (
+    game.opponent &&
+    typeof game.home === "boolean"
+  ) {
+    append(
+      matchup, "strong",
+      `${game.home ? "vs." : "@"} ${game.opponent}`,
+      "practice-opponent"
+    );
+
+    append(
+      matchup, "span",
+      shortTime(player.team, currentSchedule),
+      "practice-kickoff status"
+    );
+  } else {
+    append(
+      matchup, "span",
+      player.gameTime || "Game details unavailable",
+      "practice-kickoff status"
+    );
+  }
+
+  const daysContainer = append(
+    card, "div", "", "practice-days"
+  );
+
+  const statusStyles = {
+    DNP: ["practice-dnp", "DNP"],
+    LP: ["practice-lp", "Limited"],
+    FP: ["practice-fp", "Full"],
+    UNK: ["practice-unknown", "Unknown"],
+    NR: ["practice-unknown", "Not Available"],
+    PENDING: ["practice-unknown", "Pending"]
+  };
+
+  function setPracticeDayValue(value, label) {
+    const short = {"Awaiting Report":"Wait", "Upcoming":"Soon", "Not Available":"N/A", "Unknown":"?", "Pending":"Wait", "Unverified":"?", "Conflict":"!", "Outdated":"Old", "Stale":"Old"};
+    value.textContent = compact ? (short[label] || label) : label;
+    if (compact) { value.title = label; value.setAttribute("aria-label", label); }
+  }
+
+  const dayElements = [];
+
+  for (const day of ["Wed", "Thu", "Fri"]) {
+    const tile = append(
+      daysContainer, "div", "",
+      "practice-day practice-unknown"
+    );
+
+    append(
+      tile, "span", day,
+      "practice-day-label"
+    );
+
+    const value = append(
+      tile, "strong", "Not Available",
+      "practice-day-value"
+    );
+
+    if (compact) setPracticeDayValue(value, "Not Available");
+    const estimated = append(
+      tile, "small", "", ""
+    );
+
+    dayElements.push({
+      tile, value, estimated
+    });
+  }
+
+  const trendElement = append(
+    card, "div",
+    "Practice participation unavailable",
+    "practice-trend"
+  );
+
+  trendElement.style.color = "#a0a7b5";
+
+  const reportDetails = document.createElement("details");
+  reportDetails.className = "practice-source-details";
+
+  append(
+    reportDetails, "summary",
+    "Report details"
+  );
+
+  const explanationElement = append(
+    reportDetails, "p",
+    "Checking the official injury snapshot.",
+    "practice-explanation"
+  );
+
+  const reportMetadata = append(
+    reportDetails, "div", "",
+    "practice-report-metadata"
+  );
+
+  append(
+    card, "hr", "", "practice-divider"
+  );
+
+  const leagueHeading = append(
+    card, "div", "", "practice-league-heading"
+  );
+
+  leagueHeading.style.display = "flex";
+  leagueHeading.style.justifyContent = "space-between";
+  leagueHeading.style.gap = "8px";
+  leagueHeading.style.marginBottom = "6px";
+
+  append(
+    leagueHeading, "span",
+    "Affected leagues",
+    "status"
+  );
+
+  const placeHeading = append(
+    leagueHeading, "span",
+    "Place*",
+    "status"
+  );
+
+  placeHeading.title =
+    "Estimated standing based on record and points scored.";
+
+  const list = append(
+    card, "div", "", "alert-league-list"
+  );
+
+  for (const league of leagues) {
+    const line = append(
+      list, "div", "", "alert-league-item"
+    );
+
+    line.style.display = "flex";
+    line.style.alignItems = "center";
+    line.style.gap = "8px";
+
+    append(
+      line, "span", "•",
+      "alert-league-bullet"
+    );
+
+    const leagueNameElement = append(
+      line, "span", league.name,
+      "practice-league-name"
+    );
+
+    appendAlertRecord(leagueNameElement, league);
+    leagueNameElement.style.flex = "1";
+    leagueNameElement.style.minWidth = "0";
+    leagueNameElement.style.overflowWrap = "anywhere";
+
+    const place = append(
+      line, "span",
+      ordinal(league.place),
+      `practice-league-place ${portfolioRankColor(league.place)}`
+    );
+
+    place.style.flexShrink = "0";
+    place.style.marginLeft = "auto";
+    place.style.textAlign = "right";
+    place.style.fontWeight = "700";
+
+    place.title = league.place == null
+      ? "League standing unavailable or not applicable."
+      : "Estimated league standing.";
+  }
+
+  append(
+    card, "hr", "", "practice-divider"
+  );
+
+  const footer = append(
+    card, "div",
+    "Practice report unavailable",
+    "practice-footer"
+  );
+
+  const refreshWarning = append(
+    card, "div", "",
+    "practice-refresh-warning status yellow"
+  );
+
+  refreshWarning.hidden = true;
+  refreshWarning.setAttribute("role", "status");
+
+
+  card.appendChild(reportDetails);
+  if (compact) {
+    const middle = append(header, "div", "", "league-alert-middle");
+    header.insertBefore(middle, right);
+    middle.append(daysContainer, trendElement);
+    right.prepend(injuryElement);
+
+  }
+
+  append(
+    reportDetails, "strong",
+    "Data sources"
+  );
+
+  append(
+    reportDetails, "p",
+    "Sleeper — current injury designation and starting lineups."
+  );
+
+
+  append(
+    reportDetails, "p",
+    "Sleeper — NFL matchup and kickoff information."
+  );
+
+  append(
+    reportDetails, "p",
+    NFL_STAGING_PREVIEW
+      ? "NFL practice reports — reporting calendar and collected practice observations. Beta information has not completed automated verification."
+      : "NFL injury snapshot — practice participation information, subject to reporting-period validation."
+  );
+
+  const practiceHelp = append(
+    reportDetails, "a",
+    "Understanding practice reports",
+    "practice-source-link"
+  );
+
+  practiceHelp.href = "./help/lineup-alerts.html";
+  practiceHelp.target = "_blank";
+  practiceHelp.rel = "noopener noreferrer";
+
+  append(
+    reportDetails, "p",
+    "*Place is estimated from record and points scored."
+  );
+   
+  // Development-only dynamic practice preview.
+  if (NFL_STAGING_PREVIEW) {
+      notice.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING · UNVERIFIED DATA"
+          : "BETA · UNVERIFIED PRACTICE DATA";
+
+    injuryElement.textContent =
+      "Checking injury details...";
+    daysContainer.replaceChildren();
+
+    trendElement.textContent =
+      "Checking staging practice reports...";
+
+    explanationElement.textContent =
+      "Loading the dynamic reporting calendar.";
+
+    footer.textContent =
+      "Loading staging snapshot";
+
+    getStagingPracticeSnapshot().then(data => {
+      if (!card.isConnected) return;
+
+      const adapter =
+        globalThis.NFLStagingPracticeAdapter;
+
+      if (
+        typeof adapter?.buildStagingPracticeCard
+          !== "function"
+      ) {
+        throw new Error(
+          "Dynamic practice adapter unavailable"
+        );
+      }
+
+      const period = getStagingReportingPeriod();
+
+      const result =
+        adapter.buildStagingPracticeCard(
+          {
+            player_id: player.id,
+            name: player.name,
+            team: normalizeTeam(player.team)
+          },
+          data,
+          period,
+          new Date()
+        );
+
+      if (!result) {
+        notice.textContent =
+          "STAGING REPORT PERIOD UNVERIFIED";
+
+        trendElement.textContent =
+          "Current practice data unavailable";
+
+        explanationElement.textContent =
+          "The staging snapshot could not be " +
+          "matched to the current NFL reporting period.";
+
+        footer.textContent =
+          `Staging: ${data.season} Week ${data.week}`;
+
+        return;
+      }
+
+      notice.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING · UNVERIFIED DATA"
+          : "BETA · UNVERIFIED PRACTICE DATA";
+
+      if (
+        result.injury &&
+        result.injury_status === "UNVERIFIED"
+      ) {
+        injuryElement.textContent = result.injury;
+
+        append(
+          injuryElement,
+          "small",
+          "Unverified",
+          compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
+        );
+      } else {
+        injuryElement.textContent =
+          result.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+      }
+
+      const stagingStyles = {
+        UPCOMING: "practice-upcoming",
+        AWAITING: "practice-awaiting",
+        CONFLICT: "practice-conflict",
+        UNVERIFIED: "practice-unknown",
+        NR: "practice-unknown"
+      };
+
+      daysContainer.replaceChildren();
+
+      for (const day of result.days) {
+        const candidate =
+          day.status === "UNVERIFIED" &&
+          ["DNP", "LP", "FP"].includes(
+            day.candidate_status
+          )
+            ? day.candidate_status
+            : null;
+
+        const style = candidate
+          ? statusStyles[candidate][0]
+          : stagingStyles[day.status] ||
+            "practice-unknown";
+
+        const tile = append(
+          daysContainer,
+          "div",
+          "",
+          `practice-day ${style}`
+        );
+
+        const date = new Date(
+          `${day.date}T12:00:00Z`
+        );
+
+        const validDate =
+          Number.isFinite(date.getTime());
+
+        const weekdayLabel = validDate
+          ? date.toLocaleDateString("en-US", {
+              weekday: "short",
+              timeZone: "UTC"
+            })
+          : day.day || "";
+
+        const dateLabel = validDate
+          ? date.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC"
+            })
+          : day.date || "Date unavailable";
+
+        append(
+          tile,
+          "span",
+          (compact ? [weekdayLabel] : [weekdayLabel, dateLabel])
+            .filter(Boolean)
+            .join(" · "),
+          "practice-day-label"
+        );
+
+        const dayValue = append(
+          tile,
+          "strong",
+          candidate
+            ? (compact ? candidate : statusStyles[candidate][1])
+            : day.label,
+          "practice-day-value"
+        );
+
+        if (compact) setPracticeDayValue(dayValue, dayValue.textContent);
+
+        if (day.estimated === true && candidate) {
+          append(
+            tile,
+            "small",
+            "Estimated"
+          );
+        }
+
+        if (candidate) {
+          append(
+            tile,
+            "small",
+            "Unverified",
+            compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
+          );
+        }
+
+        if (
+          day.preservation_status === "RETAINED" &&
+          candidate
+        ) {
+          append(
+            tile,
+            "small",
+            "Previously collected",
+            "practice-day-verification"
+          );
+        }
+      }
+
+      if (!result.days.length) {
+        append(
+          daysContainer,
+          "div",
+          result.calendar_status === "BYE"
+            ? "Bye Week"
+            : "Reporting calendar unavailable",
+          "status"
+        );
+      }
+
+      const participationTrend =
+        result.participation_trend;
+
+      const trendColors = {
+        "positive-strong": "#a3d36c",
+        positive: "#80b86c",
+        neutral: "#a0a7b5",
+        caution: "#f0c568",
+        negative: "#f17e88"
+      };
+
+      const trendSymbols = {
+        UP: "↗",
+        DOWN: "↘",
+        STABLE: "—",
+        MIXED: "↕",
+        UNCERTAIN: "ⓘ"
+      };
+
+      trendElement.replaceChildren();
+      trendElement.style.color = "";
+
+      function renderParticipationTrend(trend) {
+        trendElement.replaceChildren();
+
+        if (trend?.informational_only === true) {
+          const heading = append(
+            trendElement,
+            "div",
+            `${trend.icon === "check-circle" ? "✓" : (trendSymbols[trend.direction] || "ⓘ")} ${trend.label}`,
+            "practice-trend-heading"
+          );
+
+          heading.style.color =
+            trendColors[trend.tone] ||
+            trendColors.neutral;
+
+          append(
+            trendElement,
+            "div",
+            trend.summary,
+            "practice-trend-summary"
+          );
+        }
+
+        append(
+          trendElement,
+          "div",
+          result.report_summary ||
+            result.trend ||
+            "Practice reporting information unavailable",
+          "practice-trend-note"
+        );
+      }
+
+      function renderUncertainParticipation(summary) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Trend uncertain",
+          tone: "neutral",
+          summary,
+          informational_only: true
+        });
+      }
+
+      function renderUnavailableSourceTrend() {
+        if (participationTrend?.direction === "UNCERTAIN") {
+          renderParticipationTrend(participationTrend);
+        } else {
+          renderUncertainParticipation(
+            "Source evidence is unavailable for a reliable comparison."
+          );
+        }
+      }
+
+      if (
+        participationTrend?.informational_only === true &&
+        participationTrend.direction !== "UNCERTAIN"
+      ) {
+        renderParticipationTrend({
+          direction: "UNCERTAIN",
+          label: "Checking practice reports",
+          tone: "neutral",
+          summary: "Checking available source evidence.",
+          informational_only: true
+        });
+      } else {
+        renderParticipationTrend(participationTrend);
+      }
+
+      explanationElement.textContent =
+        "Practice dates follow this player's game " +
+        "schedule. Collected participation is " +
+        "unverified and is not used for lineup decisions.";
+
+      reportMetadata.replaceChildren();
+      renderPracticeIdentityAssociations(reportMetadata, result);
+
+      const reportingEvidence = append(
+        reportMetadata, "details", "",
+        "practice-reporting-evidence"
+      );
+
+      append(
+        reportingEvidence, "summary",
+        "Detailed reporting information"
+      );
+
+      for (const day of result.days) {
+        const reportRow = append(
+          reportingEvidence, "div", "",
+          "practice-report-detail"
+        );
+
+        append(
+          reportRow, "strong",
+          `${day.date} · ${day.candidate_label || day.label}`
+        );
+
+        if (day.status === "UNVERIFIED") {
+          append(
+            reportRow, "div",
+            "Participation: Unverified"
+          );
+        }
+
+        const deadline = Date.parse(
+          day.expected_by || ""
+        );
+
+        if (Number.isFinite(deadline)) {
+          append(
+            reportRow, "div",
+            "Expected by: " +
+              new Date(deadline).toLocaleString(
+                "en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                  timeZoneName: "short"
+                }
+              )
+          );
+        }
+
+        const verificationMessages = {
+          VERIFIED_PERIOD:
+            "Reporting period confirmed.",
+          PERIOD_REVIEW_REQUIRED:
+            "Some reporting details need further confirmation.",
+          REJECTED_PERIOD:
+            "Source reporting context does not match."
+        };
+
+        const verificationMessage =
+          verificationMessages[day.verification_status];
+
+        if (verificationMessage) {
+          append(
+            reportRow, "div",
+            verificationMessage,
+            day.verification_status === "REJECTED_PERIOD"
+              ? "red"
+              : day.verification_status === "PERIOD_REVIEW_REQUIRED"
+                ? "yellow"
+                : "status"
+          );
+        }
+
+        if (day.preservation_status === "RETAINED") {
+          append(
+            reportRow, "div",
+            "Previously collected observation retained."
+          );
+        }
+
+        if (day.estimated === true) {
+          append(
+            reportRow, "div",
+            "Participation was reported as estimated."
+          );
+        }
+      }
+
+      const sourceContainer = append(
+        reportMetadata, "div", "",
+        "practice-report-sources"
+      );
+
+      append(
+        sourceContainer, "p",
+        "Loading practice report sources...",
+        "status"
+      );
+
+      const sourceGeneration =
+        practiceSnapshotGeneration;
+
+      getPracticeTeamRegistry().then(registry => {
+        if (
+          !card.isConnected ||
+          sourceGeneration !==
+            practiceSnapshotGeneration ||
+          !stagingSnapshotMatchesCurrentPeriod(data)
+        ) {
+          return;
+        }
+
+        if (
+          !registry ||
+          !data.team_calendars ||
+          typeof adapter.buildPracticeReportSources
+            !== "function"
+        ) {
+          renderPracticeReportSources(
+            sourceContainer, null
+          );
+
+          renderUnavailableSourceTrend();
+
+          return;
+        }
+
+        const expectedDates = new Set(
+          result.days.map(day => day.date)
+        );
+
+        const playerEvents = data.events.filter(
+          event =>
+            event.team === normalizeTeam(player.team) &&
+            String(event.sleeper_id) ===
+              String(player.id) &&
+            event.identity_status === "MATCHED" &&
+            event.production_eligible === false &&
+            event.game_id != null &&
+            result.game_id != null &&
+            String(event.game_id) ===
+              String(result.game_id) &&
+            event.calendar_status === "EXPECTED_DATE" &&
+            expectedDates.has(event.practice_date)
+        );
+
+        const sourceReport =
+          adapter.buildPracticeReportSources(
+            playerEvents,
+            period,
+            registry,
+            data.source_metadata || [],
+            data.team_calendars
+          );
+
+        renderPracticeReportSources(
+          sourceContainer,
+          sourceReport
+        );
+
+        const sourceConflict =
+          sourceReport.publishers.some(
+            publisher => publisher.sources.some(
+              source => source.captures.some(
+                capture =>
+                  capture.period_assessment?.status ===
+                    "CONFLICT" ||
+                  capture.period_conflicts?.length
+              )
+            )
+          );
+
+        const participationConflict =
+          sourceReport.days.some(
+            day => day.agreement === "CONFLICT"
+          );
+
+        if (sourceConflict || participationConflict) {
+          renderUncertainParticipation(
+            "Conflicting source evidence prevents " +
+              "a reliable participation trend."
+          );
+
+        } else {
+          if (sourceReport.source_count > 0) {
+            renderParticipationTrend(participationTrend);
+          } else {
+            renderUnavailableSourceTrend();
+          }
+
+        }
+
+      }).catch(error => {
+        if (
+          !card.isConnected ||
+          sourceGeneration !==
+            practiceSnapshotGeneration
+        ) {
+          return;
+        }
+
+        console.warn(
+          "Practice report source details unavailable:",
+          error.message
+        );
+
+        renderPracticeReportSources(
+          sourceContainer, null
+        );
+
+        renderUnavailableSourceTrend();
+      });
+
+      if (result.additional_candidates?.length) {
+        append(
+          reportMetadata, "p",
+          "Additional unverified reporting dates: " +
+            result.additional_candidates.join(", ")
+        );
+      }
+       
+      const generated = new Date(
+        data.generated_at
+      );
+
+      footer.textContent =
+        `Week ${data.week} · Snapshot: ` +
+        generated.toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        });
+
+      footer.title =
+        `NFL ${data.season} Week ${data.week} · ` +
+        generated.toLocaleString();
+
+      renderPracticeRefreshStatus(
+        refreshWarning,
+        reportMetadata,
+        data,
+        true
+      );
+
+    }).catch(error => {
+      if (!card.isConnected) return;
+
+      console.warn(
+        "Staging practice preview unavailable:",
+        error
+      );
+
+      daysContainer.replaceChildren();
+
+      notice.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? "STAGING PRACTICE DATA UNAVAILABLE"
+          : "BETA PRACTICE DATA UNAVAILABLE";
+
+      trendElement.textContent =
+        "Practice participation unavailable";
+
+      explanationElement.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? "Check that nfl_injuries_staging.json " +
+            "is in the local application folder."
+          : "Practice reports are temporarily unavailable. " +
+            "Check back after the next report update.";
+
+      footer.textContent =
+        NFL_LOCAL_DEVELOPMENT
+          ? error.message
+          : "Practice report snapshot unavailable";
+    });
+
+    return;
+  }
+
+  // Update only this card when snapshot data arrives.
+  // Never interrupt the dashboard loading process.
+  getPracticeSnapshot().then(data => {
+    if (
+      !globalThis.NFLPracticeAdapter ||
+      !globalThis.NFLInjuryMatching
+    ) {
+      throw new Error(
+        "NFL injury modules are unavailable"
+      );
+    }
+
+    const result =
+      NFLPracticeAdapter.buildPracticeCard({
+        name: player.name,
+        team: player.team,
+        position: player.position
+      }, data);
+
+    if (!result) {
+      notice.textContent =
+        "NO MATCHED OFFICIAL INJURY RECORD";
+
+      explanationElement.textContent =
+        "No unambiguous player match was found " +
+        "in this injury snapshot.";
+
+      footer.textContent =
+        `${data.season} Week ${data.week} · ` +
+        "Historical snapshot · No player match";
+
+      return;
+    }
+
+    // Reject practice data from a different NFL
+    // reporting period before updating the card.
+    if (!globalThis.NFLReportPeriod) {
+      throw new Error(
+        "NFL reporting period module unavailable"
+      );
+    }
+
+    const periodCheck =
+      NFLReportPeriod.checkReportPeriod(
+        data,
+        currentNFLReportingPeriod
+      );
+
+    if (!periodCheck.allowed) {
+      const outdated =
+        periodCheck.reason === "OUTDATED";
+
+      const label = outdated
+        ? "Outdated"
+        : "Unverified";
+
+      notice.textContent = outdated
+        ? "OUTDATED NFL PRACTICE REPORT"
+        : "PRACTICE REPORT PERIOD UNVERIFIED";
+
+      // Keep Sleeper's existing game designation.
+      // Do not display an old injury description.
+      injuryElement.textContent =
+        "Current injury details unavailable";
+
+      for (const elements of dayElements) {
+        elements.tile.className =
+          "practice-day practice-unknown";
+
+        setPracticeDayValue(elements.value, label);
+        elements.estimated.textContent = "";
+        elements.estimated.style.display = "none";
+      }
+
+      trendElement.textContent =
+        "Current practice participation unavailable";
+
+      trendElement.style.color = "#a0a7b5";
+
+      const expected = periodCheck.expected;
+
+      explanationElement.textContent = outdated
+        ? "This injury report belongs to a different " +
+          "NFL reporting period. Historical practice " +
+          "statuses are hidden."
+        : "The current NFL reporting period could " +
+          "not be verified. Practice statuses are hidden.";
+
+      footer.textContent =
+        `Report: ${data.season} Week ${data.week} · ` +
+        (expected
+          ? `Current: ${expected.season} Week ${expected.week}`
+          : "Current period unavailable") +
+        " · Not current practice data";
+
+      return;
+    }
+
+    notice.textContent =
+      "OFFICIAL NFL PRACTICE DATA · SNAPSHOT";
+
+    injuryElement.textContent = result.injury;
+
+    result.days.forEach((day, index) => {
+      const elements = dayElements[index];
+      if (!elements) return;
+
+      const [style, label] =
+        statusStyles[day.status] ||
+        statusStyles.UNK;
+
+      elements.tile.className =
+        `practice-day ${style}`;
+
+      setPracticeDayValue(elements.value, compact && ["FP","LP","DNP"].includes(day.status) ? day.status : label);
+
+      elements.estimated.textContent =
+        day.estimated ? "Estimated" : "";
+
+      elements.estimated.style.display =
+        day.estimated ? "block" : "none";
+    });
+
+    trendElement.textContent = result.trend;
+
+    const trendColors = {
+      improving: "#7fc9a4",
+      declining: "#f08087",
+      steady: "#a0a7b5",
+      neutral: "#a0a7b5"
+    };
+
+    trendElement.style.color =
+      trendColors[result.trendType] ||
+      "#a0a7b5";
+
+    explanationElement.textContent =
+      result.explanation;
+
+    const freshness =
+      typeof result.freshness === "string"
+        ? result.freshness
+        : result.freshness?.status || "UNVERIFIED";
+
+    const generated = new Date(
+      data.generated_at
+    );
+
+    footer.textContent =
+      `${result.season} Week ${result.week} · ` +
+      `Snapshot: ${generated.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      })} · ` +
+      `Freshness: ${freshness} · ` +
+      "Historical snapshot — not live";
+
+    footer.title =
+      `NFL ${data.season} Week ${data.week} · ` +
+      generated.toLocaleString();
+
+    renderPracticeRefreshStatus(
+      refreshWarning,
+      reportMetadata,
+      data,
+      false
+    );
+
+  }).catch(error => {
+    console.warn(
+      "Practice card data unavailable:",
+      error
+    );
+
+    notice.textContent =
+      "PRACTICE DATA UNAVAILABLE";
+
+    explanationElement.textContent =
+      "The injury snapshot could not be loaded.";
+
+    footer.textContent =
+      "Official injury data unavailable";
+  });
+}
+
+const practiceCardContext = new WeakMap();
+
+let practiceRefreshInProgress = false;
+let practiceRefreshLastAttempt = null;
+let practiceRefreshSignature = null;
+function buildPracticeRefreshSignature(
+  data,
+  period,
+  players,
+  now = new Date()
+) {
+  const adapter =
+    globalThis.NFLStagingPracticeAdapter;
+
+  const reportingStates =
+    NFL_STAGING_PREVIEW &&
+    typeof adapter?.buildStagingPracticeCard ===
+      "function"
+      ? players.map(player => ({
+          id: String(player.id),
+          report: adapter.buildStagingPracticeCard(
+            {
+              player_id: player.id,
+              name: player.name,
+              team: normalizeTeam(player.team)
+            },
+            data,
+            period,
+            now
+          )
+        }))
+      : null;
+
+  return JSON.stringify({
+    period,
+    data,
+    players,
+    reportingStates,
+    refreshError: NFL_STAGING_PREVIEW
+      ? stagingPracticeRefreshError
+      : practiceSnapshotRefreshError
+  });
+}
+async function refreshPracticeReports() {
+  const container = $("questionableList");
+
+  if (
+    document.hidden ||
+    !loadedUsername ||
+    !currentDataReady ||
+    !$("loadButton") ||
+    $("loadButton").disabled ||
+    !(lineupAlertView === "league" ? document.querySelector(".league-alert-practice") : container?.querySelector(".practice-card")) ||
+    practiceRefreshInProgress
+  ) {
+    return false;
+  }
+
+  const now = Date.now();
+
+  if (
+    practiceRefreshLastAttempt !== null &&
+    now - practiceRefreshLastAttempt <
+      PRACTICE_SNAPSHOT_TTL
+  ) {
+    return false;
+  }
+
+  const period = getStagingReportingPeriod();
+
+  if (!period) return false;
+
+  practiceRefreshInProgress = true;
+  practiceRefreshLastAttempt = now;
+
+  const account = accountVersion;
+  const current = currentVersion;
+
+  try {
+    const data = NFL_STAGING_PREVIEW
+      ? await getStagingPracticeSnapshot()
+      : await getPracticeSnapshot();
+
+    if (
+      account !== accountVersion ||
+      current !== currentVersion ||
+      document.hidden ||
+      !currentDataReady
+    ) {
+      return false;
+    }
+
+    if (
+      !$("loadButton") ||
+      $("loadButton").disabled
+    ) {
+      return false;
+    }
+
+    const groups = collectLineupAlerts(
+      selectedLeagues()
+    );
+
+    const players = [
+      ...groups.questionable.values()
+    ].sort((a,b) =>
+      b.leagues.length-a.leagues.length ||
+      a.name.localeCompare(b.name)
+    );
+
+    const signaturePlayers = lineupAlertView === "league" ? [...groups.high.values(), ...players, ...groups.locked.values(), ...groups.unverified.values()] : players;
+    if (!signaturePlayers.length) return false;
+
+    const signature = buildPracticeRefreshSignature(
+      data,
+      period,
+      signaturePlayers,
+      new Date()
+    );
+
+    if (signature === practiceRefreshSignature) {
+      return false;
+    }
+
+    renderAlertRows(container, players);
+    if (lineupAlertView === "league") {
+      for (const [host, rows] of alertViewRows) if (host !== container) renderAlertRows(host, rows);
+    }
+
+    if (NFL_STAGING_PREVIEW) {
+      const indicators = [
+        ...document.querySelectorAll(
+          "#suggestionsList .suggestion-practice-indicators"
+        )
+      ];
+
+      for (const indicator of indicators) {
+        const parent = indicator.parentElement;
+        const playerId = indicator.dataset.playerId;
+
+        if (!parent || !playerId) continue;
+
+        indicator.remove();
+
+        renderSuggestionPracticeIndicators(
+          parent,
+          playerId
+        );
+      }
+    }
+
+    practiceRefreshSignature = signature;
+
+    return true;
+  } catch (error) {
+    console.warn(
+      "Automatic practice report refresh failed:",
+      error.message
+    );
+
+    return false;
+
+  } finally {
+    practiceRefreshInProgress = false;
+  }
+}
+// Shared renderer for red, orange, and locked alerts.
+// Each player lists every affected starting league.
+let lineupAlertView = "player";
+const alertViewRows = new Map();
+function appendAlertRecord(host, league) {
+  if (league.teamRecord) append(host,"span",` (${league.teamRecord.record})`,
+    `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
+}
+function groupAlertsByLeague(players) {
+  const groups = new Map();
+  for (const player of players) for (const league of player.leagues) {
+    if (!groups.has(league.id)) groups.set(league.id,{...league,players:[]});
+    groups.get(league.id).players.push(player);
+  }
+  return [...groups.values()].sort((a,b)=>b.players.length-a.players.length || a.name.localeCompare(b.name));
+}
+function renderLeagueAlertRows(container, players) {
+  container.replaceChildren();
+  if (!players.length) { append(container,"p","No matching alerts.","status"); return; }
+  for (const league of groupAlertsByLeague(players)) {
+    const card = append(container,"article","","league-alert-card");
+    const heading = append(card,"div","","row between");
+    const title = append(heading,"strong",league.name);
+    appendAlertRecord(title,league);
+    const count = append(heading,"div","","league-alert-count");
+    append(count,"strong",league.players.length,container.id === "highPriorityList" ? "red" : container.id === "questionableList" ? "orange" : "status");
+    append(count,"span","Alerts","status");
+    for (const player of league.players) {
+      if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
+        renderPracticeCard(card,player,[league],true);
+      } else {
+        const row = append(card,"div","","league-alert-simple row between");
+        const identity = append(row,"div");
+        append(identity,"strong",player.name);
+        if (player.position && player.team) {
+          const meta = append(identity,"div","","league-alert-simple-meta status");
+          append(meta,"span",player.position,`league-alert-position pos-${String(player.position).toLowerCase()}`);
+          meta.append(` · ${player.team}`);
+        }
+        append(row,"span",player.reasons.join(" · "),"status");
+      }
+    }
+  }
+}
+for (const button of document.querySelectorAll("[data-alert-view]")) {
+  button.addEventListener("click",()=>{
+    lineupAlertView = button.dataset.alertView;
+    for (const option of document.querySelectorAll("[data-alert-view]")) option.setAttribute("aria-pressed",String(option === button));
+    for (const [container,players] of alertViewRows) renderAlertRows(container,players);
+  });
+}
+function renderAlertRows(container,players) {
+  alertViewRows.set(container,players);
+  if (lineupAlertView === "league") { renderLeagueAlertRows(container,players); return; }
+
+  const expandedPracticeDetails = new Set(
+    [...container.querySelectorAll(
+      ".practice-card[data-player-id]"
+    )]
+      .filter(card =>
+        card.querySelector(
+          ".practice-source-details[open]"
+        )
+      )
+      .map(card => card.dataset.playerId)
+  );
+
+  container.replaceChildren();
+
+  if (!players.length) {
+    append(
+      container,"p",
+      "No matching alerts.","status"
+    );
+    return;
+  }
+
+  for (const p of players) {
+    const leagues = [...p.leagues].sort(
+      (a,b) => a.name.localeCompare(b.name)
+    );
+
+    // Preview the new card for Mike Evans only.
+    // Other players retain their existing alert rows.
+    
+if (
+  PRACTICE_CARD_PREVIEW &&
+  container.id === "questionableList" &&
+  !p.reasons.includes("ZERO PROJECTION")
+) {
+  renderPracticeCard(container, p, leagues);
+
+  const practiceCard = container.lastElementChild;
+
+  const details = practiceCard?.querySelector(
+    ".practice-source-details"
+  );
+
+  if (
+    details &&
+    expandedPracticeDetails.has(String(p.id))
+  ) {
+    details.open = true;
+  }
+
+  continue;
+}
+
+
+    const row = append(
+      container,"div","","alert-item"
+    );
+
+    const top = append(
+      row,"div","","row between"
+    );
+
+    append(top,"strong",p.name);
+
+    const tags = append(
+      top,"div","","tags"
+    );
+
+    for (const reason of p.reasons) {
+      append(
+        tags,"span",reason,
+        `tag ${
+          ["QUESTIONABLE","ZERO PROJECTION"].includes(reason)
+            ? "orange" : "red"
+        }`
+      );
+    }
+
+    append(
+      row,"div",
+      p.reasons.includes("EMPTY SLOT")
+        ? "Unfilled starting position · " + p.gameTime
+        : `${leagues.length} starting ` +
+          `${leagues.length === 1
+            ? "lineup" : "lineups"}` +
+          ` · ${p.gameTime}`,
+      "status"
+    );
+
+    const list = append(
+      row,"div","","alert-league-list"
+    );
+
+    for (const league of leagues) {
+      const line = append(
+        list,"div","","alert-league-item"
+      );
+
+      append(
+        line,"span","•","alert-league-bullet"
+      );
+
+      appendAlertRecord(append(line,"span",league.name),league);
+    }
+  }
+}
+
+// ----------------------------------
+// LINEUP SUGGESTION CARDS
+// ----------------------------------
+
+function renderSuggestionPracticeIndicators(
+  container,
+  playerId,
+  injuryElement = null
+) {
+  if (!NFL_STAGING_PREVIEW || !playerId) {
+    return;
+  }
+
+  const player = playerInfo(playerId);
+
+  const indicators = append(
+    container,
+    "div",
+    "",
+    "suggestion-practice-indicators"
+  );
+
+  indicators.dataset.playerId = String(playerId);
+
+  const daysContainer = append(
+    indicators,
+    "div",
+    "",
+    "suggestion-practice-days"
+  );
+
+  const notice = append(
+    indicators,
+    "small",
+    "Unverified · Beta",
+    "suggestion-practice-notice"
+  );
+
+  function renderUnknown(message) {
+    daysContainer.replaceChildren();
+
+    for (let index = 0; index < 3; index++) {
+      const tile = append(
+        daysContainer,
+        "div",
+        "",
+        "suggestion-practice-day"
+      );
+
+      append(
+        tile,
+        "span",
+        "—",
+        "suggestion-practice-label"
+      );
+
+      append(
+        tile,
+        "strong",
+        "?",
+        "suggestion-practice-value practice-unknown"
+      );
+
+      tile.title = message;
+    }
+
+    notice.textContent = "Practice data unavailable";
+  }
+
+  renderUnknown("Loading practice reports");
+
+  notice.textContent = "Loading practice reports...";
+
+  getStagingPracticeSnapshot().then(data => {
+    if (!indicators.isConnected) return;
+
+    const adapter =
+      globalThis.NFLStagingPracticeAdapter;
+
+    if (
+      typeof adapter?.buildStagingPracticeCard
+        !== "function"
+    ) {
+      throw new Error(
+        "Dynamic practice adapter unavailable"
+      );
+    }
+
+    const result =
+      adapter.buildStagingPracticeCard(
+        {
+          player_id: player.id,
+          name: player.name,
+          team: normalizeTeam(player.team)
+        },
+        data,
+        getStagingReportingPeriod(),
+        new Date()
+      );
+
+    if (injuryElement) {
+      injuryElement.textContent =
+        result?.injury &&
+        result.injury_status === "UNVERIFIED"
+          ? result.injury
+          : result?.injury_status === "CONFLICT"
+            ? "Injury details conflict"
+            : "Injury not reported";
+    }
+
+    if (!result?.days?.length) {
+      renderUnknown(
+        "Current reporting calendar unavailable"
+      );
+      return;
+    }
+    daysContainer.replaceChildren();
+
+    const participationStyles = {
+      DNP: "practice-dnp",
+      LP: "practice-lp",
+      FP: "practice-fp"
+    };
+
+    for (const day of result.days) {
+      const candidate =
+        day.status === "UNVERIFIED" &&
+        ["DNP", "LP", "FP"].includes(
+          day.candidate_status
+        )
+          ? day.candidate_status
+          : null;
+
+      const upcoming =
+        day.status === "UPCOMING";
+
+      const value = candidate
+        ? candidate
+        : upcoming
+          ? "—"
+          : "?";
+
+      const style = candidate
+        ? participationStyles[candidate]
+        : upcoming
+          ? "practice-upcoming"
+          : "practice-unknown";
+
+      const date = new Date(
+        `${day.date}T12:00:00Z`
+      );
+
+      const weekday =
+        Number.isFinite(date.getTime())
+          ? date.toLocaleDateString("en-US", {
+              weekday: "short",
+              timeZone: "UTC"
+            })
+          : day.day || "—";
+
+      const tile = append(
+        daysContainer,
+        "div",
+        "",
+        "suggestion-practice-day"
+      );
+
+      append(
+        tile,
+        "span",
+        weekday,
+        "suggestion-practice-label"
+      );
+
+      append(
+        tile,
+        "strong",
+        value,
+        `suggestion-practice-value ${style}`
+      );
+
+      const description = [
+        weekday,
+        day.date,
+        candidate
+          ? day.candidate_label || candidate
+          : day.label || "Unknown",
+        candidate ? "Unverified beta data" : "",
+        day.estimated === true ? "Estimated" : "",
+        day.preservation_status === "RETAINED"
+          ? "Previously collected"
+          : ""
+      ].filter(Boolean).join(" · ");
+
+      tile.title = description;
+      tile.setAttribute("aria-label", description);
+    }
+
+    notice.textContent = stagingPracticeRefreshError
+      ? "Unverified · Refresh unavailable"
+      : "Unverified · Beta";
+
+    indicators.title =
+      `Week ${data.week} · Snapshot: ` +
+      new Date(data.generated_at).toLocaleString();
+
+  }).catch(error => {
+    if (!indicators.isConnected) return;
+
+    renderUnknown(
+      "Practice report snapshot unavailable"
+    );
+
+    console.warn(
+      "Suggestion practice indicators unavailable:",
+      error
+    );
+  });
+}
+function buildSuggestionCategorySummary(suggestions,type) {
+  const matching = suggestions.filter(
+    suggestion => suggestion.type === type
+  );
+
+  if (!matching.length) return "";
+
+  function abbreviatedName(id) {
+    const player = playerDatabase?.[String(id)] || {};
+
+    return player.last_name ||
+      playerInfo(id).name;
+  }
+
+  function playerLabel(id) {
+    const info = playerInfo(id);
+
+    return `${info.position} – ${abbreviatedName(id)}`;
+  }
+
+  function uniqueLabels(labels) {
+    return [...new Set(labels)].join(", ");
+  }
+
+  if (type === "availability") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        if (
+          suggestion.reason === "EMPTY SLOT REPLACEMENT" ||
+          suggestion.reason === "UNRESOLVED EMPTY SLOT"
+        ) {
+          return `${displayPosition(suggestion.lineupSlot)} – Empty slot`;
+        }
+
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.outgoingPlayerId;
+
+        if (!id) return "";
+
+        const reasons =
+          suggestion.reason === "BYE REPLACEMENT"
+            ? ["BYE"]
+            : (suggestion.availabilityReasons || [])
+                .map(reason =>
+                  reason === "BYE WEEK" ? "BYE" : reason
+                );
+
+        const reasonText = reasons.length
+          ? ` (${reasons.join(" + ")})`
+          : "";
+
+        return playerLabel(id) + reasonText;
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "questionable") {
+    return uniqueLabels(
+      matching.map(suggestion => {
+        const id =
+          suggestion.affectedPlayerId ||
+          suggestion.practicePlayerId;
+
+        if (!id) return "";
+
+        if (
+          suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
+          suggestion.reason === "ZERO PROJECTION REVIEW"
+        ) {
+          return `${playerLabel(id)} (0.0 PPR)`;
+        }
+
+        return playerLabel(id) + " (Q)";
+      }).filter(Boolean)
+    );
+  }
+
+  if (type === "flex") {
+    const thursdayPlayers = matching.filter(
+      suggestion => {
+        if (
+          !suggestion.earlierPlayerId ||
+          !suggestion.earlierKickoff
+        ) return false;
+
+        const kickoff = new Date(
+          suggestion.earlierKickoff
+        );
+
+        if (!Number.isFinite(kickoff.getTime())) {
+          return false;
+        }
+
+        const weekday = new Intl.DateTimeFormat(
+          "en-US",
+          {
+            weekday:"short",
+            timeZone:"America/New_York"
+          }
+        ).format(kickoff);
+
+        return weekday === "Thu";
+      }
+    );
+
+    if (!thursdayPlayers.length) return "";
+
+    return "THU – " + uniqueLabels(
+      thursdayPlayers.map(
+        suggestion =>
+          abbreviatedName(suggestion.earlierPlayerId)
+      )
+    );
+  }
+
+  if (type === "points") {
+    const gains = matching.map(
+      suggestion => suggestion.projectedGain
+    );
+
+    if (!gains.every(
+      gain => Number.isFinite(gain)
+    )) return "";
+
+    const total = gains.reduce(
+      (sum,gain) => sum + gain,0
+    );
+
+    return total > 0
+      ? `+${formatPoints(total)} projected PPR`
+      : "";
+  }
+
+  return "";
+}
+
+function renderBenchInjuryMonitoring(
+  container,
+  item,
+  suggestions
+) {
+  const section = append(
+    container,"div","","suggestion-bench-section"
+  );
+
+  append(
+    section,"strong",
+    "Bench — Injury Report",
+    "suggestion-bench-heading"
+  );
+
+  const content = append(
+    section,"div","","suggestion-bench-content"
+  );
+
+  function render(snapshot) {
+    if (!section.isConnected) return;
+
+    content.replaceChildren();
+
+    const players = buildBenchInjuryMonitoring(
+      item,suggestions,snapshot
+    );
+
+    if (!players.length) {
+      const currentSnapshot = Boolean(
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      );
+
+      append(
+        content,"div",
+        currentSnapshot
+          ? "No bench injury entries identified in available data. Report coverage may be incomplete."
+          : "Practice report monitoring unavailable.",
+        "suggestion-note"
+      );
+
+      return;
+    }
+
+    function benchSeverity(player) {
+      const designation = String(
+        player.designation || ""
+      ).toUpperCase();
+
+      if (["IR","INJURED RESERVE","OUT","O"].includes(designation)) {
+        return 0;
+      }
+
+      if (["DOUBTFUL","D"].includes(designation)) {
+        return 1;
+      }
+
+      if (["QUESTIONABLE","Q"].includes(designation)) {
+        return 2;
+      }
+
+      return 3;
+    }
+
+    function benchKickoff(player) {
+      if (!player.kickoff) return Infinity;
+
+      const time =
+        new Date(player.kickoff).getTime();
+
+      return Number.isFinite(time)
+        ? time
+        : Infinity;
+    }
+
+    const sortedPlayers = [...players].sort((a,b) => {
+      const severityDifference =
+        benchSeverity(a) - benchSeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+
+      const aTime = benchKickoff(a);
+      const bTime = benchKickoff(b);
+
+      if (aTime !== bTime) {
+        return aTime - bTime;
+      }
+
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const player of sortedPlayers) {
+      const row = append(
+        content,"div","","suggestion"
+      );
+
+      const head = append(
+        row,"div","","suggestion-head"
+      );
+
+      const identity = append(
+        head,"div","","suggestion-bench-player"
+      );
+
+      append(
+        identity,"div",
+        player.name,
+        "suggestion-name"
+      );
+
+      append(
+        identity,"div",
+        `${player.position} · ${player.team}`,
+        "suggestion-meta"
+      );
+
+      const injury = append(
+        identity,"div",
+        player.injuryStatus === "CONFLICT"
+          ? "Injury details conflict"
+          : player.injuryStatus === "UNVERIFIED" &&
+              player.injury
+            ? player.injury
+            : "Injury not reported",
+        "suggestion-injury-description"
+      );
+
+      const badges = append(
+        head,"div","",
+        "tags suggestion-practice-tags"
+      );
+
+      append(
+        badges,"span","BENCH","tag blue"
+      );
+
+      if (player.designation) {
+        const designation =
+          player.designation.toUpperCase();
+
+        const color = [
+          "OUT","IR","DOUBTFUL"
+        ].includes(designation)
+          ? "red"
+          : "orange";
+
+        append(
+          badges,"span",
+          designation,
+          `tag ${color}`
+        );
+      }
+
+      append(
+        identity,"div",
+        shortTime(player.team,currentSchedule),
+        "suggestion-note"
+      );
+
+      if (
+        NFL_STAGING_PREVIEW &&
+        snapshot &&
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+      ) {
+        renderSuggestionPracticeIndicators(
+          badges,
+          player.playerId,
+          injury
+        );
+      } else {
+        append(
+          badges,"small",
+          "Practice data unavailable",
+          "suggestion-practice-notice"
+        );
+      }
+    }
+
+    append(
+      content,"div",
+      "Informational only · Not included in suggestion counts.",
+      "suggestion-note"
+    );
+  }
+
+  append(
+    content,"div",
+    "Checking bench injury reports...",
+    "suggestion-note"
+  );
+
+  if (NFL_STAGING_PREVIEW) {
+    getStagingPracticeSnapshot()
+      .then(snapshot => {
+        render(
+          stagingSnapshotMatchesCurrentPeriod(snapshot)
+            ? snapshot
+            : null
+        );
+      })
+      .catch(() => render(null));
+  } else {
+    Promise.resolve().then(() => render(null));
+  }
+}
+
+function sortLineupSuggestionsForDisplay(suggestions) {
+  const priorities = {
+    availability:0,
+    questionable:1,
+    flex:2,
+    points:3
+  };
+
+  function kickoffTime(value) {
+    if (!value) return Infinity;
+
+    const time = new Date(value).getTime();
+
+    return Number.isFinite(time)
+      ? time
+      : Infinity;
+  }
+
+  function availabilitySeverity(suggestion) {
+    if (
+      [
+        "BYE REPLACEMENT",
+        "EMPTY SLOT REPLACEMENT",
+        "UNRESOLVED EMPTY SLOT"
+      ].includes(suggestion.reason)
+    ) return 0;
+
+    const reasons = (
+      suggestion.availabilityReasons || []
+    ).map(reason =>
+      String(reason).toUpperCase()
+    );
+
+    if (reasons.some(reason =>
+      ["BYE","BYE WEEK","IR","OUT"].includes(reason)
+    )) return 0;
+
+    if (reasons.includes("DOUBTFUL")) {
+      return 1;
+    }
+
+    return 2;
+  }
+
+  return [...suggestions].sort((a,b) => {
+    const categoryDifference =
+      (priorities[a.type] ?? 99) -
+      (priorities[b.type] ?? 99);
+
+    if (categoryDifference !== 0) {
+      return categoryDifference;
+    }
+
+    if (a.type === "availability") {
+      const severityDifference =
+        availabilitySeverity(a) -
+        availabilitySeverity(b);
+
+      if (severityDifference !== 0) {
+        return severityDifference;
+      }
+    }
+
+    if (a.type === "points") {
+      return (b.projectedGain ?? 0) -
+        (a.projectedGain ?? 0);
+    }
+
+    const aKickoff = kickoffTime(
+      a.type === "flex"
+        ? a.earlierKickoff
+        : a.kickoff
+    );
+
+    const bKickoff = kickoffTime(
+      b.type === "flex"
+        ? b.earlierKickoff
+        : b.kickoff
+    );
+
+    return aKickoff === bKickoff
+      ? 0
+      : aKickoff - bKickoff;
+  });
+}
+
+function getLineupSuggestionCoverage(item) {
+  const issues = new Set();
+
+  if (
+    !currentDataReady ||
+    !playerDatabase ||
+    !hasVerifiedNFLSchedule(
+      currentNFLWeek,currentSchedule
+    )
+  ) {
+    issues.add("Current NFL data unavailable");
+    return [...issues];
+  }
+
+  const roster = item.myRoster;
+
+  if (
+    !Array.isArray(roster?.players) ||
+    !Array.isArray(roster?.starters) ||
+    !Array.isArray(item.league.roster_positions)
+  ) {
+    issues.add("Roster data incomplete");
+    return [...issues];
+  }
+
+  const slots = lineupSlots(item);
+
+  const expectedSlots =
+    item.league.roster_positions.filter(
+      position => !["BN","IR","TAXI"].includes(
+        String(position).toUpperCase()
+      )
+    ).length;
+
+  if (
+    !expectedSlots ||
+    slots.length !== expectedSlots ||
+    slots.some(slot => !slot.id || slot.id === "0")
+  ) {
+    issues.add("Starting lineup incomplete");
+  }
+
+  const starters = new Set(
+    roster.starters.map(String)
+  );
+
+  const reserve = new Set(
+    (roster.reserve || []).map(String)
+  );
+
+  const taxi = new Set(
+    (roster.taxi || []).map(String)
+  );
+
+  const bench = roster.players.map(String).filter(
+    id =>
+      id &&
+      id !== "0" &&
+      !starters.has(id) &&
+      !reserve.has(id) &&
+      !taxi.has(id)
+  );
+
+  for (const slot of slots) {
+    if (!slot.id || slot.id === "0") continue;
+
+    if (!playerDatabase[slot.id]) {
+      issues.add("Starter information unavailable");
+      continue;
+    }
+
+    const state = currentTiming(slot.id);
+
+    if (state === "unknown") {
+      issues.add("Starter kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(slot.id))
+    ) {
+      issues.add("Starter projections incomplete");
+    }
+  }
+
+  for (const id of bench) {
+    if (!playerDatabase[id]) {
+      issues.add("Bench player information unavailable");
+      continue;
+    }
+
+    if (playerAlertPriority(id) === "high") {
+      continue;
+    }
+
+    const eligibleSlots = slots.filter(
+      slot =>
+        eligibleFor(id,slot.slot) &&
+        currentTiming(slot.id) !== "locked"
+    );
+
+    if (!eligibleSlots.length) continue;
+
+    const state = currentTiming(id);
+
+    if (state === "unknown") {
+      issues.add("Bench kickoff unverified");
+    }
+
+    if (
+      state === "upcoming" &&
+      !Number.isFinite(projectedPoints(id))
+    ) {
+      issues.add("Replacement projections incomplete");
+    }
+  }
+
+  return [...issues];
+}
+
+function getCriticalLineupCoverageIssues(issues) {
+  const optionalBenchIssues = new Set([
+    "Bench player information unavailable",
+    "Bench kickoff unverified",
+    "Replacement projections incomplete"
+  ]);
+
+  return issues.filter(
+    issue => !optionalBenchIssues.has(issue)
+  );
+}
+
+function renderSuggestions(items) {
+  const container = $("suggestionsList");
+
+  const expanded = new Set(
+    [...container.querySelectorAll(
+      ".league-card[open]"
+    )].map(card => card.dataset.leagueId)
+  );
+
+  const expandedGroups = new Set(
+    [...container.querySelectorAll(
+      ".suggestion-league-group[open]"
+    )].map(group => group.dataset.group)
+  );
+
+  container.replaceChildren();
+
+  $("suggestionStatus").hidden =
+    currentDataReady && Boolean(playerDatabase);
+
+  if (!currentDataReady || !playerDatabase) {
+    text("suggestionStatus",
+      currentDataError ||
+      "Waiting for player and week data."
+    );
+
+    text("suggestionsSectionSummary",
+      "Current-week suggestions unavailable"
+    );
+    return;
+  }
+
+  const cards = [];
+
+  for (const item of items) {
+    if (
+      isBestBall(item.league) ||
+      isEliminatedChoppedRoster(item) ||
+      (
+        Array.isArray(item.myRoster?.players) &&
+        item.myRoster.players.length === 0
+      )
+    ) continue;
+
+    const suggestions = buildSuggestions(item);
+
+    cards.push({
+      item,
+      suggestions,
+      coverageIssues:getLineupSuggestionCoverage(item)
+    });
+  }
+
+  
+// v7.7.8 — Prioritize actionable lineup suggestions
+
+function suggestionCount(card, type) {
+  return card.suggestions.filter(
+    suggestion => suggestion.type === type
+  ).length;
+}
+
+cards.sort((a, b) => {
+  for (const type of [
+    "availability",
+    "questionable",
+    "flex",
+    "points"
+  ]) {
+    const difference =
+      suggestionCount(b,type) -
+      suggestionCount(a,type);
+
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+
+  const aPlace =
+    leagueRanks(a.item).standing ?? Infinity;
+
+  const bPlace =
+    leagueRanks(b.item).standing ?? Infinity;
+
+  if (aPlace !== bPlace) {
+    return aPlace - bPlace;
+  }
+
+  return a.item.league.name.localeCompare(
+    b.item.league.name
+  );
+});
+  const total = cards.reduce(
+    (sum,c) => sum+c.suggestions.length,0
+  );
+
+  text("suggestionsSectionSummary",
+    `Week ${currentNFLWeek} · ` +
+      `${cards.length} leagues · ` +
+      `${total} suggestions`
+  );
+
+  const leaguesWithSuggestions = cards.filter(
+    card => card.suggestions.length > 0
+  ).length;
+
+  text("suggestionStatus",
+    `${cards.length} eligible leagues · ` +
+      `${leaguesWithSuggestions} with suggestions · ` +
+      `${total} total suggestions. Best Ball excluded.`
+  );
+
+  if (!cards.length) {
+    append(
+      container,"p",
+      "No eligible lineup suggestions found.",
+      "status"
+    );
+    return;
+  }
+
+  const actionableCards = cards.filter(
+    entry => entry.suggestions.length > 0
+  );
+
+  const clearCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      !getCriticalLineupCoverageIssues(
+        entry.coverageIssues
+      ).length
+  );
+
+  const incompleteCards = cards.filter(
+    entry =>
+      !entry.suggestions.length &&
+      getCriticalLineupCoverageIssues(
+        entry.coverageIssues
+      ).length > 0
+  );
+
+  function createLeagueGroup(
+    entries,key,title,description,color
+  ) {
+    if (!entries.length) return null;
+
+    const group = append(
+      container,"details","",
+      "suggestion-league-group"
+    );
+
+    group.dataset.group = key;
+    group.open = expandedGroups.has(key);
+
+    const summary = append(
+      group,"summary","",
+      "suggestion-group-summary"
+    );
+
+    const identity = append(
+      summary,"div","","suggestion-group-identity"
+    );
+
+    append(
+      identity,"strong",title,color
+    );
+
+    append(
+      identity,"div",
+      `${entries.length} ` +
+        `${entries.length === 1 ? "league" : "leagues"}` +
+        ` · ${description}`,
+      "suggestion-meta"
+    );
+
+    append(
+      summary,"span","","suggestion-group-chevron"
+    ).setAttribute("aria-hidden","true");
+
+    return append(
+      group,"div","","suggestion-group-content"
+    );
+  }
+
+  const actionableContainer = append(
+    container,"div","","suggestion-group-content"
+  );
+
+  const clearContainer = createLeagueGroup(
+    clearCards,
+    "clear",
+    "No Lineup Changes Needed",
+    "Expand to review leagues and bench injuries",
+    "green"
+  );
+
+  const incompleteContainer = createLeagueGroup(
+    incompleteCards,
+    "incomplete",
+    "Incomplete Lineup Data",
+    "Recommendations cannot be fully evaluated",
+    "yellow"
+  );
+
+  for (const {
+    item,suggestions,coverageIssues
+  } of [
+    ...actionableCards,
+    ...clearCards,
+    ...incompleteCards
+  ]) {
+    const ranks = leagueRanks(item);
+    const dynasty =
+      leagueType(item.league) === "Dynasty";
+
+    const counts = {
+      availability:suggestions.filter(
+        s => s.type === "availability"
+      ).length,
+      questionable:suggestions.filter(
+        s => s.type === "questionable"
+      ).length,
+      flex:suggestions.filter(
+        s => s.type === "flex"
+      ).length,
+      points:suggestions.filter(
+        s => s.type === "points"
+      ).length
+    };
+
+    const card = document.createElement("details");
+    card.className = "league-card";
+    card.dataset.leagueId =
+      String(item.league.league_id);
+
+    card.open = expanded.has(card.dataset.leagueId);
+
+    const header = document.createElement("summary");
+
+    const heading = append(
+      header,"div","","league-heading"
+    );
+
+    const left = append(heading,"div","");
+
+    const leagueTitle = append(left,"div","","league-title");
+    append(leagueTitle,"span",item.league.name,"league-name-text");
+    const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
+    if (teamRecord) append(leagueTitle,"span",` (${teamRecord.record})`,
+      `inline-league-record ${portfolioRankColor(teamRecord.rank)}`);
+
+    left.classList.add("league-compact-identity");
+
+    const compactSummary = append(
+      left,"div","","league-compact-summary"
+    );
+
+    const criticalCoverageIssues =
+      getCriticalLineupCoverageIssues(coverageIssues);
+
+    const limitedCoverage =
+      coverageIssues.length > 0 &&
+      criticalCoverageIssues.length === 0;
+
+    append(
+      compactSummary,"span",
+      suggestions.length
+        ? "Starting lineup recommendations"
+        : criticalCoverageIssues.length
+          ? criticalCoverageIssues.join(" · ")
+          : limitedCoverage
+            ? "No changes identified"
+            : "No lineup changes needed",
+      suggestions.length
+        ? ""
+        : criticalCoverageIssues.length
+          ? "yellow"
+          : "green"
+    );
+
+    if (!suggestions.length && limitedCoverage) {
+      append(
+        left,"div",
+        "Limited bench data coverage",
+        "suggestion-meta"
+      );
+    }
+
+    const compactDots = append(
+      compactSummary,"span","",
+      "league-compact-dots"
+    );
+
+    compactDots.setAttribute(
+      "aria-hidden","true"
+    );
+
+    compactSummary.setAttribute(
+      "aria-label",
+      suggestions.length
+        ? `${counts.availability} alerts, ` +
+          `${counts.questionable} review concerns, ` +
+          `${counts.flex} flex, ` +
+          `${counts.points} points suggestions`
+        : criticalCoverageIssues.length
+          ? criticalCoverageIssues.join(". ")
+          : limitedCoverage
+            ? "No changes identified. Limited bench data coverage."
+            : "No lineup changes needed"
+    );
+
+    for (const [count,color] of [
+      [counts.availability,"red"],
+      [counts.questionable,"orange"],
+      [counts.flex,"yellow"],
+      [counts.points,"yellow"]
+    ]) {
+      for (let i = 0; i < count; i++) {
+        append(
+          compactDots,"span","",
+          `league-action-dot ${color}`
+        );
+      }
+    }
+
+    const right = append(
+      heading,"div","","suggestion-count"
+    );
+
+    if (suggestions.length) {
+      append(right,"strong",suggestions.length);
+      append(right,"small","Suggestions");
+
+    } else if (criticalCoverageIssues.length) {
+      const indicator = append(
+        right,"strong","⚠","yellow"
+      );
+
+      indicator.setAttribute(
+        "aria-hidden","true"
+      );
+
+      append(right,"small","Incomplete","yellow");
+
+    } else {
+      const indicator = append(
+        right,"strong","✓","green"
+      );
+
+      indicator.setAttribute(
+        "aria-hidden","true"
+      );
+
+      append(
+        right,"small",
+        limitedCoverage ? "Reviewed" : "Ready",
+        "green"
+      );
+    }
+
+    const standing = append(
+      left,"div","","league-standing"
+    );
+
+    append(
+      standing,"strong",ranks.record,
+      "league-record"
+    );
+
+    append(
+      standing,"strong",
+      `${ordinal(ranks.standing)} place*`,
+      rankColor(ranks.standing)
+    );
+
+    const summary = append(
+      header,"div","","league-action-summary"
+    );
+
+    for (const [label,value,color,type] of [
+      ["Alert",counts.availability,"red","availability"],
+      ["Review",counts.questionable,"orange","questionable"],
+      ["Flex",counts.flex,"yellow","flex"],
+      ["Points",counts.points,"yellow","points"]
+    ]) {
+      const row = append(
+        summary,"div","",
+        `league-action-row ${value ? color : "league-action-zero"}`
+      );
+
+      row.dataset.suggestionType = type;
+
+      append(
+        row,"span",label,"league-action-label"
+      );
+
+      append(
+        row,"strong",value,"league-action-count"
+      );
+
+      const dots = append(
+        row,"span","","league-action-dots"
+      );
+
+      dots.setAttribute("aria-hidden","true");
+
+      for (let i = 0; i < Math.min(value,5); i++) {
+        append(
+          dots,"span","","league-action-dot"
+        );
+      }
+
+      append(
+        row,"span",
+        buildSuggestionCategorySummary(
+          suggestions,type
+        ),
+        "league-action-description"
+      );
+    }
+
+    const footer = append(
+      header,"div","","league-action-footer"
+    );
+
+    const chevron = append(
+      footer,"span","","league-action-chevron"
+    );
+
+    chevron.setAttribute("aria-hidden","true");
+
+    card.appendChild(header);
+
+    const body = append(
+      card,"div","","suggestion-body"
+    );
+
+    for (const suggestion of
+      sortLineupSuggestionsForDisplay(suggestions)
+    ) {
+      const row = append(
+        body,"div","","suggestion"
+      );
+
+      const head = append(
+        row,"div","","suggestion-head"
+      );
+
+      const identity = suggestion.type === "questionable"
+        ? append(
+            head,"div","","suggestion-player-identity"
+          )
+        : head;
+
+      append(
+        identity,"span",
+        suggestion.title,
+        "suggestion-name"
+      );
+
+      const badge =
+        suggestion.reason === "ZERO PROJECTION REPLACEMENT"
+          ? ["REVIEW SWAP","orange"]
+          : suggestion.reason === "ZERO PROJECTION REVIEW"
+            ? ["ZERO PROJECTION","orange"]
+            : (
+                suggestion.reason === "BYE REPLACEMENT" ||
+                suggestion.reason === "AVAILABILITY REPLACEMENT" ||
+                suggestion.reason === "EMPTY SLOT REPLACEMENT"
+              )
+              ? ["REPLACE","red"]
+              : suggestion.unresolved
+                ? ["REVIEW OPTIONS","red"]
+                : ({
+                    availability:["ALERT","red"],
+                    questionable:["QUESTIONABLE","orange"],
+                    flex:["FLEX","yellow"],
+                    points:["POINTS","yellow"]
+                  })[suggestion.type];
+
+      const badges = append(
+        head,"div","","tags"
+      );
+
+      append(
+        badges,"span",badge[0],
+        `tag ${badge[1]}`
+      );
+
+      if (suggestion.questionableIds?.length) {
+        append(
+          badges,"span","Q","tag orange"
+        );
+      }
+
+      if (
+        suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
+        suggestion.reason === "ZERO PROJECTION REVIEW"
+      ) {
+        append(
+          row,"div",
+          suggestion.detail,
+          "suggestion-meta"
+        );
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+
+      } else if (suggestion.type === "questionable") {
+        const player = playerInfo(
+          suggestion.practicePlayerId
+        );
+
+        append(
+          identity,"div",
+          `${player.position} · ${player.team} · ` +
+            displayPosition(suggestion.lineupSlot),
+          "suggestion-meta"
+        );
+
+        const injuryElement = append(
+          identity,"div",
+          "Injury not reported",
+          "suggestion-injury-description"
+        );
+
+        if (
+          NFL_STAGING_PREVIEW &&
+          suggestion.practicePlayerId
+        ) {
+          badges.classList.add(
+            "suggestion-practice-tags"
+          );
+
+          renderSuggestionPracticeIndicators(
+            badges,
+            suggestion.practicePlayerId,
+            injuryElement
+          );
+        }
+
+        append(
+          identity,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+      } else if (
+        suggestion.type === "flex" &&
+        suggestion.earlierPlayerId &&
+        suggestion.laterPlayerId
+      ) {
+        const moves = [
+          {
+            id:suggestion.earlierPlayerId,
+            from:suggestion.earlierFromSlot,
+            to:suggestion.earlierToSlot
+          },
+          {
+            id:suggestion.laterPlayerId,
+            from:suggestion.laterFromSlot,
+            to:suggestion.laterToSlot
+          }
+        ];
+
+        for (const move of moves) {
+          const player = playerInfo(move.id);
+
+          const line = append(
+            row,"div","","suggestion-move-line"
+          );
+
+          const identity = append(
+            line,"div","","suggestion-move-player"
+          );
+
+          append(
+            identity,"strong",player.name
+          );
+
+          append(
+            identity,"div",
+            `${player.position} · ${player.team} · ` +
+              shortTime(player.team,currentSchedule),
+            "suggestion-meta"
+          );
+
+          append(
+            line,"span",
+            `${displayPosition(move.from)} → ` +
+              displayPosition(move.to),
+            "suggestion-move-assignment"
+          );
+        }
+
+        append(
+          row,"div",
+          "Preserves lineup flexibility for later games.",
+          "suggestion-note"
+        );
+
+      } else if (
+        suggestion.type === "points" &&
+        suggestion.outgoingPlayerId &&
+        suggestion.incomingPlayerId
+      ) {
+        const comparison = append(
+          row,"div","","suggestion-points-comparison"
+        );
+
+        for (const entry of [
+          {
+            label:"BENCH",
+            color:"red",
+            id:suggestion.outgoingPlayerId,
+            projection:suggestion.outgoingProjection
+          },
+          {
+            label:"START",
+            color:"green",
+            id:suggestion.incomingPlayerId,
+            projection:suggestion.incomingProjection
+          }
+        ]) {
+          const player = playerInfo(entry.id);
+
+          const column = append(
+            comparison,"div","",
+            "suggestion-points-player"
+          );
+
+          append(
+            column,"small",entry.label,
+            entry.color
+          );
+
+          append(
+            column,"strong",player.name
+          );
+
+          append(
+            column,"div",
+            `${player.position} · ${player.team}`,
+            "suggestion-meta"
+          );
+
+          append(
+            column,"div",
+            `${formatPoints(entry.projection)} PPR`,
+            "suggestion-note"
+          );
+        }
+
+        append(
+          row,"div",
+          `+${formatPoints(suggestion.projectedGain)} ` +
+            "projected PPR",
+          "suggestion-projected-gain green"
+        );
+
+      } else {
+        append(
+          row,"div",
+          suggestion.detail,
+          "suggestion-meta"
+        );
+
+        append(
+          row,"div",
+          suggestion.meta,
+          "suggestion-note"
+        );
+      }
+
+      if (
+        suggestion.type !== "questionable" &&
+        suggestion.questionableNames?.length
+      ) {
+        append(
+          row,"div",
+          `Questionable: ` +
+            suggestion.questionableNames.join(", ") +
+            " — monitor availability before kickoff.",
+          "suggestion-note orange"
+        );
+      }
+    }
+
+    renderBenchInjuryMonitoring(
+      body,item,suggestions
+    );
+
+    append(
+      body,"p",
+      "*Place is estimated. Confirm lineup changes in Sleeper.",
+      "status"
+    );
+
+
+card.addEventListener("toggle", () => {
+  if (card.open) {
+    trackEvent("open_league_card");
+  }
+});
+
+    if (coverageIssues.length) {
+      const warning = append(
+        body,"div","","suggestion-coverage-warning"
+      );
+
+      append(
+        warning,"strong",
+        criticalCoverageIssues.length
+          ? "Lineup data incomplete"
+          : "Limited bench data coverage",
+        criticalCoverageIssues.length
+          ? "yellow"
+          : "muted"
+      );
+
+      if (limitedCoverage) {
+        append(
+          warning,"div",
+          "Some potential roster improvements could not be evaluated.",
+          "suggestion-note"
+        );
+      }
+      for (const issue of coverageIssues) {
+        append(
+          warning,"div",issue,
+          "suggestion-note"
+        );
+      }
+    }
+
+    const destination = suggestions.length
+      ? actionableContainer
+      : criticalCoverageIssues.length
+        ? incompleteContainer
+        : clearContainer;
+
+    destination.appendChild(card);
+  }
+
+  if (clearContainer && clearCards.length > 1) {
+    const generation = practiceSnapshotGeneration;
+    const period = JSON.stringify(getStagingReportingPeriod());
+
+    function sortClearLeagues(snapshot) {
+      if (
+        !clearContainer.isConnected ||
+        generation !== practiceSnapshotGeneration ||
+        period !== JSON.stringify(getStagingReportingPeriod())
+      ) return;
+
+      const currentSnapshot =
+        stagingSnapshotMatchesCurrentPeriod(snapshot)
+          ? snapshot : null;
+
+      const nodes = new Map(
+        [...clearContainer.children].map(card =>
+          [card.dataset.leagueId,card]
+        )
+      );
+
+      const ranked = clearCards.map((entry,index) => ({
+        id:String(entry.item.league.league_id),
+        count:buildBenchInjuryMonitoring(
+          entry.item,entry.suggestions,currentSnapshot
+        ).length,
+        index
+      })).sort((a,b) => b.count-a.count || a.index-b.index);
+
+      for (const entry of ranked) {
+        const card = nodes.get(entry.id);
+        if (card) clearContainer.appendChild(card);
+      }
+    }
+
+    sortClearLeagues(null);
+
+    if (NFL_STAGING_PREVIEW) {
+      getStagingPracticeSnapshot()
+        .then(sortClearLeagues)
+        .catch(() => {});
+    }
+  }
+}
+
+// ----------------------------------
+// PLAYER EXPOSURE DISPLAY
+// ----------------------------------
+
+const exposureHeadshotCache = new Map();
+
+function removeExposureHeadshotBackground(pixels, width, height) {
+  const count = width * height;
+  const corners = [0, width - 1, (height - 1) * width, count - 1];
+  const rgb = i => [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]];
+  const distance = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  const samples = corners.map(rgb);
+  const background = samples.find(a => Math.min(...a) >= 160 &&
+    Math.max(...a) - Math.min(...a) <= 18 &&
+    samples.filter(b => distance(a, b) <= 18).length >= 2);
+  if (!background) return false;
+
+  const visited = new Uint8Array(count);
+  const queue = new Int32Array(count);
+  let head = 0, tail = 0;
+  function visit(i) {
+    if (visited[i]) return;
+    visited[i] = 1;
+    if (distance(rgb(i), background) <= 28) queue[tail++] = i;
+  }
+  for (let x = 0; x < width; x++) {
+    visit(x);
+    visit((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y++) {
+    visit(y * width);
+    visit(y * width + width - 1);
+  }
+  while (head < tail) {
+    const i = queue[head++];
+    if (i % width > 0) visit(i - 1);
+    if (i % width < width - 1) visit(i + 1);
+    if (i >= width) visit(i - width);
+    if (i < count - width) visit(i + width);
+  }
+  if (tail < count * 0.05 || tail > count * 0.85) return false;
+  for (let j = 0; j < tail; j++) pixels[queue[j] * 4 + 3] = 0;
+  return true;
+}
+
+function getExposureHeadshot(url) {
+  if (exposureHeadshotCache.has(url)) return exposureHeadshotCache.get(url);
+  const task = (async () => {
+    try {
+      const source = new Image();
+      source.crossOrigin = "anonymous";
+      source.src = url;
+      await source.decode();
+      const scale = Math.min(1, 350 / Math.max(source.naturalWidth, source.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (!removeExposureHeadshotBackground(data.data, canvas.width, canvas.height)) return url;
+      ctx.putImageData(data, 0, 0);
+      return canvas.toDataURL("image/png");
+    } catch {
+      return url;
+    }
+  })();
+  exposureHeadshotCache.set(url, task);
+  if (exposureHeadshotCache.size > 64) {
+    exposureHeadshotCache.delete(exposureHeadshotCache.keys().next().value);
+  }
+  return task;
+}
+
+function renderExposureProfile(host, player) {
+  if (host.querySelector(".exposure-profile")) return;
+  const raw = playerDatabase?.[String(player.id)] || {};
+  const profile = document.createElement("section");
+  profile.className = "exposure-profile";
+  host.prepend(profile);
+
+  const team = normalizeTeam(player.team);
+  if (NFL_TEAMS.has(team)) {
+    const logo = append(profile, "img", "", "exposure-profile-logo");
+    logo.alt = "";
+    logo.decoding = "async";
+    logo.addEventListener("error", () => logo.remove(), { once: true });
+    logo.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
+  }
+
+  const number = String(raw.number ?? "").trim();
+  if (/^\d{1,2}$/.test(number)) {
+    const jersey = append(profile, "span", number, "exposure-profile-number");
+    jersey.setAttribute("aria-label", `Jersey number ${number}`);
+  }
+
+  const portrait = append(profile, "div", "", "exposure-profile-portrait");
+  if (/^\d+$/.test(String(player.id)) &&
+      !/^(DEF|DST)$/i.test(String(player.position))) {
+    const image = append(portrait, "img", "", "exposure-profile-photo");
+    image.alt = "";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    const url = `https://sleepercdn.com/content/nfl/players/${encodeURIComponent(String(player.id))}.jpg`;
+    getExposureHeadshot(url).then(src => {
+      if (image.isConnected) image.src = src;
+    });
+  }
+
+  const identity = append(profile, "div", "", "exposure-profile-identity");
+  append(identity, "strong", player.name);
+  append(identity, "span", `${player.position} · ${player.team}`);
+}
+function renderExposurePractice(host, player) {
+  host.querySelector(".exposure-practice")?.remove();
+  if (!NFL_STAGING_PREVIEW) return;
+
+  const hasDesignation = Boolean(player.injury &&
+    !/^(?:—|-|none|unknown|unavailable|healthy)$/i.test(String(player.injury).trim()));
+  const section = document.createElement("section");
+  section.hidden = !hasDesignation;
+  section.className = "exposure-practice";
+  host.insertBefore(section, host.querySelector(".ppr-chart"));
+  append(section, "strong", "Practice reports · Current NFL week");
+  const body = append(section, "div", "Loading practice reports...", "status");
+  const generation = practiceSnapshotGeneration;
+  const period = getStagingReportingPeriod();
+  const active = () => section.isConnected &&
+    generation === practiceSnapshotGeneration;
+
+  getStagingPracticeSnapshot().then(async data => {
+    if (!active()) return;
+    if (!stagingSnapshotMatchesCurrentPeriod(data)) {
+      if (!hasDesignation) section.remove();
+      else body.textContent = "Current practice reports unavailable.";
+      return;
+    }
+    const adapter = globalThis.NFLStagingPracticeAdapter;
+    const result = adapter.buildStagingPracticeCard({
+      player_id: player.id, name: player.name,
+      team: normalizeTeam(player.team)
+    }, data, period, new Date());
+    const hasEvidence = result?.injury_status === "CONFLICT" ||
+      Boolean(result?.injury) || result?.days?.some(day =>
+        day.status === "CONFLICT" || Boolean(day.candidate_status));
+    if (!hasDesignation && !hasEvidence) {
+      section.remove();
+      return;
+    }
+    section.hidden = false;
+    body.replaceChildren();
+    if (!result?.days?.length) {
+      body.textContent = result?.calendar_status === "BYE"
+        ? "Bye week — no practice report expected."
+        : "Practice reporting calendar unavailable.";
+      return;
+    }
+    append(body, "div", result.injury_status === "CONFLICT"
+      ? "Injury details conflict"
+      : result.injury_status === "UNVERIFIED" && result.injury
+        ? result.injury : "Injury not reported");
+    if (hasDesignation) append(body, "div", `Sleeper designation: ${player.injury}`);
+    if (!hasEvidence) {
+      append(body, "div", "Current practice reports unavailable.");
+      return;
+    }
+    const days = append(body, "div", "", "exposure-practice-days");
+    for (const day of result.days) {
+      const candidate = day.status === "UNVERIFIED" &&
+        ["DNP", "LP", "FP"].includes(day.candidate_status)
+        ? day.candidate_status : null;
+      const tile = append(days, "div", "", "suggestion-practice-day");
+      const date = new Date(day.date + "T12:00:00Z");
+      append(tile, "span", date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }), "suggestion-practice-label");
+      append(tile, "small", date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }));
+      append(tile, "strong", candidate || (day.status === "UPCOMING" ? "—" : "?"),
+        `suggestion-practice-value practice-${candidate ? candidate.toLowerCase() : day.status === "UPCOMING" ? "upcoming" : "unknown"}`);
+      if (!candidate) append(tile, "small", day.status === "AWAITING" ? "No report" : day.label || "Unknown");
+      if (day.estimated === true) append(tile, "small", "Estimated");
+      if (day.preservation_status === "RETAINED") append(tile, "small", "Previously collected");
+    }
+    append(body, "small", stagingPracticeRefreshError
+      ? "Unverified · Refresh unavailable" : "Unverified · Beta");
+    const details = append(body, "details", "", "practice-source-details");
+    append(details, "summary", "Report and player association details");
+    renderPracticeIdentityAssociations(details, result);
+    if (result.reported_names?.some(name => name !== player.name)) {
+      append(details, "p", `Sleeper: ${player.name}; NFL reports: ${result.reported_names.join(" / ")}. Reports associated by the same matched player ID and team; practice evidence remains unverified.`);
+    }
+    const sources = append(details, "div", "Loading sources...");
+    const registry = await getPracticeTeamRegistry();
+    if (!active() || !stagingSnapshotMatchesCurrentPeriod(data)) return;
+    const dates = new Set(result.days.map(day => day.date));
+    const events = data.events.filter(event =>
+      event.team === normalizeTeam(player.team) &&
+      String(event.sleeper_id) === String(player.id) &&
+      event.identity_status === "MATCHED" && event.production_eligible === false &&
+      event.game_id != null && result.game_id != null &&
+      String(event.game_id) === String(result.game_id) &&
+      event.calendar_status === "EXPECTED_DATE" && dates.has(event.practice_date));
+    renderPracticeReportSources(sources, registry ? adapter.buildPracticeReportSources(
+      events, period, registry, data.source_metadata || [], data.team_calendars
+    ) : null);
+  }).catch(error => {
+    if (active()) {
+      if (section.hidden) section.remove();
+      else body.textContent = "Practice report details unavailable.";
+    }
+    console.warn("Player Exposure practice reports unavailable:", error);
+  });
+}
+
+function renderPlayerList(players) {
+  const tbody = $("playerTableBody");
+  const cards = $("mobilePlayerCards");
+
+  const expandedMobile = new Set(
+    [...cards.querySelectorAll(
+      ".card-header[aria-expanded=true]"
+    )].map(el => el.dataset.playerId)
+  );
+
+  const expandedDesktop = new Set(
+    [...tbody.querySelectorAll(
+      ".player-button[aria-expanded=true]"
+    )].map(el => el.dataset.playerId)
+  );
+
+  tbody.replaceChildren();
+  cards.replaceChildren();
+
+  for (const p of players) {
+    const game = gameInfo(p.team);
+    const avg = averagePoints(p);
+
+    const sorted = [...p.leagues].sort((a,b) =>
+      (STATUS_ORDER[a.status] ?? 9) -
+        (STATUS_ORDER[b.status] ?? 9) ||
+      a.name.localeCompare(b.name)
+    );
+
+    function addLeagueDetails(parent) {
+      const list = append(
+        parent,"div","","league-list"
+      );
+
+      for (const league of sorted) {
+        const line = append(
+          list,"div","","league-item"
+        );
+
+        append(line,"span",league.name);
+
+        append(
+          line,"span",
+          league.status,
+          statusClass(league.status)
+        );
+
+        append(
+          line,"span",
+          formatPoints(
+            scoreForPlayer(league.id,p.id)
+          ),
+          "league-points"
+        );
+      }
+    }
+
+    // Desktop player row
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+
+    const toggle = append(
+      nameCell,"button",
+      `▸ ${p.name}`,
+      "player-button"
+    );
+
+    toggle.type = "button";
+    toggle.dataset.playerId = p.id;
+
+    const desktopOpen =
+      expandedDesktop.has(p.id);
+
+    toggle.setAttribute(
+      "aria-expanded",
+      String(desktopOpen)
+    );
+
+    toggle.textContent =
+      `${desktopOpen ? "▾" : "▸"} ${p.name}`;
+
+    row.appendChild(nameCell);
+
+    for (const value of [
+      `${p.position} · ${p.team}`,
+      p.owned,
+      p.starting,
+      p.bench,
+      rosterMode === "weekly" ? "—" : p.reserve,
+      rosterMode === "weekly" ? "—" : p.taxi
+    ]) {
+      append(row,"td",value);
+    }
+
+    append(
+      row,"td",
+      p.injury,
+      injuryClass(p.injury)
+    );
+
+    append(row,"td",game.text);
+    append(row,"td",formatPoints(avg));
+    append(row,"td",game.state);
+
+    tbody.appendChild(row);
+
+    const details = document.createElement("tr");
+    details.className = `detail-row position-${String(p.position||"other").toLowerCase()}`;
+    details.hidden = !desktopOpen;
+
+    const cell = document.createElement("td");
+    cell.colSpan = 11;
+
+    addLeagueDetails(cell);
+    if (desktopOpen) {
+      renderExposureProfile(cell, p);
+      renderExposurePractice(cell, p);
+      makePprChart(cell,p);
+    }
+    details.appendChild(cell);
+    tbody.appendChild(details);
+
+    toggle.addEventListener("click",() => {
+      details.hidden = !details.hidden;
+
+      if (!details.hidden) {
+  trackEvent("open_player_card");
+  trackChartView(p.id);
+}
+      if (!details.hidden) {
+        renderExposureProfile(cell, p);
+        renderExposurePractice(cell, p);
+        if (!cell.querySelector(".ppr-chart")) makePprChart(cell,p);
+      }
+
+      toggle.textContent =
+        `${details.hidden ? "▸" : "▾"} ${p.name}`;
+
+      toggle.setAttribute(
+        "aria-expanded",
+        String(!details.hidden)
+      );
+    });
+
+    
+// Mobile player card with position-based styling
+const position = String(p.position || "")
+  .toUpperCase();
+
+const positionClass = ({
+  QB: "position-qb",
+  RB: "position-rb",
+  WR: "position-wr",
+  TE: "position-te",
+  K: "position-k",
+  DEF: "position-def",
+  DST: "position-dst"
+})[position] || "position-other";
+
+const card = append(
+  cards,
+  "article",
+  "",
+  `player-card ${positionClass}`
+);
+
+
+    const header = append(
+      card,"button","","card-header"
+    );
+
+    header.type = "button";
+    header.dataset.playerId = p.id;
+
+    const mobileOpen = expandedMobile.has(p.id);
+
+    header.setAttribute(
+      "aria-expanded",
+      String(mobileOpen)
+    );
+
+    const left = append(header,"div","");
+
+    const nameLine = append(left,"div","","player-name-line");
+    append(nameLine,"span",p.name,"card-title");
+    const pprRank = positionRank(p.id,p.position);
+    if (pprRank) {
+      append(nameLine,"span",pprRank,"card-title player-position-rank");
+    }
+
+    
+// v7.7.7 — Position, team, and age
+const playerDetails =
+  `${p.position} · ${p.team}` +
+  (p.age !== null ? ` · Age ${p.age}` : "");
+
+append(
+  left,
+  "div",
+  playerDetails,
+  "card-sub"
+);
+
+
+    append(
+      left,"div",
+      p.injury === "—"
+        ? "No current injury designation"
+        : `Current injury: ${p.injury}`,
+      `card-sub ${injuryClass(p.injury)}`
+    );
+
+    const right = append(header,"div","");
+
+    append(
+      right,"div",
+      p.owned,
+      "card-owned"
+    );
+
+    if (injuryPriority(p.injury) !== "none") {
+      const tags = append(
+        card,"div","","tags"
+      );
+
+      append(
+        tags,"span",
+        String(p.injury).toUpperCase(),
+        "tag " +
+          (injuryPriority(p.injury) === "questionable"
+            ? "orange" : "red")
+      );
+    }
+
+    const stats = append(
+      card,"div","","card-stats"
+    );
+
+    const statItems = rosterMode === "weekly"
+      ? [
+          ["Start",p.starting,"status-starting"],
+          ["Not Start",p.bench,"status-bench"],
+          ["IR","—","status-ir"],
+          ["Taxi","—","status-taxi"]
+        ]
+      : [
+          ["Start",p.starting,"status-starting"],
+          ["Bench",p.bench,"status-bench"],
+          ["IR",p.reserve,"status-ir"],
+          ["Taxi",p.taxi,"status-taxi"]
+        ];
+
+    for (const [label,value,color] of statItems) {
+      const stat = append(stats,"div","");
+
+      append(
+        stat,"div",label,
+        "card-stat-label"
+      );
+
+      append(
+        stat,"div",value,
+        `card-stat-value ${color}`
+      );
+    }
+
+    const score = append(
+      card,"div","","score-summary"
+    );
+
+    const gameArea = append(score,"div","");
+
+    append(gameArea,"div",game.text);
+    append(gameArea,"div",game.state,"card-sub");
+
+    
+// v7.7.9 — Selected-week scoring
+const scoreArea = append(score, "div", "");
+
+const selectedWeek = Number(
+  $("gameWeek").value
+);
+
+append(
+  scoreArea,
+  "div",
+  `Week ${selectedWeek}`,
+  "week-score-label"
+);
+
+// Use actual scoring for the selected week.
+// Missing or future scores remain blank.
+const weeklyScores = p.leagues
+  .map(league =>
+    scoreForPlayer(league.id, p.id)
+  )
+  .filter(value => value !== null);
+
+const weeklyScore = weeklyScores.length
+  ? weeklyScores.reduce(
+      (sum, value) => sum + value,
+      0
+    ) / weeklyScores.length
+  : null;
+
+append(
+  scoreArea,
+  "strong",
+  formatPoints(weeklyScore)
+);
+
+
+    const mobileDetails = append(
+      card,"div","","card-details"
+    );
+
+    mobileDetails.hidden = !mobileOpen;
+    addLeagueDetails(mobileDetails);
+    if (mobileOpen) {
+      renderExposureProfile(mobileDetails, p);
+      renderExposurePractice(mobileDetails, p);
+      makePprChart(mobileDetails,p);
+    }
+
+    header.addEventListener("click",() => {
+      mobileDetails.hidden = !mobileDetails.hidden;
+
+      if (!mobileDetails.hidden) {
+  trackEvent("open_player_card");
+  trackChartView(p.id);
+}
+      if (!mobileDetails.hidden) {
+        renderExposureProfile(mobileDetails, p);
+        renderExposurePractice(mobileDetails, p);
+        if (!mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
+      }
+
+      header.setAttribute(
+        "aria-expanded",
+        String(!mobileDetails.hidden)
+      );
+    });
+  }
+}
+
+// ----------------------------------
+// DASHBOARD RENDER
+// ----------------------------------
+
+function renderDashboard() {
+  
+  renderNFLWeekSelection();
+
+   if (!loadedUsername) return;
+
+  const items = selectedLeagues();
+  const {totals,players} = exposureData(items);
+
+  const currentExposure = rosterMode === "current"
+    ? {players}
+    : exposureData(items,"current");
+
+  updateLeagueFilterCounts();
+
+  text("leagueCount",items.length);
+
+  text(
+    "uniqueCount",
+    currentExposure.players.length
+  );
+
+  renderPortfolioStandings(items);
+
+  text("emptyLeagueStatus",
+    `${leagueData.filter(x => x.empty).length} empty leagues. ` +
+      `${totals.missing} selected rosters unavailable.`
+  );
+
+  const groups = collectLineupAlerts(items);
+
+  const sort = (a,b) =>
+    b.leagues.length-a.leagues.length ||
+    a.name.localeCompare(b.name);
+
+  const emptySlotAlerts = items.flatMap(item =>
+    getEmptyStartingSlots(item).map(slot => ({
+      name:`Empty ${displayPosition(slot.slot)} slot`,
+      reasons:["EMPTY SLOT"],
+      gameTime:"Review eligible roster options",
+      leagues:[{
+        id:String(item.league.league_id),
+        name:item.league.name || "Unnamed league",
+        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters)
+      }]
+    }))
+  );
+
+  const high =
+    [...groups.high.values()].sort(sort);
+
+  const questionable =
+    [...groups.questionable.values()].sort(sort);
+
+  const locked =
+    [...groups.locked.values()].sort(sort);
+
+  const unverified =
+    [...groups.unverified.values()].sort(sort);
+
+  const count = list =>
+    list.reduce(
+      (sum,p) => sum+p.leagues.length,0
+    );
+
+  const ready =
+    !!playerDatabase && currentDataReady;
+
+  text(
+    "highPriorityCount",
+    ready
+      ? count(high) + emptySlotAlerts.length
+      : "—"
+  );
+
+  text(
+    "highPriorityPlayers",
+    ready ? high.length : "—"
+  );
+
+  text(
+    "questionableCount",
+    ready ? count(questionable) : "—"
+  );
+
+  text(
+    "questionablePlayers",
+    ready ? questionable.length : "—"
+  );
+
+  text("highPriorityLeagues", ready ? groupAlertsByLeague([...emptySlotAlerts,...high]).length : "—");
+  text("questionableLeagues", ready ? groupAlertsByLeague(questionable).length : "—");
+
+  renderAlertRows(
+    $("highPriorityList"),
+    [...emptySlotAlerts,...high]
+  );
+
+  // New: render the orange Questionable details
+  // using the same structure as high-priority alerts.
+  renderAlertRows(
+    $("questionableList"),questionable
+  );
+
+  renderAlertRows(
+    $("lockedList"),locked
+  );
+
+  renderAlertRows(
+    $("unverifiedList"),unverified
+  );
+
+  text(
+    "lockedSummary",
+    `Locked / Completed — ${count(locked)} lineups`
+  );
+
+  text(
+    "unverifiedSummary",
+    `Unverified — ${count(unverified)} lineups`
+  );
+
+  text(
+    "alertStatus",
+    currentDataReady
+      ? `Week ${currentNFLWeek} · Current starting lineups. ` +
+        "Unverified bye schedules are not treated as confirmed."
+      : "Current-week alert classification is unavailable."
+  );
+
+  renderSuggestions(items);
+  renderMondayNightMiracles();
+// Update Auto-Subs section
+  renderAutoSubs();
+
+  const query = $("playerSearch").value
+    .trim().toLowerCase();
+
+  const alertsOnly =
+    $("lineupAlertsOnly").checked;
+
+  const startersOnly =
+    $("startersOnly").checked;
+
+  const alertedIds = new Set([
+    ...groups.high.keys(),
+    ...groups.questionable.keys(),
+    ...groups.locked.keys(),
+    ...groups.unverified.keys()
+  ]);
+
+  
+// v7.7.6 — Selected position filters
+const selectedPositions = new Set(
+  [...document.querySelectorAll(
+    ".position-filter:checked"
+  )].map(input => input.value)
+);
+
+const filtered = players.filter(p =>
+  selectedPositions.has(
+    String(p.position || "").toUpperCase()
+  ) &&
+  `${p.name} ${p.position} ${p.team}`
+    .toLowerCase().includes(query) &&
+  (!startersOnly || p.starting > 0) &&
+  (!alertsOnly || alertedIds.has(p.id))
+);
+
+
+  text(
+    "playerStatus",
+    `Showing ${filtered.length} of ${players.length} ` +
+      `unique players across ${totals.included} rosters.`
+  );
+
+  text(
+    "exposureSectionSummary",
+    `${filtered.length} of ${players.length} players · ` +
+      `${totals.included} leagues`
+  );
+
+ 
+renderPlayerList(filtered);
+
+// Load Monday matchups separately from dashboard rendering.
+void loadMondayNightMiracles();
+}
+
+
+// ----------------------------------
+// EVENT LISTENERS
+// ----------------------------------
+
+for (let week=1;week<=18;week++) {
+  const option = document.createElement("option");
+
+  option.value = String(week);
+  option.textContent = `Week ${week}`;
+
+  $("gameWeek").appendChild(option);
+}
+
+
+$("gameWeek").selectedIndex = -1;
+
+
+$("loadButton").addEventListener(
+  "click",loadLeagues
+);
+
+function setRosterMode(mode) {
+  rosterMode = mode;
+  const current = mode === "current";
+
+  $("modeCurrent").classList.toggle(
+    "active",current
+  );
+
+  $("modeWeekly").classList.toggle(
+    "active",!current
+  );
+
+  $("modeCurrent").setAttribute(
+    "aria-pressed",String(current)
+  );
+
+  $("modeWeekly").setAttribute(
+    "aria-pressed",String(!current)
+  );
+
+  text(
+    "benchHeading",
+    current ? "Bench" : "Not Starting"
+  );
+
+    
+
+  renderDashboard();
+}
+
+$("modeCurrent").addEventListener(
+  "click",
+  () => setRosterMode("current")
+);
+
+$("modeWeekly").addEventListener(
+  "click",
+  () => setRosterMode("weekly")
+);
+
+
+$("gameWeek").addEventListener("change",() => {
+  manualWeekSelection = true;
+
+  weeklyData = new Map();
+
+  scoreWeek = null;
+  selectedSchedule = new Map();
+  selectedScheduleWeek = null;
+
+  if (loadedUsername) {
+    refreshHistoricalData();
+  } else {
+    const version = ++historyVersion;
+    loadSelectedSchedule(version);
+  }
+
+  renderDashboard();
+});
+
+
+
+$("returnToCurrentWeek")?.addEventListener(
+  "click", async () => {
+    const button = $("returnToCurrentWeek");
+
+    if (button?.disabled) return;
+
+    if (button) button.disabled = true;
+
+    try {
+      await refreshCurrentWeek();
+
+      const resolvedWeek = resolveDefaultNFLWeek(
+        currentNFLWeek,
+        currentSchedule
+      );
+
+      if (resolvedWeek === null) return;
+
+      manualWeekSelection = false;
+
+      syncDefaultNFLWeek({
+        allowBackward: true
+      });
+
+      if (!hasSelectedNFLWeek()) return;
+
+      if (loadedUsername) {
+        await refreshHistoricalData();
+      } else {
+        const version = ++historyVersion;
+        await loadSelectedSchedule(version);
+      }
+
+    } finally {
+      renderNFLWeekSelection();
+    }
+  }
+);
+
+
+$("refreshSchedule").addEventListener(
+  "click", async () => {
+    const previousWeek = $("gameWeek").value;
+
+    await refreshCurrentWeek();
+
+    if (!hasSelectedNFLWeek()) return;
+
+    const nextWeek = $("gameWeek").value;
+
+    if (
+      loadedUsername &&
+      (
+        previousWeek !== nextWeek ||
+        scoreWeek !== Number(nextWeek) ||
+        $("refreshScores").disabled
+      )
+    ) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+  }
+);
+
+
+
+$("refreshScores").addEventListener("click", () => {
+  if (loadedUsername) {
+    const version = ++historyVersion;
+    loadScores(version);
+  }
+});
+
+// Monday Night Miracles - Availability controls
+
+const mondaySection = $("mondayMiraclesSection");
+
+mondaySection?.querySelector("summary")?.addEventListener(
+  "click",
+  event => {
+    if (!syncMondayMiraclesAvailability()) {
+      event.preventDefault();
+    }
+  }
+);
+
+mondaySection?.addEventListener(
+  "toggle",
+  () => {
+    if (
+      mondaySection.open &&
+      !syncMondayMiraclesAvailability()
+    ) {
+      mondaySection.open = false;
+    } else if (mondaySection.open) {
+      void loadMondayNightMiracles();
+    }
+  }
+);
+
+let previousMondayAvailability =
+  syncMondayMiraclesAvailability();
+
+function checkMondayMiraclesAvailability() {
+  const available = syncMondayMiraclesAvailability();
+
+  if (available === previousMondayAvailability) {
+    return;
+  }
+
+  previousMondayAvailability = available;
+
+  if (!available) {
+    ++mondayMiraclesRequest;
+    mondayMiraclesLoading = false;
+    mondayMiraclesData = [];
+    mondayLatestSchedule = null;
+    mondayMiraclesPartial = false;
+    mondayMiraclesLoadedWeek = null;
+    mondayMiraclesLoadedAccount = null;
+    mondayMiraclesLastRefreshed = null;
+    mondayMiraclesError = "";
+
+    $("mondayMiraclesPlayers")?.replaceChildren();
+    $("mondayMiraclesMatchups")?.replaceChildren();
+    $("mondayMiraclesNeedle")?.replaceChildren();
+    $("mondayMiraclesLongShotsList")?.replaceChildren();
+
+    text(
+      "mondayMiraclesLastRefreshed",
+      "Not refreshed yet."
+    );
+
+    return;
+  }
+
+  renderMondayNightMiracles();
+  void loadMondayNightMiracles();
+}
+
+setInterval(
+  checkMondayMiraclesAvailability,
+  60 * 1000
+);
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      checkMondayMiraclesAvailability();
+    }
+  }
+);
+
+// Monday Night Miracles - Manual refresh
+$("refreshMondayMiracles")?.addEventListener(
+  "click",
+  refreshMondayMiraclesManually
+);
+
+$("sleeperUsername").addEventListener("input", () => {
+
+  ++accountVersion;
+  ++historyVersion;
+
+  loadedUsername = "";
+  resetDashboard();
+
+  $("loadButton").disabled = false;
+
+  text("loadButton","Load My Leagues");
+
+  text(
+    "status",
+    "Username changed. Load the new account."
+  );
+});
+
+for (const input of document.querySelectorAll(
+  "#baseFilters input, #excludeBestBall, #excludeEmptyLeagues"
+)) {
+  input.addEventListener(
+    "change",renderDashboard
+  );
+}
+
+for (const id of [
+  "playerSearch",
+  "lineupAlertsOnly",
+  "startersOnly"
+]) {
+
+
+// v7.7.10 — Anonymous Player Exposure filter tracking
+
+for (const checkbox of document.querySelectorAll(
+  ".position-filter"
+)) {
+  checkbox.addEventListener("change", () => {
+    trackEvent("filter_players", {
+      filter_type: "position",
+      position: checkbox.value,
+      enabled: checkbox.checked
+    });
+  });
+}
+
+for (const id of [
+  "lineupAlertsOnly",
+  "startersOnly"
+]) {
+  const checkbox = document.getElementById(id);
+
+  if (!checkbox) continue;
+
+  checkbox.addEventListener("change", () => {
+    trackEvent("filter_players", {
+      filter_type: id,
+      enabled: checkbox.checked
+    });
+  });
+}
+
+  $(id).addEventListener(
+    id === "playerSearch" ? "input" : "change",
+    renderDashboard
+  );
+}
+// Player Exposure - Clear player search
+$("clearPlayerSearch")?.addEventListener(
+  "click",
+  () => {
+    const search = $("playerSearch");
+
+    if (!search) return;
+
+    search.value = "";
+
+    search.dispatchEvent(
+      new Event("input", {bubbles: true})
+    );
+
+    search.focus();
+  }
+);
+// v7.7.6 — Refresh exposure when positions change
+for (const checkbox of document.querySelectorAll(
+  ".position-filter"
+)) {
+  checkbox.addEventListener(
+    "change",
+    renderDashboard
+  );
+}
+
+// =========================================
+// v7.7.10 — Dashboard Section Tracking
+// =========================================
+
+const trackedSections = {
+  portfolioSection: "open_portfolio",
+  suggestionsSection: "open_suggestions",
+  exposureSection: "open_exposure"
+};
+
+for (const [id, eventName] of Object.entries(
+  trackedSections
+)) {
+  const section = document.getElementById(id);
+
+  if (!section) continue;
+
+  section.addEventListener("toggle", () => {
+    // Only track opening, not closing
+    if (section.open) {
+      trackEvent(eventName);
+    }
+  });
+}
+
+
+restoreUsername();
+
+async function initializeNFLWeek() {
+  await refreshCurrentWeek();
+
+  if (!hasSelectedNFLWeek()) return;
+
+  if (loadedUsername) {
+    await refreshHistoricalData();
+  } else {
+    const version = ++historyVersion;
+    await loadSelectedSchedule(version);
+  }
+}
+
+initializeNFLWeek();
+
+// ----------------------------------
+// AUTOMATIC NFL WEEK ROLLOVER MONITOR
+// ----------------------------------
+
+
+const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
+const NFL_WEEK_CHECK_COOLDOWN = 60 * 1000;
+
+let nflWeekCheckInProgress = false;
+let nflWeekLastCheckAt = null;
+
+
+
+
+async function checkNFLWeekRollover() {
+  const now = Date.now();
+
+  if (
+    document.hidden ||
+    nflWeekCheckInProgress ||
+    (
+      nflWeekLastCheckAt !== null &&
+      now - nflWeekLastCheckAt <
+        NFL_WEEK_CHECK_COOLDOWN
+    )
+  ) {
+    return false;
+  }
+
+  nflWeekCheckInProgress = true;
+  nflWeekLastCheckAt = now;
+
+
+  const request = currentVersion;
+  const history = historyVersion;
+
+  try {
+    const state = await getData(
+      `${API}/state/nfl`
+    );
+
+    const week = Number(state.week);
+
+    if (
+      String(state.season) !== SEASON ||
+      String(state.season_type).toLowerCase() !==
+        "regular" ||
+      !Number.isInteger(week) ||
+      week < 1 ||
+      week > 18
+    ) {
+      return false;
+    }
+
+    const schedule = await fetchSchedule(week);
+
+    if (
+      request !== currentVersion ||
+      history !== historyVersion ||
+      document.hidden
+    ) {
+      return false;
+    }
+
+    const resolvedWeek = resolveDefaultNFLWeek(
+      week,
+      schedule
+    );
+
+    const previousWeek = Number(
+      $("gameWeek").value
+    );
+
+    const reportingChanged =
+      week !== currentNFLWeek;
+
+    const selectionChanged =
+      !manualWeekSelection &&
+      resolvedWeek !== null &&
+      (
+        !hasSelectedNFLWeek() ||
+        resolvedWeek > previousWeek
+      );
+
+    const needsCurrentData =
+      !currentDataReady;
+
+    if (
+      !reportingChanged &&
+      !selectionChanged &&
+      !needsCurrentData
+    ) {
+      return false;
+    }
+
+    await refreshCurrentWeek();
+
+    // Manual selection protects historical data,
+    // not current-week intelligence.
+    if (
+      manualWeekSelection ||
+      history !== historyVersion ||
+      !hasSelectedNFLWeek()
+    ) {
+      return false;
+    }
+
+    const nextWeek = Number(
+      $("gameWeek").value
+    );
+
+    if (nextWeek === previousWeek) {
+      return false;
+    }
+
+    if (loadedUsername) {
+      await refreshHistoricalData();
+    } else {
+      const version = ++historyVersion;
+      await loadSelectedSchedule(version);
+    }
+
+    return true;
+
+  } catch (error) {
+    console.warn(
+      "NFL week rollover check:",
+      error.message
+    );
+
+    return false;
+
+  } finally {
+    nflWeekCheckInProgress = false;
+  }
+}
+
+
+async function checkNFLWeekAndPracticeReports() {
+  await checkNFLWeekRollover();
+  await refreshPracticeReports();
+}
+
+setInterval(
+  checkNFLWeekAndPracticeReports,
+  NFL_WEEK_CHECK_INTERVAL
+);
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      void checkNFLWeekAndPracticeReports();
+    }
+  }
+);
+

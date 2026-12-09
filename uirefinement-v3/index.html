@@ -1,0 +1,4583 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+
+<!-- Google Analytics 4 -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-BEZ32FE396"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+
+  function gtag() {
+    dataLayer.push(arguments);
+  }
+
+  gtag('js', new Date());
+
+  gtag('config', 'G-BEZ32FE396');
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101319">
+<title>Sleeper Command Center v7.7.5</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#101319;
+  --panel:#1b2029;
+  --border:#303642;
+  --text:#f5f6fa;
+  --muted:#a0a7b5;
+  --accent:#9b91f6;
+  --green:#7fc9a4;
+  --blue:#8ab4e8;
+  --red:#f08080;
+  --orange:#f0ad65;
+  --yellow:#f0c568;
+  --purple:#b9a1f7;
+}
+*{box-sizing:border-box}
+body{
+  max-width:1250px;
+  margin:auto;
+  padding:22px;
+  background:var(--bg);
+  color:var(--text);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,
+    "Segoe UI",sans-serif;
+}
+h1{font-size:clamp(24px,4vw,31px);margin:0}
+h2{font-size:18px;margin:0 0 12px}
+p,small,.muted{color:var(--muted)}
+.eyebrow{
+  color:var(--accent);
+  font-size:11px;
+  letter-spacing:1.2px;
+  font-weight:700;
+}
+.subtitle{margin:3px 0 18px}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:16px;
+  margin:15px 0;
+}
+.row{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.between{justify-content:space-between}
+.account{
+  display:flex;
+  align-items:end;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.field{flex:1;min-width:160px}
+.field label{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+  margin-bottom:5px;
+}
+input[type=text],select{
+  width:100%;
+  min-height:44px;
+  background:#121720;
+  border:1px solid var(--border);
+  border-radius:9px;
+  color:var(--text);
+  padding:10px;
+  font-size:16px;
+}
+button{
+  min-height:42px;
+  border:0;
+  border-radius:9px;
+  padding:10px 15px;
+  background:#7769df;
+  color:white;
+  font-family:inherit;
+  font-size:14px;
+  font-weight:600;
+  cursor:pointer;
+}
+button:hover{filter:brightness(1.12)}
+button:disabled{opacity:.5;cursor:wait}
+button:focus-visible,input:focus-visible,
+select:focus-visible,summary:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+.status{
+  font-size:12px;
+  margin:9px 0;
+  color:var(--muted);
+}
+.filters{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 17px;
+}
+.filters label{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:36px;
+  cursor:pointer;
+}
+.filters input{
+  width:17px;
+  height:17px;
+  accent-color:var(--accent);
+}
+.filter-title{
+  font-size:12px;
+  color:var(--muted);
+  margin:12px 0 6px;
+}
+.mode-switch{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:5px;
+  background:#121720;
+  border:1px solid var(--border);
+  border-radius:11px;
+  padding:5px;
+}
+.mode-switch button{
+  background:transparent;
+  color:var(--muted);
+}
+.mode-switch button.active{
+  background:#383453;
+  color:white;
+}
+.red{color:var(--red)!important}
+.orange{color:var(--orange)!important}
+.yellow{color:var(--yellow)!important}
+.green{color:var(--green)!important}
+.blue{color:var(--blue)!important}
+.purple{color:var(--purple)!important}
+
+/* Collapsible dashboard sections */
+.dashboard-section{margin:20px 0}
+.section-toggle{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  padding:13px 15px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:12px;
+  cursor:pointer;
+  list-style:none;
+}
+.section-toggle::-webkit-details-marker{display:none}
+.section-title{font-size:18px;font-weight:700}
+.section-description{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+  margin-top:3px;
+}
+.section-chevron{
+  color:var(--muted);
+  font-size:21px;
+  transition:transform .18s;
+}
+.dashboard-section[open] .section-chevron{
+  transform:rotate(180deg);
+}
+.section-content{padding-top:13px}
+
+/* Portfolio Summary */
+.portfolio-row{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:5px 0;
+}
+.portfolio-row span:first-child{color:var(--muted)}
+.portfolio-row span:last-child{
+  font-weight:650;
+  font-variant-numeric:tabular-nums;
+}
+.portfolio-standings{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--border);
+}
+.portfolio-standing-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 55px 45px 62px;
+  align-items:center;
+  column-gap:9px;
+  width:100%;
+}
+.portfolio-standing-name{
+  min-width:0;
+  color:var(--text);
+  font-size:13px;
+  font-weight:500;
+  overflow-wrap:anywhere;
+}
+.portfolio-standing-place{
+  font-size:13px;
+  font-weight:650;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+
+/* Portfolio Health Indicator */
+
+#portfolioSection > .section-toggle > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.portfolio-health {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 520px;
+  margin: 5px 0 3px;
+  min-height: 18px;
+}
+
+.portfolio-health-endpoint {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.portfolio-health-track {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.portfolio-health-rank {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portfolio-health-dot {
+  display: block;
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+@media (max-width: 480px) {
+  .portfolio-health {
+    gap: 4px;
+  }
+
+  .portfolio-health-track {
+    gap: 2px;
+  }
+
+  .portfolio-health-rank {
+    gap: 2px;
+  }
+
+  .portfolio-health-dot {
+    flex-basis: 4px;
+    width: 4px;
+    height: 4px;
+  }
+}
+
+/* Portfolio Summary rank color scale */
+
+.portfolio-rank-elite {
+  color: #22c55e;
+}
+
+.portfolio-rank-strong {
+  color: #5dd6a0;
+}
+
+.portfolio-rank-good {
+  color: #a3d977;
+}
+
+.portfolio-rank-middle {
+  color: #f4c45e;
+}
+
+.portfolio-rank-low {
+  color: #fb923c;
+}
+
+.portfolio-rank-bottom {
+  color: #ff454f;
+}
+
+  
+.portfolio-standing-header{
+  color:var(--muted);
+  font-size:11px;
+  text-align:right;
+}
+.portfolio-standing-header:first-child{text-align:left}
+
+/* League filters */
+.league-filter-panel .filter-list{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  flex-wrap:nowrap;
+  gap:5px;
+}
+.league-filter-panel .filter-list label{
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  width:100%;
+  gap:11px;
+  min-height:35px;
+  margin:0;
+}
+.league-filter-panel .filter-list input{
+  flex:0 0 17px;
+  margin:0;
+}
+.league-filter-panel .filter-title{
+  margin:16px 0 8px;
+}
+.filter-count{
+  color:var(--muted);
+  font-size:.9em;
+  font-weight:400;
+}
+
+/* Lineup alerts */
+.alert-box{
+  background:#201d24;
+  border:1px solid #49383e;
+  border-radius:12px;
+  padding:0;
+  margin-top:12px;
+  overflow:hidden;
+}
+
+.alert-box>summary{
+  display:block;
+  list-style:none;
+  padding:14px;
+  cursor:pointer;
+}
+
+.alert-box>summary::-webkit-details-marker{
+  display:none;
+}
+
+.alert-box>summary:hover{
+  background:rgba(240,128,128,.035);
+}
+
+.alert-box .question-chevron{
+  color:var(--red);
+}
+
+.alert-box[open] .question-chevron{
+  transform:rotate(180deg);
+}
+
+.alert-details{
+  padding:0 14px 14px;
+}
+
+.alert-details .alert-item:first-child{
+  margin-top:0;
+}
+.question-box{
+  background:#211f1c;
+  border:1px solid #554536;
+  border-radius:12px;
+  padding:0;
+  margin-top:12px;
+  overflow:hidden;
+}
+.question-box>summary{
+  display:block;
+  list-style:none;
+  padding:14px;
+  cursor:pointer;
+}
+.question-box>summary::-webkit-details-marker{
+  display:none;
+}
+.question-box>summary:hover{
+  background:rgba(240,173,101,.035);
+}
+.question-heading{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+}
+.question-chevron{
+  color:var(--orange);
+  font-size:21px;
+  transition:transform .18s;
+}
+.question-box[open] .question-chevron{
+  transform:rotate(180deg);
+}
+.question-details{
+  padding:0 14px 14px;
+}
+.question-details .alert-item:first-child{
+  margin-top:0;
+}
+.big-number{
+  font-size:27px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.alert-item{
+  border-top:1px solid var(--border);
+  padding:12px 0;
+}
+.alert-item:first-child{margin-top:10px}
+.tag{
+  display:inline-block;
+  border:1px solid currentColor;
+  border-radius:5px;
+  padding:2px 6px;
+  font-size:11px;
+  font-weight:650;
+  white-space:nowrap;
+}
+.tags{
+  display:flex;
+  gap:5px;
+  flex-wrap:wrap;
+}
+.alert-league-list{
+  display:grid;
+  gap:7px;
+  margin:10px 0 4px;
+  padding-left:10px;
+}
+.alert-league-item{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  color:#d5d9e2;
+  font-size:13px;
+  line-height:1.5;
+}
+.alert-league-bullet{
+  color:var(--red);
+  font-weight:700;
+  flex-shrink:0;
+}
+.question-details .alert-league-bullet{
+  color:var(--orange);
+}
+.neutral-details{
+  margin-top:12px;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:10px;
+}
+summary{cursor:pointer}
+.neutral-details summary{color:var(--muted)}
+
+/* Lineup Suggestions — Compact Cards and Groups */
+
+.suggestion-group-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.suggestion-group-content:empty {
+  display: none;
+}
+
+.suggestion-league-group {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.suggestion-group-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.suggestion-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.suggestion-group-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggestion-league-group > .suggestion-group-content {
+  padding: 0 12px 12px;
+}
+
+.suggestion-group-chevron {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.suggestion-league-group[open]
+  > summary .suggestion-group-chevron {
+  transform: rotate(225deg);
+}
+
+.league-card .league-compact-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.league-card .league-compact-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+
+.league-compact-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.league-compact-dots:empty {
+  display: none;
+}
+
+.league-card:not([open]) .league-standing,
+.league-card:not([open]) .league-action-summary {
+  display: none;
+}
+
+.league-card:not([open]) .league-action-footer {
+  position: absolute;
+  top: 19px;
+  right: 14px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+
+.league-card:not([open]) > summary {
+  position: relative;
+  padding-right: 36px;
+}
+
+.league-card[open] .league-compact-summary {
+  display: none;
+}
+
+.suggestion-coverage-warning {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .league-card .league-compact-summary {
+    font-size: 11px;
+    gap: 5px 7px;
+  }
+
+  .suggestion-group-summary {
+    padding: 12px;
+  }
+
+  .suggestion-league-group
+    > .suggestion-group-content {
+    padding: 0 8px 8px;
+  }
+
+  .league-card:not([open]) > summary {
+    padding-right: 30px;
+  }
+
+  .league-card:not([open]) .league-action-footer {
+    right: 12px;
+    top: 16px;
+  }
+}
+  
+/* Lineup Suggestions — Bench Injury Monitoring */
+
+.suggestion-bench-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-bench-heading {
+  display: block;
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.suggestion-bench-content {
+  min-width: 0;
+}
+
+.suggestion-bench-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-bench-content > .suggestion-note {
+  font-size: 11px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .suggestion-bench-section {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .suggestion-bench-heading {
+    font-size: 14px;
+  }
+
+  .suggestion-bench-player .suggestion-name {
+    font-size: 13px;
+  }
+}
+  
+  /* Lineup Suggestions — Expanded Player Details */
+.suggestion-player-identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-player-identity .suggestion-name {
+  display: block;
+  line-height: 1.3;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-player-identity .suggestion-note,
+.suggestion-player-identity .suggestion-injury-description,
+.suggestion-bench-player .suggestion-meta,
+.suggestion-bench-player .suggestion-note,
+.suggestion-bench-player .suggestion-injury-description {
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.suggestion-player-identity .suggestion-meta,
+.suggestion-bench-player .suggestion-meta {
+  font-size: 12px;
+}
+
+@media (max-width: 360px) {
+  .suggestion-player-identity .suggestion-meta,
+  .suggestion-bench-player .suggestion-meta {
+    font-size: 11px;
+  }
+}
+.suggestion-injury-description {
+  color: var(--orange);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.suggestion-move-line + .suggestion-move-line {
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-move-player {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-move-player strong {
+  font-size: 13px;
+}
+
+.suggestion-move-assignment {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.suggestion-points-comparison {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.suggestion-points-player {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-points-player + .suggestion-points-player {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+
+.suggestion-points-player small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.suggestion-points-player strong {
+  display: block;
+  font-size: 14px;
+}
+
+.suggestion-projected-gain {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 10px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .suggestion-move-line {
+    gap: 8px;
+  }
+
+  .suggestion-move-assignment {
+    font-size: 12px;
+  }
+
+  .suggestion-points-comparison {
+    gap: 9px;
+  }
+
+  .suggestion-points-player + .suggestion-points-player {
+    padding-left: 9px;
+  }
+
+  .suggestion-points-player strong {
+    font-size: 13px;
+  }
+
+  .suggestion-head > .suggestion-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+  
+/* Lineup Suggestions — Action Summary */
+
+.league-card .league-standing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.league-card .league-record {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.league-action-summary {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.league-action-row {
+  display: grid;
+  grid-template-columns:
+    108px 24px 56px minmax(0,1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.league-action-label {
+  font-weight: 650;
+}
+
+.league-action-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.league-action-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.league-action-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.league-action-description {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.league-action-zero {
+  color: var(--muted);
+  opacity: .65;
+}
+
+.league-action-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 16px;
+  margin-top: 10px;
+  padding-right: 4px;
+}
+
+.league-action-chevron {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .18s ease;
+}
+
+.league-card[open] .league-action-chevron {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 600px) {
+  .league-action-row {
+    grid-template-columns:
+      104px 24px minmax(0,1fr);
+    column-gap: 6px;
+    row-gap: 3px;
+    font-size: 12px;
+  }
+
+  .league-action-description {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+
+  .league-action-description:empty {
+    display: none;
+  }
+
+  .league-action-summary {
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .league-card .league-standing {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .league-action-chevron {
+    transition: none;
+  }
+}
+/* Lineup Suggestions */
+#suggestionsList{display:grid;gap:12px}
+.league-card{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:14px;
+  overflow:hidden;
+}
+.league-card>summary{
+  list-style:none;
+  padding:16px;
+}
+.league-card>summary::-webkit-details-marker{
+  display:none;
+}
+.league-title{
+  font-size:17px;
+  font-weight:700;
+  overflow-wrap:anywhere;
+}
+.league-heading{
+  display:flex;
+  justify-content:space-between;
+  align-items:start;
+  gap:14px;
+}
+.suggestion-count{
+  text-align:right;
+  flex-shrink:0;
+}
+.suggestion-count strong{
+  display:block;
+  font-size:24px;
+  line-height:1.1;
+}
+.league-metrics{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  margin:10px 0 15px;
+}
+.metric{
+  border-right:1px solid var(--border);
+  padding-right:6px;
+}
+.metric:last-child{border:0}
+.metric strong{display:block;font-size:13px}
+.metric span{font-size:11px;color:var(--muted)}
+.suggestion-totals{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+}
+.suggestion-totals span{
+  display:block;
+  color:var(--muted);
+  font-size:11px;
+}
+.suggestion-totals strong{
+  display:block;
+  font-size:19px;
+}
+.suggestion-body{
+  border-top:1px solid var(--border);
+  padding:10px 16px 16px;
+}
+.suggestion{
+  padding:11px 0;
+  border-bottom:1px solid var(--border);
+}
+.suggestion:last-child{border:0}
+.suggestion-head{
+  display:flex;
+  align-items:start;
+  justify-content:space-between;
+  gap:8px;
+}
+.suggestion-name{font-weight:650}
+/* Compact lineup suggestion practice indicators */
+
+.suggestion-practice-tags{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  flex-wrap:nowrap;
+  flex-shrink:0;
+  gap:5px;
+}
+
+.suggestion-practice-indicators{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:4px;
+}
+
+.suggestion-practice-days{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:nowrap;
+  gap:4px;
+}
+
+.suggestion-practice-day{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+}
+
+.suggestion-practice-label{
+  color:var(--muted);
+  font-size:10px;
+  font-weight:500;
+  line-height:1.2;
+}
+
+.suggestion-practice-value{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+  width:38px;
+  height:24px;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:5px;
+  color:#fff;
+  font-size:10px;
+  font-weight:700;
+  line-height:1;
+}
+
+.suggestion-practice-value.practice-dnp{
+  background:#991b1b;
+  border-color:#991b1b;
+  color:#fff;
+}
+
+.suggestion-practice-value.practice-lp{
+  background:#854d0e;
+  border-color:#854d0e;
+  color:#fff;
+}
+
+.suggestion-practice-value.practice-fp{
+  background:#166534;
+  border-color:#166534;
+  color:#fff;
+}
+
+.suggestion-practice-value.practice-unknown{
+  background:#4b5563;
+  border-color:#4b5563;
+  color:#fff;
+}
+
+.suggestion-practice-value.practice-upcoming{
+  background:transparent;
+  border:1px dashed #737b89;
+  color:var(--muted);
+}
+
+.suggestion-practice-notice{
+  max-width:126px;
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.3;
+  text-align:right;
+}
+
+@media (max-width:360px){
+  .suggestion-practice-value{
+    width:34px;
+    height:22px;
+    font-size:9px;
+  }
+
+  .suggestion-practice-days{
+    gap:3px;
+  }
+
+  .suggestion-practice-notice{
+    max-width:108px;
+  }
+}
+  .suggestion-meta,.suggestion-note{
+  color:var(--muted);
+  font-size:12px;
+  margin-top:4px;
+}
+
+/* Player Exposure */
+.toolbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin:0 0 10px;
+}
+
+.search{width:min(100%,360px)!important}
+
+/* =========================================
+   PLAYER EXPOSURE - PROMINENT SEARCH
+   ========================================= */
+
+.exposure-search-panel {
+  background: var(--panel);
+  border: 1px solid #7969db;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 18px;
+  box-shadow: inset 0 0 0 1px rgba(169,155,255,.08);
+}
+
+.exposure-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #a99bff;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0 0 8px;
+  cursor: text;
+}
+
+.exposure-search-icon {
+  flex-shrink: 0;
+}
+
+.exposure-search-description {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+
+.exposure-search-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+#playerSearch.search {
+  width: 100% !important;
+  min-width: 0;
+  flex: 1;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #a99bff;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+
+#playerSearch.search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+#playerSearch.search:focus {
+  outline: 2px solid #a99bff;
+  outline-offset: 2px;
+}
+
+#playerSearch::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.exposure-search-clear {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: #a99bff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exposure-search-clear:hover {
+  background: rgba(169,155,255,.1);
+  border-color: #a99bff;
+}
+
+.exposure-search-clear:focus-visible {
+  outline: 2px solid #a99bff;
+  outline-offset: 2px;
+}
+
+.exposure-search-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+}
+
+.exposure-search-examples {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+
+.exposure-filter-heading {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 9px;
+}
+
+@media (max-width: 480px) {
+  .exposure-search-panel {
+    padding: 12px;
+    margin-bottom: 16px;
+  }
+
+  .exposure-search-heading {
+    font-size: 18px;
+  }
+
+  #playerSearch.search {
+    padding: 11px 10px;
+  }
+
+  .exposure-search-clear {
+    padding: 10px;
+  }
+}
+
+.table-wrap{
+  overflow-x:auto;
+  border:1px solid var(--border);
+  border-radius:12px;
+}
+table{
+  border-collapse:collapse;
+  width:100%;
+  min-width:1040px;
+}
+th,td{
+  border-bottom:1px solid var(--border);
+  padding:10px;
+  text-align:left;
+  font-size:12px;
+}
+th{color:var(--muted)}
+.player-button{
+  background:none;
+  color:var(--accent);
+  padding:0;
+  text-align:left;
+}
+.player-button:hover{background:none}
+.detail-row td{background:#202632}
+.league-list{
+  display:grid;
+  gap:10px;
+  padding:8px 0;
+}
+.league-item{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 90px 52px;
+  gap:8px;
+  align-items:center;
+}
+.league-item span:first-child{overflow-wrap:anywhere}
+.league-points{text-align:right;font-weight:650}
+.status-starting{color:var(--green)}
+.status-bench,.status-not-starting{color:var(--blue)}
+.status-ir{color:var(--red)}
+.status-taxi{color:var(--purple)}
+.injury-out,.injury-doubtful{color:var(--red)!important}
+.injury-questionable{color:var(--orange)!important}
+.injury-healthy{color:var(--muted)!important}
+.injury-other{color:var(--yellow)!important}
+#mobilePlayerCards{display:none}
+.player-card{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:16px;
+}
+.card-header{
+  width:100%;
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
+  background:transparent;
+  padding:0;
+  text-align:left;
+}
+.card-header:hover{background:transparent}
+.card-header>div:first-child{flex:1;min-width:0}
+.card-header>div:last-child{
+  margin-left:auto;
+  text-align:right;
+}
+.card-title{font-size:16px;font-weight:700}
+.card-owned{font-size:25px;font-weight:700}
+.card-sub{font-size:12px;color:var(--muted)}
+.card-stats{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  margin:15px 0;
+}
+.card-stat-label{font-size:11px;color:var(--muted)}
+.card-stat-value{font-size:17px;font-weight:650}
+.score-summary{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  align-items:center;
+}
+.score-summary>div:last-child{
+  text-align:right;
+  flex-shrink:0;
+}
+.card-details{
+  margin-top:15px;
+  padding-top:13px;
+  border-top:1px solid var(--border);
+}
+[hidden]{display:none!important}
+
+@media(max-width:700px){
+  body{padding:15px 12px}
+  .panel{padding:14px}
+  .account{display:block}
+  .account button{width:100%;margin-top:10px}
+  .table-wrap{display:none}
+  #mobilePlayerCards{display:grid;gap:11px}
+  .search{width:100%!important}
+  .league-card>summary{padding:13px}
+  .suggestion-body{padding:8px 13px 13px}
+  .league-title{font-size:15px}
+  .league-metrics{gap:5px}
+  .metric strong{font-size:12px}
+  .metric span{font-size:10px}
+  .suggestion-totals span{font-size:10px}
+  .league-item{
+    grid-template-columns:minmax(0,1fr) 75px 45px;
+    font-size:11px;
+  }
+  .portfolio-standing-row{
+    grid-template-columns:minmax(0,1fr) 40px 35px 50px;
+    column-gap:6px;
+  }
+  .portfolio-standing-name,.portfolio-standing-place{
+    font-size:12px;
+  }
+  .portfolio-standing-header{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .section-chevron,.question-chevron{transition:none}
+}
+
+/* =========================================
+   v7.7.3 — Player Exposure Position Colors
+   ========================================= */
+
+/* Default player card */
+.player-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  transition: background-color .2s ease,
+              border-color .2s ease;
+}
+
+/* Quarterback — subtle pink */
+.player-card.position-qb {
+  background: #29212b;
+  border-color: #493346;
+}
+
+/* Running Back — subtle green */
+.player-card.position-rb {
+  background: #1d2926;
+  border-color: #345149;
+}
+
+/* Wide Receiver — subtle blue */
+.player-card.position-wr {
+  background: #1c2733;
+  border-color: #344c62;
+}
+
+/* Tight End — subtle orange */
+.player-card.position-te {
+  background: #2b261e;
+  border-color: #51432e;
+}
+
+/* Kicker — subtle purple */
+.player-card.position-k {
+  background: #252237;
+  border-color: #453c60;
+}
+
+/* Defense / Special Teams — neutral */
+.player-card.position-def,
+.player-card.position-dst {
+  background: #22262d;
+  border-color: #3a404b;
+}
+
+/* Other positions retain the normal card style */
+.player-card.position-other {
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+/* Make ALL roster assignment counts neutral.
+   This overrides the existing status colors
+   only within mobile player cards. */
+.player-card .card-stat-value,
+.player-card .card-stat-value.status-starting,
+.player-card .card-stat-value.status-bench,
+.player-card .card-stat-value.status-not-starting,
+.player-card .card-stat-value.status-ir,
+.player-card .card-stat-value.status-taxi {
+  color: var(--text) !important;
+}
+
+/* Keep the labels muted gray */
+.player-card .card-stat-label {
+  color: var(--muted);
+}
+
+/* Keep injury status colors unchanged */
+.player-card .injury-out,
+.player-card .injury-doubtful {
+  color: var(--red) !important;
+}
+
+.player-card .injury-questionable {
+  color: var(--orange) !important;
+}
+
+/* Keep expanded league assignment statuses colored */
+.player-card .league-item .status-starting {
+  color: var(--green);
+}
+
+.player-card .league-item .status-bench,
+.player-card .league-item .status-not-starting {
+  color: var(--blue);
+}
+
+.player-card .league-item .status-ir {
+  color: var(--red);
+}
+
+.player-card .league-item .status-taxi {
+  color: var(--purple);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-card {
+    transition: none;
+  }
+}
+
+/* v7.7.5 — season-to-date PPR positional ranking */
+.player-name-line {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  column-gap:8px;
+  row-gap:0;
+  min-width:0;
+}
+.player-position-rank {
+  font-size:inherit;
+  font-weight:700;
+  white-space:nowrap;
+}
+.position-qb .player-position-rank {color:#d68fb0}
+.position-rb .player-position-rank {color:#70bea1}
+.position-wr .player-position-rank {color:#79b7dc}
+.position-te .player-position-rank {color:#d9a665}
+.position-k .player-position-rank {color:#a99ad9}
+.position-def .player-position-rank,
+.position-dst .player-position-rank {color:#aab4c2}
+
+/* v7.7.5 - compact full-PPR game log */
+.ppr-chart{--chart-color:#9b91f6;border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
+.position-qb{--chart-color:#d68fb0}.position-rb{--chart-color:#70bea1}
+.position-wr{--chart-color:#79b7dc}.position-te{--chart-color:#d9a665}
+.position-k{--chart-color:#a99ad9}
+.ppr-chart-heading{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.ppr-chart-heading strong{font-size:13px;color:var(--text)}
+.ppr-chart-subtitle{font-size:10px;color:var(--muted)}
+.ppr-chart-plot{min-height:145px;color:var(--muted);font-size:12px}
+.ppr-chart-svg{display:block;width:100%;max-width:640px;height:180px;margin-inline:auto;overflow:visible;color:var(--chart-color)}
+.ppr-grid{stroke:#4b5260;stroke-width:.6;stroke-dasharray:3 4}
+.ppr-axis{fill:#a0a7b5;font-size:9px}
+.ppr-average{stroke:#a0a7b5;stroke-width:1;stroke-dasharray:5 4;opacity:.65}
+.ppr-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ppr-fill{fill:currentColor;opacity:.09}
+.ppr-dot{fill:currentColor}
+.ppr-high-dot{fill:currentColor;stroke:#f5f6fa;stroke-width:1.5}
+.ppr-low-dot{fill:#f08080;stroke:#f5f6fa;stroke-width:1.5}
+.ppr-chart-footer{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;margin:3px 0 5px}
+.ppr-low{color:var(--red)}.ppr-avg{color:var(--muted)}.ppr-high{color:var(--chart-color)}
+
+/* =========================================
+   v7.7.6 — Player Exposure Filters
+   ========================================= */
+
+.exposure-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+
+/* Four equal-width position filters */
+.position-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Two equal-width secondary filters */
+.exposure-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Shared filter tile */
+.exposure-filters .filter-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 5px;
+
+  border: 1px solid var(--tile-border);
+  border-radius: 10px;
+
+  background: var(--tile-bg);
+  color: var(--text);
+
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+
+  cursor: pointer;
+  user-select: none;
+
+  transition:
+    background-color .15s ease,
+    border-color .15s ease,
+    opacity .15s ease;
+}
+
+/* Checkbox styling */
+.exposure-filters .filter-tile input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+
+  accent-color: var(--tile-accent);
+  cursor: pointer;
+}
+
+.exposure-filters .filter-tile span {
+  min-width: 0;
+}
+
+/* QB — muted pink */
+.filter-qb {
+  --tile-bg: #29212b;
+  --tile-border: #69415a;
+  --tile-accent: #d68fb0;
+}
+
+/* RB — muted green */
+.filter-rb {
+  --tile-bg: #1d2926;
+  --tile-border: #345e50;
+  --tile-accent: #70bea1;
+}
+
+/* WR — muted blue */
+.filter-wr {
+  --tile-bg: #1c2733;
+  --tile-border: #355a78;
+  --tile-accent: #79b7dc;
+}
+
+/* TE — muted orange */
+.filter-te {
+  --tile-bg: #2b261e;
+  --tile-border: #725637;
+  --tile-accent: #d9a665;
+}
+
+/* Lineup Alerts — subtle red */
+.filter-alerts {
+  --tile-bg: #2b2025;
+  --tile-border: #77464d;
+  --tile-accent: #f08080;
+}
+
+/* Starters Only — subtle gold */
+.filter-starters {
+  --tile-bg: #2b271d;
+  --tile-border: #78633c;
+  --tile-accent: #f0c568;
+}
+
+/* Unselected tiles become quieter */
+.exposure-filters .filter-tile:has(input:not(:checked)) {
+  background: #1b2029;
+  border-color: #303642;
+  opacity: .72;
+}
+
+/* Selected tiles retain their position color */
+.exposure-filters .filter-tile:has(input:checked) {
+  opacity: 1;
+}
+
+/* Keyboard accessibility */
+.exposure-filters .filter-tile:focus-within {
+  outline: 2px solid var(--tile-accent);
+  outline-offset: 2px;
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .position-filter-grid,
+  .exposure-secondary-grid {
+    gap: 7px;
+  }
+
+  .exposure-filters .filter-tile {
+    font-size: 12px;
+    padding: 8px 3px;
+    gap: 5px;
+  }
+
+  .exposure-filters .filter-tile input {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+/* Respect reduced-motion settings */
+@media (prefers-reduced-motion: reduce) {
+  .exposure-filters .filter-tile {
+    transition: none;
+  }
+}
+
+
+/* v7.7.8 — Lineup Suggestions typography */
+
+/* Larger league name */
+.league-card .league-title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Larger record */
+.league-card .league-metrics .metric:first-child strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Keep ranking values at their existing size */
+.league-card .league-metrics .metric:not(:first-child) strong {
+  font-size: 13px;
+}
+
+/* Mobile adjustments */
+@media (max-width: 700px) {
+  .league-card .league-title {
+    font-size: 18px;
+  }
+
+  .league-card .league-metrics .metric:first-child strong {
+    font-size: 16px;
+  }
+}
+
+
+/* =========================================
+   v7.7.9 — Position-colored PPR charts
+   ========================================= */
+
+/* Fix the inherited color override */
+.ppr-chart {
+  --chart-color: #9b91f6;
+}
+
+.position-qb .ppr-chart {
+  --chart-color: #d68fb0;
+}
+
+.position-rb .ppr-chart {
+  --chart-color: #70bea1;
+}
+
+.position-wr .ppr-chart {
+  --chart-color: #79b7dc;
+}
+
+.position-te .ppr-chart {
+  --chart-color: #d9a665;
+}
+
+.position-k .ppr-chart {
+  --chart-color: #a99ad9;
+}
+
+.position-def .ppr-chart,
+.position-dst .ppr-chart {
+  --chart-color: #aab4c2;
+}
+
+/* Actual scoring */
+.ppr-line {
+  fill: none;
+  stroke: var(--chart-color);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Future projections and transition */
+.ppr-projection-line {
+  fill: none;
+  stroke: var(--chart-color);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .85;
+}
+
+/* Only actual scores receive shading */
+.ppr-fill {
+  fill: var(--chart-color);
+  opacity: .09;
+}
+
+.ppr-dot {
+  fill: var(--chart-color);
+}
+
+.ppr-high-dot {
+  fill: var(--chart-color);
+  stroke: #f5f6fa;
+  stroke-width: 1.5;
+}
+
+.ppr-low-dot {
+  fill: #f08080;
+  stroke: #f5f6fa;
+  stroke-width: 1.5;
+}
+
+.ppr-projection-dot {
+  fill: #1b2029;
+  stroke: var(--chart-color);
+  stroke-width: 1.4;
+}
+
+.ppr-projection-label {
+  fill: var(--chart-color);
+  font-size: 9px;
+}
+
+.ppr-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 5px 0 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ppr-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ppr-chart-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 1px;
+  background: var(--chart-color);
+}
+
+.ppr-chart-legend .projected i {
+  border: 1px solid var(--chart-color);
+  background: repeating-linear-gradient(135deg, var(--chart-color) 0 1px, transparent 1px 4px);
+}
+
+.ppr-chart-legend .average i {
+  height: 0;
+  background: none;
+  border-top: 1px dashed var(--muted);
+}
+
+.ppr-chart-legend {
+  flex-wrap: wrap;
+}
+
+.ppr-high {
+  color: var(--chart-color);
+}
+
+.week-score-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+
+/* Practice participation cards — preview v1 */
+
+.practice-card {
+  --practice-bg: #24211f;
+  --practice-border: #4b3c30;
+  --practice-text: #f0f0f2;
+  --practice-muted: #a0a7b5;
+  --practice-gold: #f0ad65;
+  --practice-limited: #f0c568;
+  --practice-red: #f08087;
+  --practice-green: #7fc9a4;
+
+  background: var(--practice-bg);
+  border: 1px solid var(--practice-border);
+  border-radius: 16px;
+  padding: 20px;
+  color: var(--practice-text);
+}
+
+.practice-card .practice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.practice-card .practice-player-name {
+  font-size: clamp(20px, 2.5vw, 30px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.practice-card .practice-player-meta {
+  color: var(--practice-muted);
+  font-size: 14px;
+  margin-top: 6px;
+}
+
+.practice-card .practice-injury {
+  color: var(--practice-limited);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  margin-top: 10px;
+}
+
+.practice-card .practice-game-badge {
+  display: inline-block;
+  border: 1px solid var(--practice-gold);
+  border-radius: 10px;
+  color: var(--practice-gold);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 9px;
+}
+
+.practice-card .practice-lineups {
+  color: var(--practice-muted);
+  font-size: 14px;
+  margin: 20px 0;
+}
+
+.practice-card .practice-lineup-number {
+  color: var(--practice-gold);
+  font-size: 25px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.practice-card .practice-days {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 85px), 1fr)
+  );
+  gap: 9px;
+}
+
+.practice-card .practice-day-date {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 11px;
+  margin: -5px 0 8px;
+}
+
+.practice-card .practice-day-verification {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-top: 6px;
+}
+
+.practice-card .practice-day.practice-upcoming,
+.practice-card .practice-day.practice-awaiting,
+.practice-card .practice-day.practice-conflict {
+  background: #303238;
+}
+
+.practice-card .practice-upcoming {
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-awaiting {
+  color: var(--practice-limited);
+}
+
+.practice-card .practice-conflict {
+  color: var(--practice-red);
+}
+
+.practice-card .practice-source-details {
+  color: var(--practice-muted);
+  font-size: 12px;
+  margin-top: 12px;
+  line-height: 1.6;
+}
+
+.practice-card .practice-source-details summary {
+  cursor: pointer;
+  color: var(--practice-muted);
+}
+
+.practice-card .practice-source-details p {
+  margin: 8px 0;
+}
+
+.practice-card .practice-source-details {
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-details > summary {
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.practice-card .practice-source-details > summary:hover {
+  color: var(--practice-text);
+}
+
+.practice-card .practice-source-details .practice-explanation {
+  margin: 8px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.practice-card .practice-source-details strong {
+  color: var(--practice-text);
+  font-size: 12px;
+}
+
+.practice-card .practice-report-metadata {
+  margin: 10px 0 14px;
+}
+
+.practice-card .practice-report-detail {
+  border-top: 1px solid var(--practice-border);
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.practice-card .practice-report-detail > strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+#questionableList .practice-card + .practice-card {
+  margin-top: 12px;
+}
+
+.practice-card .practice-day {
+  min-width: 0;
+  padding: 14px 5px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.practice-card .practice-day-label {
+  display: block;
+  color: var(--practice-muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.practice-card .practice-day-value {
+  display: block;
+  font-size: clamp(13px, 2vw, 22px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-dnp {
+  background: #38272b;
+  color: var(--practice-red);
+}
+
+.practice-card .practice-lp {
+  background: #342d25;
+  color: var(--practice-limited);
+}
+
+.practice-card .practice-fp {
+  background: #24382e;
+  color: var(--practice-green);
+}
+
+.practice-card .practice-unknown {
+  background: #303238;
+  color: #b9bdc6;
+}
+
+.practice-card .practice-trend {
+  margin-top: 20px;
+  color: var(--practice-green);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.practice-card .practice-explanation {
+  color: #d4d6da;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px 0 20px;
+}
+
+.practice-card .practice-divider {
+  border: 0;
+  border-top: 1px solid #584638;
+  margin: 20px 0;
+}
+
+.practice-card .practice-footer {
+  color: var(--practice-muted);
+  font-size: 12px;
+  margin-top: 18px;
+}
+
+.practice-card .practice-sample-label {
+  color: var(--practice-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  margin-bottom: 12px;
+}
+
+.practice-card .practice-header > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.practice-card .practice-header > div:last-child {
+  flex: 0 1 auto;
+  max-width: 44%;
+  text-align: right;
+}
+
+.practice-card .practice-player-name {
+  overflow-wrap: break-word;
+}
+
+.practice-card .practice-injury {
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 600px) {
+  #questionableList .practice-card {
+    padding: 12px;
+  }
+
+  .practice-card .practice-sample-label {
+    font-size: 10px;
+    letter-spacing: .2px;
+    margin-bottom: 10px;
+  }
+
+  .practice-card .practice-header {
+    gap: 8px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 19px;
+    line-height: 1.15;
+  }
+
+  .practice-card .practice-player-meta {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-game-badge {
+    font-size: 10px;
+    padding: 5px 7px;
+    border-radius: 8px;
+  }
+
+  .practice-card .practice-injury {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 6px;
+  }
+
+  .practice-card .practice-lineups {
+    font-size: 12px;
+    margin: 12px 0;
+  }
+
+  .practice-card .practice-lineup-number {
+    font-size: 21px;
+    margin-right: 4px;
+  }
+
+  .practice-card .practice-days {
+    gap: 6px;
+    grid-template-columns: repeat(
+      auto-fit, minmax(min(100%, 72px), 1fr)
+    );
+  }
+
+  .practice-card .practice-day {
+    padding: 9px 3px;
+    border-radius: 9px;
+  }
+
+  .practice-card .practice-day-label {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .practice-card .practice-day-date {
+    font-size: 10px;
+    margin: 0 0 5px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-day-verification {
+    font-size: 10px;
+    margin-top: 4px;
+  }
+
+  .practice-card .practice-trend {
+    font-size: 13px;
+    margin-top: 12px;
+  }
+
+  .practice-card .practice-explanation {
+    font-size: 12px;
+    line-height: 1.45;
+    margin: 6px 0 10px;
+  }
+
+  .practice-card .practice-divider {
+    margin: 12px 0;
+  }
+
+  .practice-card .alert-league-list {
+    gap: 4px;
+  }
+
+  .practice-card .alert-league-item {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .practice-card .practice-footer {
+    font-size: 11px;
+    line-height: 1.4;
+    margin-top: 8px;
+  }
+}
+
+.practice-card .alert-league-list {
+  margin-top: 14px;
+}
+
+.practice-card .alert-league-item {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.practice-card .alert-league-bullet {
+  color: var(--practice-gold);
+}
+
+@media (max-width: 480px) {
+  .practice-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 20px;
+  }
+
+  .practice-card .practice-day {
+    padding: 12px 3px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-explanation {
+    font-size: 13px;
+  }
+}
+/* ========================================
+   QUESTIONABLE CARD — FINAL RESPONSIVE DESIGN
+   ======================================== */
+
+#questionableList .practice-card {
+  min-width: 0;
+  padding: 18px;
+}
+
+.practice-card .practice-player-name {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-header {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.practice-card .practice-header > div:last-child {
+  min-width: 0;
+}
+
+.practice-card .practice-lineups {
+  margin: 12px 0;
+}
+
+.practice-card .practice-lineup-count {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.practice-card .practice-lineup-number {
+  margin-right: 0;
+}
+
+.practice-card .practice-matchup {
+  min-width: 0;
+}
+
+.practice-card .practice-opponent {
+  white-space: nowrap;
+}
+
+.practice-card .practice-kickoff {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.practice-card .practice-days {
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 104px), 1fr)
+  );
+  gap: 8px;
+}
+
+.practice-card .practice-day {
+  min-width: 0;
+  padding: 12px 6px;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-day-label {
+  font-size: 12px;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.practice-card .practice-day-value {
+  font-size: 15px;
+}
+
+.practice-card .practice-trend {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.practice-card .practice-divider {
+  margin: 12px 0;
+}
+
+.practice-card .alert-league-list {
+  margin-top: 4px;
+  gap: 5px;
+}
+
+.practice-card .alert-league-item {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-footer {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-details {
+  margin-top: 6px;
+}
+
+.practice-card .practice-trend-heading {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.practice-card .practice-trend-summary {
+  margin-top: 4px;
+  color: #d4d6df;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-trend-note {
+  margin-top: 5px;
+  color: #a0a7b5;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-publisher {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.practice-card .practice-source-logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.practice-card .practice-source-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.practice-card .practice-source-description {
+  margin-top: 4px;
+  color: var(--practice-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-report-sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-publisher
+  + .practice-source-publisher {
+  padding-top: 12px;
+  border-top: 1px solid var(--practice-border);
+}
+
+.practice-card .practice-source-description strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.practice-card .practice-trend-heading {
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-reporting-evidence,
+.practice-card .practice-source-evidence {
+  margin: 6px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--practice-border);
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-reporting-evidence > summary,
+.practice-card .practice-source-evidence > summary {
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.practice-card .practice-reporting-evidence[open] > summary,
+.practice-card .practice-source-evidence[open] > summary {
+  color: var(--practice-text);
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-reporting-evidence,
+  .practice-card .practice-source-evidence {
+    margin: 4px 0;
+    padding: 3px 6px;
+  }
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-source-description {
+    font-size: 11px;
+  }
+
+  .practice-card .practice-report-detail {
+    padding: 6px 0;
+  }
+
+  .practice-card .practice-report-sources {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+}
+
+.practice-card .practice-source-link {
+  display: inline-block;
+  margin-top: 4px;
+  color: #d4d6df;
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.practice-card .practice-source-link:hover {
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .practice-card .practice-source-logo {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .practice-card .practice-source-publisher {
+    gap: 10px;
+  }
+
+  .practice-card .practice-trend-summary {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  #questionableList .practice-card {
+    padding: 12px;
+  }
+
+  .practice-card .practice-player-name {
+    font-size: 24px;
+  }
+
+  .practice-card .practice-header {
+    gap: 8px;
+  }
+
+  .practice-card .practice-lineups {
+    font-size: 12px;
+    margin: 10px 0;
+  }
+
+  .practice-card .practice-opponent {
+    font-size: 12px;
+  }
+
+  .practice-card .practice-kickoff {
+    font-size: 11px;
+  }
+
+  .practice-card .practice-days {
+    grid-template-columns: repeat(
+      auto-fit, minmax(min(100%, 76px), 1fr)
+    );
+    gap: 5px;
+  }
+
+  .practice-card .practice-day {
+    padding: 9px 3px;
+  }
+
+  .practice-card .practice-day-label {
+    font-size: 10px;
+    margin-bottom: 5px;
+  }
+
+  .practice-card .practice-day-value {
+    font-size: 13px;
+  }
+
+  .practice-card .practice-day-verification {
+    font-size: 10px;
+  }
+
+  .practice-card .alert-league-item {
+    font-size: 12px;
+  }
+}
+/* ========================================
+   AUTO-SUBS SECTION STYLING
+   ======================================== */
+
+#autoSubsSection[open] {
+  overflow: hidden;
+}
+
+#autoSubsSection .section-content {
+  padding: 16px;
+  border-top: 1px solid #343b4a;
+}
+
+#autoSubsList {
+  display: grid;
+  gap: 12px;
+}
+
+#autoSubsList .auto-sub-league {
+  padding: 14px;
+  border: 1px solid #343b4a;
+  border-radius: 12px;
+  background: #242936;
+}
+
+#autoSubsList .auto-sub-league strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+#autoSubsList .auto-sub-suggestion {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #45415d;
+  border-radius: 10px;
+  background: #1b202b;
+}
+
+#autoSubsList .auto-sub-suggestion > div {
+  margin-bottom: 6px;
+}
+
+#autoSubsList .auto-sub-suggestion > div:last-child {
+  margin-bottom: 0;
+}
+
+
+
+/* Auto-Subs expand/collapse chevron */
+
+#autoSubsSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#autoSubsSection .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#autoSubsSection[open] .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
+  
+/* Monday Night Miracles */
+
+#mondayMiraclesSection > summary {
+  position: relative;
+  padding-right: 44px;
+}
+
+#mondayMiraclesSection > summary > .section-chevron {
+  display: block;
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid #a6aab6;
+  border-bottom: 2px solid #a6aab6;
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+#mondayMiraclesSection[open]
+  > summary > .section-chevron {
+  transform: translateY(-35%) rotate(225deg);
+}
+
+/* Monday Night Miracles - Unavailable state */
+
+#mondayMiraclesSection.monday-unavailable
+  > summary {
+  cursor: default;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron {
+  width: 12px;
+  height: 10px;
+  right: 18px;
+  border: 1.5px solid #a6aab6;
+  border-radius: 2px;
+  transform: translateY(-25%);
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > summary > .section-chevron::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 7px;
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  border: 1.5px solid #a6aab6;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+
+#mondayMiraclesSection.monday-unavailable
+  > .section-content {
+  display: none;
+}
+#mondayMiraclesPlayers,
+#mondayMiraclesNeedle,
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+
+/* Monday Night Miracles - Players to Watch */
+
+#mondayMiraclesPlayers {
+  min-width: 0;
+}
+
+.monday-players-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.monday-players-heading { cursor: pointer; list-style: none; min-height: 44px; }
+.monday-players-heading::-webkit-details-marker { display: none; }
+.monday-players-heading:focus-visible { outline: 2px solid #9b91f6; }
+.monday-players-section[open] > summary .exposure-chevron { transform: rotate(225deg); }
+.monday-players-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+
+#mondayMiraclesSection .section-content {
+  min-width: 0;
+}
+
+#mondayMiraclesPlayers {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.monday-players-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+
+.monday-players-table th,
+.monday-players-table td {
+  padding: 10px 5px;
+  border-bottom: 1px solid #343b4a;
+}
+
+.monday-players-table th {
+  color: #a6aab6;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+
+.monday-players-table th:first-child,
+.monday-players-table td:first-child {
+  width: 46%;
+  text-align: left;
+}
+
+.monday-players-table th:nth-child(2),
+.monday-players-table td:nth-child(2) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(3),
+.monday-players-table td:nth-child(3) {
+  width: 18%;
+}
+
+.monday-players-table th:nth-child(4),
+.monday-players-table td:nth-child(4) {
+  width: 18%;
+}
+
+
+.monday-players-table th:not(:first-child),
+.monday-players-table td:not(:first-child) {
+  text-align: right;
+}
+
+.monday-players-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.monday-player-team {
+  color: #a6aab6;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.monday-net-positive {
+  color: #63d6ac;
+  font-weight: 700;
+}
+
+.monday-net-negative {
+  color: #f08088;
+  font-weight: 700;
+}
+
+.monday-net-neutral {
+  color: #a6aab6;
+}
+
+.monday-player-details-button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.monday-player-details-button:hover {
+  text-decoration: underline;
+}
+
+.monday-player-details-button:focus-visible {
+  outline: 2px solid #a99bff;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.monday-player-league-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 4px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.monday-players-table tr[hidden] {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .monday-players-table {
+    font-size: 11px;
+  }
+
+  .monday-players-table th,
+  .monday-players-table td {
+    padding: 9px 3px;
+  }
+
+  .monday-players-table td strong {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .monday-player-team {
+    font-size: 10px;
+  }
+}
+
+/* Monday Night Miracles - Matchup cards */
+
+#mondayMiraclesMatchups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+#mondayMiraclesMatchups h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.monday-matchup-card {
+  padding: 14px;
+  background: #242936;
+  border: 1px solid #343b4a;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.monday-matchup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.monday-matchup-heading strong {
+  font-size: 14px;
+}
+
+.monday-matchup-status {
+  color: #a6aab6;
+  font-size: 11px;
+}
+
+/* Monday Night Miracles - Projected margin colors */
+
+/* Ahead: 0 to under 8 points */
+.monday-margin-ahead-light {
+  color: #a5e9ca;
+}
+
+/* Ahead: 8 to under 15 points */
+.monday-margin-ahead-medium {
+  color: #52d9a0;
+}
+
+/* Ahead: 15+ points */
+.monday-margin-ahead-strong {
+  color: #22c55e;
+}
+
+/* Behind: 0 to under 8 points */
+.monday-margin-behind-light {
+  color: #f6b2b2;
+}
+
+/* Behind: 8 to under 15 points */
+.monday-margin-behind-medium {
+  color: #ff8585;
+}
+
+/* Behind: 15+ points */
+.monday-margin-behind-strong {
+  color: #fb4b55;
+}
+
+/* Projected tie */
+.monday-margin-even-light {
+  color: #f0c674;
+}
+
+.monday-matchup-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.monday-matchup-team {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.monday-matchup-team:last-child {
+  text-align: right;
+}
+
+.monday-matchup-team strong {
+  font-size: 13px;
+}
+
+.monday-matchup-record {
+  color: #a6aab6;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.monday-matchup-score {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monday-matchup-detail {
+  display: grid;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid #343b4a;
+  font-size: 12px;
+}
+
+.monday-matchup-detail strong {
+  color: #63d6ac;
+}
+
+/* Monday players aligned beneath their teams */
+
+.monday-matchup-players {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.monday-matchup-my-players {
+  text-align: left;
+  min-width: 0;
+}
+
+.monday-matchup-opponent-players {
+  text-align: right;
+  min-width: 0;
+}
+
+.monday-matchup-player-name {
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-players {
+    gap: 10px;
+  }
+
+  .monday-matchup-player-name {
+    font-size: 11px;
+  }
+}
+
+.monday-matchup-projection {
+  color: #a6aab6;
+}
+
+@media (max-width: 600px) {
+  .monday-matchup-card {
+    padding: 12px;
+  }
+
+  .monday-matchup-teams {
+    gap: 10px;
+  }
+
+  .monday-matchup-score {
+    font-size: 19px;
+  }
+}
+
+  
+/* Monday Night Miracles - Manual refresh */
+
+.monday-refresh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+#refreshMondayMiracles {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#refreshMondayMiracles:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+#mondayMiraclesLastRefreshed {
+  font-size: 12px;
+  color: #a6aab6;
+}
+
+/* Auto-Sub V2 mobile presentation */
+
+.auto-sub-league-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.auto-sub-league-standing {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.auto-sub-league-place {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.auto-sub-league-rules {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.auto-sub-player-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 6px 0;
+}
+
+.auto-sub-starter-name {
+  color: #f4b942;
+  font-weight: 600;
+}
+
+.auto-sub-substitute-name {
+  color: #5dd6a0;
+  font-weight: 600;
+}
+
+.auto-sub-game-details,
+.auto-sub-deadline {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.auto-sub-player-projection {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-sub-backup-note {
+  color: #5dd6a0;
+  font-size: 12px;
+}
+
+.auto-sub-lineup-adjustment {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid rgba(160, 145, 255, 0.25);
+  border-radius: 8px;
+}
+
+.auto-sub-lineup-move {
+  color: #a99bff;
+  font-size: 13px;
+  margin: 5px 0;
+}
+
+.auto-sub-lineup-gain {
+  color: #5dd6a0;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+/* Compact Auto-Sub mobile cards */
+
+.auto-sub-league .auto-sub-suggestion {
+  padding: 10px;
+}
+
+.auto-sub-lineup-adjustment {
+  padding: 10px;
+  margin: 8px 0;
+}
+
+.auto-sub-player-line {
+  margin: 4px 0;
+}
+
+.auto-sub-lineup-move {
+  margin: 4px 0;
+}
+
+.auto-sub-league-rules {
+  margin-top: 4px;
+  margin-bottom: 6px;
+}
+
+  
+/* Reusable section documentation links */
+
+.section-help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 22px;
+  height: 22px;
+  margin-left: 7px;
+
+  border: 1px solid #a99bff;
+  border-radius: 50%;
+
+  color: #a99bff;
+  background: transparent;
+
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: middle;
+
+  cursor: pointer;
+}
+
+.section-help-link:hover {
+  background: rgba(169, 155, 255, 0.15);
+  color: #f5f6fa;
+}
+
+.section-help-link:focus-visible {
+  outline: 2px solid #a99bff;
+  outline-offset: 3px;
+}
+
+/* NFL week selection indicators */
+
+.nfl-week-label-row,
+.nfl-week-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.nfl-week-label-row {
+  margin-bottom: 4px;
+}
+
+.nfl-current-week {
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nfl-week-mode-row {
+  margin-top: 6px;
+}
+
+.nfl-week-mode {
+  color: var(--green);
+  font-size: 12px;
+}
+
+.nfl-week-mode.manual {
+  color: var(--yellow);
+}
+
+.nfl-week-mode.unavailable {
+  color: var(--muted);
+}
+
+button.nfl-week-return {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.nfl-week-return[hidden] {
+  display: none;
+}
+
+button.nfl-week-return:hover {
+  color: var(--text, #f5f6fa);
+  background: transparent;
+}
+
+button.nfl-week-return:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+
+/* =========================================
+   WEEKLY FANTASY DATA
+   ========================================= */
+
+#weeklyFantasyDataSection .section-content {
+  min-width: 0;
+}
+
+#weeklyFantasyDataSummary.weekly-data-summary-ready,
+#accountWeeklyFantasyDataSummary.weekly-data-summary-ready {
+  color: var(--green);
+}
+
+#weeklyFantasyDataSummary.weekly-data-summary-attention,
+#accountWeeklyFantasyDataSummary.weekly-data-summary-attention {
+  color: var(--yellow);
+}
+
+#accountWeeklyFantasyDataSummary {
+  margin-top: 4px;
+}
+
+.weekly-data-guidance {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.weekly-data-guidance strong {
+  font-size: 13px;
+}
+
+.weekly-data-guidance .status {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.weekly-data-group {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-group:last-child {
+  padding-bottom: 0;
+}
+
+.weekly-data-subheading {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-data-coverage {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.weekly-data-coverage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.weekly-data-coverage-row strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.weekly-data-coverage-row strong.green {
+  color: var(--green);
+}
+
+.weekly-data-coverage-row strong.yellow {
+  color: var(--yellow);
+}
+
+.weekly-data-missing-heading {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
+
+.weekly-data-missing-league {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.weekly-data-missing-league strong {
+  font-size: 13px;
+}
+
+.weekly-data-missing-league .status {
+  margin: 5px 0 0;
+}
+
+.weekly-data-group h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.weekly-data-group .status {
+  line-height: 1.5;
+  margin: 8px 0;
+}
+
+.weekly-data-group .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.weekly-data-group select {
+  width: 100%;
+}
+
+.weekly-data-control {
+  margin-top: 14px;
+}
+
+.weekly-data-control button {
+  width: 100%;
+}
+
+.weekly-data-use {
+  color: var(--blue);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch {
+  margin-bottom: 10px;
+}
+
+#weeklyFantasyDataSection .mode-switch button {
+  min-width: 0;
+  white-space: normal;
+}
+
+@media (max-width: 600px) {
+  .weekly-data-group {
+    padding: 14px 0;
+  }
+
+  .weekly-data-guidance {
+    padding: 10px;
+  }
+
+  #weeklyFantasyDataSection .mode-switch button {
+    font-size: 13px;
+  }
+}
+  
+/* Expanded Player Exposure practice reports */
+.exposure-practice { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+.exposure-practice[hidden] { display: none; }
+
+.exposure-profile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 480px;
+  margin: 0 0 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(135deg, transparent, rgba(128,128,128,.09));
+  color: var(--chart-color, var(--text));
+}
+.exposure-profile-logo {
+  position: absolute;
+  top: 12px;
+  right: 4%;
+  width: 44%;
+  height: 148px;
+  object-fit: contain;
+  background: transparent;
+  opacity: .13;
+  z-index: -1;
+  pointer-events: none;
+}
+.exposure-profile-number {
+  position: absolute;
+  top: 12px;
+  left: 5%;
+  z-index: -1;
+  font-size: clamp(72px, 24vw, 132px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  opacity: .18;
+  pointer-events: none;
+}
+.exposure-profile-portrait {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-width: 0;
+  padding-top: 8px;
+}
+.exposure-profile-photo {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  aspect-ratio: 350 / 254;
+  object-fit: contain;
+  object-position: center bottom;
+  background: transparent;
+}
+.exposure-profile-identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-top: -24px;
+  padding: 4px 12px 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: linear-gradient(to bottom, transparent, rgba(12,16,23,.72));
+}
+.exposure-profile-portrait:not(:has(img)) {
+  min-height: 104px;
+}
+.exposure-profile-portrait:not(:has(img)) + .exposure-profile-identity {
+  margin-top: 0;
+}
+.exposure-profile-identity strong {
+  font-size: clamp(18px, 5.5vw, 25px);
+  line-height: 1.15;
+  color: var(--text);
+  text-shadow: 0 2px 5px rgba(0,0,0,.85);
+}
+.exposure-profile-identity span { font-size: 12px; color: var(--muted); }
+.exposure-practice-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.exposure-practice-days .suggestion-practice-day { flex: 1 1 65px; align-items: center; min-width: 65px; }
+.exposure-practice-days .suggestion-practice-value { width: 100%; box-sizing: border-box; text-align: center; }
+.exposure-practice .practice-source-details { margin-top: 10px; overflow-wrap: anywhere; }
+
+.exposure-practice .practice-source-publisher {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.exposure-practice .practice-source-logo {
+  display: block;
+  width: 28px;
+  height: 28px;
+  max-width: 28px;
+  max-height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  filter: none;
+}
+
+.exposure-practice .practice-source-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exposure-practice .practice-source-name {
+  font-size: 12px;
+  font-weight: 400;
+  color: #a0a7b5;
+  line-height: 1.4;
+}
+
+.exposure-practice .practice-source-description {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* UI-PLUS.3: rank labels and compact suggestion headings */
+.portfolio-health-track { align-items: stretch; }
+.portfolio-health-rank { display:grid; grid-template-rows:1fr auto; justify-content:stretch; gap:3px; }
+.portfolio-health-dots { display:flex; flex-wrap:wrap; align-content:center; justify-content:center; align-items:center; gap:2px; min-width:0; min-height:12px; }
+.portfolio-health-label { color:var(--muted); font-size:9px; line-height:1.1; text-align:center; }
+.portfolio-health-dot { flex-basis:6px; width:6px; height:6px; }
+.portfolio-refresh-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#suggestionsList .league-card .league-title { font-size:18px; }
+#suggestionsList .league-card .inline-league-record { font-size:12px; }
+@media (max-width:480px) {
+  .portfolio-health-dot { flex-basis:5px; width:5px; height:5px; }
+  .portfolio-health-label { font-size:8px; }
+  #suggestionsList .league-card .league-title { font-size:17px; }
+}
+
+
+.alert-view-toggle{display:flex;gap:8px;margin:12px 0}
+.alert-view-toggle button{flex:1;background:transparent;border:1px solid #343945;color:inherit;border-radius:10px;padding:9px;font:inherit}
+.alert-view-toggle button[aria-pressed="true"]{border-color:#ad9afa;background:#29243b;color:#c4b5fd}
+.alert-view-toggle button:focus-visible{outline:2px solid #ad9afa;outline-offset:2px}
+#leagueAlertDisclosure{display:none}
+section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclosure{display:block}
+.league-alert-card{background:#1b2029;border:1px solid #343945;border-radius:12px;padding:10px;margin:10px 0;min-width:0}
+ .league-alert-card > .row{align-items:flex-start;gap:8px;padding-bottom:8px}
+.league-alert-card > .row > strong:first-child{min-width:0;overflow-wrap:break-word;font-size:17px;font-weight:600}
+.league-alert-card .inline-league-record{font-size:12px}
+.league-alert-count{flex:none;text-align:right;display:grid;gap:2px}
+.league-alert-count strong{font-size:22px;line-height:1}
+.league-alert-count span{font-size:12px}
+.league-alert-card .league-alert-simple{border-top:1px solid #343945;padding:12px 0;gap:8px;overflow-wrap:break-word}
+.league-alert-simple-meta{font-size:11px;margin-top:4px}
+.league-alert-simple strong{font-size:14px;font-weight:500}
+.league-alert-simple .status{font-size:11px;text-align:right}
+#highPriorityList .league-alert-card .league-alert-practice,#questionableList .league-alert-card .league-alert-practice,.league-alert-card .league-alert-practice{background:transparent;border:0;border-top:1px solid #343945;border-radius:0;padding:12px 0;margin:0;min-width:0}
+.practice-card.league-alert-practice .practice-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,1fr) minmax(0,1fr);gap:8px;align-items:center}
+.practice-card.league-alert-practice .practice-header > div{min-width:0;overflow-wrap:break-word;max-width:none}
+.practice-card.league-alert-practice .practice-player-name{font-size:14px;font-weight:500;line-height:1.25;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-player-meta{font-size:11px;margin:4px 0 0}
+.league-alert-position{background:none!important}
+.practice-card.league-alert-practice .practice-injury{font-size:12px;font-weight:500;margin:0;color:#f3b16a;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-game-badge{display:block;font-size:10px;font-weight:400;color:#a0a7b5;padding:0;border:0;margin:4px 0 0;text-align:right;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-days{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;max-width:114px;margin:auto}
+.practice-card.league-alert-practice .practice-days > .status{grid-column:1/-1;text-align:center;font-size:10px}
+.practice-card.league-alert-practice .practice-day{padding:0;border-radius:0;min-width:0;background:none;overflow-wrap:normal}
+.practice-card.league-alert-practice .practice-day-label{font-size:10px;margin:0 0 4px;line-height:1.2}
+.practice-card.league-alert-practice .practice-day-value{display:flex;align-items:center;justify-content:center;height:24px;border-radius:5px;font-size:10px;margin:0;line-height:1;overflow-wrap:normal;background:#343945;color:#fff}
+.practice-card.league-alert-practice .practice-fp .practice-day-value{background:#166534}
+.practice-card.league-alert-practice .practice-lp .practice-day-value{background:#854d0e}
+.practice-card.league-alert-practice .practice-dnp .practice-day-value{background:#991b1b}
+.practice-card.league-alert-practice .practice-awaiting .practice-day-value{color:#f0c568}
+.practice-card.league-alert-practice .practice-upcoming .practice-day-value{color:#a0a7b5}
+.practice-card.league-alert-practice .practice-conflict .practice-day-value{color:#f17e88;font-size:8px}
+.practice-card.league-alert-practice .practice-trend,.practice-card.league-alert-practice .practice-trend-heading{font-size:10px;font-weight:400;margin:4px 0 0;text-align:center;line-height:1.25;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-trend-summary,.practice-card.league-alert-practice .practice-trend-note,.practice-card.league-alert-practice .practice-source-details,.practice-card.league-alert-practice .practice-sample-label,.practice-card.league-alert-practice .practice-lineups,.practice-card.league-alert-practice .practice-divider,.practice-card.league-alert-practice .practice-league-heading,.practice-card.league-alert-practice .alert-league-list,.practice-card.league-alert-practice .practice-footer,.practice-card.league-alert-practice .compact-beta-label{display:none!important}
+.practice-card.league-alert-practice .practice-day small{font-size:8px;line-height:1.2;overflow-wrap:break-word}
+@media(max-width:360px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:4px}.league-alert-card{padding:7px}.practice-card.league-alert-practice .practice-player-name{font-size:12px}.practice-card.league-alert-practice .practice-injury{font-size:10px}.practice-card.league-alert-practice .practice-game-badge{font-size:9px}}
+
+</style>
+<link rel="stylesheet" href="player_exposure.css">
+<link rel="stylesheet" href="monday_matchup.css">
+</head>
+<body>
+
+<div class="eyebrow">FANTASY PORTFOLIO</div>
+<h1>Sleeper Command Center</h1>
+<p class="subtitle">
+  Your leagues. Your players. One dashboard.
+</p>
+
+<section class="panel">
+  <div class="account">
+    <div class="field">
+      <label for="sleeperUsername">Sleeper username</label>
+      <input id="sleeperUsername" type="text"
+        placeholder="Enter Sleeper username"
+        autocomplete="off">
+    </div>
+    <button id="loadButton" type="button">
+      Load My Leagues
+    </button>
+  </div>
+  <p id="status" class="status" role="status">
+    Enter a username and load leagues.
+  </p>
+
+  <span
+    id="accountWeeklyFantasyDataSummary"
+    class="section-description"
+    role="status"
+  >
+    Checking current NFL week...
+  </span>
+</section>
+
+
+
+<!-- Portfolio Summary -->
+<details id="portfolioSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Portfolio Summary</span>
+
+      <span id="portfolioHealthIndicator"
+        class="portfolio-health"
+        role="img"
+        aria-label="Estimated league standings"
+        hidden>
+        <span id="portfolioHealthTrack"
+          class="portfolio-health-track"
+          aria-hidden="true"></span>
+      </span>
+
+      <div class="portfolio-refresh-row">
+        <span id="portfolioRefreshTime" class="section-description">Not loaded yet</span>
+        <span class="section-chevron" aria-hidden="true">⌄</span>
+      </div>
+    </div>
+  </summary>
+  <div class="section-content">
+    <div class="panel">
+      <div class="portfolio-row">
+        <span>Included leagues</span>
+        <span id="leagueCount">--</span>
+      </div>
+      <div class="portfolio-row">
+        <span>Unique players</span>
+        <span id="uniqueCount">--</span>
+      </div>
+      <div id="portfolioStandings"
+        class="portfolio-standings"></div>
+      <p class="status">
+        Chopped leagues are excluded from the ranked list only.
+        *Place is estimated from record and PF.
+        PF ranks points scored, highest first.
+        Reverse Max PF is shown for Dynasty leagues only
+        and ranks lowest Max PF first.
+      </p>
+    </div>
+  </div>
+</details>
+
+<!-- Clean league filters -->
+<section class="panel league-filter-panel">
+  <h2>League filters</h2>
+
+  <div class="filters filter-list">
+    <label>
+      <input id="excludeEmptyLeagues"
+        type="checkbox" checked>
+      Exclude empty leagues
+    </label>
+  </div>
+
+  <div class="filter-title">League structure</div>
+
+  <div id="baseFilters" class="filters filter-list">
+    <label>
+      <input type="checkbox" value="Dynasty" checked>
+      <span>Dynasty
+        <span id="countDynasty" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="Redraft" checked>
+      <span>Redraft
+        <span id="countRedraft" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="Keeper" checked>
+      <span>Keeper
+        <span id="countKeeper" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="Chopped" checked>
+      <span>Chopped
+        <span id="countChopped" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="Other" checked>
+      <span>Other
+        <span id="countOther" class="filter-count">(—)</span>
+      </span>
+    </label>
+  </div>
+
+  <div class="filter-title">Additional format</div>
+
+  <div class="filters filter-list">
+    <label>
+      <input id="excludeBestBall" type="checkbox">
+      <span>Exclude Best Ball
+        <span id="countBestBall" class="filter-count">(—)</span>
+      </span>
+    </label>
+  </div>
+  <p id="emptyLeagueStatus" class="status"></p>
+</section>
+
+<!-- Lineup Alerts -->
+<section class="panel">
+    <h2>
+    Lineup Alerts
+    <a
+      class="section-help-link"
+      href="help/lineup-alerts.html"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Lineup Alerts feature guide (opens in a new tab)"
+      title="How Lineup Alerts work"
+    >?</a>
+  </h2>
+  <p class="status">
+    Red: Bye, Out, IR, Doubtful or empty starting slot.
+    Orange: Questionable or zero projected points.
+    Injury designations reflect current data.
+  </p>
+
+  <div class="alert-view-toggle" role="group" aria-label="Group lineup alerts">
+    <button type="button" data-alert-view="player" aria-pressed="true">By Player</button>
+    <button type="button" data-alert-view="league" aria-pressed="false">By League</button>
+  </div>
+  <p id="leagueAlertDisclosure" class="status">Practice reports are informational; beta evidence is unverified.</p>
+  <details id="highPrioritySection" class="alert-box">
+    <summary>
+      <div class="question-heading">
+        <strong class="red">
+          POTENTIAL ACTION NEEDED
+        </strong>
+        <span class="question-chevron"
+          aria-hidden="true">⌄</span>
+      </div>
+      <div class="row">
+        <span id="highPriorityCount"
+          class="big-number red">--</span>
+        <small>
+          affected slots ·
+          <strong id="highPriorityPlayers">--</strong>
+          unique players · <strong id="highPriorityLeagues">--</strong> affected leagues
+        </small>
+      </div>
+    </summary>
+    <div id="highPriorityList" class="alert-details"></div>
+  </details>
+
+  <!-- Questionable starts collapsed -->
+  <details id="questionableSection" class="question-box">
+    <summary>
+      <div class="question-heading">
+        <strong class="orange">
+          QUESTIONABLE · REVIEW
+        </strong>
+        <span class="question-chevron"
+          aria-hidden="true">⌄</span>
+      </div>
+      <div class="row">
+        <span id="questionableCount"
+          class="big-number orange">--</span>
+        <small>
+          lineups ·
+          <strong id="questionablePlayers">--</strong>
+          unique players · <strong id="questionableLeagues">--</strong> affected leagues
+        </small>
+      </div>
+    </summary>
+    <div id="questionableList" class="question-details"></div>
+  </details>
+
+  <details class="neutral-details">
+    <summary id="lockedSummary">
+      Locked / Completed
+    </summary>
+    <p class="status">
+      Game started or finished. Injury timing is unknown.
+    </p>
+    <div id="lockedList"></div>
+  </details>
+
+  <details class="neutral-details">
+    <summary id="unverifiedSummary">Unverified</summary>
+    <p class="status">
+      Schedule or lineup-lock information needs verification.
+    </p>
+    <div id="unverifiedList"></div>
+  </details>
+  <p id="alertStatus" class="status"></p>
+</section>
+
+
+
+
+<!-- Lineup Suggestions -->
+<details id="suggestionsSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      
+<span class="section-title">
+  Lineup Suggestions
+  <a
+    class="section-help-link"
+    href="help/lineup-suggestions.html"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Lineup Suggestions feature guide (opens in a new tab)"
+    title="How Lineup Suggestions work"
+    onclick="event.stopPropagation()"
+  >?</a>
+</span>
+
+      <span id="suggestionsSectionSummary"
+        class="section-description">
+        Load leagues to see current-week suggestions.
+      </span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <p id="currentWeekStatus" class="status" hidden></p>
+    <p id="projectionStatus" class="status" hidden></p>
+    <p id="suggestionStatus" class="status" hidden></p>
+    <div id="suggestionsList"></div>
+  </div>
+</details>
+
+
+<!-- Auto-Subs -->
+<details id="autoSubsSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+
+<span class="section-title">
+  Auto-Subs
+  <a
+    class="section-help-link"
+    href="help/auto-subs.html"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Auto-Sub feature guide (opens in a new tab)"
+    title="How Auto-Subs work"
+    onclick="event.stopPropagation()"
+  >?</a>
+</span>
+
+      <span
+        id="autoSubsSectionSummary"
+        class="section-description"
+      >
+        Load leagues to check Auto-Sub availability.
+      </span>
+    </div>
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+    <p class="status" id="autoSubsStatus">
+      Auto-Sub recommendations are not loaded.
+    </p>
+
+    <div id="autoSubsList"></div>
+
+    <p class="status">
+      Recommendations only. Configure Auto-Subs
+      in the Sleeper mobile app.
+      Existing assignments are not verified.
+    </p>
+  </div>
+</details>
+
+
+<!-- Monday Night Miracles -->
+<details
+  id="mondayMiraclesSection"
+  class="dashboard-section monday-unavailable"
+>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">
+        Monday Night Miracles
+        <a
+          class="section-help-link"
+          href="help/monday-night-miracles.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Monday Night Miracles feature guide (opens in a new tab)"
+          title="How Monday Night Miracles works"
+          onclick="event.stopPropagation()"
+        >?</a>
+      </span>
+      <span
+        id="mondayMiraclesSectionSummary"
+        class="section-description"
+      >
+        Not available until Monday morning
+      </span>
+    </div>
+
+    <span
+      class="section-chevron"
+      aria-hidden="true"
+    ></span>
+  </summary>
+
+  <div class="section-content">
+
+<div class="monday-refresh-controls">
+  <button
+    id="refreshMondayMiracles"
+    type="button"
+  >
+    Refresh Scores
+  </button>
+
+  <span
+    id="mondayMiraclesLastRefreshed"
+    class="status"
+  >
+    Not refreshed yet.
+  </span>
+</div>
+
+    <p
+      id="mondayMiraclesStatus"
+      role="status"
+      class="status"
+    >
+      Monday Night Miracles is not loaded.
+    </p>
+
+    <!-- Players to Watch -->
+    <div id="mondayMiraclesPlayers"></div>
+
+    <!-- Thread the Needle -->
+    <div id="mondayMiraclesNeedle"></div>
+
+    <!-- Matchups sorted by win likelihood -->
+    <div id="mondayMiraclesMatchups"></div>
+
+    <!-- Long shots -->
+    <details
+      id="mondayMiraclesLongShots"
+      class="dashboard-section"
+    >
+      <summary class="section-toggle">
+        <div>
+          <span class="section-title">
+            Long Shots
+          </span>
+          <span
+            id="mondayMiraclesLongShotsSummary"
+            class="section-description"
+          >
+            No long shots identified.
+          </span>
+        </div>
+        <span
+          class="section-chevron"
+          aria-hidden="true"
+        ></span>
+      </summary>
+
+      <div
+        id="mondayMiraclesLongShotsList"
+        class="section-content"
+      ></div>
+    </details>
+
+  </div>
+</details>
+  
+<!-- Player Exposure -->
+<details id="exposureSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Player Exposure</span>
+      <span id="exposureSectionSummary"
+        class="section-description">
+        Load leagues to see player exposure.
+      </span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    
+    <!-- Prominent Player Exposure Search -->
+    <div class="exposure-search-panel">
+
+      <label for="playerSearch"
+        class="exposure-search-heading">
+
+        <svg
+          class="exposure-search-icon"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m16 16 5 5"></path>
+        </svg>
+
+        Find a Player
+      </label>
+
+      <p class="exposure-search-description">
+        Quickly find players across your fantasy leagues.
+      </p>
+
+      <div class="exposure-search-input-row">
+
+        <input
+          id="playerSearch"
+          class="search"
+          type="search"
+          placeholder="Enter a player name..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="playerSearchHelp"
+        >
+
+        <button
+          id="clearPlayerSearch"
+          class="exposure-search-clear"
+          type="button"
+        >
+          Clear
+        </button>
+
+      </div>
+
+      <p id="playerSearchHelp"
+        class="exposure-search-help">
+        Search by player name, position or NFL team.
+      </p>
+
+      <p class="exposure-search-examples">
+        Examples: Jefferson, RB, PHI
+      </p>
+
+    </div>
+
+
+<!-- v7.7.6 — Player Exposure Filters -->
+
+<div class="exposure-filters">
+
+  <div class="exposure-filter-heading">
+    Filter by Position
+  </div>
+
+  <!-- Position filters: all selected by default -->
+  <div class="position-filter-grid">
+
+    <label class="filter-tile filter-qb">
+      <input
+        type="checkbox"
+        class="position-filter"
+        value="QB"
+        checked>
+      <span>QB</span>
+    </label>
+
+    <label class="filter-tile filter-rb">
+      <input
+        type="checkbox"
+        class="position-filter"
+        value="RB"
+        checked>
+      <span>RB</span>
+    </label>
+
+    <label class="filter-tile filter-wr">
+      <input
+        type="checkbox"
+        class="position-filter"
+        value="WR"
+        checked>
+      <span>WR</span>
+    </label>
+
+    <label class="filter-tile filter-te">
+      <input
+        type="checkbox"
+        class="position-filter"
+        value="TE"
+        checked>
+      <span>TE</span>
+    </label>
+
+  </div>
+
+  <!-- Secondary filters -->
+  <div class="exposure-secondary-grid">
+
+    <label class="filter-tile filter-alerts">
+      <input
+        id="lineupAlertsOnly"
+        type="checkbox">
+              <span>Current Lineup Alerts Only</span>
+    </label>
+
+    <label class="filter-tile filter-starters">
+      <input
+        id="startersOnly"
+        type="checkbox">
+      <span>Starters Only</span>
+    </label>
+
+  </div>
+
+</div>
+
+        <p class="status">
+      Current Lineup Alerts Only filters players using
+      alerts from your latest loaded starting lineups,
+      regardless of the week or roster source selected.
+      Starters Only follows the selected roster source.
+    </p>
+
+    <p id="playerStatus" class="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Position / Team</th>
+            <th>Rostered</th>
+            <th>Start</th>
+            <th id="benchHeading">Bench</th>
+            <th>IR</th>
+            <th>Taxi</th>
+            <th>Current injury</th>
+            <th>Opponent</th>
+            <th>Avg Pts</th>
+            <th>Game</th>
+          </tr>
+        </thead>
+        <tbody id="playerTableBody"></tbody>
+      </table>
+    </div>
+    <div id="mobilePlayerCards"></div>
+  </div>
+</details>
+
+<!-- GameDay navigation -->
+<a href="gameday.html" class="dashboard-section section-toggle" style="text-decoration:none;color:#b9a1f7;border:1px solid #62598a;gap:12px;">
+  <span aria-hidden="true" style="display:grid;place-items:center;background:#302b46;border-radius:12px;width:44px;height:44px;flex-shrink:0;">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4"/></svg>
+  </span>
+  <span style="flex:1;min-width:0;"><span class="section-title">GameDay</span><span class="section-description">NFL scores, games and fantasy exposure</span></span>
+  <span aria-hidden="true">›</span>
+</a>
+
+<!-- Weekly Fantasy Data -->
+<details id="weeklyFantasyDataSection"
+  class="dashboard-section">
+
+  <summary class="section-toggle">
+    <div>
+          <span class="section-title">
+        Command Center Data Controls
+        <a
+          class="section-help-link"
+          href="help/data-controls.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
+          title="How Command Center Data Controls work"
+          onclick="event.stopPropagation()"
+        >?</a>
+      </span>
+
+      <span id="weeklyFantasyDataSummary"
+        class="section-description">
+        Checking current NFL week...
+      </span>
+    </div>
+
+    <span class="section-chevron"
+      aria-hidden="true">⌄</span>
+  </summary>
+
+  <div class="section-content">
+
+    <div class="weekly-data-guidance">
+            <strong class="green">
+        For everyday lineup management
+      </strong>
+
+      <p class="status">
+        Keep the current NFL week and Current Rosters
+        selected. Command Center automatically advances
+        the week when appropriate. No manual week
+        changes are necessary.
+      </p>
+
+      <p class="status">
+        Use these controls when reviewing another week,
+        analyzing previous rosters or requesting newer
+        information. These controls do not change your
+        actual fantasy lineups in Sleeper.
+      </p>
+    </div>
+
+    <!-- Fantasy week selection -->
+    <div class="weekly-data-group">
+
+      <div class="field">
+        <div class="nfl-week-label-row">
+                    <label for="gameWeek">Week to Display</label>
+
+          <span
+            id="nflCurrentWeekIndicator"
+            class="nfl-current-week"
+            aria-live="polite"
+          >
+            Checking current week...
+          </span>
+        </div>
+
+        <select id="gameWeek"></select>
+
+        <div class="nfl-week-mode-row">
+          <span
+            id="nflWeekSelectionMode"
+            class="nfl-week-mode"
+            aria-live="polite"
+          >
+            Automatic selection
+          </span>
+
+          <button
+            id="returnToCurrentWeek"
+            class="nfl-week-return"
+            type="button"
+            hidden
+          >
+            Return to current week
+          </button>
+        </div>
+      </div>
+
+      <p class="status">
+        Select another week to review fantasy scores,
+        NFL game information and weekly roster records.
+      </p>
+
+      <p class="status">
+        Changing this week does not change the
+        reporting week used for current lineup
+        recommendations.
+      </p>
+    </div>
+
+    <!-- Roster source -->
+    <div class="weekly-data-group">
+
+           <h3>Rosters to Display</h3>
+
+      <div class="mode-switch">
+        <button id="modeCurrent"
+          type="button"
+          class="active"
+          aria-pressed="true">
+          Current Rosters
+        </button>
+
+        <button id="modeWeekly"
+          type="button"
+          aria-pressed="false">
+          Weekly Rosters
+        </button>
+      </div>
+
+      <p id="modeNote" class="status">
+        Shows your latest loaded roster assignments
+        with fantasy scores from the selected week.
+        Recommended for everyday use.
+      </p>
+
+      <p class="status">
+        This setting controls Player Exposure roster
+        analysis. Current-week lineup recommendations
+        remain independent.
+      </p>
+    </div>
+
+    <!-- Manual data refresh controls -->
+    <div class="weekly-data-group">
+
+            <h3>Refresh Data</h3>
+
+      <p class="status">
+        Refresh manually when you need newer data.
+        Repeated refreshes are not necessary for
+        automatic week selection.
+      </p>
+
+      <div class="weekly-data-control">
+        <button id="refreshSchedule" type="button">
+          Refresh NFL Data
+        </button>
+
+        <p class="status">
+          Updates NFL schedules, kickoff times,
+          game status and current-week projections.
+        </p>
+
+        <p class="weekly-data-use">
+          Use before lineup decisions when newer
+          NFL information is needed.
+        </p>
+      </div>
+
+      <div class="weekly-data-control">
+        <button id="refreshScores" type="button">
+          Refresh Fantasy Scores
+        </button>
+
+        <p class="status">
+          Retrieves the latest available fantasy
+          points and weekly roster records from
+          Sleeper for the selected week.
+        </p>
+
+        <p class="weekly-data-use">
+          Use during or after games to update
+          fantasy scoring.
+        </p>
+
+        <p class="status">
+          Scores update on demand, not continuously.
+        </p>
+      </div>
+
+      <p class="status">
+        To update current roster membership after
+        trades, waiver claims or lineup changes,
+        use Load My Leagues.
+      </p>
+    </div>
+
+    <!-- Data availability and freshness -->
+    <div class="weekly-data-group">
+
+                  <h3>Data Availability &amp; Freshness</h3>
+
+      <h4 class="weekly-data-subheading">
+        Current Rosters
+      </h4>
+
+      <div id="currentRosterCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+        Load your leagues to check roster availability.
+      </div>
+
+      <p id="currentRosterRetrieved"
+        class="status">
+        Current rosters not yet retrieved.
+      </p>
+
+      <h4 class="weekly-data-subheading">
+        NFL Schedule
+      </h4>
+
+            <p id="scheduleStatus" class="status"></p>
+
+      <h4 class="weekly-data-subheading">
+        Fantasy Scores &amp; Weekly Rosters
+      </h4>
+
+            <p id="scoreStatus" class="status"></p>
+
+      <div id="weeklyFantasyCoverage"
+        class="weekly-data-coverage"
+        aria-live="polite">
+      </div>
+      <p id="scoreUpdated" class="status"></p>
+
+      <p class="status">
+        Fantasy scoring and weekly roster analysis
+        may be incomplete when league data is
+        unavailable.
+      </p>
+
+    </div>
+
+  </div>
+</details>
+
+
+  
+<script src="nfl_injury_matching.js"></script>
+<script src="nfl_practice_adapter.js"></script>
+<script src="nfl_staging_snapshot_validation.js"></script>
+<script src="nfl_staging_practice_adapter.js"></script>
+<script src="nfl_report_period.js"></script>
+<script src="nfl_auto_subs.js"></script>
+<script src="nfl_auto_sub_recommendations.js"></script>
+<script src="nfl_auto_sub_timing.js"></script>
+<script src="nfl_auto_sub_schedule.js"></script>
+<script src="nfl_auto_sub_period.js"></script> 
+  
+<script src="nfl_auto_sub_optimizer.js"></script>
+
+<script src="nfl_auto_sub_lineup_optimizer.js"></script>
+
+<script src="nfl_auto_sub_preview.js"></script>
+
+
+<script src="monday_night_miracles.js"></script>
+<script src="monday_matchup_view.js"></script>
+<script src="monday_night_scoring.js"></script>  
+<script src="nfl_sleeper_schedule_validation.js"></script>
+<script src="nfl_sleeper_weekly_schedule.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="app.js"></script>
+
+</body>
+</html>
