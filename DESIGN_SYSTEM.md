@@ -78,3 +78,6 @@ Portfolio rank groups use twelve equal columns with muted labels beneath the dot
 
 ### League alert grouping
 Player View remains default. League View uses purple outlined pressed buttons, shared record colors and compact three-column practice cards. Beta disclosure is section-level; estimated, retained, conflict and refresh warnings remain visible. Source details remain accessible.
+
+### UI-PLUS.1 visual correction
+League View uses a compact three-column row: medium-weight player name and colored position, centered weekday labels above fixed 24px participation boxes and the existing trend heading, right-aligned injury above muted designation. Detailed explanations and sources remain in By Player. Awaiting/upcoming/unavailable/conflicting states use short labels with full accessible text. Confirmed bye alerts do not need practice boxes. League header count stacks above Alerts. Preserve feature-level beta disclosure.

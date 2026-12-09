@@ -4562,6 +4562,15 @@ test("automatic practice refresh preserves zero-projection alerts", async ({ pag
     card.locator(".practice-day-value").first()
   ).toHaveText("Limited");
 
+  await page.locator('[data-alert-view="league"]').click();
+  const compact = list.locator(".league-alert-practice");
+  await expect(compact.locator(".practice-day-value").first()).toHaveText("LP");
+  await expect(compact.locator(".practice-source-details")).toBeHidden();
+  await expect(compact.locator(".practice-day-value").first()).toHaveCSS("height", "24px");
+  await expect(compact.locator(".practice-header")).toHaveCSS("display", "grid");
+  await page.locator('[data-alert-view="player"]').click();
+  await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
+
   await expect(zeroAlert).toBeVisible();
 
   await expect(

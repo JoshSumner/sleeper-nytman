@@ -6469,12 +6469,18 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     "practice-player-meta"
   );
 
+  if (compact) {
+    const meta = left.querySelector(".practice-player-meta");
+    meta.replaceChildren();
+    append(meta, "span", player.position, `league-alert-position pos-${String(player.position).toLowerCase()}`);
+    meta.append(` · ${player.team}`);
+  }
   const right = append(header, "div");
 
   // Preserve the existing Sleeper alert designation.
   append(
     right, "span",
-    compact ? player.reasons.join(" · ") : "QUESTIONABLE",
+    compact ? player.reasons.map(reason => reason === "IR" ? reason : reason.toLowerCase().replace(/^./, c => c.toUpperCase())).join(" · ") : "QUESTIONABLE",
     "practice-game-badge"
   );
 
@@ -6561,6 +6567,12 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     PENDING: ["practice-unknown", "Pending"]
   };
 
+  function setPracticeDayValue(value, label) {
+    const short = {"Awaiting Report":"Wait", "Upcoming":"Soon", "Not Available":"N/A", "Unknown":"?", "Pending":"Wait", "Unverified":"?", "Conflict":"!", "Outdated":"Old", "Stale":"Old"};
+    value.textContent = compact ? (short[label] || label) : label;
+    if (compact) { value.title = label; value.setAttribute("aria-label", label); }
+  }
+
   const dayElements = [];
 
   for (const day of ["Wed", "Thu", "Fri"]) {
@@ -6579,6 +6591,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       "practice-day-value"
     );
 
+    if (compact) setPracticeDayValue(value, "Not Available");
     const estimated = append(
       tile, "small", "", ""
     );
@@ -6711,6 +6724,8 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     const middle = append(header, "div", "", "league-alert-middle");
     header.insertBefore(middle, right);
     middle.append(daysContainer, trendElement);
+    right.prepend(injuryElement);
+
   }
 
   append(
@@ -6903,7 +6918,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
           "practice-day-label"
         );
 
-        append(
+        const dayValue = append(
           tile,
           "strong",
           candidate
@@ -6911,6 +6926,8 @@ function renderPracticeCard(container, player, leagues, compact = false) {
             : day.label,
           "practice-day-value"
         );
+
+        if (compact) setPracticeDayValue(dayValue, dayValue.textContent);
 
         if (day.estimated === true && candidate) {
           append(
@@ -7398,7 +7415,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         elements.tile.className =
           "practice-day practice-unknown";
 
-        elements.value.textContent = label;
+        setPracticeDayValue(elements.value, label);
         elements.estimated.textContent = "";
         elements.estimated.style.display = "none";
       }
@@ -7443,7 +7460,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       elements.tile.className =
         `practice-day ${style}`;
 
-      elements.value.textContent = compact && ["FP","LP","DNP"].includes(day.status) ? day.status : label;
+      setPracticeDayValue(elements.value, compact && ["FP","LP","DNP"].includes(day.status) ? day.status : label);
 
       elements.estimated.textContent =
         day.estimated ? "Estimated" : "";
@@ -7706,13 +7723,21 @@ function renderLeagueAlertRows(container, players) {
     const heading = append(card,"div","","row between");
     const title = append(heading,"strong",league.name);
     appendAlertRecord(title,league);
-    append(heading,"strong",`${league.players.length} alerts`,container.id === "highPriorityList" ? "red" : container.id === "questionableList" ? "orange" : "status");
+    const count = append(heading,"div","","league-alert-count");
+    append(count,"strong",league.players.length,container.id === "highPriorityList" ? "red" : container.id === "questionableList" ? "orange" : "status");
+    append(count,"span","Alerts","status");
     for (const player of league.players) {
-      if (player.id && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
+      if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
         renderPracticeCard(card,player,[league],true);
       } else {
         const row = append(card,"div","","league-alert-simple row between");
-        append(row,"strong",player.name);
+        const identity = append(row,"div");
+        append(identity,"strong",player.name);
+        if (player.position && player.team) {
+          const meta = append(identity,"div","","league-alert-simple-meta status");
+          append(meta,"span",player.position,`league-alert-position pos-${String(player.position).toLowerCase()}`);
+          meta.append(` · ${player.team}`);
+        }
         append(row,"span",player.reasons.join(" · "),"status");
       }
     }
