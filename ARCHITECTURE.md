@@ -99,3 +99,6 @@ Full Lineups uses the same weekly matchup starters arrays and players_points as 
 
 ### Lineup alert grouping
 League View groups existing category assignments by league ID, including empty slots, without new roster requests. Shared teamRecord and practice-card renderer preserve standings and source-gated trend logic. Counts are distinct league IDs; refresh reuses existing snapshot lifecycle.
+
+### Thursday suggestions (UI-PLUS.2)
+The dashboard builds current-week recommendations once per render and filters the same objects by involved player IDs and verified upcoming Thursday kickoffs (Eastern time). The focused view shares the league renderer, omits unrelated bench monitoring and empty groups, and retains coverage warnings. Local Tuesday–Thursday visibility and kickoff boundaries are checked every minute and on visibility return without new data requests. Flex optimization requires a kickoff gap strictly greater than 60 minutes before modifying simulated slots.

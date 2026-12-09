@@ -961,7 +961,7 @@ summary{cursor:pointer}
   }
 }
 /* Lineup Suggestions */
-#suggestionsList{display:grid;gap:12px}
+#suggestionsList,#thursdaySuggestionsList{display:grid;gap:12px}
 .league-card{
   background:var(--panel);
   border:1px solid var(--border);
@@ -3660,12 +3660,12 @@ button.nfl-week-return:focus-visible {
 .portfolio-health-label { color:var(--muted); font-size:9px; line-height:1.1; text-align:center; }
 .portfolio-health-dot { flex-basis:6px; width:6px; height:6px; }
 .portfolio-refresh-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-#suggestionsList .league-card .league-title { font-size:18px; }
-#suggestionsList .league-card .inline-league-record { font-size:12px; }
+:is(#suggestionsList,#thursdaySuggestionsList) .league-card .league-title { font-size:18px; }
+:is(#suggestionsList,#thursdaySuggestionsList) .league-card .inline-league-record { font-size:12px; }
 @media (max-width:480px) {
   .portfolio-health-dot { flex-basis:5px; width:5px; height:5px; }
   .portfolio-health-label { font-size:8px; }
-  #suggestionsList .league-card .league-title { font-size:17px; }
+  :is(#suggestionsList,#thursdaySuggestionsList) .league-card .league-title { font-size:17px; }
 }
 
 
@@ -3945,6 +3945,18 @@ section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclos
 
 
 
+
+<!-- Thursday Night Suggestions -->
+<details id="thursdaySuggestionsSection" class="dashboard-section" hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span id="thursdaySuggestionsSectionSummary" class="section-description"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content"><div id="thursdaySuggestionsList"></div></div>
+</details>
 
 <!-- Lineup Suggestions -->
 <details id="suggestionsSection" class="dashboard-section">

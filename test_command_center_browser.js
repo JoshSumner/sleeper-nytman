@@ -2264,6 +2264,15 @@ for (const scenario of [
 
     await expect(card).toBeVisible();
 
+    const thursday = page.locator("#thursdaySuggestionsSection");
+    if (scenario.label === "Thursday") {
+      await expect(thursday).toBeVisible();
+      await expect(thursday.locator(".suggestion-name")).toHaveCount(1);
+      await expect(thursday.locator(".suggestion-name")).toHaveText(await card.locator(".suggestion-name").textContent());
+    } else {
+      await expect(thursday).toBeHidden();
+    }
+
     if (await card.getAttribute("open") === null) {
       await card.locator(":scope > summary").click();
     }

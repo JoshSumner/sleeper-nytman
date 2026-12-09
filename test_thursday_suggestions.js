@@ -1,0 +1,12 @@
+"use strict";
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const source = fs.readFileSync(require('node:path').join(__dirname,'app.js'),'utf8');
+const context = vm.createContext({Date, Intl, currentNFLWeek:13,currentSchedule:new Map(),playerDatabase:{a:{team:'PHI'},b:{team:'DAL'},c:{team:'NYG'}},hasVerifiedNFLSchedule:()=>true,playerInfo:id=>context.playerDatabase[id],currentTiming:id=>id==='c'?'locked':'upcoming',scheduleInfo:team=>({date:team==='PHI'||team==='NYG'?'2026-12-04T01:15:00Z':'2026-12-06T18:00:00Z'})});
+vm.runInContext(source.slice(source.indexOf('function flexKickoffDifferenceEligible('),source.indexOf('function renderSuggestions(items)')),context);
+test('flex threshold is strictly greater than one hour',()=>{for(const n of [0,1200000,3600000,NaN,Infinity,-1]) assert.equal(context.flexKickoffDifferenceEligible(n),false); assert.equal(context.flexKickoffDifferenceEligible(3600001),true);});
+test('local Tuesday through Thursday only',()=>{for(let d=7;d<=13;d++) assert.equal(context.thursdayVisibilityWindow(new Date(2026,11,d,23,59)),[8,9,10].includes(d));});
+test('Thursday relevance uses both sides and all recommendation identity fields',()=>{for(const key of ['incomingPlayerId','outgoingPlayerId','affectedPlayerId','practicePlayerId','earlierPlayerId','laterPlayerId']) assert.equal(context.isThursdaySuggestion({[key]:'a'}),true);});
+test('Sunday, locked, missing and unverified games excluded',()=>{for(const id of ['b','c','missing',null]) assert.equal(context.isThursdaySuggestion({incomingPlayerId:id}),false); context.hasVerifiedNFLSchedule=()=>false; assert.equal(context.isThursdaySuggestion({incomingPlayerId:'a'}),false);});

@@ -3348,7 +3348,7 @@ function buildSuggestions(item) {
       if (!Number.isFinite(fixedTime)) continue;
 
       const difference = fixedTime-flexTime;
-      if (difference <= 0) continue;
+      if (!flexKickoffDifferenceEligible(difference)) continue;
 
       if (!best || difference > best.difference) {
         best = {fixed,fixedPlayer,difference};
@@ -3559,7 +3559,7 @@ function resetDashboard() {
     "questionableList",
     "lockedList",
     "unverifiedList",
-    "suggestionsList"
+    "suggestionsList", "thursdaySuggestionsList"
   ]) $(id).replaceChildren();
 
   for (const type of [
@@ -3584,6 +3584,8 @@ function resetDashboard() {
 
   updatePortfolioLoadedTime();
 
+  $("thursdaySuggestionsSection").hidden = true;
+  $("thursdaySuggestionsSection").open = false;
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
   );
@@ -7665,7 +7667,7 @@ async function refreshPracticeReports() {
     if (NFL_STAGING_PREVIEW) {
       const indicators = [
         ...document.querySelectorAll(
-          "#suggestionsList .suggestion-practice-indicators"
+          "#suggestionsList .suggestion-practice-indicators, #thursdaySuggestionsList .suggestion-practice-indicators"
         )
       ];
 
@@ -8644,38 +8646,40 @@ function getCriticalLineupCoverageIssues(issues) {
   );
 }
 
+function flexKickoffDifferenceEligible(difference) {
+  return Number.isFinite(difference) && difference > 60 * 60 * 1000;
+}
+
+function thursdayVisibilityWindow(now = new Date()) {
+  return [2,3,4].includes(now.getDay());
+}
+
+function isThursdaySuggestion(suggestion) {
+  if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
+  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId,
+    suggestion.affectedPlayerId, suggestion.practicePlayerId,
+    suggestion.earlierPlayerId, suggestion.laterPlayerId];
+  return ids.some(id => {
+    if (!id || !playerDatabase?.[id] || currentTiming(id) !== "upcoming") return false;
+    const kickoff = scheduleInfo(playerInfo(id).team,currentSchedule).date;
+    if (!kickoff || !Number.isFinite(Date.parse(kickoff))) return false;
+    return new Intl.DateTimeFormat("en-US", {
+      weekday:"short", timeZone:"America/New_York"
+    }).format(new Date(kickoff)) === "Thu";
+  });
+}
+
 function renderSuggestions(items) {
-  const container = $("suggestionsList");
-
-  const expanded = new Set(
-    [...container.querySelectorAll(
-      ".league-card[open]"
-    )].map(card => card.dataset.leagueId)
-  );
-
-  const expandedGroups = new Set(
-    [...container.querySelectorAll(
-      ".suggestion-league-group[open]"
-    )].map(group => group.dataset.group)
-  );
-
-  container.replaceChildren();
-
-  $("suggestionStatus").hidden =
-    currentDataReady && Boolean(playerDatabase);
-
-  if (!currentDataReady || !playerDatabase) {
-    text("suggestionStatus",
-      currentDataError ||
-      "Waiting for player and week data."
-    );
-
-    text("suggestionsSectionSummary",
-      "Current-week suggestions unavailable"
-    );
+  const ready = currentDataReady && Boolean(playerDatabase);
+  $("suggestionStatus").hidden = ready;
+  if (!ready) {
+    $("suggestionsList").replaceChildren();
+    $("thursdaySuggestionsList").replaceChildren();
+    $("thursdaySuggestionsSection").hidden = true;
+    text("suggestionStatus", currentDataError || "Waiting for player and week data.");
+    text("suggestionsSectionSummary", "Current-week suggestions unavailable");
     return;
   }
-
   const cards = [];
 
   for (const item of items) {
@@ -8696,6 +8700,30 @@ function renderSuggestions(items) {
       coverageIssues:getLineupSuggestionCoverage(item)
     });
   }
+
+  renderSuggestionCards(cards, false);
+  const thursdayCards = thursdayVisibilityWindow() ? cards.map(card => ({
+    ...card, suggestions:card.suggestions.filter(isThursdaySuggestion)
+  })).filter(card => card.suggestions.length) : [];
+  $("thursdaySuggestionsSection").hidden = !thursdayCards.length;
+  renderSuggestionCards(thursdayCards, true);
+}
+
+function renderSuggestionCards(cards, thursday) {
+  const container = $(thursday ? "thursdaySuggestionsList" : "suggestionsList");
+  const expanded = new Set(
+    [...container.querySelectorAll(
+      ".league-card[open]"
+    )].map(card => card.dataset.leagueId)
+  );
+
+  const expandedGroups = new Set(
+    [...container.querySelectorAll(
+      ".suggestion-league-group[open]"
+    )].map(group => group.dataset.group)
+  );
+
+  container.replaceChildren();
 
   
 // v7.7.8 — Prioritize actionable lineup suggestions
@@ -8740,7 +8768,7 @@ cards.sort((a, b) => {
     (sum,c) => sum+c.suggestions.length,0
   );
 
-  text("suggestionsSectionSummary",
+  text(thursday ? "thursdaySuggestionsSectionSummary" : "suggestionsSectionSummary",
     `Week ${currentNFLWeek} · ` +
       `${cards.length} leagues · ` +
       `${total} suggestions`
@@ -8750,13 +8778,14 @@ cards.sort((a, b) => {
     card => card.suggestions.length > 0
   ).length;
 
-  text("suggestionStatus",
+  if (!thursday) text("suggestionStatus",
     `${cards.length} eligible leagues · ` +
       `${leaguesWithSuggestions} with suggestions · ` +
       `${total} total suggestions. Best Ball excluded.`
   );
 
   if (!cards.length) {
+    if (thursday) return;
     append(
       container,"p",
       "No eligible lineup suggestions found.",
@@ -9334,7 +9363,7 @@ cards.sort((a, b) => {
       }
     }
 
-    renderBenchInjuryMonitoring(
+    if (!thursday) renderBenchInjuryMonitoring(
       body,item,suggestions
     );
 
@@ -10725,3 +10754,23 @@ document.addEventListener(
   }
 );
 
+
+// Refresh the focused view at local-day boundaries and as Thursday games lock.
+function refreshThursdaySuggestionWindow() {
+  if (!loadedUsername) return;
+  const inWindow = thursdayVisibilityWindow();
+  const kickoffSignature = [...currentSchedule.values()].map(game =>
+    `${game.date}:${Date.now() >= Date.parse(game.date)}`
+  ).join("|");
+  if (inWindow !== lastThursdayWindow || (inWindow && kickoffSignature !== lastThursdayKickoffs)) {
+    renderSuggestions(selectedLeagues());
+  }
+  lastThursdayKickoffs = kickoffSignature;
+  lastThursdayWindow = inWindow;
+}
+let lastThursdayWindow = thursdayVisibilityWindow();
+let lastThursdayKickoffs = "";
+setInterval(refreshThursdaySuggestionWindow, 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshThursdaySuggestionWindow();
+});
