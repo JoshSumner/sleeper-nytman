@@ -3290,72 +3290,46 @@ function buildSuggestions(item) {
   }
 
   // 3. FLEX AND SUPER FLEX KICKOFF OPTIMIZATION
-  const usedFlexSlots = new Set();
-
-  for (const flex of slots) {
-    if (!flexibleSlot(flex.slot)) continue;
-    if (!flex.id || flex.id === "0") continue;
-
-    if (
-      changedSlots.has(flex.index) ||
-      usedFlexSlots.has(flex.index)
-    ) continue;
-
-    if (
-      currentTiming(flex.id) !== "upcoming" ||
-      playerAlertPriority(flex.id) === "high"
-    ) continue;
-
-    const flexPlayer = playerInfo(flex.id);
-
-    const flexTime = Date.parse(
-      scheduleInfo(
-        flexPlayer.team,currentSchedule
-      ).date || ""
-    );
-
-    if (!Number.isFinite(flexTime)) continue;
-
-    let best = null;
-
-    for (const fixed of slots) {
-      if (flexibleSlot(fixed.slot)) continue;
-      if (!fixed.id || fixed.id === "0") continue;
-
-      if (
-        changedSlots.has(fixed.index) ||
-        usedFlexSlots.has(fixed.index)
-      ) continue;
-
-      if (
-        currentTiming(fixed.id) !== "upcoming" ||
-        playerAlertPriority(fixed.id) === "high"
-      ) continue;
-
-      if (
-        !eligibleFor(fixed.id,flex.slot) ||
-        !eligibleFor(flex.id,fixed.slot)
-      ) continue;
-
-      const fixedPlayer = playerInfo(fixed.id);
-
-      const fixedTime = Date.parse(
-        scheduleInfo(
-          fixedPlayer.team,currentSchedule
-        ).date || ""
-      );
-
-      if (!Number.isFinite(fixedTime)) continue;
-
-      const difference = fixedTime-flexTime;
-      if (!flexKickoffDifferenceEligible(difference)) continue;
-
-      if (!best || difference > best.difference) {
-        best = {fixed,fixedPlayer,difference};
+  // Enumerate before claiming slots. Matching prioritizes earlier Thursday
+  // starters, then other earlier starters, with deterministic player-ID ties.
+  const candidates = [];
+  const diagnostics = new URLSearchParams(globalThis.location?.search || "")
+    .get("flexDiagnostics") === "1";
+  const trace = (flex, fixed, reason) => {
+    if (diagnostics) console.debug("FLEX optimization", {
+      leagueId:item.league.league_id, flexId:flex.id,
+      fixedId:fixed?.id, reason
+    });
+  };
+  const blocked = slot => !slot.id || slot.id === "0" ||
+    changedSlots.has(slot.index) || currentTiming(slot.id) !== "upcoming" ||
+    playerAlertPriority(slot.id) === "high";
+  for (const flex of slots.filter(slot => flexibleSlot(slot.slot))) {
+    if (blocked(flex)) { trace(flex, null, "unavailable or prior recommendation"); continue; }
+    const flexTime = Date.parse(scheduleInfo(playerInfo(flex.id).team,currentSchedule).date || "");
+    for (const fixed of slots.filter(slot => !flexibleSlot(slot.slot))) {
+      if (blocked(fixed)) { trace(flex, fixed, "unavailable or prior recommendation"); continue; }
+      if (!eligibleFor(fixed.id,flex.slot) || !eligibleFor(flex.id,fixed.slot)) {
+        trace(flex, fixed, "position eligibility"); continue;
       }
+      const fixedPlayer = playerInfo(fixed.id);
+      const fixedTime = Date.parse(scheduleInfo(fixedPlayer.team,currentSchedule).date || "");
+      const difference = fixedTime-flexTime;
+      if (!flexKickoffDifferenceEligible(difference)) {
+        trace(flex, fixed, "unknown kickoff or gap <= 60 minutes"); continue;
+      }
+      candidates.push({flex,fixed,fixedPlayer,difference,flexTime,
+        thursday:isThursdaySuggestion({earlierPlayerId:flex.id})});
     }
-
-    if (!best) continue;
+  }
+  const selectedFlexSwaps = selectFlexSwaps(candidates);
+  const selectedCandidates = new Set(selectedFlexSwaps);
+  for (const candidate of candidates) {
+    if (!selectedCandidates.has(candidate)) trace(candidate.flex, candidate.fixed, "compatible higher-priority assignment selected");
+  }
+  for (const best of selectedFlexSwaps) {
+    const flex = best.flex;
+    trace(flex, best.fixed, "recommended");
 
     const earlier = playerInfo(flex.id);
     const later = best.fixedPlayer;
@@ -3383,9 +3357,6 @@ function buildSuggestions(item) {
         ).date || null
       }
     );
-
-    usedFlexSlots.add(flex.index);
-    usedFlexSlots.add(best.fixed.index);
 
     const oldId = flex.id;
     flex.id = best.fixed.id;
@@ -8644,6 +8615,41 @@ function getCriticalLineupCoverageIssues(issues) {
   return issues.filter(
     issue => !optionalBenchIssues.has(issue)
   );
+}
+
+// Bipartite augmenting paths retain every previously matched earlier player
+// while finding a maximum-cardinality compatible set. Thursday candidates
+// are matched first; later candidates cannot evict them from the result.
+function selectFlexSwaps(candidates) {
+  const byFlex = new Map();
+  for (const candidate of candidates) {
+    const key = candidate.flex.index;
+    if (!byFlex.has(key)) byFlex.set(key, []);
+    byFlex.get(key).push(candidate);
+  }
+  const compareId = (a,b) => String(a).localeCompare(String(b));
+  const groups = [...byFlex.values()];
+  for (const group of groups) group.sort((a,b) =>
+    b.difference-a.difference || compareId(a.fixed.id,b.fixed.id));
+  groups.sort((a,b) => Number(b[0].thursday)-Number(a[0].thursday) ||
+    a[0].flexTime-b[0].flexTime || compareId(a[0].flex.id,b[0].flex.id));
+  const matched = new Map();
+  function assign(group, seen) {
+    for (const candidate of group) {
+      const key = candidate.fixed.index;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const previous = matched.get(key);
+      if (!previous || assign(byFlex.get(previous.flex.index),seen)) {
+        matched.set(key,candidate);
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const group of groups) assign(group,new Set());
+  const selected = new Set(matched.values());
+  return groups.flatMap(group => group.filter(candidate => selected.has(candidate)));
 }
 
 function flexKickoffDifferenceEligible(difference) {
