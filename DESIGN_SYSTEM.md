@@ -72,3 +72,6 @@ Shared exposure position badges precede player names; injury badges follow names
 
 
 Monday Full Lineups is a separate native disclosure, collapsed initially and retained on keyed refresh. My starters left, shared roster slot badge center, opponent right; actual points adjacent to the badge, compact names on mobile, authoritative totals below.
+
+### UI-PLUS.3 — Portfolio and suggestion typography
+Portfolio rank groups use twelve equal columns with muted labels beneath the dots, including empty ranks. The refresh timestamp and chevron share a row. Suggestion league headings use 18px (17px at narrow widths) and 12px records; other league headings are unchanged.

@@ -3652,6 +3652,22 @@ button.nfl-week-return:focus-visible {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* UI-PLUS.3: rank labels and compact suggestion headings */
+.portfolio-health-track { align-items: stretch; }
+.portfolio-health-rank { display:grid; grid-template-rows:1fr auto; justify-content:stretch; gap:3px; }
+.portfolio-health-dots { display:flex; flex-wrap:wrap; align-content:center; justify-content:center; align-items:center; gap:2px; min-width:0; min-height:12px; }
+.portfolio-health-label { color:var(--muted); font-size:9px; line-height:1.1; text-align:center; }
+.portfolio-health-dot { flex-basis:6px; width:6px; height:6px; }
+.portfolio-refresh-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#suggestionsList .league-card .league-title { font-size:18px; }
+#suggestionsList .league-card .inline-league-record { font-size:12px; }
+@media (max-width:480px) {
+  .portfolio-health-dot { flex-basis:5px; width:5px; height:5px; }
+  .portfolio-health-label { font-size:8px; }
+  #suggestionsList .league-card .league-title { font-size:17px; }
+}
+
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
@@ -3702,19 +3718,16 @@ button.nfl-week-return:focus-visible {
         role="img"
         aria-label="Estimated league standings"
         hidden>
-        <span class="portfolio-health-endpoint"
-          aria-hidden="true">1</span>
         <span id="portfolioHealthTrack"
           class="portfolio-health-track"
           aria-hidden="true"></span>
-        <span class="portfolio-health-endpoint"
-          aria-hidden="true">12+</span>
       </span>
 
-      <span id="portfolioRefreshTime"
-        class="section-description">Not loaded yet</span>
+      <div class="portfolio-refresh-row">
+        <span id="portfolioRefreshTime" class="section-description">Not loaded yet</span>
+        <span class="section-chevron" aria-hidden="true">⌄</span>
+      </div>
     </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
     <div class="panel">

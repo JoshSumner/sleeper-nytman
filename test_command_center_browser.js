@@ -767,6 +767,7 @@ for (const width of [320,390,430,1440]) {
 
       await expect(indicator).toBeVisible();
       await expect(dots).toHaveCount(count);
+      await expect(indicator.locator(".portfolio-health-label")).toHaveText(["1","2","3","4","5","6","7","8","9","10","11","12+"]);
 
       const layout = await indicator.evaluate(element => {
         const bounds = element.getBoundingClientRect();

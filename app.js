@@ -2476,19 +2476,21 @@ function renderPortfolioHealth(ranked) {
     groups[Math.min(place,12)-1].push(place);
   }
 
-  for (const group of groups) {
+  for (const [index, group] of groups.entries()) {
     const rankGroup = document.createElement("span");
     rankGroup.className = "portfolio-health-rank";
 
+    const dots = append(rankGroup,"span","","portfolio-health-dots");
     for (const place of group) {
       const dot = document.createElement("span");
 
       dot.className =
         `portfolio-health-dot ${portfolioRankColor(place)}`;
 
-      rankGroup.appendChild(dot);
+      dots.appendChild(dot);
     }
 
+    append(rankGroup,"span",index === 11 ? "12+" : String(index+1),"portfolio-health-label");
     track.appendChild(rankGroup);
   }
 
