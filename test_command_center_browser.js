@@ -5287,3 +5287,41 @@ test('GameDay loads live game after persistent season status lag',async ({page})
   await expect(page.locator('.game-state.live')).toHaveText('Q1 · 09:30');
   expect(diagnostics.errors).toEqual([]);
 });
+
+for (const width of [320, 390, 1440]) {
+  test(`theme selector persists and fits at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await prepare(page);
+    await page.goto(base);
+    const light = page.getByRole('button', { name: 'Light mode', exact: true });
+    const dark = page.getByRole('button', { name: 'Dark mode', exact: true });
+    await expect(dark).toHaveAttribute('aria-pressed', 'true');
+    await expect(dark.locator('img')).toHaveJSProperty('complete', true);
+    expect(await dark.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await light.click();
+    await expect(light).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 244, 249)');
+    const bounds = await page.locator('.theme-selector').boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await page.reload();
+    await expect(light).toHaveAttribute('aria-pressed', 'true');
+    await dark.focus();
+    await page.keyboard.press('Enter');
+    await expect(dark).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 19, 25)');
+  });
+}
+
+test('theme follows system until explicit selection', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await prepare(page);
+  await page.goto(base);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Light mode', exact: true }).click();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});

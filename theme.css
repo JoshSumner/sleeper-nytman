@@ -1,0 +1,144 @@
+/* Dashboard theme: original dark declarations are fallbacks. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --theme-border-4b5260:#cbd0dc;
+  --bg:#f5f4f9; --panel:#ffffff; --border:#cbd0dc; --text:#202332; --muted:#555e70;
+  --accent:#6350c6; --green:#236b50; --blue:#245e9e; --red:#a52d39; --orange:#94500f; --yellow:#805800; --purple:#6542b6;
+  --theme-border-2e3541:#cbd0dc;
+  --theme-border-303640:#cbd0dc;
+  --theme-border-303642:#cbd0dc;
+  --theme-border-343945:#cbd0dc;
+  --theme-border-343b4a:#cbd0dc;
+  --theme-border-344c62:#cbd0dc;
+  --theme-border-345149:#cbd0dc;
+  --theme-border-345e50:#cbd0dc;
+  --theme-border-355a78:#cbd0dc;
+  --theme-border-3a404b:#cbd0dc;
+  --theme-border-3b4352:#cbd0dc;
+  --theme-border-414856:#cbd0dc;
+  --theme-border-453c60:#cbd0dc;
+  --theme-border-45415d:#cbd0dc;
+  --theme-border-493346:#cbd0dc;
+  --theme-border-49383e:#cbd0dc;
+  --theme-border-4b3c30:#cbd0dc;
+  --theme-border-51432e:#cbd0dc;
+  --theme-border-554536:#cbd0dc;
+  --theme-border-584638:#cbd0dc;
+  --theme-border-62598a:#cbd0dc;
+  --theme-border-69415a:#cbd0dc;
+  --theme-border-725637:#cbd0dc;
+  --theme-border-737b89:#cbd0dc;
+  --theme-border-77464d:#cbd0dc;
+  --theme-border-78633c:#cbd0dc;
+  --theme-border-a6aab6:#cbd0dc;
+  --theme-ink-22c55e:#16713a;
+  --theme-ink-52d9a0:#18704e;
+  --theme-ink-58d2a3:#18704e;
+  --theme-ink-58d6ad:#18704e;
+  --theme-ink-5dd6a0:#18704e;
+  --theme-ink-63d6ac:#18704e;
+  --theme-ink-70bea1:#236b50;
+  --theme-ink-79b7dc:#23648e;
+  --theme-ink-7fc9a4:#236b50;
+  --theme-ink-80b86c:#456d18;
+  --theme-ink-8ab4e8:#245e9e;
+  --theme-ink-91ad9f:#456b59;
+  --theme-ink-9b91f6:#6350c6;
+  --theme-ink-a0a7b5:#555e70;
+  --theme-ink-a3d36c:#456d18;
+  --theme-ink-a3d977:#456d18;
+  --theme-ink-a5e9ca:#236b50;
+  --theme-ink-a6aab6:#555e70;
+  --theme-ink-a99ad9:#6750a4;
+  --theme-ink-a99bff:#6350c6;
+  --theme-ink-aab4c2:#4e6175;
+  --theme-ink-b2a2f9:#6542b6;
+  --theme-ink-b9a1f7:#6542b6;
+  --theme-ink-b9bdc6:#555e70;
+  --theme-ink-c2cad6:#394253;
+  --theme-ink-c4b5fd:#6542b6;
+  --theme-ink-c5cbd7:#394253;
+  --theme-ink-c7a9ff:#6542b6;
+  --theme-ink-d4d6da:#394253;
+  --theme-ink-d4d6df:#394253;
+  --theme-ink-d5d9e2:#394253;
+  --theme-ink-d68fb0:#963c70;
+  --theme-ink-d9a665:#8a521b;
+  --theme-ink-f08080:#a52d39;
+  --theme-ink-f08087:#a52d39;
+  --theme-ink-f08088:#a52d39;
+  --theme-ink-f0ad65:#94500f;
+  --theme-ink-f0c568:#805800;
+  --theme-ink-f0c674:#805800;
+  --theme-ink-f0f0f2:#202332;
+  --theme-ink-f17d80:#a52d39;
+  --theme-ink-f17e88:#a52d39;
+  --theme-ink-f3b16a:#94500f;
+  --theme-ink-f4b942:#805800;
+  --theme-ink-f4c45e:#805800;
+  --theme-ink-f5f6fa:#202332;
+  --theme-ink-f6b2b2:#a52d39;
+  --theme-ink-fb4b55:#b52232;
+  --theme-ink-fb923c:#a14b0c;
+  --theme-ink-ff454f:#b52232;
+  --theme-ink-ff8585:#a52d39;
+  --theme-ink-ff9a9a:#a52d39;
+  --theme-ink-ffb56b:#94500f;
+  --theme-ink-ffb765:#94500f;
+  --theme-surface-121720:#ffffff;
+  --theme-surface-151922:#e2e4ec;
+  --theme-surface-151a22:#f4f5fa;
+  --theme-surface-151b24:#f4f5fa;
+  --theme-surface-181c25:#f4f5fa;
+  --theme-surface-1b2029:#ffffff;
+  --theme-surface-1b202b:#f5f5fa;
+  --theme-surface-1c2733:#e8f2fb;
+  --theme-surface-1d2926:#e7f5ee;
+  --theme-surface-201d24:#fff4f5;
+  --theme-surface-20242e:#f4f5fa;
+  --theme-surface-202632:#eef0f6;
+  --theme-surface-211f1c:#fff8ec;
+  --theme-surface-22262d:#eef0f4;
+  --theme-surface-222631:#ffffff;
+  --theme-surface-24211f:#fffaf3;
+  --theme-surface-242936:#eef0f6;
+  --theme-surface-24382e:#e1f3e8;
+  --theme-surface-252237:#f0ebfc;
+  --theme-surface-253e36:#e0f2e9;
+  --theme-surface-29212b:#f9eaf2;
+  --theme-surface-29243b:#eee7ff;
+  --theme-surface-293e50:#e1effb;
+  --theme-surface-2b2025:#fce8eb;
+  --theme-surface-2b261e:#fff3e1;
+  --theme-surface-2b271d:#fff4db;
+  --theme-surface-302b46:#eee7ff;
+  --theme-surface-303238:#e6e8ed;
+  --theme-surface-303642:#e6e8ef;
+  --theme-surface-342d25:#fff0d9;
+  --theme-surface-343e48:#e7edf3;
+  --theme-surface-38272b:#fce8eb;
+  --theme-surface-39304e:#eee5fc;
+  --theme-surface-39334e:#eee7fa;
+  --theme-surface-49303f:#f8e3ef;
+  --theme-surface-493b2b:#fcebd6;
+  --theme-surface-502b34:#fce3e7;
+  --theme-surface-503721:#ffead4;
+}
+.theme-header-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.theme-selector{display:flex;flex:none;border:1px solid var(--accent);border-radius:999px;padding:2px;gap:2px}
+.theme-selector button{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--muted);box-shadow:none;cursor:pointer}
+.theme-selector button[aria-pressed="true"]{background:#6550c5;color:#ffdf72}
+:root[data-theme="light"] .theme-selector button[aria-pressed="true"]{background:#e9dfff;color:#805800}
+.theme-selector button:hover{outline:1px solid var(--accent)}
+.theme-selector button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.theme-selector img{display:block;border-radius:50%;object-fit:cover;width:24px;height:24px}
+:root[data-theme="light"] .practice-card .practice-source-link:hover{color:var(--text)}
+:root[data-theme="light"] .exposure-profile-identity{background:linear-gradient(to bottom,transparent,rgba(255,255,255,.92))}
+:root[data-theme="light"] .exposure-profile-identity strong{text-shadow:none}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-day-value{background:#343945;color:white}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-fp .practice-day-value{background:#166534}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-lp .practice-day-value{background:#854d0e}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-dnp .practice-day-value{background:#991b1b}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-awaiting .practice-day-value{color:#f0c568}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-upcoming .practice-day-value{color:#d4d6df}
+:root[data-theme="light"] .practice-card.league-alert-practice .practice-conflict .practice-day-value{color:#ff9a9a}

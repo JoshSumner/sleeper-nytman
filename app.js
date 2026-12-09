@@ -6589,7 +6589,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     "practice-trend"
   );
 
-  trendElement.style.color = "#a0a7b5";
+  trendElement.style.color = "var(--theme-ink-a0a7b5, #a0a7b5)";
 
   const reportDetails = document.createElement("details");
   reportDetails.className = "practice-source-details";
@@ -6956,11 +6956,11 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         result.participation_trend;
 
       const trendColors = {
-        "positive-strong": "#a3d36c",
-        positive: "#80b86c",
-        neutral: "#a0a7b5",
-        caution: "#f0c568",
-        negative: "#f17e88"
+        "positive-strong": "var(--theme-ink-a3d36c, #a3d36c)",
+        positive: "var(--theme-ink-80b86c, #80b86c)",
+        neutral: "var(--theme-ink-a0a7b5, #a0a7b5)",
+        caution: "var(--theme-ink-f0c568, #f0c568)",
+        negative: "var(--theme-ink-f17e88, #f17e88)"
       };
 
       const trendSymbols = {
@@ -7405,7 +7405,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       trendElement.textContent =
         "Current practice participation unavailable";
 
-      trendElement.style.color = "#a0a7b5";
+      trendElement.style.color = "var(--theme-ink-a0a7b5, #a0a7b5)";
 
       const expected = periodCheck.expected;
 
@@ -7454,15 +7454,15 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     trendElement.textContent = result.trend;
 
     const trendColors = {
-      improving: "#7fc9a4",
-      declining: "#f08087",
-      steady: "#a0a7b5",
-      neutral: "#a0a7b5"
+      improving: "var(--theme-ink-7fc9a4, #7fc9a4)",
+      declining: "var(--theme-ink-f08087, #f08087)",
+      steady: "var(--theme-ink-a0a7b5, #a0a7b5)",
+      neutral: "var(--theme-ink-a0a7b5, #a0a7b5)"
     };
 
     trendElement.style.color =
       trendColors[result.trendType] ||
-      "#a0a7b5";
+      "var(--theme-ink-a0a7b5, #a0a7b5)";
 
     explanationElement.textContent =
       result.explanation;

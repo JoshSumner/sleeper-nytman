@@ -84,3 +84,7 @@ League View uses a compact three-column row: medium-weight player name and color
 
 ### UI-PLUS.2 — Thursday suggestions
 Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediately above Lineup Suggestions, sharing its league card typography, colors and spacing. Hide outside local Tuesday–Thursday or when no qualifying recommendations exist.
+
+### THEME.1 dashboard appearance
+
+Approved two-button purple segmented selector at the upper right, with sun and original `nightman.JPG` clipped to a circular icon. Each target is 44px, with accessible pressed state and visible keyboard focus. First visit follows OS preference; explicit choice persists locally. Dark palette remains the fallback; light palette adapts surfaces, position colors, charts and semantic status text. Saturated participation chips retain white labels. Standalone GameDay and help pages remain unchanged in this batch. No theme animation is required.
