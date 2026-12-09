@@ -961,7 +961,7 @@ summary{cursor:pointer}
   }
 }
 /* Lineup Suggestions */
-#suggestionsList{display:grid;gap:12px}
+#suggestionsList,#thursdaySuggestionsList{display:grid;gap:12px}
 .league-card{
   background:var(--panel);
   border:1px solid var(--border);
@@ -3652,6 +3652,64 @@ button.nfl-week-return:focus-visible {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* UI-PLUS.3: rank labels and compact suggestion headings */
+.portfolio-health-track { align-items: stretch; }
+.portfolio-health-rank { display:grid; grid-template-rows:1fr auto; justify-content:stretch; gap:3px; }
+.portfolio-health-dots { display:flex; flex-wrap:wrap; align-content:center; justify-content:center; align-items:center; gap:2px; min-width:0; min-height:12px; }
+.portfolio-health-label { color:var(--muted); font-size:9px; line-height:1.1; text-align:center; }
+.portfolio-health-dot { flex-basis:6px; width:6px; height:6px; }
+.portfolio-refresh-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+:is(#suggestionsList,#thursdaySuggestionsList) .league-card .league-title { font-size:18px; }
+:is(#suggestionsList,#thursdaySuggestionsList) .league-card .inline-league-record { font-size:12px; }
+@media (max-width:480px) {
+  .portfolio-health-dot { flex-basis:5px; width:5px; height:5px; }
+  .portfolio-health-label { font-size:8px; }
+  :is(#suggestionsList,#thursdaySuggestionsList) .league-card .league-title { font-size:17px; }
+}
+
+
+.alert-view-toggle{display:flex;gap:8px;margin:12px 0}
+.alert-view-toggle button{flex:1;background:transparent;border:1px solid #343945;color:inherit;border-radius:10px;padding:9px;font:inherit}
+.alert-view-toggle button[aria-pressed="true"]{border-color:#ad9afa;background:#29243b;color:#c4b5fd}
+.alert-view-toggle button:focus-visible{outline:2px solid #ad9afa;outline-offset:2px}
+#leagueAlertDisclosure{display:none}
+section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclosure{display:block}
+.league-alert-card{background:#1b2029;border:1px solid #343945;border-radius:12px;padding:10px;margin:10px 0;min-width:0}
+ .league-alert-card > .row{align-items:flex-start;gap:8px;padding-bottom:8px}
+.league-alert-card > .row > strong:first-child{min-width:0;overflow-wrap:break-word;font-size:17px;font-weight:600}
+.league-alert-card .inline-league-record{font-size:12px}
+.league-alert-count{flex:none;text-align:right;display:grid;gap:2px}
+.league-alert-count strong{font-size:22px;line-height:1}
+.league-alert-count span{font-size:12px}
+.league-alert-card .league-alert-simple{border-top:1px solid #343945;padding:12px 0;gap:8px;overflow-wrap:break-word}
+.league-alert-simple-meta{font-size:11px;margin-top:4px}
+.league-alert-simple strong{font-size:14px;font-weight:500}
+.league-alert-simple .status{font-size:11px;text-align:right}
+#highPriorityList .league-alert-card .league-alert-practice,#questionableList .league-alert-card .league-alert-practice,.league-alert-card .league-alert-practice{background:transparent;border:0;border-top:1px solid #343945;border-radius:0;padding:12px 0;margin:0;min-width:0}
+.practice-card.league-alert-practice .practice-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,1fr) minmax(0,1fr);gap:8px;align-items:center}
+.practice-card.league-alert-practice .practice-header > div{min-width:0;overflow-wrap:break-word;max-width:none}
+.practice-card.league-alert-practice .practice-player-name{font-size:14px;font-weight:500;line-height:1.25;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-player-meta{font-size:11px;margin:4px 0 0}
+.league-alert-position{background:none!important}
+.practice-card.league-alert-practice .practice-injury{font-size:12px;font-weight:500;margin:0;color:#f3b16a;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-game-badge{display:block;font-size:10px;font-weight:400;color:#a0a7b5;padding:0;border:0;margin:4px 0 0;text-align:right;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-days{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;max-width:114px;margin:auto}
+.practice-card.league-alert-practice .practice-days > .status{grid-column:1/-1;text-align:center;font-size:10px}
+.practice-card.league-alert-practice .practice-day{padding:0;border-radius:0;min-width:0;background:none;overflow-wrap:normal}
+.practice-card.league-alert-practice .practice-day-label{font-size:10px;margin:0 0 4px;line-height:1.2}
+.practice-card.league-alert-practice .practice-day-value{display:flex;align-items:center;justify-content:center;height:24px;border-radius:5px;font-size:10px;margin:0;line-height:1;overflow-wrap:normal;background:#343945;color:#fff}
+.practice-card.league-alert-practice .practice-fp .practice-day-value{background:#166534}
+.practice-card.league-alert-practice .practice-lp .practice-day-value{background:#854d0e}
+.practice-card.league-alert-practice .practice-dnp .practice-day-value{background:#991b1b}
+.practice-card.league-alert-practice .practice-awaiting .practice-day-value{color:#f0c568}
+.practice-card.league-alert-practice .practice-upcoming .practice-day-value{color:#a0a7b5}
+.practice-card.league-alert-practice .practice-conflict .practice-day-value{color:#f17e88;font-size:8px}
+.practice-card.league-alert-practice .practice-trend,.practice-card.league-alert-practice .practice-trend-heading{font-size:10px;font-weight:400;margin:4px 0 0;text-align:center;line-height:1.25;overflow-wrap:break-word}
+.practice-card.league-alert-practice .practice-trend-summary,.practice-card.league-alert-practice .practice-trend-note,.practice-card.league-alert-practice .practice-source-details,.practice-card.league-alert-practice .practice-sample-label,.practice-card.league-alert-practice .practice-lineups,.practice-card.league-alert-practice .practice-divider,.practice-card.league-alert-practice .practice-league-heading,.practice-card.league-alert-practice .alert-league-list,.practice-card.league-alert-practice .practice-footer,.practice-card.league-alert-practice .compact-beta-label{display:none!important}
+.practice-card.league-alert-practice .practice-day small{font-size:8px;line-height:1.2;overflow-wrap:break-word}
+@media(max-width:360px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:4px}.league-alert-card{padding:7px}.practice-card.league-alert-practice .practice-player-name{font-size:12px}.practice-card.league-alert-practice .practice-injury{font-size:10px}.practice-card.league-alert-practice .practice-game-badge{font-size:9px}}
+
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
@@ -3702,19 +3760,16 @@ button.nfl-week-return:focus-visible {
         role="img"
         aria-label="Estimated league standings"
         hidden>
-        <span class="portfolio-health-endpoint"
-          aria-hidden="true">1</span>
         <span id="portfolioHealthTrack"
           class="portfolio-health-track"
           aria-hidden="true"></span>
-        <span class="portfolio-health-endpoint"
-          aria-hidden="true">12+</span>
       </span>
 
-      <span id="portfolioRefreshTime"
-        class="section-description">Not loaded yet</span>
+      <div class="portfolio-refresh-row">
+        <span id="portfolioRefreshTime" class="section-description">Not loaded yet</span>
+        <span class="section-chevron" aria-hidden="true">⌄</span>
+      </div>
     </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
     <div class="panel">
@@ -3818,6 +3873,11 @@ button.nfl-week-return:focus-visible {
     Injury designations reflect current data.
   </p>
 
+  <div class="alert-view-toggle" role="group" aria-label="Group lineup alerts">
+    <button type="button" data-alert-view="player" aria-pressed="true">By Player</button>
+    <button type="button" data-alert-view="league" aria-pressed="false">By League</button>
+  </div>
+  <p id="leagueAlertDisclosure" class="status">Practice reports are informational; beta evidence is unverified.</p>
   <details id="highPrioritySection" class="alert-box">
     <summary>
       <div class="question-heading">
@@ -3833,7 +3893,7 @@ button.nfl-week-return:focus-visible {
         <small>
           affected slots ·
           <strong id="highPriorityPlayers">--</strong>
-          unique players
+          unique players · <strong id="highPriorityLeagues">--</strong> affected leagues
         </small>
       </div>
     </summary>
@@ -3856,7 +3916,7 @@ button.nfl-week-return:focus-visible {
         <small>
           lineups ·
           <strong id="questionablePlayers">--</strong>
-          unique players
+          unique players · <strong id="questionableLeagues">--</strong> affected leagues
         </small>
       </div>
     </summary>
@@ -3885,6 +3945,18 @@ button.nfl-week-return:focus-visible {
 
 
 
+
+<!-- Thursday Night Suggestions -->
+<details id="thursdaySuggestionsSection" class="dashboard-section" hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span id="thursdaySuggestionsSectionSummary" class="section-description"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content"><div id="thursdaySuggestionsList"></div></div>
+</details>
 
 <!-- Lineup Suggestions -->
 <details id="suggestionsSection" class="dashboard-section">

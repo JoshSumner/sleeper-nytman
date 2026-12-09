@@ -2476,19 +2476,21 @@ function renderPortfolioHealth(ranked) {
     groups[Math.min(place,12)-1].push(place);
   }
 
-  for (const group of groups) {
+  for (const [index, group] of groups.entries()) {
     const rankGroup = document.createElement("span");
     rankGroup.className = "portfolio-health-rank";
 
+    const dots = append(rankGroup,"span","","portfolio-health-dots");
     for (const place of group) {
       const dot = document.createElement("span");
 
       dot.className =
         `portfolio-health-dot ${portfolioRankColor(place)}`;
 
-      rankGroup.appendChild(dot);
+      dots.appendChild(dot);
     }
 
+    append(rankGroup,"span",index === 11 ? "12+" : String(index+1),"portfolio-health-label");
     track.appendChild(rankGroup);
   }
 
@@ -3346,7 +3348,7 @@ function buildSuggestions(item) {
       if (!Number.isFinite(fixedTime)) continue;
 
       const difference = fixedTime-flexTime;
-      if (difference <= 0) continue;
+      if (!flexKickoffDifferenceEligible(difference)) continue;
 
       if (!best || difference > best.difference) {
         best = {fixed,fixedPlayer,difference};
@@ -3520,6 +3522,7 @@ function buildSuggestions(item) {
 // ----------------------------------
 
 function resetDashboard() {
+  alertViewRows.clear();
   ++mondayMiraclesRequest;
   mondayLatestSchedule = null;
   mondayMiraclesPartial = false;
@@ -3545,7 +3548,7 @@ function resetDashboard() {
   for (const id of [
     "leagueCount","uniqueCount",
     "highPriorityCount","highPriorityPlayers",
-    "questionableCount","questionablePlayers"
+    "questionableCount","questionablePlayers","highPriorityLeagues","questionableLeagues"
   ]) text(id,"--");
 
   for (const id of [
@@ -3556,7 +3559,7 @@ function resetDashboard() {
     "questionableList",
     "lockedList",
     "unverifiedList",
-    "suggestionsList"
+    "suggestionsList", "thursdaySuggestionsList"
   ]) $(id).replaceChildren();
 
   for (const type of [
@@ -3581,6 +3584,8 @@ function resetDashboard() {
 
   updatePortfolioLoadedTime();
 
+  $("thursdaySuggestionsSection").hidden = true;
+  $("thursdaySuggestionsSection").open = false;
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
   );
@@ -5480,6 +5485,7 @@ function collectLineupAlerts(items) {
       map.get(id).leagues.push({
         id:leagueId,
         name:leagueName,
+        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters),
         place:leagueType(item.league) === "Chopped"
           ? null
           : leagueRanks(item).standing
@@ -6429,12 +6435,13 @@ function renderPracticeReportSources(
   );
 }
 
-function renderPracticeCard(container, player, leagues) {
+function renderPracticeCard(container, player, leagues, compact = false) {
   const card = append(
     container, "article", "", "practice-card"
   );
 
   card.dataset.playerId = String(player.id);
+  if (compact) card.classList.add("league-alert-practice");
 
   practiceCardContext.set(card, {
     ...player,
@@ -6464,12 +6471,18 @@ function renderPracticeCard(container, player, leagues) {
     "practice-player-meta"
   );
 
+  if (compact) {
+    const meta = left.querySelector(".practice-player-meta");
+    meta.replaceChildren();
+    append(meta, "span", player.position, `league-alert-position pos-${String(player.position).toLowerCase()}`);
+    meta.append(` · ${player.team}`);
+  }
   const right = append(header, "div");
 
   // Preserve the existing Sleeper alert designation.
   append(
     right, "span",
-    "QUESTIONABLE",
+    compact ? player.reasons.map(reason => reason === "IR" ? reason : reason.toLowerCase().replace(/^./, c => c.toUpperCase())).join(" · ") : "QUESTIONABLE",
     "practice-game-badge"
   );
 
@@ -6556,6 +6569,12 @@ function renderPracticeCard(container, player, leagues) {
     PENDING: ["practice-unknown", "Pending"]
   };
 
+  function setPracticeDayValue(value, label) {
+    const short = {"Awaiting Report":"Wait", "Upcoming":"Soon", "Not Available":"N/A", "Unknown":"?", "Pending":"Wait", "Unverified":"?", "Conflict":"!", "Outdated":"Old", "Stale":"Old"};
+    value.textContent = compact ? (short[label] || label) : label;
+    if (compact) { value.title = label; value.setAttribute("aria-label", label); }
+  }
+
   const dayElements = [];
 
   for (const day of ["Wed", "Thu", "Fri"]) {
@@ -6574,6 +6593,7 @@ function renderPracticeCard(container, player, leagues) {
       "practice-day-value"
     );
 
+    if (compact) setPracticeDayValue(value, "Not Available");
     const estimated = append(
       tile, "small", "", ""
     );
@@ -6661,6 +6681,7 @@ function renderPracticeCard(container, player, leagues) {
       "practice-league-name"
     );
 
+    appendAlertRecord(leagueNameElement, league);
     leagueNameElement.style.flex = "1";
     leagueNameElement.style.minWidth = "0";
     leagueNameElement.style.overflowWrap = "anywhere";
@@ -6701,6 +6722,13 @@ function renderPracticeCard(container, player, leagues) {
 
 
   card.appendChild(reportDetails);
+  if (compact) {
+    const middle = append(header, "div", "", "league-alert-middle");
+    header.insertBefore(middle, right);
+    middle.append(daysContainer, trendElement);
+    right.prepend(injuryElement);
+
+  }
 
   append(
     reportDetails, "strong",
@@ -6821,7 +6849,7 @@ function renderPracticeCard(container, player, leagues) {
           injuryElement,
           "small",
           "Unverified",
-          "practice-day-verification"
+          compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
         );
       } else {
         injuryElement.textContent =
@@ -6886,20 +6914,22 @@ function renderPracticeCard(container, player, leagues) {
         append(
           tile,
           "span",
-          [weekdayLabel, dateLabel]
+          (compact ? [weekdayLabel] : [weekdayLabel, dateLabel])
             .filter(Boolean)
             .join(" · "),
           "practice-day-label"
         );
 
-        append(
+        const dayValue = append(
           tile,
           "strong",
           candidate
-            ? statusStyles[candidate][1]
+            ? (compact ? candidate : statusStyles[candidate][1])
             : day.label,
           "practice-day-value"
         );
+
+        if (compact) setPracticeDayValue(dayValue, dayValue.textContent);
 
         if (day.estimated === true && candidate) {
           append(
@@ -6914,7 +6944,7 @@ function renderPracticeCard(container, player, leagues) {
             tile,
             "small",
             "Unverified",
-            "practice-day-verification"
+            compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
           );
         }
 
@@ -7387,7 +7417,7 @@ function renderPracticeCard(container, player, leagues) {
         elements.tile.className =
           "practice-day practice-unknown";
 
-        elements.value.textContent = label;
+        setPracticeDayValue(elements.value, label);
         elements.estimated.textContent = "";
         elements.estimated.style.display = "none";
       }
@@ -7432,7 +7462,7 @@ function renderPracticeCard(container, player, leagues) {
       elements.tile.className =
         `practice-day ${style}`;
 
-      elements.value.textContent = label;
+      setPracticeDayValue(elements.value, compact && ["FP","LP","DNP"].includes(day.status) ? day.status : label);
 
       elements.estimated.textContent =
         day.estimated ? "Estimated" : "";
@@ -7557,7 +7587,7 @@ async function refreshPracticeReports() {
     !currentDataReady ||
     !$("loadButton") ||
     $("loadButton").disabled ||
-    !container?.querySelector(".practice-card") ||
+    !(lineupAlertView === "league" ? document.querySelector(".league-alert-practice") : container?.querySelector(".practice-card")) ||
     practiceRefreshInProgress
   ) {
     return false;
@@ -7615,14 +7645,13 @@ async function refreshPracticeReports() {
       a.name.localeCompare(b.name)
     );
 
-    if (!players.length) {
-      return false;
-    }
+    const signaturePlayers = lineupAlertView === "league" ? [...groups.high.values(), ...players, ...groups.locked.values(), ...groups.unverified.values()] : players;
+    if (!signaturePlayers.length) return false;
 
     const signature = buildPracticeRefreshSignature(
       data,
       period,
-      players,
+      signaturePlayers,
       new Date()
     );
 
@@ -7631,11 +7660,14 @@ async function refreshPracticeReports() {
     }
 
     renderAlertRows(container, players);
+    if (lineupAlertView === "league") {
+      for (const [host, rows] of alertViewRows) if (host !== container) renderAlertRows(host, rows);
+    }
 
     if (NFL_STAGING_PREVIEW) {
       const indicators = [
         ...document.querySelectorAll(
-          "#suggestionsList .suggestion-practice-indicators"
+          "#suggestionsList .suggestion-practice-indicators, #thursdaySuggestionsList .suggestion-practice-indicators"
         )
       ];
 
@@ -7671,7 +7703,59 @@ async function refreshPracticeReports() {
 }
 // Shared renderer for red, orange, and locked alerts.
 // Each player lists every affected starting league.
+let lineupAlertView = "player";
+const alertViewRows = new Map();
+function appendAlertRecord(host, league) {
+  if (league.teamRecord) append(host,"span",` (${league.teamRecord.record})`,
+    `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
+}
+function groupAlertsByLeague(players) {
+  const groups = new Map();
+  for (const player of players) for (const league of player.leagues) {
+    if (!groups.has(league.id)) groups.set(league.id,{...league,players:[]});
+    groups.get(league.id).players.push(player);
+  }
+  return [...groups.values()].sort((a,b)=>b.players.length-a.players.length || a.name.localeCompare(b.name));
+}
+function renderLeagueAlertRows(container, players) {
+  container.replaceChildren();
+  if (!players.length) { append(container,"p","No matching alerts.","status"); return; }
+  for (const league of groupAlertsByLeague(players)) {
+    const card = append(container,"article","","league-alert-card");
+    const heading = append(card,"div","","row between");
+    const title = append(heading,"strong",league.name);
+    appendAlertRecord(title,league);
+    const count = append(heading,"div","","league-alert-count");
+    append(count,"strong",league.players.length,container.id === "highPriorityList" ? "red" : container.id === "questionableList" ? "orange" : "status");
+    append(count,"span","Alerts","status");
+    for (const player of league.players) {
+      if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
+        renderPracticeCard(card,player,[league],true);
+      } else {
+        const row = append(card,"div","","league-alert-simple row between");
+        const identity = append(row,"div");
+        append(identity,"strong",player.name);
+        if (player.position && player.team) {
+          const meta = append(identity,"div","","league-alert-simple-meta status");
+          append(meta,"span",player.position,`league-alert-position pos-${String(player.position).toLowerCase()}`);
+          meta.append(` · ${player.team}`);
+        }
+        append(row,"span",player.reasons.join(" · "),"status");
+      }
+    }
+  }
+}
+for (const button of document.querySelectorAll("[data-alert-view]")) {
+  button.addEventListener("click",()=>{
+    lineupAlertView = button.dataset.alertView;
+    for (const option of document.querySelectorAll("[data-alert-view]")) option.setAttribute("aria-pressed",String(option === button));
+    for (const [container,players] of alertViewRows) renderAlertRows(container,players);
+  });
+}
 function renderAlertRows(container,players) {
+  alertViewRows.set(container,players);
+  if (lineupAlertView === "league") { renderLeagueAlertRows(container,players); return; }
+
   const expandedPracticeDetails = new Set(
     [...container.querySelectorAll(
       ".practice-card[data-player-id]"
@@ -7774,7 +7858,7 @@ if (
         line,"span","•","alert-league-bullet"
       );
 
-      append(line,"span",league.name);
+      appendAlertRecord(append(line,"span",league.name),league);
     }
   }
 }
@@ -8562,38 +8646,40 @@ function getCriticalLineupCoverageIssues(issues) {
   );
 }
 
+function flexKickoffDifferenceEligible(difference) {
+  return Number.isFinite(difference) && difference > 60 * 60 * 1000;
+}
+
+function thursdayVisibilityWindow(now = new Date()) {
+  return [2,3,4].includes(now.getDay());
+}
+
+function isThursdaySuggestion(suggestion) {
+  if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
+  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId,
+    suggestion.affectedPlayerId, suggestion.practicePlayerId,
+    suggestion.earlierPlayerId, suggestion.laterPlayerId];
+  return ids.some(id => {
+    if (!id || !playerDatabase?.[id] || currentTiming(id) !== "upcoming") return false;
+    const kickoff = scheduleInfo(playerInfo(id).team,currentSchedule).date;
+    if (!kickoff || !Number.isFinite(Date.parse(kickoff))) return false;
+    return new Intl.DateTimeFormat("en-US", {
+      weekday:"short", timeZone:"America/New_York"
+    }).format(new Date(kickoff)) === "Thu";
+  });
+}
+
 function renderSuggestions(items) {
-  const container = $("suggestionsList");
-
-  const expanded = new Set(
-    [...container.querySelectorAll(
-      ".league-card[open]"
-    )].map(card => card.dataset.leagueId)
-  );
-
-  const expandedGroups = new Set(
-    [...container.querySelectorAll(
-      ".suggestion-league-group[open]"
-    )].map(group => group.dataset.group)
-  );
-
-  container.replaceChildren();
-
-  $("suggestionStatus").hidden =
-    currentDataReady && Boolean(playerDatabase);
-
-  if (!currentDataReady || !playerDatabase) {
-    text("suggestionStatus",
-      currentDataError ||
-      "Waiting for player and week data."
-    );
-
-    text("suggestionsSectionSummary",
-      "Current-week suggestions unavailable"
-    );
+  const ready = currentDataReady && Boolean(playerDatabase);
+  $("suggestionStatus").hidden = ready;
+  if (!ready) {
+    $("suggestionsList").replaceChildren();
+    $("thursdaySuggestionsList").replaceChildren();
+    $("thursdaySuggestionsSection").hidden = true;
+    text("suggestionStatus", currentDataError || "Waiting for player and week data.");
+    text("suggestionsSectionSummary", "Current-week suggestions unavailable");
     return;
   }
-
   const cards = [];
 
   for (const item of items) {
@@ -8614,6 +8700,30 @@ function renderSuggestions(items) {
       coverageIssues:getLineupSuggestionCoverage(item)
     });
   }
+
+  renderSuggestionCards(cards, false);
+  const thursdayCards = thursdayVisibilityWindow() ? cards.map(card => ({
+    ...card, suggestions:card.suggestions.filter(isThursdaySuggestion)
+  })).filter(card => card.suggestions.length) : [];
+  $("thursdaySuggestionsSection").hidden = !thursdayCards.length;
+  renderSuggestionCards(thursdayCards, true);
+}
+
+function renderSuggestionCards(cards, thursday) {
+  const container = $(thursday ? "thursdaySuggestionsList" : "suggestionsList");
+  const expanded = new Set(
+    [...container.querySelectorAll(
+      ".league-card[open]"
+    )].map(card => card.dataset.leagueId)
+  );
+
+  const expandedGroups = new Set(
+    [...container.querySelectorAll(
+      ".suggestion-league-group[open]"
+    )].map(group => group.dataset.group)
+  );
+
+  container.replaceChildren();
 
   
 // v7.7.8 — Prioritize actionable lineup suggestions
@@ -8658,7 +8768,7 @@ cards.sort((a, b) => {
     (sum,c) => sum+c.suggestions.length,0
   );
 
-  text("suggestionsSectionSummary",
+  text(thursday ? "thursdaySuggestionsSectionSummary" : "suggestionsSectionSummary",
     `Week ${currentNFLWeek} · ` +
       `${cards.length} leagues · ` +
       `${total} suggestions`
@@ -8668,13 +8778,14 @@ cards.sort((a, b) => {
     card => card.suggestions.length > 0
   ).length;
 
-  text("suggestionStatus",
+  if (!thursday) text("suggestionStatus",
     `${cards.length} eligible leagues · ` +
       `${leaguesWithSuggestions} with suggestions · ` +
       `${total} total suggestions. Best Ball excluded.`
   );
 
   if (!cards.length) {
+    if (thursday) return;
     append(
       container,"p",
       "No eligible lineup suggestions found.",
@@ -9252,7 +9363,7 @@ cards.sort((a, b) => {
       }
     }
 
-    renderBenchInjuryMonitoring(
+    if (!thursday) renderBenchInjuryMonitoring(
       body,item,suggestions
     );
 
@@ -9955,7 +10066,8 @@ function renderDashboard() {
       gameTime:"Review eligible roster options",
       leagues:[{
         id:String(item.league.league_id),
-        name:item.league.name || "Unnamed league"
+        name:item.league.name || "Unnamed league",
+        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters)
       }]
     }))
   );
@@ -10001,6 +10113,9 @@ function renderDashboard() {
     "questionablePlayers",
     ready ? questionable.length : "—"
   );
+
+  text("highPriorityLeagues", ready ? groupAlertsByLeague([...emptySlotAlerts,...high]).length : "—");
+  text("questionableLeagues", ready ? groupAlertsByLeague(questionable).length : "—");
 
   renderAlertRows(
     $("highPriorityList"),
@@ -10639,3 +10754,23 @@ document.addEventListener(
   }
 );
 
+
+// Refresh the focused view at local-day boundaries and as Thursday games lock.
+function refreshThursdaySuggestionWindow() {
+  if (!loadedUsername) return;
+  const inWindow = thursdayVisibilityWindow();
+  const kickoffSignature = [...currentSchedule.values()].map(game =>
+    `${game.date}:${Date.now() >= Date.parse(game.date)}`
+  ).join("|");
+  if (inWindow !== lastThursdayWindow || (inWindow && kickoffSignature !== lastThursdayKickoffs)) {
+    renderSuggestions(selectedLeagues());
+  }
+  lastThursdayKickoffs = kickoffSignature;
+  lastThursdayWindow = inWindow;
+}
+let lastThursdayWindow = thursdayVisibilityWindow();
+let lastThursdayKickoffs = "";
+setInterval(refreshThursdaySuggestionWindow, 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshThursdaySuggestionWindow();
+});

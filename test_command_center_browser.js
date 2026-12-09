@@ -767,6 +767,7 @@ for (const width of [320,390,430,1440]) {
 
       await expect(indicator).toBeVisible();
       await expect(dots).toHaveCount(count);
+      await expect(indicator.locator(".portfolio-health-label")).toHaveText(["1","2","3","4","5","6","7","8","9","10","11","12+"]);
 
       const layout = await indicator.evaluate(element => {
         const bounds = element.getBoundingClientRect();
@@ -2263,6 +2264,15 @@ for (const scenario of [
 
     await expect(card).toBeVisible();
 
+    const thursday = page.locator("#thursdaySuggestionsSection");
+    if (scenario.label === "Thursday") {
+      await expect(thursday).toBeVisible();
+      await expect(thursday.locator(".suggestion-name")).toHaveCount(1);
+      await expect(thursday.locator(".suggestion-name")).toHaveText(await card.locator(".suggestion-name").textContent());
+    } else {
+      await expect(thursday).toBeHidden();
+    }
+
     if (await card.getAttribute("open") === null) {
       await card.locator(":scope > summary").click();
     }
@@ -2864,6 +2874,15 @@ test("empty starting slots increase affected slots but not unique players", asyn
   await expect(emptyAlert).toContainText(
     "Unfilled starting position"
   );
+
+  await expect(page.locator("#highPriorityLeagues")).toHaveText("1");
+  await page.locator('[data-alert-view="league"]').click();
+  await expect(page.locator('[data-alert-view="league"]')).toHaveAttribute("aria-pressed","true");
+  await expect(list.locator(".league-alert-card")).toHaveCount(1);
+  await expect(list).toContainText("Empty WR slot");
+  await expect(page.locator("#highPriorityCount")).toHaveText("2");
+  await page.locator('[data-alert-view="player"]').click();
+  await expect(list.locator(".alert-item")).toHaveCount(2);
 
   const result = await page.evaluate(() => {
     const items = selectedLeagues();
@@ -4551,6 +4570,15 @@ test("automatic practice refresh preserves zero-projection alerts", async ({ pag
   await expect(
     card.locator(".practice-day-value").first()
   ).toHaveText("Limited");
+
+  await page.locator('[data-alert-view="league"]').click();
+  const compact = list.locator(".league-alert-practice");
+  await expect(compact.locator(".practice-day-value").first()).toHaveText("LP");
+  await expect(compact.locator(".practice-source-details")).toBeHidden();
+  await expect(compact.locator(".practice-day-value").first()).toHaveCSS("height", "24px");
+  await expect(compact.locator(".practice-header")).toHaveCSS("display", "grid");
+  await page.locator('[data-alert-view="player"]').click();
+  await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
 
   await expect(zeroAlert).toBeVisible();
 
