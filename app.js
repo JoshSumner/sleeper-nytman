@@ -311,9 +311,25 @@ function isBestBall(league) {
   return Number(league.settings?.best_ball) === 1;
 }
 
-function isEmptyLeague(rosters) {
-  return rosters.length > 0 && rosters.every(r =>
-    Array.isArray(r.players) && r.players.length === 0
+function isEmptyLeague(rosters, myRoster) {
+  return SCCRosterAvailability.isEmptyLeagueEntry(
+    rosters,
+    myRoster
+  );
+}
+
+function selectedLeagueLoadEntries() {
+  const types = new Set(
+    [...document.querySelectorAll(
+      "#baseFilters input:checked"
+    )].map(el => el.value)
+  );
+
+  return leagueData.filter(item =>
+    types.has(leagueType(item.league)) &&
+    (!$("excludeEmptyLeagues").checked || !item.empty) &&
+    (!$("excludeBestBall").checked ||
+      !isBestBall(item.league))
   );
 }
 
@@ -1883,23 +1899,16 @@ function renderWeeklyFantasyData() {
 
   } else {
         const items = selectedLeagues();
+    const loadItems = selectedLeagueLoadEntries();
 
     const coverageItems = current
-      ? items.filter(item =>
+      ? loadItems.filter(item =>
           !isEliminatedChoppedRoster(item)
         )
-      : items;
+      : loadItems;
 
     const currentAvailable = coverageItems.filter(item =>
-      !item.failed &&
-      item.myRoster &&
-      (
-        !current ||
-        (
-          Array.isArray(item.myRoster.players) &&
-          Array.isArray(item.myRoster.starters)
-        )
-      )
+      SCCRosterAvailability.isRetrievalSuccessful(item)
     );
 
     const expected = coverageItems.length;
@@ -3634,7 +3643,7 @@ async function loadLeagues() {
           league,
           rosters,
           myRoster,
-          empty:isEmptyLeague(rosters)
+          empty:isEmptyLeague(rosters, myRoster)
         };
       })
     );
