@@ -22,11 +22,21 @@ function replay(order, options = {}) {
     milton:{name:'Joe Milton',team:'PHI',eligible:['QB'],points:15.10}
   };
   if(options.bench) { players.cousins.points=35; players.upgrade={name:'Bench RB',team:'DET',eligible:['RB'],points:30}; }
+  if(options.qbUpgrade) {
+    players.cousins.points=20;
+    players.milton.points=14;
+    players.ward={name:'Cam Ward',team:'DET',eligible:['QB'],points:16.7};
+  }
+  if(options.qbReplace) {
+    players.cousins.points=5;
+    players.ward={name:'Cam Ward',team:'DET',eligible:['QB'],points:16.7};
+  }
   const times = {MIN:'2026-12-11T01:15:00Z',LAR:'2026-12-13T21:25:00Z',DET:'2026-12-13T18:00:00Z',PHI:'2026-12-13T18:00:00Z',...options.times};
   const slots = [['RB','corum'],['QB','milton'],...order.map(id=>['FLEX',id]),['SUPER_FLEX','cousins']].map(([slot,id],index)=>({slot,id,index}));
   const ctx = vm.createContext({Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,isBestBall:()=>false,lineupSlots:()=>slots,playerInfo:id=>players[id],injuryPriority:()=> 'none',playerAlertPriority:id=>options.high===id?'high':'none',currentTiming:id=>options.locked===id?'locked':'upcoming',currentBye:()=> 'none',getEmptyStartingSlots:()=>[],hasZeroProjectionConcern:()=>false,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:times[team]}),displayPosition:s=>s,shortTime:team=>times[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(times)),formatPoints:String});
   for(const [start,end] of [['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
-  return Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}})).filter(s=>s.type==='flex');
+  const all = Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}}));
+  return options.all ? all : all.filter(s=>s.type==='flex');
 }
 test('Thursday RB and QB swaps survive every equivalent FLEX permutation',()=>{
   for(const order of [['jones','gibbs','barkley'],['jones','barkley','gibbs'],['gibbs','jones','barkley'],['gibbs','barkley','jones'],['barkley','jones','gibbs'],['barkley','gibbs','jones']]) {
@@ -50,4 +60,53 @@ test('matching reassigns a contested fixed slot without losing Thursday priority
 test('prior points replacement is not contradicted by a dependent flex swap',()=>{
   const swaps=replay(['jones','gibbs','barkley'],{bench:true});
   assert.ok(!swaps.some(s=>s.earlierPlayerId==='jones'||s.earlierPlayerId==='upgrade'||s.laterPlayerId==='upgrade'));
+});
+
+test('Thursday QB moves to fixed QB before independent Sunday upgrade',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbUpgrade:true,all:true});
+  const swap=all.find(s=>s.earlierPlayerId==='cousins');
+  const points=all.find(s=>s.incomingPlayerId==='ward');
+  assert.equal(swap.laterPlayerId,'milton');
+  assert.equal(points.lineupSlot,'SUPER_FLEX');
+  assert.equal(points.afterThursdayFlex,true);
+  assert.ok(all.indexOf(swap)<all.indexOf(points));
+  assert.equal(points.thursdayPrerequisite,undefined);
+});
+test('higher projected Sunday QB replaces Thursday QB when gain qualifies',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbReplace:true,all:true});
+  assert.ok(all.some(s=>s.outgoingPlayerId==='cousins' && s.incomingPlayerId==='ward'));
+  assert.ok(!all.some(s=>s.earlierPlayerId==='cousins'));
+});
+test('replacement of a later Thursday QB is prerequisite to fixed slot swap',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbUpgrade:true,all:true,times:{PHI:'2026-12-11T04:15:00Z'}});
+  const swap=all.find(s=>s.earlierPlayerId==='cousins');
+  const points=all.find(s=>s.incomingPlayerId==='ward');
+  assert.equal(swap.laterPlayerId,'ward');
+  assert.equal(points.thursdayPrerequisite,true);
+  assert.equal(swap.thursdayDependent,true);
+  assert.ok(all.indexOf(points)<all.indexOf(swap));
+});
+
+// Exercise the actual section controller with deterministic local dates and DOM stubs.
+test('Thursday section states distinguish empty, action, incomplete and outside window',()=>{
+  const nodes = new Map();
+  const $ = id => {
+    if(!nodes.has(id)) nodes.set(id,{hidden:false,replaceChildren(){},classList:{active:false,toggle(name,value){if(name==="thursday-action-needed")this.active=value},remove(name){if(name==="thursday-action-needed")this.active=false}}});
+    return nodes.get(id);
+  };
+  const ctx=vm.createContext({Date,Intl,$,text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,currentSchedule:new Map([['MIN',{date:'2099-12-10T01:15:00Z'}]]),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],hasVerifiedNFLSchedule:()=>true,thursdayVisibilityWindow:()=>true,isThursdaySuggestion:()=>true,renderSuggestionCards:()=>{}});
+  vm.runInContext(source.slice(source.indexOf('function renderSuggestions(items)'),source.indexOf('function renderSuggestionCards(')),ctx);
+  const item={league:{},myRoster:{players:['a']}};
+  ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,false);
+  assert.equal($('thursdaySuggestionsSection').classList.active,false);
+  ctx.buildSuggestions=()=>[{type:'flex'}]; ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').classList.active,true);
+  ctx.buildSuggestions=()=>[];ctx.getLineupSuggestionCoverage=()=>['Bench kickoff unverified'];ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'Thursday lineup review incomplete');
+  ctx.currentDataReady=false;ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,false);
+  assert.equal($('thursdaySuggestionsSection').classList.active,false);
+  ctx.thursdayVisibilityWindow=()=>false;ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,true);
 });

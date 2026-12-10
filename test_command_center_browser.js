@@ -2279,10 +2279,13 @@ for (const scenario of [
     const thursday = page.locator("#thursdaySuggestionsSection");
     if (scenario.label === "Thursday") {
       await expect(thursday).toBeVisible();
+      await expect(thursday).toHaveClass(/thursday-action-needed/);
       await expect(thursday.locator(".suggestion-name")).toHaveCount(1);
       await expect(thursday.locator(".suggestion-name")).toHaveText(await card.locator(".suggestion-name").textContent());
     } else {
-      await expect(thursday).toBeHidden();
+      await expect(thursday).toBeVisible();
+      await expect(thursday).not.toHaveClass(/thursday-action-needed/);
+      await expect(thursday.locator(".suggestion-name")).toHaveCount(0);
     }
 
     if (await card.getAttribute("open") === null) {

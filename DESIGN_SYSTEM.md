@@ -83,7 +83,7 @@ Player View remains default. League View uses purple outlined pressed buttons, s
 League View uses a compact three-column row: medium-weight player name and colored position, centered weekday labels above fixed 24px participation boxes and the existing trend heading, right-aligned injury above muted designation. Detailed explanations and sources remain in By Player. Awaiting/upcoming/unavailable/conflicting states use short labels with full accessible text. Confirmed bye alerts do not need practice boxes. League header count stacks above Alerts. Preserve feature-level beta disclosure.
 
 ### UI-PLUS.2 — Thursday suggestions
-Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediately above Lineup Suggestions, sharing its league card typography, colors and spacing. Hide outside local Tuesday–Thursday or when no qualifying recommendations exist.
+Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediately above Lineup Suggestions, sharing its league card typography, colors and spacing. Hide outside local Tuesday–Thursday; during that window retain the disclosure even with zero suggestions. Use theme accent border and lightly tinted panel only when suggestions exist; use explicit text for clear, incomplete, no eligible leagues, no Thursday games, and games underway/completed. Dependent recommendations display execution guidance.
 
 ### THEME.1 dashboard appearance
 

@@ -3039,6 +3039,7 @@ function buildSuggestions(item) {
         outgoingPlayerId:String(slot.id),
         incomingPlayerId:String(best.id),
         lineupSlot:slot.slot,
+        lineupSlotIndex:slot.index,
         incomingProjection:best.points,
         incomingKickoff:scheduleInfo(
           incoming.team,currentSchedule
@@ -3233,6 +3234,7 @@ function buildSuggestions(item) {
           outgoingPlayerId:String(slot.id),
           incomingPlayerId:String(best.id),
           lineupSlot:slot.slot,
+          lineupSlotIndex:slot.index,
           outgoingProjection:0,
           incomingProjection:best.points,
           projectedGain:best.points
@@ -3348,6 +3350,7 @@ function buildSuggestions(item) {
         outgoingPlayerId:String(best.currentId),
         incomingPlayerId:String(best.candidateId),
         lineupSlot:best.slot.slot,
+        lineupSlotIndex:best.slot.index,
         outgoingProjection:best.current,
         incomingProjection:best.candidate,
         projectedGain:best.gain,
@@ -3375,9 +3378,11 @@ function buildSuggestions(item) {
       fixedId:fixed?.id, reason
     });
   };
+  const replacementFor = slot => suggestions.find(s =>
+    s.lineupSlotIndex === slot.index && s.incomingPlayerId === String(slot.id));
   const blocked = slot => !slot.id || slot.id === "0" ||
-    changedSlots.has(slot.index) || currentTiming(slot.id) !== "upcoming" ||
-    playerAlertPriority(slot.id) === "high";
+    (changedSlots.has(slot.index) && !replacementFor(slot)) ||
+    currentTiming(slot.id) !== "upcoming" || playerAlertPriority(slot.id) === "high";
   for (const flex of slots.filter(slot => flexibleSlot(slot.slot))) {
     if (blocked(flex)) { trace(flex, null, "unavailable or prior recommendation"); continue; }
     const flexTime = Date.parse(scheduleInfo(playerInfo(flex.id).team,currentSchedule).date || "");
@@ -3392,8 +3397,10 @@ function buildSuggestions(item) {
       if (!flexKickoffDifferenceEligible(difference)) {
         trace(flex, fixed, "unknown kickoff or gap <= 60 minutes"); continue;
       }
-      candidates.push({flex,fixed,fixedPlayer,difference,flexTime,
-        thursday:isThursdaySuggestion({earlierPlayerId:flex.id})});
+      const prerequisites = [replacementFor(flex),replacementFor(fixed)].filter(Boolean);
+      const thursday = isThursdaySuggestion({earlierPlayerId:flex.id});
+      if (prerequisites.length && !thursday) continue;
+      candidates.push({flex,fixed,fixedPlayer,difference,flexTime,thursday,prerequisites});
     }
   }
   const selectedFlexSwaps = selectFlexSwaps(candidates);
@@ -3406,7 +3413,28 @@ function buildSuggestions(item) {
     trace(flex, best.fixed, "recommended");
 
     const earlier = playerInfo(flex.id);
-    const later = best.fixedPlayer;
+    let later = best.fixedPlayer;
+    let laterId = best.fixed.id;
+    let prerequisites = best.prerequisites;
+    // If the fixed-slot points upgrade can wait, swap the original starters
+    // first and retarget the later upgrade to FLEX. Do not force a Sunday move.
+    const prior = prerequisites.length === 1 ? prerequisites[0] : null;
+    if (prior?.type === "points" && prior.lineupSlotIndex === best.fixed.index &&
+        !isThursdaySuggestion(prior) && eligibleFor(prior.outgoingPlayerId,flex.slot) &&
+        eligibleFor(prior.incomingPlayerId,flex.slot) &&
+        currentTiming(prior.outgoingPlayerId) === "upcoming" &&
+        playerAlertPriority(prior.outgoingPlayerId) !== "high" &&
+        flexKickoffDifferenceEligible(Date.parse(prior.outgoingKickoff || "")-best.flexTime)) {
+      laterId = prior.outgoingPlayerId;
+      later = playerInfo(laterId);
+      prior.lineupSlot = flex.slot;
+      prior.lineupSlotIndex = flex.index;
+      prior.title = `${playerInfo(prior.incomingPlayerId).name} → ${displayPosition(flex.slot)}`;
+      prior.afterThursdayFlex = true;
+      prerequisites = [];
+    }
+    const linked = prerequisites.length > 0;
+    if (linked) prerequisites.forEach(s => { s.thursdayPrerequisite = true; });
 
     add(
       "flex",
@@ -3415,10 +3443,11 @@ function buildSuggestions(item) {
         `${displayPosition(best.fixed.slot)}.`,
       `${shortTime(earlier.team,currentSchedule)}` +
         ` → ${shortTime(later.team,currentSchedule)}`,
-      [flex.id,best.fixed.id],
+      [flex.id,laterId],
       {
+        thursdayDependent:linked,
         earlierPlayerId:String(flex.id),
-        laterPlayerId:String(best.fixed.id),
+        laterPlayerId:String(laterId),
         earlierFromSlot:flex.slot,
         earlierToSlot:best.fixed.slot,
         laterFromSlot:best.fixed.slot,
@@ -3432,6 +3461,10 @@ function buildSuggestions(item) {
       }
     );
 
+    if (prior?.afterThursdayFlex) {
+      suggestions.splice(suggestions.indexOf(prior),1);
+      suggestions.push(prior);
+    }
     const oldId = flex.id;
     flex.id = best.fixed.id;
     best.fixed.id = oldId;
@@ -3636,6 +3669,7 @@ function resetDashboard() {
   updatePortfolioLoadedTime();
 
   $("thursdaySuggestionsSection").hidden = true;
+  $("thursdaySuggestionsSection").classList.remove("thursday-action-needed", "thursday-review-clear");
   $("thursdaySuggestionsSection").open = false;
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
@@ -8334,6 +8368,11 @@ function renderBenchInjuryMonitoring(
         content,"div","","suggestion"
       );
 
+      if (suggestion.thursdayPrerequisite || suggestion.thursdayDependent || suggestion.afterThursdayFlex) {
+        append(row,"div",suggestion.thursdayPrerequisite ? "Before the Thursday FLEX swap" :
+          suggestion.thursdayDependent ? "After the required replacement(s) above" :
+          "After the Thursday FLEX swap (may wait until later kickoff)","suggestion-note");
+      }
       const head = append(
         row,"div","","suggestion-head"
       );
@@ -8488,6 +8527,8 @@ function sortLineupSuggestionsForDisplay(suggestions) {
     return 2;
   }
 
+  // Preserve engine execution order whenever a replacement is a prerequisite.
+  if (suggestions.some(s => s.thursdayDependent)) return [...suggestions];
   return [...suggestions].sort((a,b) => {
     const categoryDifference =
       (priorities[a.type] ?? 99) -
@@ -8707,6 +8748,7 @@ function thursdayVisibilityWindow(now = new Date()) {
 
 function isThursdaySuggestion(suggestion) {
   if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
+  if (suggestion.thursdayPrerequisite) return true;
   const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId,
     suggestion.affectedPlayerId, suggestion.practicePlayerId,
     suggestion.earlierPlayerId, suggestion.laterPlayerId];
@@ -8726,7 +8768,9 @@ function renderSuggestions(items) {
   if (!ready) {
     $("suggestionsList").replaceChildren();
     $("thursdaySuggestionsList").replaceChildren();
-    $("thursdaySuggestionsSection").hidden = true;
+    $("thursdaySuggestionsSection").hidden = !thursdayVisibilityWindow();
+    $("thursdaySuggestionsSection").classList.remove("thursday-action-needed", "thursday-review-clear");
+    text("thursdaySuggestionsSectionSummary", "Thursday lineup review incomplete");
     text("suggestionStatus", currentDataError || "Waiting for player and week data.");
     text("suggestionsSectionSummary", "Current-week suggestions unavailable");
     return;
@@ -8753,11 +8797,33 @@ function renderSuggestions(items) {
   }
 
   renderSuggestionCards(cards, false);
-  const thursdayCards = thursdayVisibilityWindow() ? cards.map(card => ({
+  const inWindow = thursdayVisibilityWindow();
+  const thursdayCards = inWindow ? cards.map(card => ({
     ...card, suggestions:card.suggestions.filter(isThursdaySuggestion)
-  })).filter(card => card.suggestions.length) : [];
-  $("thursdaySuggestionsSection").hidden = !thursdayCards.length;
+  })).filter(card => card.suggestions.length || card.coverageIssues.length) : [];
+  const count = thursdayCards.reduce((sum,card) => sum+card.suggestions.length,0);
+  const incomplete = !hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule) ||
+    cards.some(card => card.coverageIssues.length);
+  const section = $("thursdaySuggestionsSection");
+  section.hidden = !inWindow;
+  section.classList.toggle("thursday-action-needed", inWindow && count > 0);
+  section.classList.remove("thursday-review-clear");
   renderSuggestionCards(thursdayCards, true);
+  if (inWindow && count && incomplete) {
+    text("thursdaySuggestionsSectionSummary", `Week ${currentNFLWeek} · ${count} suggestions · Review incomplete`);
+  }
+  if (inWindow && !count) {
+    const thursdayGames = [...currentSchedule.values()].filter(game =>
+      Number.isFinite(Date.parse(game.date)) && new Intl.DateTimeFormat("en-US", {
+        weekday:"short",timeZone:"America/New_York"
+      }).format(new Date(game.date)) === "Thu");
+    const summary = incomplete ? "Thursday lineup review incomplete" :
+      !cards.length ? "No eligible leagues" : !thursdayGames.length ? "No Thursday games this week" :
+      thursdayGames.every(game => game.state === "Live" || game.state === "Final" || Date.parse(game.date) <= Date.now()) ? "Thursday games underway or completed" :
+      "No Thursday lineup changes needed";
+    text("thursdaySuggestionsSectionSummary", summary);
+    section.classList.toggle("thursday-review-clear", summary === "No Thursday lineup changes needed");
+  }
 }
 
 function renderSuggestionCards(cards, thursday) {
@@ -8852,6 +8918,7 @@ cards.sort((a, b) => {
   const clearCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
+      !(thursday && entry.coverageIssues.length) &&
       !getCriticalLineupCoverageIssues(
         entry.coverageIssues
       ).length
@@ -8860,9 +8927,9 @@ cards.sort((a, b) => {
   const incompleteCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
-      getCriticalLineupCoverageIssues(
+      (thursday ? entry.coverageIssues.length : getCriticalLineupCoverageIssues(
         entry.coverageIssues
-      ).length > 0
+      ).length) > 0
   );
 
   function createLeagueGroup(
@@ -8916,7 +8983,7 @@ cards.sort((a, b) => {
     clearCards,
     "clear",
     "No Lineup Changes Needed",
-    "Expand to review leagues and bench injuries",
+    thursday ? "Expand to review leagues" : "Expand to review leagues and bench injuries",
     "green"
   );
 
@@ -8981,7 +9048,7 @@ cards.sort((a, b) => {
       left,"div","","league-compact-summary"
     );
 
-    const criticalCoverageIssues =
+    const criticalCoverageIssues = thursday ? coverageIssues :
       getCriticalLineupCoverageIssues(coverageIssues);
 
     const limitedCoverage =
