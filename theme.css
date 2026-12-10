@@ -178,3 +178,34 @@
 :root[data-theme="bears"] .mode-switch button.active{background:#63351e;color:white}
 :root[data-theme="bears"] .alert-view-toggle button[aria-pressed="true"]{border-color:var(--accent)}
 :root[data-theme="bears"] .alert-view-toggle button:focus-visible{outline-color:var(--accent)}
+
+/* GRIDDY.1: Minnesota Vikings dark variant. */
+:root[data-theme="vikings"] {
+  color-scheme:dark;
+  --bg:#181224; --panel:#271d3b; --border:#614788;
+  --text:#f6f2fc; --muted:#c7bcd9; --accent:#ffc62f;
+  --theme-border-303642:#614788;
+  --theme-ink-a0a7b5:#c7bcd9;
+  --theme-ink-9b91f6:#ffc62f;
+  --theme-ink-a99bff:#e4cbff;
+  --theme-ink-c4b5fd:#e4cbff;
+  --theme-surface-121720:#211832;
+  --theme-surface-151922:#211832;
+  --theme-surface-151a22:#211832;
+  --theme-surface-151b24:#211832;
+  --theme-surface-181c25:#271d3b;
+  --theme-surface-1b2029:#271d3b;
+  --theme-surface-1b202b:#271d3b;
+  --theme-surface-20242e:#302347;
+  --theme-surface-202632:#302347;
+  --theme-surface-222631:#302347;
+  --theme-surface-242936:#35264e;
+  --theme-surface-29243b:#3a2855;
+}
+
+:root[data-griddy-account] .theme-selector [data-theme-choice="light"] > svg{display:none}
+:root[data-griddy-account] .theme-selector .bears-theme-icon{display:grid;place-items:center;color:#ffc62f;font-size:11px;font-weight:800}
+:root[data-theme="vikings"] .theme-selector button[aria-pressed="true"]{background:#4f2683;color:#ffc62f}
+:root[data-theme="vikings"] button:is(#loadButton,#refreshSchedule,#refreshScores,#refreshMondayMiracles){background:#4f2683;color:#fff}
+:root[data-theme="vikings"] .mode-switch button.active{background:#4f2683;color:#fff}
+:root[data-theme="vikings"] .alert-view-toggle button[aria-pressed="true"]{border-color:var(--accent)}

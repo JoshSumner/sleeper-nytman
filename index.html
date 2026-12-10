@@ -3769,11 +3769,27 @@ button.nfl-week-return:focus-visible {
   .practice-card.league-alert-practice .league-alert-middle{grid-column:1/-1;grid-row:2}
   .practice-card.league-alert-practice .practice-days{max-width:132px}
 }
+/* ALERTS.UI.1: two-row identity and evidence layout, scoped to By League. */
+:is(#highPriorityList,#questionableList) .league-alert-card > .row > strong:first-child{font-size:19px;font-weight:700;overflow-wrap:anywhere}
+:is(#highPriorityList,#questionableList) .league-alert-card .inline-league-record{font-size:14px}
+.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(0,.85fr);gap:10px 8px;align-items:center}
+.practice-card.league-alert-practice .league-alert-identity{grid-column:1;grid-row:1}
+.practice-card.league-alert-practice .practice-player-name{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.practice-card.league-alert-practice .practice-matchup{grid-column:2;grid-row:1;text-align:right;margin:0;font-size:11px;min-width:0}
+.practice-card.league-alert-practice .league-alert-middle{grid-column:1;grid-row:2;display:flex;align-items:center;gap:8px;min-width:0}
+.practice-card.league-alert-practice .practice-days{flex:0 0 108px;max-width:108px;margin:0}
+.practice-card.league-alert-practice .practice-trend{flex:1;min-width:0;margin:0}
+.practice-card.league-alert-practice .league-alert-injury-status{grid-column:2;grid-row:2;text-align:right;min-width:0}
+.practice-card.league-alert-practice .practice-injury{font-size:13px}
+:is(#highPriorityList,#questionableList) .league-alert-simple-name{font-size:16px;font-weight:600}
+@media(min-width:601px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.practice-card.league-alert-practice .league-alert-middle{gap:20px}.practice-card.league-alert-practice .practice-days{flex-basis:132px;max-width:132px}}
+@media(max-width:480px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.practice-card.league-alert-practice .league-alert-middle{flex-wrap:wrap;gap:5px}.practice-card.league-alert-practice .practice-trend{flex:1 1 90px}.practice-card.league-alert-practice .practice-trend-heading{justify-content:flex-start}.practice-card.league-alert-practice .practice-days{flex:0 1 108px}.practice-card.league-alert-practice .practice-matchup{font-size:10px}}
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
+<link rel="stylesheet" href="griddy.css">
 </head>
 <body>
 
@@ -4656,7 +4672,7 @@ button.nfl-week-return:focus-visible {
 <script src="monday_night_scoring.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="iceman.js"></script><script src="app.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="app.js"></script>
 
 </body>
 </html>

@@ -1,0 +1,11 @@
+#scc-griddy{position:fixed;inset:0;z-index:100000;overflow:hidden;isolation:isolate;background:transparent}
+#scc-griddy .griddy-player{position:absolute;top:0;left:0;height:min(64vh,590px);width:auto;aspect-ratio:112/109;will-change:transform;filter:drop-shadow(0 5px 12px #0009);pointer-events:none}
+#scc-griddy .griddy-sprite{width:100%;height:100%;background-image:url('griddy-player.webp');background-size:500% 400%;background-repeat:no-repeat}
+#scc-griddy .griddy-controls{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));display:flex;gap:8px}
+#scc-griddy button{min-height:44px;padding:9px 13px;border-radius:999px;background:#181324;color:#fff;border:1px solid #bd9df0;font-size:13px}
+#scc-griddy button:focus-visible{outline:2px solid #ffc62f;outline-offset:2px}
+#scc-griddy button[aria-pressed="true"]{color:#ffc62f}
+#scc-griddy.reduced .griddy-player{will-change:auto}
+@media(max-width:600px){#scc-griddy .griddy-player{height:min(51vh,390px,94vw)}}
+
+#scc-griddy button[hidden]{display:none!important}
