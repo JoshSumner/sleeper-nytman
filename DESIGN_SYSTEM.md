@@ -117,3 +117,7 @@ Use the existing red high-priority Alert treatment and `NO NFL TEAM` reason for 
 
 ### HOTFIX.3A — Thursday suggestion quality
 Keep the existing Thursday disclosure and status treatments. Do not create optional deadline reviews for alternatives below 5 projected PPR or when equally good or better eligible healthy later-game options remain. Direct Thursday injury reviews and required actions retain existing presentation. The Thursday question-mark link opens the dedicated `#thursday-night` section of the shared lineup suggestions help guide, using existing help cards and the eight-section guide structure.
+
+### ALERTS.UI.2 — Questionable / Review By Player
+
+Use full-width identity and matchup above a separate row with the full designation badge at left and injury description at right. Center both vertically, allow long text to wrap, and retain the existing responsive practice tiles, evidence and affected leagues. By League is unchanged.

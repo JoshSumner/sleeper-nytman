@@ -3790,6 +3790,40 @@ button.nfl-week-return:focus-visible {
 :is(#highPriorityList,#questionableList) .league-alert-simple-name{font-size:16px;font-weight:600}
 @media(min-width:601px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.practice-card.league-alert-practice .league-alert-middle{gap:20px}.practice-card.league-alert-practice .practice-days{flex-basis:132px;max-width:132px}}
 @media(max-width:480px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.practice-card.league-alert-practice .league-alert-middle{flex-wrap:wrap;gap:5px}.practice-card.league-alert-practice .practice-trend{flex:1 1 90px}.practice-card.league-alert-practice .practice-trend-heading{justify-content:flex-start}.practice-card.league-alert-practice .practice-days{flex:0 1 108px}.practice-card.league-alert-practice .practice-matchup{font-size:10px}}
+/* ALERTS.UI.2: full-width identity and designation/injury row in By Player. */
+#questionableList .practice-card:not(.league-alert-practice) .practice-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+#questionableList .practice-card:not(.league-alert-practice) .practice-header > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: none;
+  min-width: 0;
+}
+#questionableList .practice-card:not(.league-alert-practice) .practice-header .tags {
+  justify-content: flex-start;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#questionableList .practice-card:not(.league-alert-practice) .practice-header .tag {
+  font-size: 12px;
+  padding: 4px 7px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#questionableList .practice-card:not(.league-alert-practice) .practice-injury {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
