@@ -5647,3 +5647,50 @@ for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','sk
     expect(await page.evaluate(()=>localStorage.getItem('scc.theme'))).toBe('light');
   });
 }
+
+// HOTFIX.3: a teamless starter is actionable; a teamless bench player is not.
+test('Thursday replacement of teamless starter ignores teamless bench coverage', async ({page}) => {
+  const diagnostics = await prepare(page,{
+    roster:{...roster,players:['123','124','125'],starters:['123']},
+    players:{
+      '123':{...player,full_name:'Teamless Starter',team:null,injury_status:null},
+      '124':{...player,player_id:'124',full_name:'Thursday Replacement',injury_status:null},
+      '125':{...player,player_id:'125',full_name:'Teamless Bench',team:null,injury_status:null}
+    },
+    projections:{'124':12},
+    gameDateOverrides:{'2026-13-0':'2026-12-03'}
+  });
+  await loadRecommendationDashboard(page);
+  await expect(page.locator('#highPriorityList')).toContainText('Teamless Starter');
+  await expect(page.locator('#highPriorityList')).toContainText('NO NFL TEAM');
+  await expect(page.locator('#highPriorityList')).not.toContainText('Teamless Bench');
+  const focused=page.locator('#thursdaySuggestionsSection');
+  await expect(focused).toHaveClass(/thursday-action-needed/);
+  await expect(page.locator('#thursdaySuggestionsSectionSummary')).toHaveText('Week 13 · 1 league · 1 suggestion');
+  await expect(focused.locator('.suggestion-name')).toHaveText('Thursday Replacement → WR');
+  await expect(focused.locator('[data-group="incomplete"]')).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test('Thursday deadline review includes a healthy Thursday alternative to a later questionable starter', async ({page}) => {
+  const later=seasonSchedule().find(game=>game.week===13 && game.game_id!=='2026-13-0');
+  const diagnostics=await prepare(page,{
+    roster:{...roster,players:['123','124'],starters:['123']},
+    players:{
+      '123':{...player,full_name:'Later Questionable',team:later.home,injury_status:'Questionable'},
+      '124':{...player,player_id:'124',full_name:'Thursday Alternative',injury_status:null}
+    },
+    projections:{'123':20,'124':10},
+    gameDateOverrides:{'2026-13-0':'2026-12-03'}
+  });
+  await loadRecommendationDashboard(page);
+  const focused=page.locator('#thursdaySuggestionsSection');
+  await expect(focused).toHaveClass(/thursday-action-needed/);
+  await expect(page.locator('#thursdaySuggestionsSectionSummary')).toHaveText('Week 13 · 1 league · 1 suggestion');
+  await expect(focused.locator('.suggestion-name')).toHaveText('Later Questionable');
+  await expect(focused).toContainText('Thursday Alternative');
+  await expect(focused).toContainText('Not an assigned replacement');
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
