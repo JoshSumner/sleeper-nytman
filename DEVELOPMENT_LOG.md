@@ -1,5 +1,10 @@
 # Command Center development journal
 
+## Candidate handoff — INTEL.D5A — 2026-12-10
+
+Owner approved a focused Player Intelligence data foundation on supplied `injury-report-testing` archive baseline `9fbab087df7aaf621eadd988d05002363f6ebbec` (ZIP comment, not independently verified live HEAD). New offline `player_intelligence_data.py` and `test_player_intelligence_data.py` accept previously verified event facts and a caller-supplied Sleeper player directory, require unique full-name/team matching, preserve source evidence, reconcile a newer event with optional earlier medical context, and generate `prototypeOnly` JSON. No collection, automatic source permissions, publishing, frontend changes or new hosting. This is deliberately not a claim of generalized HTML extraction or real-world ID coverage. Tests and packaging results are recorded in delivery; GitHub commit, CI and owner acceptance pending. No deletions or renames. Next gates: validate real Sleeper directory, source permissions, previously unseen HTML and publication policy.
+
+
 ## Current handoff — 2026-12-10 — ALERTS.UI.2
 
 Owner supplied screenshot and main archive `57efc47a828004eac18a061e121fdc55877634ca`. Scoped CSS correction in `index.html` gives Questionable / Review By Player full-width identity and matchup, then left designation and right injury on one row. Existing responsive practice tiles, By League, data and verification logic remain unchanged. Updated design documentation and existing browser regression at 320, 390 and 1440px. All 793 non-browser JavaScript tests passed; browser test syntax passed. Playwright dependency unavailable locally, so visual/browser acceptance, CI, commit and deployment remain pending. Target `fix/questionable-player-card-layout` from supplied main baseline; merge target `main`. Owner controls commit/release. Live HEAD and Issues not checked.
