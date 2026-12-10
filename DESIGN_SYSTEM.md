@@ -83,7 +83,7 @@ Player View remains default. League View uses purple outlined pressed buttons, s
 League View uses a compact three-column row: medium-weight player name and colored position, centered weekday labels above fixed 24px participation boxes and the existing trend heading, right-aligned injury above muted designation. Detailed explanations and sources remain in By Player. Awaiting/upcoming/unavailable/conflicting states use short labels with full accessible text. Confirmed bye alerts do not need practice boxes. League header count stacks above Alerts. Preserve feature-level beta disclosure.
 
 ### UI-PLUS.2 — Thursday suggestions
-Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediately above Lineup Suggestions, sharing its league card typography, colors and spacing. Hide outside local Tuesday–Thursday or when no qualifying recommendations exist.
+Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediately above Lineup Suggestions, sharing its league card typography, colors and spacing. Hide outside local Tuesday–Thursday; during that window retain the disclosure even with zero suggestions. Use theme accent border and lightly tinted panel only when suggestions exist; use explicit text for clear, incomplete, no eligible leagues, no Thursday games, and games underway/completed. Dependent recommendations display execution guidance. Thursday-specific critical gaps use the existing collapsed incomplete group; limited-only coverage uses muted summary text, without a league card or green all-clear. Known unrelated weekly gaps do not appear in the Thursday view. Count actionable leagues and use singular/plural agreement.
 
 ### THEME.1 dashboard appearance
 
@@ -111,3 +111,9 @@ The existing Iceman cutout uses alternating Bears navy (`#0b162a`) and orange (`
 ### GRIDDY.1 — Vikings dashboard variant
 
 Reuse the two existing theme targets and Nightman JPEG. The alternate control uses the 32px Sleeper Vikings logo with MIN fallback. Dark palette: background #181224, panels #271d3b, border #614788, text #f6f2fc, muted #c7bcd9, accent #ffc62f, primary buttons #4f2683 with white text. Preserve semantic colors. Use approved V4 player sizing, frame timing and diagonal right-to-left motion; play LockChime once at midpoint. Provide Mute and Skip with 44px targets, Escape and focus containment; reduced motion is silent. The selected palette remains after dismissal.
+
+### HOTFIX.3 — availability and Thursday coverage
+Use the existing red high-priority Alert treatment and `NO NFL TEAM` reason for a confirmed teamless starter, with "No game this week" or a verified replacement; never show a teamless bench player as incomplete kickoff coverage. Keep missing optional projections in the limited-coverage summary instead of the critical incomplete group. Retain the existing Thursday theme accent, counts, Tuesday–Thursday visibility and disclosure layout. Use existing Review/Alert recommendation notes for conditional Thursday alternatives; state explicitly when an alternative is not assigned and when its projection is unavailable. No new color or control is introduced.
+
+### HOTFIX.3A — Thursday suggestion quality
+Keep the existing Thursday disclosure and status treatments. Do not create optional deadline reviews for alternatives below 5 projected PPR or when equally good or better eligible healthy later-game options remain. Direct Thursday injury reviews and required actions retain existing presentation. The Thursday question-mark link opens the dedicated `#thursday-night` section of the shared lineup suggestions help guide, using existing help cards and the eight-section guide structure.

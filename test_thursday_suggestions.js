@@ -8,7 +8,7 @@ const context = vm.createContext({Date, Intl, currentNFLWeek:13,currentSchedule:
 vm.runInContext(source.slice(source.indexOf('function flexKickoffDifferenceEligible('),source.indexOf('function renderSuggestions(items)')),context);
 test('flex threshold is strictly greater than one hour',()=>{for(const n of [0,1200000,3600000,NaN,Infinity,-1]) assert.equal(context.flexKickoffDifferenceEligible(n),false); assert.equal(context.flexKickoffDifferenceEligible(3600001),true);});
 test('local Tuesday through Thursday only',()=>{for(let d=7;d<=13;d++) assert.equal(context.thursdayVisibilityWindow(new Date(2026,11,d,23,59)),[8,9,10].includes(d));});
-test('Thursday relevance uses both sides and all recommendation identity fields',()=>{for(const key of ['incomingPlayerId','outgoingPlayerId','affectedPlayerId','practicePlayerId','earlierPlayerId','laterPlayerId']) assert.equal(context.isThursdaySuggestion({[key]:'a'}),true);});
+test('Thursday relevance uses both sides and all recommendation identity fields',()=>{for(const key of ['incomingPlayerId','outgoingPlayerId','affectedPlayerId','practicePlayerId','earlierPlayerId','laterPlayerId','thursdayReviewPlayerId']) assert.equal(context.isThursdaySuggestion({[key]:'a'}),true);});
 test('Sunday, locked, missing and unverified games excluded',()=>{for(const id of ['b','c','missing',null]) assert.equal(context.isThursdaySuggestion({incomingPlayerId:id}),false); context.hasVerifiedNFLSchedule=()=>false; assert.equal(context.isThursdaySuggestion({incomingPlayerId:'a'}),false);});
 
 // Execute the actual recommendation builder with deterministic roster inputs.
@@ -22,11 +22,21 @@ function replay(order, options = {}) {
     milton:{name:'Joe Milton',team:'PHI',eligible:['QB'],points:15.10}
   };
   if(options.bench) { players.cousins.points=35; players.upgrade={name:'Bench RB',team:'DET',eligible:['RB'],points:30}; }
+  if(options.qbUpgrade) {
+    players.cousins.points=20;
+    players.milton.points=14;
+    players.ward={name:'Cam Ward',team:'DET',eligible:['QB'],points:16.7};
+  }
+  if(options.qbReplace) {
+    players.cousins.points=5;
+    players.ward={name:'Cam Ward',team:'DET',eligible:['QB'],points:16.7};
+  }
   const times = {MIN:'2026-12-11T01:15:00Z',LAR:'2026-12-13T21:25:00Z',DET:'2026-12-13T18:00:00Z',PHI:'2026-12-13T18:00:00Z',...options.times};
   const slots = [['RB','corum'],['QB','milton'],...order.map(id=>['FLEX',id]),['SUPER_FLEX','cousins']].map(([slot,id],index)=>({slot,id,index}));
   const ctx = vm.createContext({Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,isBestBall:()=>false,lineupSlots:()=>slots,playerInfo:id=>players[id],injuryPriority:()=> 'none',playerAlertPriority:id=>options.high===id?'high':'none',currentTiming:id=>options.locked===id?'locked':'upcoming',currentBye:()=> 'none',getEmptyStartingSlots:()=>[],hasZeroProjectionConcern:()=>false,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:times[team]}),displayPosition:s=>s,shortTime:team=>times[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(times)),formatPoints:String});
   for(const [start,end] of [['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
-  return Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}})).filter(s=>s.type==='flex');
+  const all = Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}}));
+  return options.all ? all : all.filter(s=>s.type==='flex');
 }
 test('Thursday RB and QB swaps survive every equivalent FLEX permutation',()=>{
   for(const order of [['jones','gibbs','barkley'],['jones','barkley','gibbs'],['gibbs','jones','barkley'],['gibbs','barkley','jones'],['barkley','jones','gibbs'],['barkley','gibbs','jones']]) {
@@ -50,4 +60,288 @@ test('matching reassigns a contested fixed slot without losing Thursday priority
 test('prior points replacement is not contradicted by a dependent flex swap',()=>{
   const swaps=replay(['jones','gibbs','barkley'],{bench:true});
   assert.ok(!swaps.some(s=>s.earlierPlayerId==='jones'||s.earlierPlayerId==='upgrade'||s.laterPlayerId==='upgrade'));
+});
+
+test('Thursday QB moves to fixed QB before independent Sunday upgrade',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbUpgrade:true,all:true});
+  const swap=all.find(s=>s.earlierPlayerId==='cousins');
+  const points=all.find(s=>s.incomingPlayerId==='ward');
+  assert.equal(swap.laterPlayerId,'milton');
+  assert.equal(points.lineupSlot,'SUPER_FLEX');
+  assert.equal(points.afterThursdayFlex,true);
+  assert.ok(all.indexOf(swap)<all.indexOf(points));
+  assert.equal(points.thursdayPrerequisite,undefined);
+});
+test('higher projected Sunday QB replaces Thursday QB when gain qualifies',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbReplace:true,all:true});
+  assert.ok(all.some(s=>s.outgoingPlayerId==='cousins' && s.incomingPlayerId==='ward'));
+  assert.ok(!all.some(s=>s.earlierPlayerId==='cousins'));
+});
+test('replacement of a later Thursday QB is prerequisite to fixed slot swap',()=>{
+  const all=replay(['jones','gibbs','barkley'],{qbUpgrade:true,all:true,times:{PHI:'2026-12-11T04:15:00Z'}});
+  const swap=all.find(s=>s.earlierPlayerId==='cousins');
+  const points=all.find(s=>s.incomingPlayerId==='ward');
+  assert.equal(swap.laterPlayerId,'ward');
+  assert.equal(points.thursdayPrerequisite,true);
+  assert.equal(swap.thursdayDependent,true);
+  assert.ok(all.indexOf(points)<all.indexOf(swap));
+});
+
+// Exercise the actual section controller with deterministic local dates and DOM stubs.
+test('Thursday section states distinguish empty, action, incomplete and outside window',()=>{
+  const nodes = new Map();
+  const $ = id => {
+    if(!nodes.has(id)) nodes.set(id,{hidden:false,replaceChildren(){},classList:{active:false,toggle(name,value){if(name==="thursday-action-needed")this.active=value},remove(name){if(name==="thursday-action-needed")this.active=false}}});
+    return nodes.get(id);
+  };
+  const ctx=vm.createContext({Date,Intl,$,text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,currentSchedule:new Map([['MIN',{date:'2099-12-10T01:15:00Z'}]]),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],getThursdayCoverage:()=>({critical:[],limited:[]}),thursdayGame:()=>true,hasVerifiedNFLSchedule:()=>true,thursdayVisibilityWindow:()=>true,isThursdaySuggestion:()=>true,renderSuggestionCards:()=>{}});
+  vm.runInContext(source.slice(source.indexOf('function renderSuggestions(items)'),source.indexOf('function renderSuggestionCards(')),ctx);
+  const item={league:{},myRoster:{players:['a']}};
+  ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,false);
+  assert.equal($('thursdaySuggestionsSection').classList.active,false);
+  ctx.buildSuggestions=()=>[{type:'flex'}]; ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').classList.active,true);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'Week 14 · 1 league · 1 suggestion');
+  ctx.buildSuggestions=()=>[];ctx.getLineupSuggestionCoverage=()=>['Replacement projections incomplete'];
+  ctx.getThursdayCoverage=()=>({critical:[],limited:['Bench kickoff unverified']});
+  let focused;
+  ctx.renderSuggestionCards=(cards,thursday)=>{if(thursday) focused=cards;};
+  ctx.renderSuggestions([item]);
+  assert.equal(focused.length,0);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'No Thursday changes identified · Limited data for some players');
+  ctx.getThursdayCoverage=()=>({critical:['Bench kickoff unverified'],limited:[]});ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'Thursday lineup review incomplete');
+  assert.equal(focused.length,1);
+  assert.deepEqual(Array.from(focused[0].thursdayCritical),['Bench kickoff unverified']);
+  ctx.currentDataReady=false;ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,false);
+  assert.equal($('thursdaySuggestionsSection').classList.active,false);
+  ctx.thursdayVisibilityWindow=()=>false;ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSection').hidden,true);
+});
+
+test('bench injury renderer displays monitored players without recommendation scope errors', async () => {
+  const root = {children:[]};
+  const append = (parent,tag,text,cls) => {
+    const node = {tag,text,cls,children:[],isConnected:true,replaceChildren(){this.children=[];}};
+    parent.children.push(node); return node;
+  };
+  const players = [{playerId:'1',name:'Questionable Receiver',position:'WR',team:'MIN',designation:'Q'},
+    {playerId:'2',name:'Unavailable Receiver',position:'WR',team:'MIN',designation:'OUT'}];
+  const ctx = vm.createContext({append,Date,Promise,currentSchedule:new Map(),NFL_STAGING_PREVIEW:false,
+    buildBenchInjuryMonitoring:()=>players,shortTime:()=> 'Thursday',stagingSnapshotMatchesCurrentPeriod:()=>false});
+  vm.runInContext(source.slice(source.indexOf('function renderBenchInjuryMonitoring('),source.indexOf('function sortLineupSuggestionsForDisplay(')),ctx);
+  ctx.renderBenchInjuryMonitoring(root,{},[]);
+  await Promise.resolve();
+  const flatten = n => [n,...n.children.flatMap(flatten)];
+  assert.deepEqual(flatten(root).filter(n=>n.cls==='suggestion-name').map(n=>n.text),['Unavailable Receiver','Questionable Receiver']);
+  assert.equal(flatten(root).filter(n=>n.text==='Practice data unavailable').length,2);
+});
+
+function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],reserve=[],taxi=[],verified=true,upcoming=true,debug=false,slot='QB',high=[],zero=[],suggestions=[]}={}) {
+  const players={thu:{name:'Thursday QB',team:'MIN',eligible:['QB']},sun:{name:'Sunday QB',team:'DET',eligible:['QB']},other:{name:'Sunday bench',team:'DET',eligible:['QB']},wr:{name:'Thursday WR',team:'MIN',eligible:['WR']},free:{name:'Elijah Mitchell',team:null,eligible:['QB']},badTeam:{name:'Unknown team code',team:'XYZ',eligible:['QB']}};
+  const logs=[];
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:debug?'?thursdayDiagnostics=1':''},console:{debug:(...args)=>logs.push(args)},currentNFLWeek:14,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['MIN','DET']),MIN_GAIN:2.5,
+    playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>unknown.includes(id)?'unknown':'upcoming',playerAlertPriority:id=>high.includes(id)?'high':'none',projectedPoints:id=>missing.includes(id)?null:zero.includes(id)?0:10,
+    scheduleInfo:team=>({date:team==='MIN'?'2026-12-11T01:15:00Z':team==='DET'?'2026-12-13T18:00:00Z':null}),
+    lineupSlots:()=>[{id:starter,slot,index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
+  vm.runInContext(source.slice(source.indexOf('function confirmedTeamlessPlayer('),source.indexOf('function isThursdaySuggestion(')),ctx);
+  const result=ctx.getThursdayCoverage({league:{league_id:'fixture',roster_positions:[slot]},myRoster:{players:[starter,...bench],starters:[starter],reserve,taxi}},suggestions,verified,upcoming);
+  return {critical:Array.from(result.critical),limited:Array.from(result.limited),logs,exported:ctx.thursdayCoverageDiagnostics};
+}
+test('unrelated Sunday missing projection does not block Thursday review',()=>{
+  assert.deepEqual(coverageFixture({missing:['other','sun']}).critical,[]);
+  assert.deepEqual(coverageFixture({missing:['other']}).limited,[]);
+});
+test('Missing Thursday starter projection blocks review; optional bench gaps are limited',()=>{
+  const result=coverageFixture({starter:'thu',missing:['thu','other']});
+  assert.deepEqual(result.critical,['Starter projections incomplete']);
+  assert.deepEqual(result.limited,['Replacement projections incomplete']);
+});
+test('Thursday bench comparison retains missing starter and optional bench coverage',()=>{
+  const result=coverageFixture({bench:['thu'],missing:['thu','sun']});
+  assert.deepEqual(result.critical,['Starter projections incomplete']);
+  assert.deepEqual(result.limited,['Replacement projections incomplete']);
+});
+test('ineligible Thursday bench and reserve or taxi are excluded',()=>{
+  assert.deepEqual(coverageFixture({bench:['wr','thu','other'],reserve:['thu'],taxi:['other'],missing:['wr','thu','other']}).critical,[]);
+});
+test('unknown unrelated kickoff is limited, but relevant replacement is critical',()=>{
+  assert.deepEqual(coverageFixture({unknown:['other']}).limited,['Bench kickoff unverified']);
+  assert.deepEqual(coverageFixture({starter:'thu',unknown:['other']}).critical,['Bench kickoff unverified']);
+});
+test('schedule failure blocks, completed Thursday does not inherit weekly warnings',()=>{
+  assert.deepEqual(coverageFixture({verified:false}).critical,['Current NFL data unavailable']);
+  assert.deepEqual(coverageFixture({upcoming:false,starter:'thu',missing:['thu','other']}).critical,[]);
+});
+test('diagnostics opt in and retain ignored player-level reason',()=>{
+  assert.equal(coverageFixture({missing:['other']}).logs.length,0);
+  const {logs}=coverageFixture({missing:['other'],debug:true});
+  assert.equal(logs[0][1].details[0].playerId,'other');
+  assert.equal(logs[0][1].details[0].level,'ignored');
+});
+
+
+test('teamless bench is ignored even when position matches a Thursday starter',()=>{
+  const result=coverageFixture({starter:'thu',bench:['free'],unknown:['free'],missing:['free'],debug:true});
+  assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
+  assert.equal(result.logs[0][1].details.find(d=>d.playerId==='free').reason,'No scheduled game');
+  assert.equal(result.exported.get('fixture'),result.logs[0][1]);
+});
+test('unrecognized team and missing identity are not assumed to have no game',()=>{
+  for(const id of ['badTeam','missingRecord']) {
+    const result=coverageFixture({starter:'thu',bench:[id],unknown:[id],missing:[id]});
+    assert.ok(result.critical.length>0);
+  }
+});
+test('teamless starter is an availability problem rather than a kickoff coverage failure',()=>{
+  const result=coverageFixture({starter:'free',bench:['thu'],unknown:['free'],missing:['free'],suggestions:[{incomingPlayerId:'thu',lineupSlotIndex:0}]});
+  assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
+});
+test('missing bench projection is critical when necessary Thursday replacement cannot be evaluated',()=>{
+  const result=coverageFixture({starter:'thu',bench:['other'],high:['thu'],missing:['other']});
+  assert.deepEqual(result.critical,['Replacement projections incomplete']);
+  assert.deepEqual(result.limited,[]);
+});
+test('positive replacement or already planned replacement avoids critical optional bench gap',()=>{
+  const result=coverageFixture({starter:'thu',bench:['other','sun'],high:['thu'],missing:['other']});
+  assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,['Replacement projections incomplete']);
+  const covered=coverageFixture({starter:'thu',bench:['other'],high:['thu'],missing:['other'],suggestions:[{incomingPlayerId:'sun',lineupSlotIndex:0}]});
+  assert.deepEqual(covered.critical,[]);
+});
+test('zero projection is not classified as missing',()=>{
+  const result=coverageFixture({starter:'thu',bench:['other'],zero:['other']});
+  assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
+});
+
+// Run the actual recommendation builder, teamless identity/availability helpers,
+// and Thursday filter together (only roster and external data are fixtures).
+function availabilityFixture({starter='sun',bench=['thu'],injury={},points={},teamOverrides={},locked=[],empty=false,verified=true,ready=true}={}) {
+  const players={sun:{name:'Sunday starter',team:'DET',eligible:['QB']},thu:{name:'Thursday candidate',team:'MIN',eligible:['QB']},free:{name:'Teamless QB',team:null,eligible:['QB']},later:{name:'Sunday backup',team:'DET',eligible:['QB']},thu2:{name:'Thursday starter',team:'MIN',eligible:['QB']}};
+  for(const [id,team] of Object.entries(teamOverrides)) players[id].team=team;
+  const dates={MIN:'2026-12-11T01:15:00Z',DET:'2026-12-13T18:00:00Z'};
+  const roster={players:[...(empty?[]:[starter]),...bench],starters:[empty?'0':starter],reserve:[],taxi:[]};
+  const item={league:{league_id:'fixture',name:'Fixture',roster_positions:['QB']},myRoster:roster};
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,console,currentDataReady:ready,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,NFL_TEAMS:new Set(['MIN','DET']),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,leagueType:()=> 'Dynasty',leagueRanks:()=>({standing:1}),NFL_PlayerExposure:{teamRecord:()=>null},lineupSlots:()=>[{slot:'QB',index:0,id:empty?'0':starter}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>Object.keys(dates).includes(team)?'upcoming':'unknown',getEmptyStartingSlots:()=>empty?[{index:0,slot:'QB'}]:[],hasVerifiedNFLSchedule:()=>verified,projectedPoints:id=>Object.prototype.hasOwnProperty.call(points,id)?points[id]:id==='sun'?20:10,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:String});
+  for(const [start,end] of [['function injuryPriority(','function injuryClass('],['function playerReasons(','// ----------------------------------\n// NFL SCHEDULE'],['function currentTiming(','function gameInfo('],['function hasZeroProjectionConcern(','// ----------------------------------\n// SELECTED-WEEK'],['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function collectLineupAlerts(','/* NFL practice snapshot'],['function getLineupSuggestionCoverage(','function renderSuggestions(items)']]) {
+    vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),ctx);
+  }
+  const originalTiming=ctx.currentTiming;
+  ctx.currentTiming=id=>locked.includes(id)?'locked':originalTiming(id);
+  const all=Array.from(ctx.buildSuggestions(item));
+  return {all,focused:all.filter(s=>ctx.isThursdaySuggestion(s)),alerts:ctx.collectLineupAlerts([item]),coverage:Array.from(ctx.getLineupSuggestionCoverage(item)),ctx};
+}
+
+test('teamless starter produces weekly alert and verified Thursday replacement',()=>{
+  const result=availabilityFixture({starter:'free',bench:['thu']});
+  assert.ok(result.alerts.high.has('free'));
+  assert.deepEqual(Array.from(result.alerts.high.get('free').reasons),['NO NFL TEAM']);
+  assert.equal(result.alerts.high.get('free').gameTime,'No game this week');
+  assert.equal(result.focused.length,1); assert.equal(result.focused[0].incomingPlayerId,'thu');
+  assert.match(result.focused[0].detail,/NO NFL TEAM/);
+  assert.ok(!result.coverage.includes('Starter kickoff unverified'));
+});
+test('teamless starter without replacement stays a weekly alert, not an unrelated Thursday action',()=>{
+  const result=availabilityFixture({starter:'free',bench:[]});
+  assert.equal(result.all.length,1); assert.equal(result.all[0].reason,'UNRESOLVED AVAILABILITY');
+  assert.equal(result.focused.length,0); assert.ok(result.alerts.high.has('free'));
+});
+test('teamless bench cannot become replacement or weekly coverage warning',()=>{
+  const result=availabilityFixture({starter:'thu2',bench:['free'],injury:{thu2:'Out'},points:{free:99}});
+  assert.equal(result.focused.length,1); assert.equal(result.focused[0].reason,'UNRESOLVED AVAILABILITY');
+  assert.equal(result.focused[0].replacementStatus,'unavailable');
+  assert.ok(!result.coverage.includes('Bench kickoff unverified'));
+});
+test('Thursday alert categories cover OUT, IR, doubtful, questionable, zero and later replacement',()=>{
+  for(const status of ['Out','IR','Doubtful']) {
+    const result=availabilityFixture({starter:'thu2',bench:['later'],injury:{thu2:status}});
+    assert.equal(result.focused.length,1); assert.equal(result.focused[0].type,'availability');
+    assert.equal(result.focused[0].incomingPlayerId,'later');
+  }
+  const questionable=availabilityFixture({starter:'thu2',bench:[],injury:{thu2:'Questionable'}});
+  assert.equal(questionable.focused[0].type,'questionable');
+  const zero=availabilityFixture({starter:'thu2',bench:[],points:{thu2:0}});
+  assert.equal(zero.focused[0].reason,'ZERO PROJECTION REVIEW');
+});
+test('Thursday bench solves Sunday unavailable and empty slots',()=>{
+  const unavailable=availabilityFixture({injury:{sun:'Out'}});
+  assert.equal(unavailable.focused[0].incomingPlayerId,'thu');
+  assert.equal(unavailable.focused[0].type,'availability');
+  const empty=availabilityFixture({empty:true});
+  assert.equal(empty.focused[0].reason,'EMPTY SLOT REPLACEMENT');
+});
+test('later questionable starter with healthy Thursday option receives advisory deadline, not forced swap',()=>{
+  const result=availabilityFixture({injury:{sun:'Questionable'}});
+  assert.equal(result.focused.length,1);
+  assert.equal(result.focused[0].type,'questionable');
+  assert.equal(result.focused[0].thursdayReviewPlayerId,'thu');
+  assert.equal(result.focused[0].incomingPlayerId,undefined);
+  assert.match(result.focused[0].meta,/Not an assigned replacement/);
+});
+test('Thursday review excludes locked, zero and unverified candidates',()=>{
+  for(const options of [{locked:['thu']},{points:{thu:0}},{teamOverrides:{thu:'XYZ'}},{verified:false}]) {
+    const result=availabilityFixture({injury:{sun:'Questionable'},...options});
+    assert.equal(result.focused.length,0);
+  }
+});
+test('explicit no team is distinct from absent metadata, invalid team, and schedule failure',()=>{
+  const result=availabilityFixture({starter:'sun',bench:[],teamOverrides:{sun:'XYZ'}});
+  assert.ok(!result.alerts.high.has('sun')); assert.ok(result.coverage.includes('Starter kickoff unverified'));
+  assert.equal(result.ctx.confirmedTeamlessPlayer('missing'),false);
+  assert.equal(result.ctx.confirmedTeamlessPlayer('sun'),false);
+  const failure=availabilityFixture({starter:'sun',bench:['thu'],verified:false,ready:false});
+  assert.equal(failure.focused.length,0); assert.ok(!failure.alerts.high.has('sun'));
+  const noTeam=availabilityFixture({starter:'free',bench:[],verified:false,ready:false});
+  assert.ok(noTeam.alerts.high.has('free'));
+});
+
+
+test('unresolved later starter with an unprojected Thursday option is an advisory, never a ranked swap',()=>{
+  const result=availabilityFixture({starter:'free',bench:['thu'],points:{thu:null}});
+  assert.equal(result.focused.length,1); assert.equal(result.focused[0].unresolved,true);
+  assert.equal(result.focused[0].thursdayReviewPlayerId,'thu');
+  assert.equal(result.focused[0].incomingPlayerId,undefined); assert.match(result.focused[0].meta,/projection is unavailable/);
+});
+test('empty slot with a verified zero projection does not create false missing-data warnings',()=>{
+  const result=coverageFixture({starter:'0',bench:['thu'],zero:['thu']});
+  assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
+});
+
+
+test('optional Thursday alternatives below five PPR do not create deadline reviews',()=>{
+  for(const projection of [0.37,1.98,4.77,4.999]) {
+    const result=availabilityFixture({injury:{sun:'Questionable'},points:{thu:projection}});
+    assert.equal(result.focused.length,0);
+    assert.equal(result.all[0].type,'questionable');
+    assert.equal(result.all[0].thursdayReviewPlayerId,undefined);
+  }
+  assert.equal(availabilityFixture({injury:{sun:'Questionable'},points:{thu:5}}).focused[0].thursdayReviewPlayerId,'thu');
+});
+test('equal or better healthy later option suppresses only the optional Thursday deadline',()=>{
+  for(const projection of [8,9,12]) {
+    const result=availabilityFixture({bench:['thu','later'],injury:{sun:'Questionable'},points:{thu:8,later:projection}});
+    assert.equal(result.focused.length,0);
+    assert.equal(result.all[0].type,'questionable');
+  }
+});
+test('inferior, questionable, locked or unprojected later option does not suppress a viable Thursday review',()=>{
+  for(const options of [{points:{thu:8,later:7}},{injury:{sun:'Questionable',later:'Questionable'},points:{thu:8,later:12}},{locked:['later'],points:{thu:8,later:12}},{points:{thu:8,later:null}}]) {
+    const result=availabilityFixture({bench:['thu','later'],injury:{sun:'Questionable'},...options});
+    assert.equal(result.focused[0].thursdayReviewPlayerId,'thu');
+  }
+});
+test('low projected required replacements and direct Thursday alerts are not subject to optional floor',()=>{
+  for(const options of [{injury:{sun:'Out'}},{empty:true}]) {
+    const result=availabilityFixture({...options,points:{thu:0.37}});
+    assert.equal(result.focused[0].incomingPlayerId,'thu');
+    assert.equal(result.focused[0].type,'availability');
+  }
+  const direct=availabilityFixture({starter:'thu2',bench:[],injury:{thu2:'Questionable'},points:{thu2:0.37}});
+  assert.equal(direct.focused[0].type,'questionable');
+});
+test('ordinary points upgrade below five projected points remains eligible',()=>{
+  const result=availabilityFixture({points:{sun:1,thu:4}});
+  assert.equal(result.focused[0].type,'points');
+  assert.equal(result.focused[0].incomingPlayerId,'thu');
 });

@@ -179,6 +179,12 @@ select:focus-visible,summary:focus-visible{
   cursor:pointer;
   list-style:none;
 }
+#thursdaySuggestionsSection.thursday-action-needed > .section-toggle{
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--panel) 90%,var(--accent));
+}
+#thursdaySuggestionsSection.thursday-action-needed .section-title{color:var(--accent)}
+#thursdaySuggestionsSection.thursday-review-clear .section-description{color:var(--green)}
 .section-toggle::-webkit-details-marker{display:none}
 .section-title{font-size:18px;font-weight:700}
 .section-description{
@@ -4033,7 +4039,7 @@ button.nfl-week-return:focus-visible {
 <details id="thursdaySuggestionsSection" class="dashboard-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#thursday-night" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
       <span id="thursdaySuggestionsSectionSummary" class="section-description"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
