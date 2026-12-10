@@ -1,3 +1,11 @@
+## Candidate handoff — INTEL.D5B — 2026-12-10
+
+- **Scope:** Owner approved a manual, artifact-only synthetic workflow and explicit CI test coverage. Target `injury-report-testing`, supplied archive commit `702434a8da046e50180904475457c979101e4b1e` (ZIP comment; live HEAD not checked). No production publication or real article retrieval.
+- **Changes:** New `.github/workflows/generate-player-intelligence-sample.yml`, `player_intelligence_fixtures/sample_events.json`, `player_intelligence_fixtures/sample_players.json`, `validate_player_intelligence_sample.py`, `test_player_intelligence_sample.py`; modified `.github/workflows/test-nfl-reporting-calendar.yml`, `PLAYER_INTELLIGENCE_DATA_README.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Safeguards:** Manual dispatch, testing branch only, read-only token, synthetic identities and example.org URLs, prototype flag, strict output validator, artifact-only review. No network calls by processing code, no commit/push or Pages publication.
+- **Validation:** Local test and archive results recorded in delivery summary. GitHub CI and manual Action acceptance pending; no live website or player-data acceptance claimed.
+- **Next:** Owner commits complete-file ZIP, checks CI coverage and manual Action artifact. Only after acceptance, separately design approved-source retrieval, real Sleeper directory and publication.
+
 # Command Center development journal
 
 ## Candidate handoff — INTEL.D5A — 2026-12-10

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Alex Example",
+    "team": "DEN",
+    "playerId": "synthetic_001",
+    "kind": "medical",
+    "text": "Alex Example received encouraging imaging results.",
+    "sourceUrl": "https://example.org/fictional-injury-note-1",
+    "publishedAt": "2026-12-08T12:00:00Z"
+  },
+  {
+    "name": "Alex Example",
+    "team": "DEN",
+    "playerId": "synthetic_001",
+    "kind": "cleared",
+    "text": "Alex Example was cleared to play.",
+    "sourceUrl": "https://example.org/fictional-injury-note-2",
+    "publishedAt": "2026-12-10T12:00:00Z"
+  },
+  {
+    "name": "Jordan Sample",
+    "team": "SF",
+    "playerId": "synthetic_002",
+    "kind": "practice_limited",
+    "text": "Jordan Sample was limited in practice.",
+    "sourceUrl": "https://example.org/fictional-injury-note-3",
+    "publishedAt": "2026-12-09T12:00:00Z"
+  }
+]

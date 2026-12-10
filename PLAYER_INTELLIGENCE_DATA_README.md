@@ -22,3 +22,11 @@ The paths above are illustrative; supply actual local files. Do not use discover
 ## Limitations and future gates
 
 The tool trusts the content of pre-reviewed event text. It cannot determine whether a news article actually supports the fact, whether a player changed teams, or whether a newer uncollected article supersedes a report. It does not fetch Sleeper player data, does not reuse the JavaScript fuzzy matcher, and does not validate the reporting period against the live schedule. Conservative exact full-name/team matching prevents false associations at the cost of coverage. The latest event wins; conflicting latest timestamp facts are withheld. Source reuse rights and unattended article extraction remain unresolved. Run a real directory match audit and cross-source evaluation before production integration.
+
+## INTEL.D5B synthetic GitHub Action
+
+The `Generate Player Intelligence Sample (Review Only)` workflow is manual (`workflow_dispatch`) and restricted to `injury-report-testing`. It runs the 18 data foundation tests and seven additional sample workflow tests, then generates and validates an artifact using only `player_intelligence_fixtures/` fictional records. No NFL pages, Sleeper API, or paid services are called. The example.org links are placeholders and are not evidence. The synthetic player IDs are deliberately not Sleeper IDs.
+
+To review: GitHub > Actions > Generate Player Intelligence Sample (Review Only) > Run workflow > select `injury-report-testing`. After success download the `player-intelligence-synthetic-review` artifact. Do not copy its JSON to the website or publish it. GitHub workflow availability may depend on GitHub's default-branch workflow discovery rules.
+
+This batch does not implement real article collection, automatic player directory retrieval, live source permission validation, JSON deployment or frontend display.
