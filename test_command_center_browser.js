@@ -280,7 +280,10 @@ async function prepare(page, options = {}) {
     if (options.icemanLogoFailure && url.hostname === "sleepercdn.com" && path === "/images/team_logos/nfl/chi.png") {
       return route.fulfill({ status: 404, body: "Logo unavailable" });
     }
-    if ((options.exposureFixtures || options.icemanAccount) && url.hostname === "sleepercdn.com") {
+    if (options.alertLogoFailure && url.hostname === "sleepercdn.com" && path === "/images/team_logos/nfl/phi.png") {
+      return route.fulfill({status:404, body:"Logo unavailable"});
+    }
+    if (url.hostname === "sleepercdn.com" && (options.exposureFixtures || options.icemanAccount || path.startsWith("/images/team_logos/nfl/"))) {
       return route.fulfill({
         status: 200,
         contentType: "image/png",
@@ -346,7 +349,9 @@ async function prepare(page, options = {}) {
       }
 
       if (path === "/v1/league/100/users") {
-        return json([]);
+        options.onLeagueUsersRequest?.();
+        if (options.commissionerFailure) return route.fulfill({status:503, body:"Users unavailable"});
+        return json(options.leagueUsers || []);
       }
     }
 
@@ -570,7 +575,7 @@ async function loadDashboard(page, url) {
   await expect(card).toBeVisible();
 
   await expect(
-    card.locator(".practice-player-name")
+    card.locator(".practice-player-name .alert-player-name")
   ).toHaveText("Example Player");
 
   await expect(
@@ -585,13 +590,7 @@ async function loadDashboard(page, url) {
     card.locator(".practice-league-place")
   ).toHaveClass(/portfolio-rank-elite/);
 
-  await expect(
-    card.locator(".practice-lineup-number")
-  ).toHaveText("1");
-
-  await expect(
-    card.locator(".practice-lineup-count > span").last()
-  ).toHaveText("starting lineup");
+  await expect(card.locator(".practice-lineup-count")).toHaveCount(0);
 
   await expect(
     card.locator(".practice-opponent")
@@ -1396,7 +1395,8 @@ test("staging mode renders injury and practice details", async ({ page }) => {
 
   await expect(
     card.locator(".practice-injury")
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-injury")).toHaveAttribute("title", /verification incomplete/);
 
   await expect(
     card.locator(".practice-day")
@@ -1416,7 +1416,8 @@ test("staging mode renders injury and practice details", async ({ page }) => {
 
   await expect(
     card.locator(".practice-day").first()
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-day").first()).toHaveAttribute("title", /verification incomplete/);
 
   await expect(
     card.locator(".practice-footer")
@@ -1568,11 +1569,12 @@ test("published hostname displays injury reporting beta", async ({ page }) => {
 
   await expect(
     card.locator(".practice-sample-label")
-  ).toHaveText("BETA · UNVERIFIED PRACTICE DATA");
+  ).toHaveText("OFFICIAL PRACTICE REPORTS · BETA");
 
   await expect(
     card.locator(".practice-day").first()
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-day").first()).toHaveAttribute("title", /verification incomplete/);
 
   await expect(
     card.locator(".practice-footer")
@@ -3968,7 +3970,8 @@ test("automatic refresh retrieves and displays a newer staging snapshot", async 
 
   await expect(
     card.locator(".practice-day").first()
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-day").first()).toHaveAttribute("title", /verification incomplete/);
 
   expect(stagingRequests)
     .toBeGreaterThan(initialRequests);
@@ -4103,7 +4106,8 @@ async function expectRetainedStagingData(
 
   await expect(
     card.locator(".practice-day").first()
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-day").first()).toHaveAttribute("title", /verification incomplete/);
 
   await expect(
     card.locator(".practice-injury")
@@ -4125,7 +4129,7 @@ async function expectRetainedStagingData(
 
   await expect(
     card.locator(".practice-sample-label")
-  ).toHaveText("STAGING · UNVERIFIED DATA");
+  ).toHaveText("STAGING · OFFICIAL PRACTICE REPORTS (BETA)");
 }
 test("reporting deadline transitions without a new staging snapshot", async ({ page }) => {
   const context = await prepareStagingRecoveryTest(page);
@@ -4350,7 +4354,8 @@ test("staging refresh recovers after a temporary retrieval failure", async ({ pa
 
   await expect(
     card.locator(".practice-day").first()
-  ).toContainText("Unverified");
+  ).not.toContainText("Unverified");
+  await expect(card.locator(".practice-day").first()).toHaveAttribute("title", /verification incomplete/);
 
   await expect(
     card.locator(".practice-refresh-warning")
@@ -4362,7 +4367,7 @@ test("staging refresh recovers after a temporary retrieval failure", async ({ pa
 
   await expect(
     card.locator(".practice-sample-label")
-  ).toHaveText("STAGING · UNVERIFIED DATA");
+  ).toHaveText("STAGING · OFFICIAL PRACTICE REPORTS (BETA)");
 
   expect(context.getRequestCount())
     .toBe(initialRequests + 2);
@@ -4467,7 +4472,7 @@ test("NFL week rollover invalidates previous-week injury snapshots", async ({ pa
   await expect(card.locator(".practice-day-value").first()).toHaveText("Full");
   await expect(card.locator(".practice-footer")).toContainText("Week 14");
   await expect(card.locator(".practice-opponent")).toHaveText("vs. NYG");
-  await expect(card.locator(".practice-sample-label")).toHaveText("STAGING · UNVERIFIED DATA");
+  await expect(card.locator(".practice-sample-label")).toHaveText("STAGING · OFFICIAL PRACTICE REPORTS (BETA)");
   expect(await page.evaluate(() => stagingPracticeLastGoodSnapshot?.week)).toBe(14);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
@@ -5443,4 +5448,146 @@ test('Iceman deployment includes exact public assets', () => {
       expect(fs.readFileSync(path.join(destination, name)).equals(fs.readFileSync(path.join(__dirname, name)))).toBe(true);
     }
   } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+});
+
+// UI-IMPROVE.1: compact alerts, progressive disclosure and commissioner roles.
+for (const width of [320,390,1440]) {
+  test(`UI-IMPROVE.2 alert styling at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width,height:900});
+    const diagnostics = await prepare(page,{alertLogoFailure:width === 320});
+    const card = await loadDashboard(page, base + "/?injuryPreview=1");
+    await expect(card.locator(".exposure-position")).toHaveText("WR");
+    await expect(card.locator(".tag.orange")).toHaveText("QUESTIONABLE");
+    await expect(card.locator(".practice-injury")).toHaveText("Ankle");
+    await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
+    await expect(card.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+    if (width === 320) await expect(card.locator(".alert-player-name + .alert-team-fallback")).toHaveText("PHI");
+    else await expect(card.locator(".alert-player-name + .alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
+    await page.locator('[data-alert-view="league"]').click();
+    const compact = page.locator("#questionableList .league-alert-practice");
+    await expect(compact.locator(".exposure-position")).toHaveText("WR");
+    await expect(compact.locator(".tag.orange")).toHaveText("Q");
+    await expect(compact.locator(".tag.orange")).toHaveAttribute("aria-label", "Questionable");
+    await expect(compact.locator(".practice-player-meta")).toContainText("vs. DAL");
+    await expect(compact.locator(".practice-day-value").first()).toHaveText("LP");
+    await expect(compact.locator(".compact-trend-label")).toHaveText("Trend uncertain");
+    await expect(compact.locator(".compact-trend-symbol")).toHaveText("ⓘ");
+    await expect(compact.locator(".compact-trend-symbol")).toHaveAttribute("aria-hidden", "true");
+    expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-trend"))).toBe(true);
+    await expect(compact.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+    await expect(page.locator("#questionableList .league-alert-count")).toHaveCount(0);
+    if (width === 320) await expect(compact.locator(".alert-team-fallback")).toHaveText("PHI");
+    else await expect(compact.locator(".alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+for (const scenario of ["commissioner","member","unavailable"]) {
+  test(`UI-IMPROVE.1 portfolio commissioner ${scenario}`, async ({page}) => {
+    let requests = 0;
+    const diagnostics = await prepare(page,{
+      onLeagueUsersRequest:()=>requests++,
+      commissionerFailure:scenario === "unavailable",
+      leagueUsers:[{user_id:"200",is_owner:scenario === "commissioner"},{user_id:"201",is_owner:true}]
+    });
+    await loadDashboard(page,base);
+    const initialRequests = requests;
+    await expect(page.locator("#commissionerLegend")).toBeHidden();
+    await page.locator("#portfolioSection > summary").click();
+    await expect.poll(()=>requests).toBe(initialRequests+1);
+    await expect.poll(()=>page.evaluate(()=>commissionerRunning)).toBe(false);
+    const dots = page.locator("#portfolioStandings .commissioner-dot");
+    await expect(dots).toHaveCount(scenario === "commissioner" ? 1 : 0);
+    if (scenario === "commissioner") await expect(page.locator("#commissionerLegend")).toBeVisible();
+    else await expect(page.locator("#commissionerLegend")).toBeHidden();
+    await page.locator("#portfolioSection > summary").click();
+    await page.locator("#portfolioSection > summary").click();
+    await expect.poll(()=>page.evaluate(()=>commissionerRunning)).toBe(false);
+    expect(requests).toBe(initialRequests+1);
+    const filter = page.locator('#baseFilters input[value="Redraft"]');
+    await filter.uncheck();
+    await expect(dots).toHaveCount(0);
+    await expect(page.locator("#commissionerLegend")).toBeHidden();
+    await filter.check();
+    await expect(dots).toHaveCount(scenario === "commissioner" ? 1 : 0);
+    expect(requests).toBe(initialRequests+1);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("UI-IMPROVE.1 Auto-Sub labels preserve raw setting semantics",async ({page})=>{
+  await prepare(page);
+  await page.goto(base);
+  const labels = await page.evaluate(()=>[0,"0",1,"1",null,undefined,2].map(value=>autoSubRuleSummary({max_subs:2,sub_start_time_eligibility:1,sub_lock_if_starter_active:value})).map(value=>value.split(" · ").at(-1)));
+  expect(labels).toEqual(["Unused sub can unlock","Unused sub can unlock","Unused sub stays locked","Unused sub stays locked","Sub lock rule unknown","Sub lock rule unknown","Sub lock rule unknown"]);
+});
+
+test("UI-IMPROVE.1 GameDay and dashboard mobile top spacing",async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await prepare(page);
+  await page.goto(base);
+  expect(await page.locator("body").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(23);
+  await page.goto(base+"/gameday.html");
+  const back = page.locator('main > a[href="index.html"]');
+  expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await back.boundingBox()).y).toBeGreaterThanOrEqual(23);
+});
+
+// A confirmed bye with a secondary injury status uses the same badges in both views.
+test("UI-IMPROVE.1 potential action rows retain bye and secondary status",async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({colorScheme:"dark"});
+  await prepare(page,{
+    league:{...league,roster_positions:["WR","QB","BN"]},
+    roster:{...roster,players:["123","124"],starters:["123","124"]},
+    players:{"123":player,"124":{...player,player_id:"124",full_name:"Bye Quarterback",position:"QB",team:"BAL",fantasy_positions:["QB"]}},
+    projections:{"123":15,"124":12}
+  });
+  await loadDashboard(page,base+"/?injuryPreview=1");
+  await page.locator("#highPrioritySection > summary").click();
+  const list=page.locator("#highPriorityList");
+  const row=list.locator(".alert-item").filter({hasText:"Bye Quarterback"});
+  await expect(row.locator(".exposure-position")).toHaveText("QB");
+  await expect(row.locator(".tag.red")).toHaveText("BYE WEEK");
+  await expect(row.locator(".tag.orange")).toHaveText("QUESTIONABLE");
+  await expect(row).toContainText("No game this week");
+  await page.locator('[data-alert-view="league"]').click();
+  const group=list.locator(".league-alert-card");
+  await expect(group.locator(".exposure-position")).toHaveText("QB");
+  await expect(group.locator(".tag.red")).toHaveText("BYE WEEK");
+  await expect(group.locator(".tag.orange")).toHaveText("QUESTIONABLE");
+  await expect(group).toContainText("No game this week");
+  await expect(group.locator(".league-alert-count")).toHaveCount(0);
+});
+
+// UI-IMPROVE.2: high-priority rows use the same compact identity, game and trend treatment.
+test("UI-IMPROVE.2 high-priority missing injury and compact trend", async ({page}) => {
+  await page.setViewportSize({width:390,height:900});
+  await page.emulateMedia({colorScheme:"dark"});
+  const diagnostics = await prepare(page, {
+    league:{...league,roster_positions:["WR","WR","BN"]},
+    roster:{...roster,players:["123","124"],starters:["123","124"]},
+    players:{"123":player,"124":{...player,player_id:"124",full_name:"Long Example Injured Receiver Jr.",injury_status:"IR"}},
+    projections:{"123":15,"124":5}
+  });
+  await loadDashboard(page,base+"/?injuryPreview=1");
+  await page.locator("#highPrioritySection > summary").click();
+  const list=page.locator("#highPriorityList");
+  const row=list.locator(".alert-item");
+  await expect(row.locator(".alert-player-name + .alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
+  await expect(row).not.toContainText("starting lineup");
+  await expect(row).toContainText("vs. DAL");
+  await page.locator('[data-alert-view="league"]').click();
+  const compact=list.locator(".league-alert-practice");
+  await expect(compact.locator(".practice-injury")).toHaveText("—");
+  await expect(compact.locator(".practice-injury")).toHaveAttribute("title","Injury description not reported");
+  await expect(compact.locator(".tag.red")).toHaveText("IR");
+  await expect(compact.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+  await expect(compact.locator(".compact-trend-label")).toHaveText("Trend uncertain");
+  expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-trend"))).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
 });
