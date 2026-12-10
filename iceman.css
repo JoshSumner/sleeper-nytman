@@ -1,0 +1,45 @@
+/* Scoped effects from the owner-approved Iceman V2 preview. */
+#scc-iceman[hidden]{display:none!important}
+#scc-iceman{position:fixed;inset:0;z-index:9999;overflow:hidden;isolation:isolate;--duration:8s;touch-action:none}
+#scc-iceman .ice,#scc-iceman .ice-edges,#scc-iceman .snow,#scc-iceman .mist,#scc-iceman .figure{position:absolute;pointer-events:none}
+#scc-iceman .ice{inset:0;background:linear-gradient(150deg,#91cfff5c,#0b1d3bc9 65%,#b7e7ff44);backdrop-filter:saturate(.55);animation:iceman-chill var(--duration) linear both}
+#scc-iceman .ice-edges{inset:0;background:radial-gradient(ellipse at center,transparent 26%,#112b5038 60%,#a5dfff7a 100%),linear-gradient(0deg,#d9f4ffa6,transparent 13%,transparent 88%,#c4e8ff44);box-shadow:inset 0 0 50px #bfe6ff5c;animation:iceman-chill var(--duration) linear both}
+#scc-iceman .crystals{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.44;animation:iceman-chill var(--duration) linear both}
+#scc-iceman .snow{inset:0;width:100%;height:100%;animation:iceman-snowfade var(--duration) linear both}
+#scc-iceman .mist{inset:auto -20% -7% -20%;height:28%;background:radial-gradient(ellipse at 50% 100%,#d4f2ffcf 0,transparent 67%),radial-gradient(ellipse at 10% 100%,#a8dfff80,transparent 70%),radial-gradient(ellipse at 90% 100%,#a8dfff80,transparent 70%);filter:blur(12px);animation:iceman-snowfade var(--duration) linear both}
+#scc-iceman .figure{bottom:0;left:50%;width:min(58vw,490px,63vh);transform:translateX(-50%);animation:iceman-rise var(--duration) cubic-bezier(.22,.75,.25,1) both;filter:drop-shadow(0 0 25px #a4eaff7a)}
+#scc-iceman .figure img{display:block;width:100%;height:auto;mask-image:linear-gradient(to bottom,#000 91%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,#000 91%,transparent 100%)}
+#scc-iceman .skip{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));padding:10px 15px;border-radius:999px;background:#0b1826dd;border:1px solid #e0f0ff60;font-size:13px;z-index:2}
+#scc-iceman .iceman-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@keyframes iceman-chill{0%{opacity:0}
+13%,79%{opacity:1}
+100%{opacity:0}
+}
+@keyframes iceman-snowfade{0%{opacity:0}
+8%,78%{opacity:1}
+100%{opacity:0}
+}
+@keyframes iceman-rise{0%{transform:translate(-50%,110%);opacity:0}
+17%{transform:translate(-50%,0);opacity:1}
+80%{transform:translate(-50%,0);opacity:1}
+100%{transform:translate(-50%,108%);opacity:0}
+}
+#scc-iceman.reduced{--duration:2s}
+#scc-iceman.reduced .ice,#scc-iceman.reduced .ice-edges{animation:iceman-quiet 2s linear both;backdrop-filter:none}
+#scc-iceman.reduced .figure{animation:iceman-quiet 2s linear both;transform:translateX(-50%);filter:none}
+#scc-iceman.reduced .snow,#scc-iceman.reduced .mist,#scc-iceman.reduced .crystals{display:none}
+@keyframes iceman-quiet{0%,100%{opacity:0}
+20%,80%{opacity:1}
+}
+
+
+@media(max-width:600px){#scc-iceman .figure{width:min(91vw,65vh,470px)}
+}
+
+/* Keep the approved preview independent from global dashboard button and typography rules. */
+#scc-iceman .skip{color:#e9f4ff;min-height:44px;box-shadow:none;cursor:pointer;font:600 13px/1.3 system-ui,sans-serif;}
+
+#scc-iceman .skip:focus-visible{outline:2px solid #e0f4ff;outline-offset:3px}
+
+
+#scc-iceman .figure img[hidden]{display:none}

@@ -142,3 +142,39 @@
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-awaiting .practice-day-value{color:#f0c568}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-upcoming .practice-day-value{color:#d4d6df}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-conflict .practice-day-value{color:#ff9a9a}
+
+/* ICEMAN.1: scoped Chicago Bears dark variant. Preserve semantic and position colors. */
+:root[data-theme="bears"] {
+  color-scheme:dark;
+  --bg:#0b162a; --panel:#14243a; --border:#394d66;
+  --text:#f5f6fa; --muted:#bac6d7; --accent:#ff934c;
+  --theme-border-303642:#394d66;
+  --theme-ink-a0a7b5:#bac6d7;
+  --theme-ink-9b91f6:#ff934c;
+  --theme-ink-a99bff:#ffb17b;
+  --theme-ink-c4b5fd:#ffb17b;
+  --theme-surface-121720:#0e1c30;
+  --theme-surface-151922:#101e32;
+  --theme-surface-151a22:#101e32;
+  --theme-surface-151b24:#101e32;
+  --theme-surface-181c25:#14243a;
+  --theme-surface-1b2029:#14243a;
+  --theme-surface-1b202b:#14243a;
+  --theme-surface-20242e:#1a2d45;
+  --theme-surface-202632:#1a2d45;
+  --theme-surface-222631:#1a2d45;
+  --theme-surface-242936:#1c3049;
+  --theme-surface-29243b:#352a29;
+}
+.theme-selector .bears-theme-icon{display:none}
+:root[data-iceman-account] .theme-selector [data-theme-choice="light"] > svg{display:none}
+:root[data-iceman-account] .theme-selector .bears-theme-icon{display:grid;place-items:center;color:#ff934c;font-size:11px;font-weight:800}
+.theme-selector .bears-theme-icon img{display:none;width:32px;height:32px;object-fit:contain;border-radius:0}
+.theme-selector .bears-theme-icon.logo-ready img{display:block}
+.theme-selector .bears-theme-icon.logo-ready > span{display:none}
+:root[data-theme="bears"] .theme-selector button[aria-pressed="true"]{background:#f7f2ed;color:#0b162a}
+:root[data-theme="bears"] .theme-selector button[aria-pressed="true"] .bears-theme-icon{color:#9d3400}
+:root[data-theme="bears"] button:is(#loadButton,#refreshSchedule,#refreshScores,#refreshMondayMiracles){background:#a93e0b;color:#fff}
+:root[data-theme="bears"] .mode-switch button.active{background:#63351e;color:white}
+:root[data-theme="bears"] .alert-view-toggle button[aria-pressed="true"]{border-color:var(--accent)}
+:root[data-theme="bears"] .alert-view-toggle button:focus-visible{outline-color:var(--accent)}

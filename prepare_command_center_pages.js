@@ -6,6 +6,9 @@ function preparePages(root, destination) {
   const files = new Set([
     "index.html",
     "theme.css",
+    "iceman.css",
+    "iceman-player.webp",
+    "iceman-player-still.png",
     "nightman.JPG",
     "nfl-injury-preview.html",
     "gameday.html",

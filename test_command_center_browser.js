@@ -277,7 +277,10 @@ async function prepare(page, options = {}) {
       body: JSON.stringify(data)
     });
 
-    if (options.exposureFixtures && url.hostname === "sleepercdn.com") {
+    if (options.icemanLogoFailure && url.hostname === "sleepercdn.com" && path === "/images/team_logos/nfl/chi.png") {
+      return route.fulfill({ status: 404, body: "Logo unavailable" });
+    }
+    if ((options.exposureFixtures || options.icemanAccount) && url.hostname === "sleepercdn.com") {
       return route.fulfill({
         status: 200,
         contentType: "image/png",
@@ -306,6 +309,9 @@ async function prepare(page, options = {}) {
         });
       }
 
+      if (options.icemanAccount && path.toLowerCase() === "/v1/user/formrfrogtownr") {
+        return json(options.icemanLookupFailure ? null : { user_id: "200", username: "formrfrogtownr" });
+      }
       if (path === "/v1/user/browser-test") {
         return json({ user_id: "200" });
       }
@@ -315,6 +321,7 @@ async function prepare(page, options = {}) {
       }
 
       if (path === "/v1/league/100/rosters") {
+        if (options.icemanRosterFailure) return route.fulfill({ status: 503, body: "Unavailable" });
         return json([options.roster || roster]);
       }
 
@@ -5324,4 +5331,116 @@ test('theme follows system until explicit selection', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+// ICEMAN.1 — account-gated, presentation-only variant.
+async function loadIcemanAccount(page, username = 'formrfrogtownr') {
+  await page.locator('#sleeperUsername').fill(username);
+  await page.locator('#loadButton').click();
+  await expect(page.locator('#loadButton')).toBeEnabled();
+}
+
+for (const width of [320, 390, 1440]) {
+  test(`Iceman account, celebration and cleanup at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+    const diagnostics = await prepare(page, { icemanAccount: true });
+    await page.goto(base);
+    await page.getByRole('button', { name: 'Light mode', exact: true }).click();
+    await page.locator('#sleeperUsername').fill('formrfrogtownr');
+    await expect(page.getByRole('button', { name: 'Light mode', exact: true })).toBeVisible();
+    await loadIcemanAccount(page, 'FormrFrogtownr');
+    const root = page.locator('html');
+    const bears = page.getByRole('button', { name: 'Chicago Bears mode' });
+    const dark = page.getByRole('button', { name: 'Dark mode', exact: true });
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect(dark).toHaveAttribute('aria-pressed', 'true');
+    await expect(bears.locator('img')).toHaveAttribute('src', 'https://sleepercdn.com/images/team_logos/nfl/chi.png');
+    await expect(bears.locator('img')).toBeVisible();
+    const bounds = await page.locator('.theme-selector').boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expect(page.locator('#scc-iceman')).toHaveCount(0);
+    await bears.click();
+    await expect(root).toHaveAttribute('data-theme', 'bears');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 22, 42)');
+    const overlay = page.getByRole('dialog', { name: 'Iceman celebration' });
+    await expect(overlay).toBeVisible();
+    await expect(overlay.locator('img')).toHaveAttribute('src', 'iceman-player.webp');
+    await expect.poll(() => overlay.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(overlay.locator('canvas')).toHaveCount(2);
+    await expect(page.locator('.theme-header-row')).toHaveJSProperty('inert', true);
+    await page.evaluate(() => window.SCCIceman.play(document.querySelector('[data-theme-choice="light"]')));
+    await expect(overlay).toHaveCount(1);
+    if (width === 1440) {
+      await expect(overlay).toHaveCount(0, { timeout: 12000 });
+    } else {
+      await page.keyboard.press('Escape');
+      await expect(overlay).toHaveCount(0);
+    }
+    await expect(bears).toBeFocused();
+    await expect(bears).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.theme-header-row')).toHaveJSProperty('inert', false);
+    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
+    await bears.click();
+    await expect(overlay).toHaveCount(0);
+    await dark.click();
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await bears.click();
+    await overlay.getByRole('button', { name: /Skip celebration/ }).click();
+    await expect(overlay).toHaveCount(0);
+    await page.locator('#sleeperUsername').fill('browser-test');
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    await loadIcemanAccount(page, 'browser-test');
+    await expect(page.getByRole('button', { name: 'Light mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(overlay).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('scc.theme'))).toBe('light');
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test('Iceman reduced motion and missing logo fallback', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await prepare(page, { icemanAccount: true, icemanLogoFailure: true });
+  await page.goto(base);
+  await loadIcemanAccount(page);
+  const bears = page.getByRole('button', { name: 'Chicago Bears mode' });
+  await expect(bears.getByText('CHI', { exact: true })).toBeVisible();
+  await bears.click();
+  const overlay = page.getByRole('dialog', { name: 'Iceman celebration' });
+  await expect(overlay).toHaveClass('reduced');
+  await expect(overlay.locator('img')).toHaveAttribute('src', 'iceman-player-still.png');
+  await expect(overlay.locator('canvas').first()).toBeHidden();
+  await expect(overlay).toHaveCount(0, { timeout: 5000 });
+  await expect(bears).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Light mode', exact: true })).toBeVisible();
+  await expect(page.locator('#scc-iceman')).toHaveCount(0);
+});
+
+for (const failure of ['icemanLookupFailure', 'icemanRosterFailure']) {
+  test(`Iceman stays locked on ${failure}`, async ({ page }) => {
+    await prepare(page, { icemanAccount: true, [failure]: true });
+    await page.goto(base);
+    await loadIcemanAccount(page);
+    await expect(page.getByRole('button', { name: 'Light mode', exact: true })).toBeVisible();
+    await expect(page.locator('html')).not.toHaveAttribute('data-iceman-account', '');
+    await expect(page.locator('#scc-iceman')).toHaveCount(0);
+  });
+}
+
+test('Iceman deployment includes exact public assets', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { preparePages } = require('./prepare_command_center_pages.js');
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-iceman-'));
+  try {
+    const destination = path.join(temporary, 'site');
+    const files = preparePages(__dirname, destination);
+    for (const name of ['iceman.js', 'iceman.css', 'iceman-player.webp', 'iceman-player-still.png']) {
+      expect(files).toContain(name);
+      expect(fs.readFileSync(path.join(destination, name)).equals(fs.readFileSync(path.join(__dirname, name)))).toBe(true);
+    }
+  } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
 });

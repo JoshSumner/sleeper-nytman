@@ -3502,6 +3502,7 @@ function buildSuggestions(item) {
 // ----------------------------------
 
 function resetDashboard() {
+  window.SCCTheme?.setLoadedAccount(null);
   alertViewRows.clear();
   ++mondayMiraclesRequest;
   mondayLatestSchedule = null;
@@ -3738,6 +3739,12 @@ trackEvent("load_leagues", {
         loadSeasonPprRanks(request),
         refreshHistoricalData()
       ]);
+    }
+
+    // Unlock cosmetic personalization only for a current, successful account load.
+    // A valid empty league list is successful; a nonempty list with every roster request failed is not.
+    if (request === accountVersion && (leagues.length === 0 || failed < leagues.length)) {
+      window.SCCTheme?.setLoadedAccount(username);
     }
 
   } catch(error) {
