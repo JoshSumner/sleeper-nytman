@@ -307,3 +307,41 @@ test('empty slot with a verified zero projection does not create false missing-d
   const result=coverageFixture({starter:'0',bench:['thu'],zero:['thu']});
   assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
 });
+
+
+test('optional Thursday alternatives below five PPR do not create deadline reviews',()=>{
+  for(const projection of [0.37,1.98,4.77,4.999]) {
+    const result=availabilityFixture({injury:{sun:'Questionable'},points:{thu:projection}});
+    assert.equal(result.focused.length,0);
+    assert.equal(result.all[0].type,'questionable');
+    assert.equal(result.all[0].thursdayReviewPlayerId,undefined);
+  }
+  assert.equal(availabilityFixture({injury:{sun:'Questionable'},points:{thu:5}}).focused[0].thursdayReviewPlayerId,'thu');
+});
+test('equal or better healthy later option suppresses only the optional Thursday deadline',()=>{
+  for(const projection of [8,9,12]) {
+    const result=availabilityFixture({bench:['thu','later'],injury:{sun:'Questionable'},points:{thu:8,later:projection}});
+    assert.equal(result.focused.length,0);
+    assert.equal(result.all[0].type,'questionable');
+  }
+});
+test('inferior, questionable, locked or unprojected later option does not suppress a viable Thursday review',()=>{
+  for(const options of [{points:{thu:8,later:7}},{injury:{sun:'Questionable',later:'Questionable'},points:{thu:8,later:12}},{locked:['later'],points:{thu:8,later:12}},{points:{thu:8,later:null}}]) {
+    const result=availabilityFixture({bench:['thu','later'],injury:{sun:'Questionable'},...options});
+    assert.equal(result.focused[0].thursdayReviewPlayerId,'thu');
+  }
+});
+test('low projected required replacements and direct Thursday alerts are not subject to optional floor',()=>{
+  for(const options of [{injury:{sun:'Out'}},{empty:true}]) {
+    const result=availabilityFixture({...options,points:{thu:0.37}});
+    assert.equal(result.focused[0].incomingPlayerId,'thu');
+    assert.equal(result.focused[0].type,'availability');
+  }
+  const direct=availabilityFixture({starter:'thu2',bench:[],injury:{thu2:'Questionable'},points:{thu2:0.37}});
+  assert.equal(direct.focused[0].type,'questionable');
+});
+test('ordinary points upgrade below five projected points remains eligible',()=>{
+  const result=availabilityFixture({points:{sun:1,thu:4}});
+  assert.equal(result.focused[0].type,'points');
+  assert.equal(result.focused[0].incomingPlayerId,'thu');
+});

@@ -3574,13 +3574,25 @@ function buildSuggestions(item) {
       priority === "questionable" &&
       !coveredQuestionable.has(slot.id)
     ) {
-      const thursdayOption = !thursdayGame(scheduleInfo(info.team,currentSchedule)) &&
+      // Optional injury alternatives must be viable, not merely eligible.
+      // Do not apply this floor to required replacements or Thursday starters.
+      const MIN_THURSDAY_ALTERNATIVE = 5;
+      const starterGame = scheduleInfo(info.team,currentSchedule);
+      const kickoffOf = id => Date.parse(scheduleInfo(playerInfo(id).team,currentSchedule).date);
+      const viableOptions = !thursdayGame(starterGame) &&
+        Number.isFinite(Date.parse(starterGame.date)) &&
         hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)
         ? bench.filter(id => !usedBench.has(id) && safeBench(id) && eligibleFor(id,slot.slot) &&
-            !isQuestionable(id) && Number.isFinite(projectedPoints(id)) && projectedPoints(id) > 0 &&
-            thursdayGame(scheduleInfo(playerInfo(id).team,currentSchedule)))
-          .sort((a,b) => projectedPoints(b)-projectedPoints(a) || String(a).localeCompare(String(b)))[0]
-        : null;
+            !isQuestionable(id) && Number.isFinite(projectedPoints(id)) &&
+            projectedPoints(id) >= MIN_THURSDAY_ALTERNATIVE && Number.isFinite(kickoffOf(id)))
+        : [];
+      const thursdayOption = viableOptions.filter(id =>
+          thursdayGame(scheduleInfo(playerInfo(id).team,currentSchedule)) &&
+          kickoffOf(id) < Date.parse(starterGame.date) &&
+          !viableOptions.some(later =>
+            !thursdayGame(scheduleInfo(playerInfo(later).team,currentSchedule)) &&
+            kickoffOf(later) > kickoffOf(id) && projectedPoints(later) >= projectedPoints(id)))
+        .sort((a,b) => projectedPoints(b)-projectedPoints(a) || String(a).localeCompare(String(b)))[0];
       const reviewNote = thursdayOption
         ? ` · Review before ${shortTime(playerInfo(thursdayOption).team,currentSchedule)}: ${playerInfo(thursdayOption).name} is an eligible Thursday alternative (${formatPoints(projectedPoints(thursdayOption))} PPR). Not an assigned replacement.`
         : "";

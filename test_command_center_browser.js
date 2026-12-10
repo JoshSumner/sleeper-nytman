@@ -5694,3 +5694,25 @@ test('Thursday deadline review includes a healthy Thursday alternative to a late
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+
+test('minimal Thursday alternative does not create an optional deadline review', async ({page}) => {
+  const later=seasonSchedule().find(game=>game.week===13 && game.game_id!=='2026-13-0');
+  const diagnostics=await prepare(page,{
+    roster:{...roster,players:['123','124'],starters:['123']},
+    players:{
+      '123':{...player,full_name:'Later Questionable',team:later.home,injury_status:'Questionable'},
+      '124':{...player,player_id:'124',full_name:'Minimal Thursday Alternative',injury_status:null}
+    },
+    projections:{'123':20,'124':0.37},
+    gameDateOverrides:{'2026-13-0':'2026-12-03'}
+  });
+  await loadRecommendationDashboard(page);
+  const focused=page.locator('#thursdaySuggestionsSection');
+  await expect(focused).toBeVisible();
+  await expect(focused).not.toHaveClass(/thursday-action-needed/);
+  await expect(focused.locator('.suggestion-name')).toHaveCount(0);
+  await expect(focused.locator('.section-help-link')).toHaveAttribute('href','help/lineup-suggestions.html#thursday-night');
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
