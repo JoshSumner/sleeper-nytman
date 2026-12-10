@@ -42,3 +42,5 @@ Monday Night Miracles loads automatically when required league, player and sched
 Monday Night Miracles matchup cards show current scores, standings, Monday game states, signed margins and Tonight’s Challenge. Watchlist membership and ordering persist for the same account/season/week. Use Refresh Scores to retrieve updated league totals and validated NFL game states. See the Monday Night Miracles help guide.
 
 Dashboard appearance: select the sun or Nightman icon in the upper-right corner to switch between light and dark. The dashboard follows your device until you select a preference, which is remembered in your browser. Standalone GameDay and help retain their existing appearance.
+
+An account-scoped Chicago Bears appearance is available after a qualifying account successfully loads. It defaults to Nightman; selecting the Bears logo changes to a navy/orange dark palette and briefly plays the Iceman celebration. Escape or Skip dismisses the effect, and selecting Nightman restores standard dark. The customization does not alter league data or normal appearance preferences.

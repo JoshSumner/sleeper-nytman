@@ -88,3 +88,9 @@ Use a separate native disclosure titled Thursday Night Suggestions 🔥 immediat
 ### THEME.1 dashboard appearance
 
 Approved two-button purple segmented selector at the upper right, with sun and original `nightman.JPG` clipped to a circular icon. Each target is 44px, with accessible pressed state and visible keyboard focus. First visit follows OS preference; explicit choice persists locally. Dark palette remains the fallback; light palette adapts surfaces, position colors, charts and semantic status text. Saturated participation chips retain white labels. Standalone GameDay and help pages remain unchanged in this batch. No theme animation is required.
+
+### ICEMAN.1 — Chicago Bears dashboard variant
+
+For the qualifying loaded account, keep the original two 44px theme targets and Nightman JPEG. Standard dark is the default; replace the sun with the Sleeper Chicago Bears logo (32px contained, no circular crop; CHI text fallback). The Bears option has a descriptive accessible name and pressed state. Bears mode uses navy background `#0b162a`, navy panels `#14243a`, orange accent `#ff934c`, light text and readable dark-orange primary buttons. Preserve positional colors, practice status chips, charts' semantics and all data layouts. This palette is a modified dark mode, not a new light theme. Other users retain THEME.1 unchanged.
+
+On entering Bears mode, replay the owner-approved V2 cutout with the eight-second rising player, two snow layers, icy tint, edge frost, mist and exit. The effect never starts on account load alone. Returning to Nightman is immediate; re-entering Bears replays. The overlay must be keyboard dismissible, prevent accidental dashboard input while visible, restore focus and scroll afterward, and respect reduced-motion preferences with the still and short fade. No audio. The palette remains after the effect ends. Re-entering the account starts in standard dark; the normal user preference is untouched.
