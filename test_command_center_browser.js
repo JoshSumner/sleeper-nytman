@@ -312,6 +312,9 @@ async function prepare(page, options = {}) {
         });
       }
 
+      if (options.griddyAccount && /^\/v1\/user\/(nytman|weezul93|codeinedreamer|wheresbaldo69|skol33)$/i.test(path)) {
+        return json(options.icemanLookupFailure ? null : { user_id: "200", username: path.split('/').pop() });
+      }
       if (options.icemanAccount && path.toLowerCase() === "/v1/user/formrfrogtownr") {
         return json(options.icemanLookupFailure ? null : { user_id: "200", username: "formrfrogtownr" });
       }
@@ -5591,3 +5594,39 @@ test("UI-IMPROVE.2 high-priority missing injury and compact trend", async ({page
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+
+// GRIDDY.1 — same successful account gate, independent celebration.
+for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','skol33']) {
+  test(`Vikings mode for ${username}`, async ({page}) => {
+    await page.setViewportSize({width:390,height:844});
+    await page.emulateMedia({colorScheme:'light',reducedMotion:'no-preference'});
+    await prepare(page,{griddyAccount:true,icemanAccount:true});
+    await page.goto(base);
+    await page.getByRole('button',{name:'Light mode',exact:true}).click();
+    await page.locator('#sleeperUsername').fill(username);
+    await expect(page.getByRole('button',{name:'Light mode',exact:true})).toBeVisible();
+    await loadIcemanAccount(page,username);
+    const root=page.locator('html'), vikings=page.getByRole('button',{name:'Minnesota Vikings mode'});
+    await expect(root).toHaveAttribute('data-theme','dark');
+    await expect(vikings.locator('img')).toHaveAttribute('src','https://sleepercdn.com/images/team_logos/nfl/min.png');
+    await vikings.click();
+    await expect(root).toHaveAttribute('data-theme','vikings');
+    const overlay=page.getByRole('dialog',{name:'Griddy celebration'});
+    await expect(overlay).toBeVisible();
+    await expect(page.locator('#scc-iceman')).toHaveCount(0);
+    await overlay.getByRole('button',{name:'Mute',exact:true}).click();
+    await expect(overlay.getByRole('button',{name:'Unmute'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(overlay).toHaveCount(0);
+    await expect(vikings).toBeFocused();
+    await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+    await vikings.click();
+    await overlay.getByRole('button',{name:'Skip celebration'}).click();
+    await loadIcemanAccount(page,'formrfrogtownr');
+    await expect(page.getByRole('button',{name:'Chicago Bears mode'})).toBeVisible();
+    await loadIcemanAccount(page,'browser-test');
+    await expect(root).toHaveAttribute('data-theme','light');
+    expect(await page.evaluate(()=>localStorage.getItem('scc.theme'))).toBe('light');
+  });
+}

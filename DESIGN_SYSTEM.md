@@ -107,3 +107,7 @@ Potential Action Needed and Questionable / Review By Player display the transpar
 ### ICEMAN.2 — Bears-colored nail polish
 
 The existing Iceman cutout uses alternating Bears navy (`#0b162a`) and orange (`#ff6a13`) on visible fingernails, beginning with navy at the thumb and alternating through the little finger on each hand. Retain original hand motion, transparency, silhouette, uniform, overlay timing, snow, frost, focus and reduced-motion behavior. Match the static artwork; keep the polish subtle and avoid painting indistinct or occluded nail areas.
+
+### GRIDDY.1 — Vikings dashboard variant
+
+Reuse the two existing theme targets and Nightman JPEG. The alternate control uses the 32px Sleeper Vikings logo with MIN fallback. Dark palette: background #181224, panels #271d3b, border #614788, text #f6f2fc, muted #c7bcd9, accent #ffc62f, primary buttons #4f2683 with white text. Preserve semantic colors. Use approved V4 player sizing, frame timing and diagonal right-to-left motion; play LockChime once at midpoint. Provide Mute and Skip with 44px targets, Escape and focus containment; reduced motion is silent. The selected palette remains after dismissal.

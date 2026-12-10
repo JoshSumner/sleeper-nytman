@@ -44,3 +44,7 @@ Monday Night Miracles matchup cards show current scores, standings, Monday game 
 Dashboard appearance: select the sun or Nightman icon in the upper-right corner to switch between light and dark. The dashboard follows your device until you select a preference, which is remembered in your browser. Standalone GameDay and help retain their existing appearance.
 
 An account-scoped Chicago Bears appearance is available after a qualifying account successfully loads. It defaults to Nightman; selecting the Bears logo changes to a navy/orange dark palette and briefly plays the Iceman celebration. Escape or Skip dismisses the effect, and selecting Nightman restores standard dark. The customization does not alter league data or normal appearance preferences.
+
+### Vikings personalization
+
+The five approved Vikings usernames unlock a purple/gold dark appearance after successful league loading. Selecting the Vikings logo plays the Griddy V4 celebration with LockChime; Mute, Skip or Escape control playback. Nightman restores standard dark. Bears personalization and ordinary theme preferences remain independent.
