@@ -1398,7 +1398,7 @@ th{color:var(--muted)}
 [hidden]{display:none!important}
 
 @media(max-width:700px){
-  body{padding:15px 12px}
+  body{padding:calc(23px + env(safe-area-inset-top, 0px)) 12px 15px}
   .panel{padding:14px}
   .account{display:block}
   .account button{width:100%;margin-top:10px}
@@ -3674,8 +3674,7 @@ button.nfl-week-return:focus-visible {
 .alert-view-toggle button{flex:1;background:transparent;border:1px solid var(--theme-border-343945, #343945);color:inherit;border-radius:10px;padding:9px;font:inherit}
 .alert-view-toggle button[aria-pressed="true"]{border-color:#ad9afa;background:var(--theme-surface-29243b, #29243b);color:var(--theme-ink-c4b5fd, #c4b5fd)}
 .alert-view-toggle button:focus-visible{outline:2px solid #ad9afa;outline-offset:2px}
-#leagueAlertDisclosure{display:none}
-section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclosure{display:block}
+#leagueAlertDisclosure{display:block}
 .league-alert-card{background:var(--theme-surface-1b2029, #1b2029);border:1px solid var(--theme-border-343945, #343945);border-radius:12px;padding:10px;margin:10px 0;min-width:0}
  .league-alert-card > .row{align-items:flex-start;gap:8px;padding-bottom:8px}
 .league-alert-card > .row > strong:first-child{min-width:0;overflow-wrap:break-word;font-size:17px;font-weight:600}
@@ -3711,6 +3710,35 @@ section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclos
 .practice-card.league-alert-practice .practice-day small{font-size:8px;line-height:1.2;overflow-wrap:break-word}
 @media(max-width:360px){.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:4px}.league-alert-card{padding:7px}.practice-card.league-alert-practice .practice-player-name{font-size:12px}.practice-card.league-alert-practice .practice-injury{font-size:10px}.practice-card.league-alert-practice .practice-game-badge{font-size:9px}}
 
+
+/* UI-IMPROVE.1: shared alert presentation */
+#highPriorityList .league-alert-card{background:var(--theme-surface-201d24,#201d24);border-color:var(--theme-border-49383e,#49383e)}
+#questionableList .league-alert-card{background:var(--theme-surface-24211f,#24211f);border-color:var(--theme-border-4b3c30,#4b3c30)}
+.exposure-position + .alert-player-name{margin-left:4px}
+.league-alert-card .alert-player-name{color:var(--muted)}
+:root:not([data-theme="light"]) .league-alert-card .alert-player-name{color:#d4d9e6}
+#highPriorityList .league-alert-card > .row > strong:first-child{font-size:14px;font-weight:700}
+.alert-team-fallback{display:inline-block;white-space:nowrap;margin-left:4px;color:var(--muted);font-size:.85em}
+.alert-team-logo{display:inline-block;width:1em;height:1em;object-fit:contain;vertical-align:middle;margin-left:4px}
+.league-alert-simple{flex-wrap:wrap}
+.league-alert-card .league-alert-simple{padding-bottom:4px}
+.league-alert-game{padding-bottom:8px}
+.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(84px,114px) minmax(92px,1fr)}
+.practice-card.league-alert-practice .tags{justify-content:flex-end;margin-top:4px}
+.practice-card.league-alert-practice .tag{font-size:10px;white-space:nowrap;text-align:right}
+.practice-card.league-alert-practice .practice-trend-heading{font-size:16px}
+.practice-card.league-alert-practice .compact-game-info{font-size:11px;margin:6px 0 0}
+.practice-card .practice-header .tags{justify-content:flex-end}
+.commissioner-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--purple,#b9a1f7);margin-left:4px;vertical-align:middle}
+#commissionerLegend[hidden]{display:none}
+@media(max-width:600px){
+  .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(84px,100px) max-content;gap:4px}
+  .practice-card.league-alert-practice .tag{padding:2px 4px}
+}
+@media(max-width:360px){
+  .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(92px,auto);gap:8px}
+  .practice-card.league-alert-practice .league-alert-middle{grid-column:1/-1;grid-row:2}
+}
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
@@ -3791,6 +3819,7 @@ section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclos
       </div>
       <div id="portfolioStandings"
         class="portfolio-standings"></div>
+      <p id="commissionerLegend" class="status" hidden><span class="commissioner-dot" aria-hidden="true"></span> League commissioner</p>
       <p class="status">
         Chopped leagues are excluded from the ranked list only.
         *Place is estimated from record and PF.
@@ -3885,7 +3914,7 @@ section:has([data-alert-view="league"][aria-pressed="true"]) #leagueAlertDisclos
     <button type="button" data-alert-view="player" aria-pressed="true">By Player</button>
     <button type="button" data-alert-view="league" aria-pressed="false">By League</button>
   </div>
-  <p id="leagueAlertDisclosure" class="status">Practice reports are informational; beta evidence is unverified.</p>
+  <p id="leagueAlertDisclosure" class="status">Practice reports are informational. See Report details in By Player for source evidence.</p>
   <details id="highPrioritySection" class="alert-box">
     <summary>
       <div class="question-heading">

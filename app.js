@@ -198,6 +198,66 @@ let rosterMode = "current";
 let portfolioLastLoaded = null;
 
 let accountVersion = 0;
+let commissionerAccountId = null;
+let commissionerCache = new Map();
+let commissionerPending = new Set();
+let commissionerRunning = false;
+
+function paintCommissionerDots() {
+  const host = $("portfolioStandings");
+  let any = false;
+  for (const name of host.querySelectorAll("[data-commissioner-league]")) {
+    const existing = name.querySelector(".commissioner-dot");
+    if (commissionerCache.get(name.dataset.commissionerLeague) !== true) {
+      existing?.remove();
+      continue;
+    }
+    if (!existing) {
+      const dot = append(name, "span", "", "commissioner-dot");
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", "League commissioner");
+      dot.title = "League commissioner";
+    }
+    any = true;
+  }
+  $("commissionerLegend").hidden = !any;
+}
+
+async function loadPortfolioCommissioners() {
+  if (!$("portfolioSection").open || !commissionerAccountId) return;
+  const account = accountVersion;
+  const cache = commissionerCache;
+  const pending = commissionerPending;
+  pending.clear();
+  for (const name of $("portfolioStandings").querySelectorAll("[data-commissioner-league]")) {
+    const id = name.dataset.commissionerLeague;
+    if (!cache.has(id)) pending.add(id);
+  }
+  if (commissionerRunning) return;
+  commissionerRunning = true;
+  try {
+    // Four workers, with account isolation and no automatic failure retry loop.
+    const userId = commissionerAccountId;
+    await Promise.all(Array.from({length:4}, async () => {
+      while (account === accountVersion && cache === commissionerCache && $("portfolioSection").open && pending.size) {
+        const id = pending.values().next().value;
+        pending.delete(id);
+        if (cache.has(id)) continue;
+        cache.set(id, null);
+        try {
+          const users = await getData(`${API}/league/${encodeURIComponent(id)}/users`);
+          if (!Array.isArray(users)) continue;
+          const member = users.find(u => String(u?.user_id) === userId);
+          if (typeof member?.is_owner === "boolean") cache.set(id, member.is_owner);
+        } catch (error) { /* Unknown is not a non-commissioner result. */ }
+        if (account === accountVersion && cache === commissionerCache) paintCommissionerDots();
+      }
+    }));
+  } finally {
+    if (account === accountVersion && cache === commissionerCache) commissionerRunning = false;
+  }
+}
+
 let historyVersion = 0;
 let currentVersion = 0;
 
@@ -2540,6 +2600,7 @@ function renderPortfolioStandings(items) {
         leagueType(item.league) === "Dynasty";
 
       return {
+        id:String(item.league.league_id),
         name:item.league.name || "Unnamed league",
         place:ranks.standing,
         pf:ranks.pf,
@@ -2574,10 +2635,8 @@ function renderPortfolioStandings(items) {
       container,"div","","portfolio-standing-row"
     );
 
-    append(
-      row,"span",league.name,
-      "portfolio-standing-name"
-    );
+    const name = append(row,"span",league.name,"portfolio-standing-name");
+    name.dataset.commissionerLeague = league.id;
 
     for (const rank of [
       league.place,
@@ -2593,6 +2652,8 @@ function renderPortfolioStandings(items) {
     }
   }
 
+  paintCommissionerDots();
+  void loadPortfolioCommissioners();
   if (!ranked.length) {
     append(
       container,"p",
@@ -2601,6 +2662,10 @@ function renderPortfolioStandings(items) {
     );
   }
 }
+
+$("portfolioSection").addEventListener("toggle", () => {
+  if ($("portfolioSection").open) void loadPortfolioCommissioners();
+});
 
 // ----------------------------------
 // POSITION ELIGIBILITY
@@ -3502,6 +3567,11 @@ function buildSuggestions(item) {
 // ----------------------------------
 
 function resetDashboard() {
+  commissionerAccountId = null;
+  commissionerCache = new Map();
+  commissionerPending = new Set();
+  commissionerRunning = false;
+  $("commissionerLegend").hidden = true;
   window.SCCTheme?.setLoadedAccount(null);
   alertViewRows.clear();
   ++mondayMiraclesRequest;
@@ -3692,6 +3762,7 @@ async function loadLeagues() {
       );
     }
 
+    commissionerAccountId = userId;
     loadedUsername = username;
     saveUsername(username);
 
@@ -3978,6 +4049,13 @@ if (
 
     if (Array.isArray(data)) {
       users = data;
+      if (accountRequest === accountVersion && commissionerAccountId) {
+        const member = users.find(u => String(u?.user_id) === commissionerAccountId);
+        if (typeof member?.is_owner === "boolean") {
+          commissionerCache.set(leagueId, member.is_owner);
+          paintCommissionerDots();
+        }
+      }
     }
   } catch (error) {
     console.warn(
@@ -4689,10 +4767,10 @@ function autoSubRuleSummary(settings) {
 
   const active =
     activeRule === 0 || activeRule === "0"
-      ? "Active lock off"
+      ? "Unused sub can unlock"
       : activeRule === 1 || activeRule === "1"
-      ? "Active lock on"
-      : "Active lock unverified";
+      ? "Unused sub stays locked"
+      : "Sub lock rule unknown";
 
   return `${limit} · ${timing} · ${active}`;
 }
@@ -5892,6 +5970,10 @@ const NFL_STAGING_PREVIEW =
     ? NFL_INJURY_PREVIEW_REQUESTED
     : NFL_INJURY_BETA_ENABLED;
 
+$("leagueAlertDisclosure").textContent = NFL_STAGING_PREVIEW
+  ? "Official practice reports · Beta — automated verification is incomplete. See Report details in By Player."
+  : "Practice reports are informational. See Report details in By Player for source evidence.";
+
 function renderPracticeIdentityAssociations(container, result) {
   const associations = result?.identity_associations || [];
   if (!associations.length) return;
@@ -6422,6 +6504,11 @@ function renderPracticeReportSources(
   );
 }
 
+function practiceTrendSymbol(trend) {
+  const symbols = {UP:"↗",DOWN:"↘",STABLE:"—",MIXED:"⇄",UNCERTAIN:"ⓘ"};
+  return trend?.icon === "check-circle" ? "✓" : (symbols[trend?.direction] || "ⓘ");
+}
+
 function renderPracticeCard(container, player, leagues, compact = false) {
   const card = append(
     container, "article", "", "practice-card"
@@ -6447,31 +6534,18 @@ function renderPracticeCard(container, player, leagues, compact = false) {
 
   const left = append(header, "div");
 
-  append(
-    left, "div", player.name,
-    "practice-player-name"
-  );
+  const identity = append(left, "div", "", "practice-player-name");
+  appendAlertIdentity(identity, player, compact);
 
   append(
     left, "div",
-    `${player.position} · ${player.team}`,
+    compact ? alertGameText(player) : (player.team || ""),
     "practice-player-meta"
   );
-
-  if (compact) {
-    const meta = left.querySelector(".practice-player-meta");
-    meta.replaceChildren();
-    append(meta, "span", player.position, `league-alert-position pos-${String(player.position).toLowerCase()}`);
-    meta.append(` · ${player.team}`);
-  }
   const right = append(header, "div");
 
   // Preserve the existing Sleeper alert designation.
-  append(
-    right, "span",
-    compact ? player.reasons.map(reason => reason === "IR" ? reason : reason.toLowerCase().replace(/^./, c => c.toUpperCase())).join(" · ") : "QUESTIONABLE",
-    "practice-game-badge"
-  );
+  appendAlertTags(right, player);
 
   const injuryElement = append(
     right, "div",
@@ -6714,6 +6788,10 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     header.insertBefore(middle, right);
     middle.append(daysContainer, trendElement);
     right.prepend(injuryElement);
+    // Keep the opponent and kickoff readable without shrinking the three report boxes.
+    const gameInfo = left.querySelector(".practice-player-meta");
+    gameInfo.classList.add("compact-game-info");
+    header.after(gameInfo);
 
   }
 
@@ -6759,8 +6837,8 @@ function renderPracticeCard(container, player, leagues, compact = false) {
   if (NFL_STAGING_PREVIEW) {
       notice.textContent =
         NFL_LOCAL_DEVELOPMENT
-          ? "STAGING · UNVERIFIED DATA"
-          : "BETA · UNVERIFIED PRACTICE DATA";
+          ? "STAGING · OFFICIAL PRACTICE REPORTS (BETA)"
+          : "OFFICIAL PRACTICE REPORTS · BETA";
 
     injuryElement.textContent =
       "Checking injury details...";
@@ -6823,8 +6901,8 @@ function renderPracticeCard(container, player, leagues, compact = false) {
 
       notice.textContent =
         NFL_LOCAL_DEVELOPMENT
-          ? "STAGING · UNVERIFIED DATA"
-          : "BETA · UNVERIFIED PRACTICE DATA";
+          ? "STAGING · OFFICIAL PRACTICE REPORTS (BETA)"
+          : "OFFICIAL PRACTICE REPORTS · BETA";
 
       if (
         result.injury &&
@@ -6832,12 +6910,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       ) {
         injuryElement.textContent = result.injury;
 
-        append(
-          injuryElement,
-          "small",
-          "Unverified",
-          compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
-        );
+        injuryElement.title = "Collected beta evidence; automated verification incomplete.";
       } else {
         injuryElement.textContent =
           result.injury_status === "CONFLICT"
@@ -6927,12 +7000,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         }
 
         if (candidate) {
-          append(
-            tile,
-            "small",
-            "Unverified",
-            compact ? "practice-day-verification compact-beta-label" : "practice-day-verification"
-          );
+          tile.title = "Collected beta evidence; automated verification incomplete.";
         }
 
         if (
@@ -6970,14 +7038,6 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         negative: "var(--theme-ink-f17e88, #f17e88)"
       };
 
-      const trendSymbols = {
-        UP: "↗",
-        DOWN: "↘",
-        STABLE: "—",
-        MIXED: "↕",
-        UNCERTAIN: "ⓘ"
-      };
-
       trendElement.replaceChildren();
       trendElement.style.color = "";
 
@@ -6988,10 +7048,15 @@ function renderPracticeCard(container, player, leagues, compact = false) {
           const heading = append(
             trendElement,
             "div",
-            `${trend.icon === "check-circle" ? "✓" : (trendSymbols[trend.direction] || "ⓘ")} ${trend.label}`,
+            `${practiceTrendSymbol(trend)}${compact ? "" : ` ${trend.label}`}`,
             "practice-trend-heading"
           );
 
+          heading.title = trend.label;
+          if (compact) {
+            heading.setAttribute("role", "img");
+            heading.setAttribute("aria-label", trend.label);
+          }
           heading.style.color =
             trendColors[trend.tone] ||
             trendColors.neutral;
@@ -7704,6 +7769,36 @@ function groupAlertsByLeague(players) {
   }
   return [...groups.values()].sort((a,b)=>b.players.length-a.players.length || a.name.localeCompare(b.name));
 }
+function appendAlertIdentity(host, player, logo = false) {
+  const pos = String(player.position || "").toUpperCase();
+  if (pos && pos !== "—") append(host,"span",pos,`exposure-position pos-${pos.toLowerCase()}`);
+  append(host,"span",player.name,"alert-player-name");
+  const team = normalizeTeam(player.team);
+  if (logo && NFL_TEAMS.has(team)) {
+    const img = append(host,"img","","alert-team-logo");
+    img.alt = team;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      const fallback = document.createElement("span");
+      fallback.className = "alert-team-fallback";
+      fallback.textContent = team;
+      img.replaceWith(fallback);
+    }, {once:true});
+    img.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
+  } else if (logo && team) append(host,"span",team,"alert-team-fallback");
+}
+function appendAlertTags(host, player) {
+  const tags = append(host,"div","","tags");
+  for (const reason of player.reasons) append(tags,"span",reason,`tag ${["QUESTIONABLE","ZERO PROJECTION"].includes(reason) ? "orange" : "red"}`);
+}
+function alertGameText(player) {
+  if (player.reasons.includes("BYE WEEK")) return "No game this week";
+  if (!currentDataReady || player.reasons.includes("EMPTY SLOT")) return player.gameTime || "Game details unavailable";
+  const game = scheduleInfo(player.team,currentSchedule);
+  if (game.opponent && typeof game.home === "boolean") return `${game.home ? "vs." : "@"} ${game.opponent} · ${shortTime(player.team,currentSchedule)}`;
+  return player.gameTime || "Game details unavailable";
+}
 function renderLeagueAlertRows(container, players) {
   container.replaceChildren();
   if (!players.length) { append(container,"p","No matching alerts.","status"); return; }
@@ -7712,22 +7807,16 @@ function renderLeagueAlertRows(container, players) {
     const heading = append(card,"div","","row between");
     const title = append(heading,"strong",league.name);
     appendAlertRecord(title,league);
-    const count = append(heading,"div","","league-alert-count");
-    append(count,"strong",league.players.length,container.id === "highPriorityList" ? "red" : container.id === "questionableList" ? "orange" : "status");
-    append(count,"span","Alerts","status");
+
     for (const player of league.players) {
       if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
         renderPracticeCard(card,player,[league],true);
       } else {
         const row = append(card,"div","","league-alert-simple row between");
         const identity = append(row,"div");
-        append(identity,"strong",player.name);
-        if (player.position && player.team) {
-          const meta = append(identity,"div","","league-alert-simple-meta status");
-          append(meta,"span",player.position,`league-alert-position pos-${String(player.position).toLowerCase()}`);
-          meta.append(` · ${player.team}`);
-        }
-        append(row,"span",player.reasons.join(" · "),"status");
+        appendAlertIdentity(identity,player);
+        appendAlertTags(row,player);
+        append(card,"div",alertGameText(player),"status league-alert-game");
       }
     }
   }
@@ -7805,21 +7894,8 @@ if (
       row,"div","","row between"
     );
 
-    append(top,"strong",p.name);
-
-    const tags = append(
-      top,"div","","tags"
-    );
-
-    for (const reason of p.reasons) {
-      append(
-        tags,"span",reason,
-        `tag ${
-          ["QUESTIONABLE","ZERO PROJECTION"].includes(reason)
-            ? "orange" : "red"
-        }`
-      );
-    }
+    appendAlertIdentity(append(top,"strong"),p);
+    appendAlertTags(top,p);
 
     append(
       row,"div",
@@ -7828,7 +7904,7 @@ if (
         : `${leagues.length} starting ` +
           `${leagues.length === 1
             ? "lineup" : "lineups"}` +
-          ` · ${p.gameTime}`,
+          ` · ${alertGameText(p)}`,
       "status"
     );
 
