@@ -6509,7 +6509,24 @@ function practiceTrendSymbol(trend) {
   return trend?.icon === "check-circle" ? "✓" : (symbols[trend?.direction] || "ⓘ");
 }
 
-function renderPracticeCard(container, player, leagues, compact = false) {
+function setAlertInjuryDescription(element, description, compact) {
+  const normalized = String(description ?? "").trim();
+  const missing = !normalized || /^(?:unknown|unspecified|not specified|injury not reported|n\/a|none|-|—)$/i.test(normalized);
+  element.textContent = missing ? (compact ? "—" : (description || "Not specified")) : description;
+  element.title = missing ? "Injury description not reported" : "";
+}
+
+function appendAlertTrendHeading(host, label, symbol, color) {
+  const heading = append(host, "div", "", "practice-trend-heading");
+  heading.title = label;
+  heading.style.color = color;
+  const glyph = append(heading, "span", symbol, "compact-trend-symbol");
+  glyph.setAttribute("aria-hidden", "true");
+  append(heading, "span", label, "compact-trend-label");
+  return heading;
+}
+
+function renderPracticeCard(container, player, leagues, compact = false, shortQuestionable = false) {
   const card = append(
     container, "article", "", "practice-card"
   );
@@ -6535,87 +6552,26 @@ function renderPracticeCard(container, player, leagues, compact = false) {
   const left = append(header, "div");
 
   const identity = append(left, "div", "", "practice-player-name");
-  appendAlertIdentity(identity, player, compact);
+  appendAlertIdentity(identity, player, true);
 
-  append(
-    left, "div",
-    compact ? alertGameText(player) : (player.team || ""),
-    "practice-player-meta"
-  );
+  const matchup = append(left, "div", "", "practice-player-meta practice-matchup");
+  const gameText = alertGameText(player);
+  const separator = gameText.indexOf(" · ");
+  if (separator >= 0 && /^(vs\.|@) /.test(gameText)) {
+    append(matchup, "strong", gameText.slice(0, separator), "practice-opponent");
+    append(matchup, "span", " · ");
+    append(matchup, "span", gameText.slice(separator + 3), "practice-kickoff");
+  } else {
+    append(matchup, "span", gameText, "practice-kickoff");
+  }
   const right = append(header, "div");
 
   // Preserve the existing Sleeper alert designation.
-  appendAlertTags(right, player);
+  appendAlertTags(right, player, shortQuestionable);
 
-  const injuryElement = append(
-    right, "div",
-    player.injury || "Not specified",
-    "practice-injury"
-  );
-
-  const lineupInfo = append(
-    card, "div", "", "practice-lineups"
-  );
-
-  lineupInfo.style.display = "flex";
-  lineupInfo.style.alignItems = "center";
-  lineupInfo.style.justifyContent = "space-between";
-  lineupInfo.style.flexWrap = "wrap";
-  lineupInfo.style.gap = "6px 12px";
-
-  const lineupCount = append(
-    lineupInfo, "div", "", "practice-lineup-count"
-  );
-
-  append(
-    lineupCount, "span",
-    leagues.length,
-    "practice-lineup-number"
-  );
-
-  append(
-    lineupCount, "span",
-    `starting ${leagues.length === 1
-      ? "lineup" : "lineups"}`
-  );
-
-  const matchup = append(
-    lineupInfo, "div", "", "practice-matchup"
-  );
-
-  matchup.style.display = "flex";
-  matchup.style.alignItems = "center";
-  matchup.style.justifyContent = "flex-end";
-  matchup.style.flexWrap = "wrap";
-  matchup.style.gap = "6px";
-  matchup.style.marginLeft = "auto";
-
-  const game = scheduleInfo(
-    player.team, currentSchedule
-  );
-
-  if (
-    game.opponent &&
-    typeof game.home === "boolean"
-  ) {
-    append(
-      matchup, "strong",
-      `${game.home ? "vs." : "@"} ${game.opponent}`,
-      "practice-opponent"
-    );
-
-    append(
-      matchup, "span",
-      shortTime(player.team, currentSchedule),
-      "practice-kickoff status"
-    );
-  } else {
-    append(
-      matchup, "span",
-      player.gameTime || "Game details unavailable",
-      "practice-kickoff status"
-    );
-  }
+  const injuryElement = append(right, "div", "", "practice-injury");
+  const setInjuryDescription = description => setAlertInjuryDescription(injuryElement, description, compact);
+  setInjuryDescription(player.injury);
 
   const daysContainer = append(
     card, "div", "", "practice-days"
@@ -6786,12 +6742,8 @@ function renderPracticeCard(container, player, leagues, compact = false) {
   if (compact) {
     const middle = append(header, "div", "", "league-alert-middle");
     header.insertBefore(middle, right);
-    middle.append(daysContainer, trendElement);
+    middle.append(trendElement, daysContainer);
     right.prepend(injuryElement);
-    // Keep the opponent and kickoff readable without shrinking the three report boxes.
-    const gameInfo = left.querySelector(".practice-player-meta");
-    gameInfo.classList.add("compact-game-info");
-    header.after(gameInfo);
 
   }
 
@@ -6840,8 +6792,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
           ? "STAGING · OFFICIAL PRACTICE REPORTS (BETA)"
           : "OFFICIAL PRACTICE REPORTS · BETA";
 
-    injuryElement.textContent =
-      "Checking injury details...";
+    setInjuryDescription("Checking injury details...");
     daysContainer.replaceChildren();
 
     trendElement.textContent =
@@ -6885,6 +6836,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       if (!result) {
         notice.textContent =
           "STAGING REPORT PERIOD UNVERIFIED";
+        setInjuryDescription("Current injury details unavailable");
 
         trendElement.textContent =
           "Current practice data unavailable";
@@ -6908,14 +6860,12 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         result.injury &&
         result.injury_status === "UNVERIFIED"
       ) {
-        injuryElement.textContent = result.injury;
+        setInjuryDescription(result.injury);
 
         injuryElement.title = "Collected beta evidence; automated verification incomplete.";
       } else {
-        injuryElement.textContent =
-          result.injury_status === "CONFLICT"
-            ? "Injury details conflict"
-            : "Injury not reported";
+        setInjuryDescription(result.injury_status === "CONFLICT"
+          ? "Injury details conflict" : "Injury not reported");
       }
 
       const stagingStyles = {
@@ -7045,21 +6995,14 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         trendElement.replaceChildren();
 
         if (trend?.informational_only === true) {
-          const heading = append(
-            trendElement,
-            "div",
-            `${practiceTrendSymbol(trend)}${compact ? "" : ` ${trend.label}`}`,
-            "practice-trend-heading"
-          );
-
-          heading.title = trend.label;
+          const color = trendColors[trend.tone] || trendColors.neutral;
           if (compact) {
-            heading.setAttribute("role", "img");
-            heading.setAttribute("aria-label", trend.label);
+            appendAlertTrendHeading(trendElement, trend.label, practiceTrendSymbol(trend), color);
+          } else {
+            const heading = append(trendElement, "div", `${practiceTrendSymbol(trend)} ${trend.label}`, "practice-trend-heading");
+            heading.title = trend.label;
+            heading.style.color = color;
           }
-          heading.style.color =
-            trendColors[trend.tone] ||
-            trendColors.neutral;
 
           append(
             trendElement,
@@ -7381,6 +7324,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
           ? "STAGING PRACTICE DATA UNAVAILABLE"
           : "BETA PRACTICE DATA UNAVAILABLE";
 
+      setInjuryDescription("Current injury details unavailable");
       trendElement.textContent =
         "Practice participation unavailable";
 
@@ -7462,8 +7406,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
 
       // Keep Sleeper's existing game designation.
       // Do not display an old injury description.
-      injuryElement.textContent =
-        "Current injury details unavailable";
+      setInjuryDescription("Current injury details unavailable");
 
       for (const elements of dayElements) {
         elements.tile.className =
@@ -7501,7 +7444,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
     notice.textContent =
       "OFFICIAL NFL PRACTICE DATA · SNAPSHOT";
 
-    injuryElement.textContent = result.injury;
+    setInjuryDescription(result.injury);
 
     result.days.forEach((day, index) => {
       const elements = dayElements[index];
@@ -7523,7 +7466,7 @@ function renderPracticeCard(container, player, leagues, compact = false) {
         day.estimated ? "block" : "none";
     });
 
-    trendElement.textContent = result.trend;
+    trendElement.replaceChildren();
 
     const trendColors = {
       improving: "var(--theme-ink-7fc9a4, #7fc9a4)",
@@ -7532,9 +7475,14 @@ function renderPracticeCard(container, player, leagues, compact = false) {
       neutral: "var(--theme-ink-a0a7b5, #a0a7b5)"
     };
 
-    trendElement.style.color =
-      trendColors[result.trendType] ||
-      "var(--theme-ink-a0a7b5, #a0a7b5)";
+    const trendColor = trendColors[result.trendType] || "var(--theme-ink-a0a7b5, #a0a7b5)";
+    trendElement.style.color = trendColor;
+    if (compact) {
+      const symbols = {improving:"↗", declining:"↘", steady:"—", neutral:"ⓘ"};
+      appendAlertTrendHeading(trendElement, result.trend, symbols[result.trendType] || "ⓘ", trendColor);
+    } else {
+      trendElement.textContent = result.trend;
+    }
 
     explanationElement.textContent =
       result.explanation;
@@ -7788,9 +7736,13 @@ function appendAlertIdentity(host, player, logo = false) {
     img.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
   } else if (logo && team) append(host,"span",team,"alert-team-fallback");
 }
-function appendAlertTags(host, player) {
+function appendAlertTags(host, player, shortQuestionable = false) {
   const tags = append(host,"div","","tags");
-  for (const reason of player.reasons) append(tags,"span",reason,`tag ${["QUESTIONABLE","ZERO PROJECTION"].includes(reason) ? "orange" : "red"}`);
+  for (const reason of player.reasons) {
+    const shortened = shortQuestionable && reason === "QUESTIONABLE";
+    const tag = append(tags,"span",shortened ? "Q" : reason,`tag ${["QUESTIONABLE","ZERO PROJECTION"].includes(reason) ? "orange" : "red"}`);
+    if (shortened) { tag.title = "Questionable"; tag.setAttribute("role", "img"); tag.setAttribute("aria-label", "Questionable"); }
+  }
 }
 function alertGameText(player) {
   if (player.reasons.includes("BYE WEEK")) return "No game this week";
@@ -7810,13 +7762,13 @@ function renderLeagueAlertRows(container, players) {
 
     for (const player of league.players) {
       if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
-        renderPracticeCard(card,player,[league],true);
+        renderPracticeCard(card,player,[league],true,container.id === "questionableList");
       } else {
         const row = append(card,"div","","league-alert-simple row between");
         const identity = append(row,"div");
-        appendAlertIdentity(identity,player);
-        appendAlertTags(row,player);
-        append(card,"div",alertGameText(player),"status league-alert-game");
+        appendAlertIdentity(append(identity,"div","","league-alert-simple-name"),player,true);
+        append(identity,"div",alertGameText(player),"status league-alert-game");
+        appendAlertTags(row,player,container.id === "questionableList");
       }
     }
   }
@@ -7894,17 +7846,15 @@ if (
       row,"div","","row between"
     );
 
-    appendAlertIdentity(append(top,"strong"),p);
+    const polishedAlert = ["highPriorityList", "questionableList"].includes(container.id);
+    appendAlertIdentity(append(top,"strong"),p,polishedAlert);
     appendAlertTags(top,p);
 
     append(
       row,"div",
       p.reasons.includes("EMPTY SLOT")
         ? "Unfilled starting position · " + p.gameTime
-        : `${leagues.length} starting ` +
-          `${leagues.length === 1
-            ? "lineup" : "lineups"}` +
-          ` · ${alertGameText(p)}`,
+        : polishedAlert ? alertGameText(p) : `${leagues.length} starting ${leagues.length === 1 ? "lineup" : "lineups"} · ${alertGameText(p)}`,
       "status"
     );
 

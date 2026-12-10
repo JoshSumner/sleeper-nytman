@@ -3739,6 +3739,36 @@ button.nfl-week-return:focus-visible {
   .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(92px,auto);gap:8px}
   .practice-card.league-alert-practice .league-alert-middle{grid-column:1/-1;grid-row:2}
 }
+/* UI-IMPROVE.2: keep identity, schedule and practice evidence together. */
+.alert-item .alert-team-logo,.league-alert-card .alert-team-logo{width:1.08em;height:1.08em}
+.practice-card:not(.league-alert-practice) .practice-header{margin-bottom:14px}
+.practice-card .practice-player-meta.practice-matchup{margin-top:4px;line-height:1.35;overflow-wrap:anywhere}
+.practice-card .practice-matchup .practice-kickoff{white-space:normal;font-size:inherit}
+.practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.6fr) minmax(100px,1fr) minmax(54px,.75fr);gap:8px;align-items:center}
+.practice-card.league-alert-practice .practice-header > div:last-child{max-width:none}
+.practice-card.league-alert-practice .practice-trend{margin:0 0 5px;line-height:1.25}
+.practice-card.league-alert-practice .practice-trend-heading{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px;font-weight:500;margin:0;overflow-wrap:normal}
+.practice-card.league-alert-practice .compact-trend-symbol{font-size:18px;line-height:1;flex:none}
+.practice-card.league-alert-practice .compact-trend-label{min-width:0;overflow-wrap:anywhere}
+.practice-card.league-alert-practice .practice-days{max-width:114px;width:100%;margin:0 auto}
+.practice-card.league-alert-practice .practice-player-meta{font-size:11px}
+.practice-card.league-alert-practice .practice-injury{overflow-wrap:anywhere}
+.practice-card.league-alert-practice .tags{flex-wrap:wrap}
+.practice-card.league-alert-practice .tag{white-space:normal;overflow-wrap:anywhere}
+.league-alert-card .league-alert-simple{align-items:center;padding:10px 0;flex-wrap:nowrap}
+.league-alert-simple > div:first-child{flex:1;min-width:0}
+.league-alert-simple-name{font-size:14px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+.league-alert-simple .league-alert-game{text-align:left;margin-top:4px;padding:0}
+.league-alert-simple .tags{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:48%}
+@media(max-width:600px){
+  .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1.3fr) minmax(90px,1fr) minmax(64px,.65fr);gap:5px}
+  .practice-card.league-alert-practice .practice-player-meta{font-size:10px}
+}
+@media(max-width:360px){
+  .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(0,.65fr);gap:8px}
+  .practice-card.league-alert-practice .league-alert-middle{grid-column:1/-1;grid-row:2}
+  .practice-card.league-alert-practice .practice-days{max-width:132px}
+}
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">

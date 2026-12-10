@@ -54,3 +54,40 @@ test('Auto-Sub labels distinguish both known raw values and unknowns',()=>{
   const ctx=vm.createContext({});vm.runInContext(section('function autoSubRuleSummary(','function renderAutoSubs('),ctx);
   for(const [value,label] of [[0,'Unused sub can unlock'],['0','Unused sub can unlock'],[1,'Unused sub stays locked'],['1','Unused sub stays locked'],[null,'Sub lock rule unknown'],[2,'Sub lock rule unknown']])assert.ok(ctx.autoSubRuleSummary({sub_lock_if_starter_active:value}).endsWith(label));
 });
+
+test('missing compact injury uses dash without masking conflicts or unavailable reports',()=>{
+  const ctx=vm.createContext({});vm.runInContext(section('function setAlertInjuryDescription(','function appendAlertTrendHeading('),ctx);
+  const el={};
+  for(const missing of [null,'','   ','Not specified','Injury not reported','—','unknown','N/A']){
+    ctx.setAlertInjuryDescription(el,missing,true);assert.equal(el.textContent,'—');assert.equal(el.title,'Injury description not reported');
+  }
+  for(const reported of ['Achilles','Injury details conflict','Current injury details unavailable']){
+    ctx.setAlertInjuryDescription(el,reported,true);assert.equal(el.textContent,reported);assert.equal(el.title,'');
+  }
+  ctx.setAlertInjuryDescription(el,'Injury not reported',false);assert.equal(el.textContent,'Injury not reported');
+});
+function presentationFixture(){
+  const append=(host,tag,text='',cls='')=>{const el={tag,text,cls,children:[],style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v;}};host.children.push(el);return el;};
+  const ctx=vm.createContext({append});return {ctx,host:{children:[]}};
+}
+test('compact Q remains orange and accessible; other statuses and full view remain unchanged',()=>{
+  const {ctx,host}=presentationFixture();vm.runInContext(section('function appendAlertTags(','function alertGameText('),ctx);
+  const player={reasons:['QUESTIONABLE','IR','ZERO PROJECTION']};ctx.appendAlertTags(host,player,true);ctx.appendAlertTags(host,player,false);
+  const [compact,full]=host.children.map(x=>x.children);
+  assert.deepEqual(compact.map(x=>x.text),['Q','IR','ZERO PROJECTION']);assert.deepEqual(full.map(x=>x.text),player.reasons);
+  assert.equal(compact[0].cls,'tag orange');assert.equal(compact[0].title,'Questionable');assert.equal(compact[0].attrs['aria-label'],'Questionable');assert.equal(compact[0].attrs.role,'img');assert.equal(compact[1].cls,'tag red');
+});
+test('compact trend displays actual semantic color and readable text alongside decorative symbol',()=>{
+  const {ctx,host}=presentationFixture();vm.runInContext(section('function appendAlertTrendHeading(','function renderPracticeCard('),ctx);
+  const heading=ctx.appendAlertTrendHeading(host,'Mixed participation','⇄','var(--theme-ink-f0c568, #f0c568)');
+  assert.equal(heading.style.color,'var(--theme-ink-f0c568, #f0c568)');assert.equal(heading.title,'Mixed participation');
+  assert.equal(heading.children[0].text,'⇄');assert.equal(heading.children[0].attrs['aria-hidden'],'true');assert.equal(heading.children[1].text,'Mixed participation');
+});
+test('alert team logo immediately follows name and falls back to abbreviation on error',()=>{
+  const host={children:[]};
+  const append=(parent,tag,text='',cls='')=>{const node={tag,text,cls,addEventListener(type,fn){assert.equal(type,'error');this.onError=fn;},replaceWith(other){parent.children[parent.children.indexOf(this)]=other;}};parent.children.push(node);return node;};
+  const ctx=vm.createContext({append,normalizeTeam:team=>String(team||'').toUpperCase(),NFL_TEAMS:new Set(['PHI']),document:{createElement:tag=>({tag})}});
+  vm.runInContext(section('function appendAlertIdentity(','function appendAlertTags('),ctx);
+  ctx.appendAlertIdentity(host,{name:'Example Player',position:'WR',team:'PHI'},true);
+  assert.equal(host.children[1].cls,'alert-player-name');const image=host.children[2];assert.equal(image.cls,'alert-team-logo');assert.equal(image.src,'https://sleepercdn.com/images/team_logos/nfl/phi.png');assert.equal(image.alt,'PHI');assert.equal(image.loading,'lazy');image.onError();assert.equal(host.children[2].className,'alert-team-fallback');assert.equal(host.children[2].textContent,'PHI');
+});
