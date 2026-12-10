@@ -8741,6 +8741,91 @@ function thursdayVisibilityWindow(now = new Date()) {
   return [2,3,4].includes(now.getDay());
 }
 
+// Coverage for the Thursday deadline, independent of weekly league warnings.
+function thursdayGame(game) {
+  return Number.isFinite(Date.parse(game?.date)) && new Intl.DateTimeFormat("en-US", {
+    weekday:"short", timeZone:"America/New_York"
+  }).format(new Date(game.date)) === "Thu";
+}
+
+function getThursdayCoverage(item, suggestions, verified, upcoming) {
+  const critical = new Set(), limited = new Set(), details = [];
+  const report = (level, reason, player, slot, relevance) => {
+    if (level === "critical") critical.add(reason);
+    if (level === "limited") limited.add(reason);
+    details.push({level,reason,playerId:player?.id ?? null,player:player?.name ?? null,
+      team:player?.team ?? null,position:player?.position ?? null,slot,
+      projection:player?.projection ?? null,kickoff:player?.kickoff ?? null,
+      timing:player?.timing ?? null, relevance});
+  };
+  const finish = () => {
+    if (new URLSearchParams(globalThis.location?.search || "").get("thursdayDiagnostics") === "1") {
+      console.debug("Thursday coverage", {leagueId:item.league.league_id,league:item.league.name,
+        week:currentNFLWeek,critical:[...critical],limited:[...limited],details,
+        suggestions:suggestions.map(s => ({type:s.type, incoming:s.incomingPlayerId,
+          outgoing:s.outgoingPlayerId, earlier:s.earlierPlayerId,later:s.laterPlayerId,
+          prerequisite:!!s.thursdayPrerequisite}))});
+    }
+    return {critical:[...critical],limited:[...limited]};
+  };
+  if (!verified) { report("critical","Current NFL data unavailable",null,null,"Schedule not verified"); return finish(); }
+  if (!upcoming) return finish();
+  const roster = item.myRoster;
+  if (!Array.isArray(roster?.players) || !Array.isArray(roster?.starters) ||
+      !Array.isArray(item.league.roster_positions)) {
+    report("critical","Roster data incomplete",null,null,"Cannot establish Thursday eligibility"); return finish();
+  }
+  const describe = id => {
+    const known = !!playerDatabase[id];
+    const info = playerInfo(id);
+    const game = scheduleInfo(info.team,currentSchedule);
+    const timing = known ? currentTiming(id) : "unknown";
+    return {...info,id,known,timing,kickoff:game.date,projection:known ? projectedPoints(id) : null,
+      thursday:thursdayGame(game) && (timing === "upcoming" ||
+        (timing === "unknown" && Date.parse(game.date) > Date.now())),high:known && playerAlertPriority(id) === "high"};
+  };
+  const slots = lineupSlots(item).map(slot => ({...slot,player:slot.id && slot.id !== "0" ? describe(slot.id) : null}));
+  const expected = item.league.roster_positions.filter(p => !["BN","IR","TAXI"].includes(String(p).toUpperCase())).length;
+  if (!expected || slots.length !== expected) report("critical","Starting lineup incomplete",null,null,"Starting slots missing");
+  const excluded = new Set([...roster.starters,...(roster.reserve || []),...(roster.taxi || [])].map(String));
+  const bench = [...new Set(roster.players.map(String))].filter(id => id && id !== "0" && !excluded.has(id)).map(describe);
+  const open = slots.filter(s => s.player?.timing !== "locked");
+  const eligible = (p,s) => !p.known || !p.eligible?.length || eligibleFor(p.id,s.slot);
+  const playable = p => !p.high && !["bye","locked"].includes(p.timing);
+  const possibleThursdayBench = bench.filter(p => playable(p) && p.thursday);
+  for (const slot of open) {
+    const p = slot.player;
+    const incoming = possibleThursdayBench.some(b => eligible(b,slot));
+    if (!p) {
+      if (incoming) report("critical","Empty Thursday-eligible starting slot",null,slot.slot,"Thursday bench candidate");
+      else report("limited","Starting slot empty",null,slot.slot,"No known Thursday candidate");
+      continue;
+    }
+    const swap = open.some(other => other !== slot && other.player?.thursday &&
+      flexibleSlot(other.slot) && !flexibleSlot(slot.slot) && eligible(other.player,slot) && eligible(p,other));
+    const relevant = p.thursday || incoming || swap;
+    if (!p.known || p.timing === "unknown") report(relevant ? "critical" : "limited",
+      !p.known ? "Starter information unavailable" : "Starter kickoff unverified",p,slot.slot,
+      relevant ? "Thursday starter, replacement or FLEX dependency" : "Thursday involvement unknown");
+    if (p.timing === "upcoming" && !p.high && !Number.isFinite(p.projection)) report(
+      p.thursday || incoming ? "critical" : "ignored","Starter projections incomplete",p,slot.slot,
+      p.thursday || incoming ? "Thursday points comparison" : "Unrelated points comparison");
+  }
+  for (const p of bench.filter(playable)) {
+    const targets = open.filter(s => eligible(p,s));
+    if (!targets.length) { report("ignored","No eligible unlocked starting slot",p,"BN","No Thursday starting opportunity"); continue; }
+    const replacesThursday = targets.some(s => s.player?.thursday);
+    const relevant = p.thursday || replacesThursday;
+    if (Number.isFinite(p.projection) && p.timing === "upcoming") report("evaluated","Projection and kickoff available",p,"BN",relevant ? "Thursday comparison possible" : "Unrelated later-game comparison");
+    if (!p.known || p.timing === "unknown") report(relevant ? "critical" : "limited",
+      !p.known ? "Bench player information unavailable" : "Bench kickoff unverified",p,"BN",
+      relevant ? "Potential Thursday replacement" : "Thursday involvement unknown");
+    if (p.timing === "upcoming" && !Number.isFinite(p.projection)) report(relevant ? "critical" : "ignored",
+      "Replacement projections incomplete",p,"BN",relevant ? "Thursday points comparison" : "Unrelated later-game comparison");
+  }
+  return finish();
+}
+
 function isThursdaySuggestion(suggestion) {
   if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
   if (suggestion.thursdayPrerequisite) return true;
@@ -8793,29 +8878,32 @@ function renderSuggestions(items) {
 
   renderSuggestionCards(cards, false);
   const inWindow = thursdayVisibilityWindow();
-  const thursdayCards = inWindow ? cards.map(card => ({
-    ...card, suggestions:card.suggestions.filter(isThursdaySuggestion)
-  })).filter(card => card.suggestions.length || card.coverageIssues.length) : [];
+  const verified = hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule);
+  const games = verified ? [...currentSchedule.values()].filter(thursdayGame) : [];
+  const upcoming = games.some(game => !["Live","Final"].includes(game.state) && Date.parse(game.date) > Date.now());
+  const evaluated = inWindow ? cards.map(card => {
+    const suggestions = card.suggestions.filter(isThursdaySuggestion);
+    const coverage = getThursdayCoverage(card.item,suggestions,verified,upcoming);
+    return {...card,suggestions,coverageIssues:[...coverage.critical,...coverage.limited],
+      thursdayCritical:coverage.critical,thursdayLimited:coverage.limited};
+  }) : [];
+  const thursdayCards = evaluated.filter(card => card.suggestions.length || card.thursdayCritical.length);
   const count = thursdayCards.reduce((sum,card) => sum+card.suggestions.length,0);
-  const incomplete = !hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule) ||
-    cards.some(card => card.coverageIssues.length);
+  const leagueCount = thursdayCards.filter(card => card.suggestions.length).length;
+  const incomplete = !verified || evaluated.some(card => card.thursdayCritical.length);
+  const limited = evaluated.some(card => card.thursdayLimited.length);
   const section = $("thursdaySuggestionsSection");
   section.hidden = !inWindow;
   section.classList.toggle("thursday-action-needed", inWindow && count > 0);
   section.classList.remove("thursday-review-clear");
   renderSuggestionCards(thursdayCards, true);
-  if (inWindow && count && incomplete) {
-    text("thursdaySuggestionsSectionSummary", `Week ${currentNFLWeek} · ${count} suggestions · Review incomplete`);
-  }
-  if (inWindow && !count) {
-    const thursdayGames = [...currentSchedule.values()].filter(game =>
-      Number.isFinite(Date.parse(game.date)) && new Intl.DateTimeFormat("en-US", {
-        weekday:"short",timeZone:"America/New_York"
-      }).format(new Date(game.date)) === "Thu");
-    const summary = incomplete ? "Thursday lineup review incomplete" :
-      !cards.length ? "No eligible leagues" : !thursdayGames.length ? "No Thursday games this week" :
-      thursdayGames.every(game => game.state === "Live" || game.state === "Final" || Date.parse(game.date) <= Date.now()) ? "Thursday games underway or completed" :
-      "No Thursday lineup changes needed";
+  if (inWindow) {
+    const summary = count ? `Week ${currentNFLWeek} · ${leagueCount} ${leagueCount === 1 ? "league" : "leagues"} · ${count} ${count === 1 ? "suggestion" : "suggestions"}` +
+      (incomplete ? " · Review incomplete" : limited ? " · Limited data for some players" : "") :
+      incomplete ? "Thursday lineup review incomplete" :
+      !cards.length ? "No eligible leagues" : !games.length ? "No Thursday games this week" :
+      !upcoming ? "Thursday games underway or completed" :
+      limited ? "No Thursday changes identified · Limited data for some players" : "No Thursday lineup changes needed";
     text("thursdaySuggestionsSectionSummary", summary);
     section.classList.toggle("thursday-review-clear", summary === "No Thursday lineup changes needed");
   }
@@ -8913,7 +9001,7 @@ cards.sort((a, b) => {
   const clearCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
-      !(thursday && entry.coverageIssues.length) &&
+      !(thursday && entry.thursdayCritical.length) &&
       !getCriticalLineupCoverageIssues(
         entry.coverageIssues
       ).length
@@ -8922,7 +9010,7 @@ cards.sort((a, b) => {
   const incompleteCards = cards.filter(
     entry =>
       !entry.suggestions.length &&
-      (thursday ? entry.coverageIssues.length : getCriticalLineupCoverageIssues(
+      (thursday ? entry.thursdayCritical.length : getCriticalLineupCoverageIssues(
         entry.coverageIssues
       ).length) > 0
   );
@@ -8991,7 +9079,7 @@ cards.sort((a, b) => {
   );
 
   for (const {
-    item,suggestions,coverageIssues
+    item,suggestions,coverageIssues,thursdayCritical
   } of [
     ...actionableCards,
     ...clearCards,
@@ -9043,7 +9131,7 @@ cards.sort((a, b) => {
       left,"div","","league-compact-summary"
     );
 
-    const criticalCoverageIssues = thursday ? coverageIssues :
+    const criticalCoverageIssues = thursday ? thursdayCritical :
       getCriticalLineupCoverageIssues(coverageIssues);
 
     const limitedCoverage =
@@ -9507,7 +9595,7 @@ card.addEventListener("toggle", () => {
         warning,"strong",
         criticalCoverageIssues.length
           ? "Lineup data incomplete"
-          : "Limited bench data coverage",
+          : thursday ? "Limited Thursday data coverage" : "Limited bench data coverage",
         criticalCoverageIssues.length
           ? "yellow"
           : "muted"

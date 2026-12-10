@@ -2280,6 +2280,8 @@ for (const scenario of [
     if (scenario.label === "Thursday") {
       await expect(thursday).toBeVisible();
       await expect(thursday).toHaveClass(/thursday-action-needed/);
+      await expect(page.locator("#thursdaySuggestionsSectionSummary")).toHaveText("Week 13 · 1 league · 1 suggestion");
+      await expect(thursday.locator('[data-group="incomplete"]')).toHaveCount(0);
       await expect(thursday.locator(".suggestion-name")).toHaveCount(1);
       await expect(thursday.locator(".suggestion-name")).toHaveText(await card.locator(".suggestion-name").textContent());
     } else {
