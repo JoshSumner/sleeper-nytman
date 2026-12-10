@@ -5469,6 +5469,15 @@ for (const width of [320,390,1440]) {
     await expect(card.locator(".practice-injury")).toHaveText("Ankle");
     await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
     await expect(card.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+    expect(await card.locator(".practice-header").evaluate(el => {
+      const box = selector => el.querySelector(selector).getBoundingClientRect();
+      const identity = box('.practice-player-name'), game = box('.practice-matchup');
+      const tags = box('.tags'), injury = box('.practice-injury');
+      return identity.width >= el.clientWidth - 1 && game.top >= identity.bottom - 1 &&
+        tags.top >= game.bottom - 1 && injury.left >= tags.right - 1 &&
+        Math.abs((tags.top + tags.bottom) / 2 - (injury.top + injury.bottom) / 2) <= 1;
+    })).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (width === 320) await expect(card.locator(".alert-player-name + .alert-team-fallback")).toHaveText("PHI");
     else await expect(card.locator(".alert-player-name + .alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
     await page.locator('[data-alert-view="league"]').click();
