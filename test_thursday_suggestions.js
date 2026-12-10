@@ -110,3 +110,21 @@ test('Thursday section states distinguish empty, action, incomplete and outside 
   ctx.thursdayVisibilityWindow=()=>false;ctx.renderSuggestions([item]);
   assert.equal($('thursdaySuggestionsSection').hidden,true);
 });
+
+test('bench injury renderer displays monitored players without recommendation scope errors', async () => {
+  const root = {children:[]};
+  const append = (parent,tag,text,cls) => {
+    const node = {tag,text,cls,children:[],isConnected:true,replaceChildren(){this.children=[];}};
+    parent.children.push(node); return node;
+  };
+  const players = [{playerId:'1',name:'Questionable Receiver',position:'WR',team:'MIN',designation:'Q'},
+    {playerId:'2',name:'Unavailable Receiver',position:'WR',team:'MIN',designation:'OUT'}];
+  const ctx = vm.createContext({append,Date,Promise,currentSchedule:new Map(),NFL_STAGING_PREVIEW:false,
+    buildBenchInjuryMonitoring:()=>players,shortTime:()=> 'Thursday',stagingSnapshotMatchesCurrentPeriod:()=>false});
+  vm.runInContext(source.slice(source.indexOf('function renderBenchInjuryMonitoring('),source.indexOf('function sortLineupSuggestionsForDisplay(')),ctx);
+  ctx.renderBenchInjuryMonitoring(root,{},[]);
+  await Promise.resolve();
+  const flatten = n => [n,...n.children.flatMap(flatten)];
+  assert.deepEqual(flatten(root).filter(n=>n.cls==='suggestion-name').map(n=>n.text),['Unavailable Receiver','Questionable Receiver']);
+  assert.equal(flatten(root).filter(n=>n.text==='Practice data unavailable').length,2);
+});

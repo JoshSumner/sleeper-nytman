@@ -8368,11 +8368,6 @@ function renderBenchInjuryMonitoring(
         content,"div","","suggestion"
       );
 
-      if (suggestion.thursdayPrerequisite || suggestion.thursdayDependent || suggestion.afterThursdayFlex) {
-        append(row,"div",suggestion.thursdayPrerequisite ? "Before the Thursday FLEX swap" :
-          suggestion.thursdayDependent ? "After the required replacement(s) above" :
-          "After the Thursday FLEX swap (may wait until later kickoff)","suggestion-note");
-      }
       const head = append(
         row,"div","","suggestion-head"
       );
@@ -9235,6 +9230,11 @@ cards.sort((a, b) => {
         body,"div","","suggestion"
       );
 
+      if (suggestion.thursdayPrerequisite || suggestion.thursdayDependent || suggestion.afterThursdayFlex) {
+        append(row,"div",suggestion.thursdayPrerequisite ? "Before the Thursday FLEX swap" :
+          suggestion.thursdayDependent ? "After the required replacement(s) above" :
+          "After the Thursday FLEX swap (may wait until later kickoff)","suggestion-note");
+      }
       const head = append(
         row,"div","","suggestion-head"
       );
