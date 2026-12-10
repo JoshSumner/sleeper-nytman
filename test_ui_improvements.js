@@ -91,3 +91,34 @@ test('alert team logo immediately follows name and falls back to abbreviation on
   ctx.appendAlertIdentity(host,{name:'Example Player',position:'WR',team:'PHI'},true);
   assert.equal(host.children[1].cls,'alert-player-name');const image=host.children[2];assert.equal(image.cls,'alert-team-logo');assert.equal(image.src,'https://sleepercdn.com/images/team_logos/nfl/phi.png');assert.equal(image.alt,'PHI');assert.equal(image.loading,'lazy');image.onError();assert.equal(host.children[2].className,'alert-team-fallback');assert.equal(host.children[2].textContent,'PHI');
 });
+
+// ICEMAN.2: asset-only retouch must preserve animation timing, canvas and transparency.
+test('Iceman polish WebP retains ten transparent 130ms frames and infinite loop',()=>{
+  const image=fs.readFileSync(require('node:path').join(__dirname,'iceman-player.webp'));
+  assert.equal(image.toString('ascii',0,4),'RIFF');
+  assert.equal(image.toString('ascii',8,12),'WEBP');
+  assert.equal(image.readUInt32LE(4)+8,image.length);
+  let offset=12,canvas=null,loop=null;const frames=[];
+  while(offset+8<=image.length){
+    const type=image.toString('ascii',offset,offset+4),size=image.readUInt32LE(offset+4),start=offset+8;
+    assert.ok(start+size<=image.length,'complete RIFF chunk');
+    if(type==='VP8X'){
+      assert.equal(size,10);assert.equal(image[start]&0x12,0x12,'animation and alpha flags');
+      canvas=[image.readUIntLE(start+4,3)+1,image.readUIntLE(start+7,3)+1];
+    }else if(type==='ANIM'){
+      assert.equal(size,6);loop=image.readUInt16LE(start+4);
+    }else if(type==='ANMF'){
+      assert.ok(size>16);frames.push(image.readUIntLE(start+12,3));
+    }
+    offset=start+size+(size%2);
+  }
+  assert.equal(offset,image.length);assert.deepEqual(canvas,[316,319]);assert.equal(loop,0);
+  assert.deepEqual(frames,Array(10).fill(130));
+});
+test('Iceman reduced-motion still retains the original RGBA PNG dimensions',()=>{
+  const image=fs.readFileSync(require('node:path').join(__dirname,'iceman-player-still.png'));
+  assert.deepEqual([...image.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+  assert.equal(image.toString('ascii',12,16),'IHDR');
+  assert.equal(image.readUInt32BE(16),316);assert.equal(image.readUInt32BE(20),319);
+  assert.equal(image[24],8);assert.equal(image[25],6,'RGBA color type');
+});
