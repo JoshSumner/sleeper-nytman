@@ -198,3 +198,10 @@ Owner confirmed all checks passed after correcting nested file placement; UI-PLU
 
 - Target feature/justin-griddy; supplied archive comment a0da9de246edaaa08863241f7e1e0ecffe7ccf2c. Live HEAD and Issues not checked. Owner approved V4 and five usernames. Reuse existing successful account gate and theme selector; preserve ICEMAN.2 assets. New griddy.js/css, approved atlas and original WAV; update theme.js/css, index, packaging, browser tests and documentation. No deletions or renames.
 - Validation: 760 non-browser JS and 562 Python tests passed. Four isolated Chromium theme/overlay fixture scenarios passed (320/390/1440 and reduced motion), with embedded asset URLs because navigation was blocked. Tested all five mappings, right-to-left motion, real Web Audio scheduling, mute, cancellation, replay, automatic dismissal and return to normal theme. Full application browser workflow unavailable locally; five new account integration tests pending CI. Live logo/account and actual deployed audio fetch pending owner acceptance. No commit or deployment performed.
+
+### 2026-12-09 — ALERTS.UI.1 By League layout refinement
+
+- Target `feature/justin-griddy`, supplied archive commit `faf2a1f7c539067292b4e48939fc570871e2b725`. Owner accepted Griddy visually and supplied new alert layout. Live HEAD, Issues and CI not verified.
+- Two-row compact layout: larger league and player names, matchup at upper right, practice boxes then trend below, injury above status at right. Narrow widths wrap trend beneath boxes. Shared renderer preserves By Player and all alert/data rules.
+- Changed app.js, index.html, test_command_center_browser.js, DESIGN_SYSTEM.md, ARCHITECTURE.md, help/lineup-alerts.html and this journal. No deletions or renames.
+- Validation: 760 JS and 562 Python tests passed; changed JS syntax passed. Chromium layout fixtures using actual CSS and representative markup passed at 320/390/600/1440px for both sections (geometry and document overflow). Full application browser tests updated, not executed; live acceptance and CI pending. No commit or deployment.

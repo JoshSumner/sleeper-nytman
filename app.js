@@ -6741,8 +6741,11 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
   card.appendChild(reportDetails);
   if (compact) {
     const middle = append(header, "div", "", "league-alert-middle");
+    left.classList.add("league-alert-identity");
+    right.classList.add("league-alert-injury-status");
+    header.insertBefore(matchup, right);
     header.insertBefore(middle, right);
-    middle.append(trendElement, daysContainer);
+    middle.append(daysContainer, trendElement);
     right.prepend(injuryElement);
 
   }

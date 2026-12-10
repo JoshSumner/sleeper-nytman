@@ -5476,8 +5476,14 @@ for (const width of [320,390,1440]) {
     await expect(compact.locator(".compact-trend-label")).toHaveText("Trend uncertain");
     await expect(compact.locator(".compact-trend-symbol")).toHaveText("ⓘ");
     await expect(compact.locator(".compact-trend-symbol")).toHaveAttribute("aria-hidden", "true");
-    expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-trend"))).toBe(true);
-    await expect(compact.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+    expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-days"))).toBe(true);
+    await expect(compact.locator(".practice-matchup")).toContainText("vs. DAL");
+    expect(await compact.locator(".practice-header").evaluate(el => {
+      const box = selector => el.querySelector(selector).getBoundingClientRect();
+      const name = box('.league-alert-identity'), game = box('.practice-matchup');
+      const days = box('.practice-days'), injury = box('.league-alert-injury-status');
+      return game.left >= name.right - 1 && days.top >= name.bottom - 1 && injury.left >= days.right - 1;
+    })).toBe(true);
     await expect(page.locator("#questionableList .league-alert-count")).toHaveCount(0);
     if (width === 320) await expect(compact.locator(".alert-team-fallback")).toHaveText("PHI");
     else await expect(compact.locator(".alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
@@ -5587,9 +5593,15 @@ test("UI-IMPROVE.2 high-priority missing injury and compact trend", async ({page
   await expect(compact.locator(".practice-injury")).toHaveText("—");
   await expect(compact.locator(".practice-injury")).toHaveAttribute("title","Injury description not reported");
   await expect(compact.locator(".tag.red")).toHaveText("IR");
-  await expect(compact.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
+  await expect(compact.locator(".practice-matchup")).toContainText("vs. DAL");
+    expect(await compact.locator(".practice-header").evaluate(el => {
+      const box = selector => el.querySelector(selector).getBoundingClientRect();
+      const name = box('.league-alert-identity'), game = box('.practice-matchup');
+      const days = box('.practice-days'), injury = box('.league-alert-injury-status');
+      return game.left >= name.right - 1 && days.top >= name.bottom - 1 && injury.left >= days.right - 1;
+    })).toBe(true);
   await expect(compact.locator(".compact-trend-label")).toHaveText("Trend uncertain");
-  expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-trend"))).toBe(true);
+  expect(await compact.locator(".league-alert-middle").evaluate(el => el.firstElementChild.classList.contains("practice-days"))).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
