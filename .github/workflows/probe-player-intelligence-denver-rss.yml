@@ -1,0 +1,62 @@
+name: Probe Player Intelligence Denver RSS (Research Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: 'NFL season (operator supplied; not schedule-verified)'
+        required: true
+        default: '2026'
+        type: string
+      week:
+        description: 'NFL regular-season week (operator supplied; not schedule-verified)'
+        required: true
+        default: '14'
+        type: string
+      confirm_personal_noncommercial_research:
+        description: 'Confirm one-time personal/noncommercial RSS research; no publication or article scraping'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  denver-rss-research:
+    if: github.ref == 'refs/heads/injury-report-testing' && inputs.confirm_personal_noncommercial_research == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run focused regression tests without network
+        run: python -m unittest -v test_player_intelligence_live_rss_probe test_player_intelligence_rss_pilot test_player_intelligence_sleeper_audit test_player_intelligence_data
+      - name: Retrieve one Denver RSS feed and produce review-only diagnostics
+        env:
+          PILOT_SEASON: ${{ inputs.season }}
+          PILOT_WEEK: ${{ inputs.week }}
+        run: |
+          python player_intelligence_live_rss_probe.py \
+            --season "$PILOT_SEASON" --week "$PILOT_WEEK" \
+            --output "$RUNNER_TEMP/player-intelligence-denver-rss/player_intelligence_denver_rss_review.json"
+      - name: Document research limitations
+        if: success()
+        run: |
+          echo '## Denver RSS research only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'One RSS feed retrieved; no article HTML scraped or content published.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'RSS-derived candidates are uncorroborated and reporting week is operator supplied.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Source public reuse rights remain unverified. Never deploy this artifact.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: player-intelligence-denver-rss-research
+          path: ${{ runner.temp }}/player-intelligence-denver-rss/player_intelligence_denver_rss_review.json
+          if-no-files-found: error
+          retention-days: 7
