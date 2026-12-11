@@ -30,3 +30,11 @@ The `Generate Player Intelligence Sample (Review Only)` workflow is manual (`wor
 To review: GitHub > Actions > Generate Player Intelligence Sample (Review Only) > Run workflow > select `injury-report-testing`. After success download the `player-intelligence-synthetic-review` artifact. Do not copy its JSON to the website or publish it. GitHub workflow availability may depend on GitHub's default-branch workflow discovery rules.
 
 This batch does not implement real article collection, automatic player directory retrieval, live source permission validation, JSON deployment or frontend display.
+
+## INTEL.D5C — Real Sleeper identity audit (review only)
+
+The separate `Audit Player Intelligence Sleeper IDs (Review Only)` manual workflow downloads the public Sleeper NFL player directory from `https://api.sleeper.app/v1/players/nfl`, matches a small set of **identity-only** candidates in `player_intelligence_fixtures/identity_candidates.json`, and uploads `sleeper_identity_audit.json` as a seven-day artifact. This audit makes no injury claims and does not generate or publish injury outlooks. Exact normalized full name plus current Sleeper team must produce one unique player ID; unmatched or ambiguous identities are withheld. This may exclude traded players, aliases, or team-free agents. Candidate names are test inputs, not confirmed current roster associations.
+
+Run from GitHub Actions on `injury-report-testing` after the workflow is registered on the default branch. The workflow requires outbound access to Sleeper and may fail if the public endpoint is unavailable, rate-limited, redirected, or changes format. It never commits the downloaded directory or stores it as an artifact. No private credentials or local developer tools are required. Review the counts and per-player results before planning the next batch; live collection and application publishing remain disabled.
+
+Local isolated tests (no network): `python -m unittest -v test_player_intelligence_sleeper_audit`. The existing synthetic workflow remains unchanged.
