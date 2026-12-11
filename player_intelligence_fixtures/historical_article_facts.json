@@ -1,0 +1,34 @@
+{
+  "fixtureOnly": true,
+  "sourceMode": "historical_manual_transcription",
+  "season": 2026,
+  "week": 14,
+  "windowStart": "2026-12-07T00:00:00Z",
+  "asOf": "2026-12-11T00:00:00Z",
+  "events": [
+    {
+      "name": "Jayden Daniels",
+      "team": "WAS",
+      "kind": "medical",
+      "text": "Jayden Daniels had reassuring ankle MRI results.",
+      "sourceUrl": "https://www.commanders.com/news/final-thoughts-positive-updates-on-jayden-daniels",
+      "publishedAt": "2026-12-07T23:28:00Z"
+    },
+    {
+      "name": "Malik Mustapha",
+      "team": "SF",
+      "kind": "medical",
+      "text": "Malik Mustapha sustained a forearm fracture requiring surgery.",
+      "sourceUrl": "https://www.49ers.com/news/after-further-review-shanahan-talks-injury-updates-purdy-s-return-and-more",
+      "publishedAt": "2026-12-08T01:19:14Z"
+    },
+    {
+      "name": "C.J. West",
+      "team": "SF",
+      "kind": "medical",
+      "text": "West sustained an MCL injury.",
+      "sourceUrl": "https://www.49ers.com/news/after-further-review-shanahan-talks-injury-updates-purdy-s-return-and-more",
+      "publishedAt": "2026-12-08T01:19:14Z"
+    }
+  ]
+}
