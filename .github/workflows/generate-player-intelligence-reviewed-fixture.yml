@@ -1,0 +1,47 @@
+name: Generate Player Intelligence Reviewed Fixture (Review Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-intelligence-reviewed-fixture-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/injury-report-testing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run identity, snapshot and reviewed-fixture tests
+        run: python -m unittest -v test_player_intelligence_data test_player_intelligence_sleeper_audit test_player_intelligence_review_pipeline
+      - name: Generate historical fixture snapshot with live Sleeper directory
+        run: |
+          python player_intelligence_review_pipeline.py \
+            --fixture player_intelligence_fixtures/historical_article_facts.json \
+            --output "$RUNNER_TEMP/player-intelligence-review/player_intelligence_review.json"
+      - name: Summarize limitations
+        run: |
+          echo '## Player Intelligence — historical fixtures, real Sleeper IDs' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This run downloads the official Sleeper player directory, but DOES NOT retrieve or validate live NFL articles.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Source facts are historical manual transcriptions for pipeline testing only. No publication, repository writes, or deployment.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-intelligence-reviewed-fixture
+          path: ${{ runner.temp }}/player-intelligence-review/player_intelligence_review.json
+          if-no-files-found: error
+          retention-days: 7
