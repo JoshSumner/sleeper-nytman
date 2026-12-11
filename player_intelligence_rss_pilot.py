@@ -24,12 +24,49 @@ RULES = (
     (re.compile(r'^(.+?) (?:was |has been )?designated to return from injured reserve$', re.I), 'designated_return', '{name} was designated to return from injured reserve.'),
 )
 
+# These patterns are intentionally anchored to the entire headline.  Do not infer
+# injury facts from article descriptions, general news, or unsupported verbs.
+TEAM_PREFIX = {'DEN': 'Broncos', 'WAS': 'Commanders', 'SF': '49ers', 'GB': 'Packers'}
+POSITION = r'(?:QB|RB|WR|TE|DL|DT|DE|LB|OL|OT|OG|C|S|CB|DB|K|P)'
+NAME = r"([A-Za-z][A-Za-z .\'-]{1,70}?)"
+DENVER_RULES = (
+    (re.compile(r'^Broncos designate ' + POSITION + r' ' + NAME + r' for return from IR$', re.I),
+     'designated_return', '{name} was designated to return from injured reserve.'),
+    (re.compile(r'^Broncos activate ' + POSITION + r' ' + NAME + r' from IR$', re.I),
+     'active', '{name} was activated from injured reserve.'),
+    (re.compile(r'^Injury Report: ' + POSITION + r' ' + NAME + r' a full participant in return to Broncos practice$', re.I),
+     'practice_full', '{name} participated fully in practice.'),
+)
+
+
+def headline_fact(title, team):
+    """Return a supported (name, kind, sentence), or None; no fuzzy matching."""
+    if team == 'DEN':
+        for pattern, kind, template in DENVER_RULES:
+            match = pattern.fullmatch(title)
+            if match:
+                name = match.group(1).strip()
+                return name, kind, template.format(name=name)
+    for pattern, kind, template in RULES:
+        match = pattern.fullmatch(title)
+        if match:
+            name = match.group(1).strip()
+            return name, kind, template.format(name=name)
+    return None
+
+
+def explicit_week(title):
+    """Only explicit 'Week N' labels are evidence of a reporting-week mismatch."""
+    matches = {int(x) for x in re.findall(r'\bWeek\s+(\d{1,2})\b', title, re.I)}
+    return matches
+
+
 def classify_headline(title):
     """Coarse review category, never a medical or player fact."""
     value = title.casefold()
     if any(word in value for word in ('injury report', 'practice report', 'practice participation')):
         return 'structured_practice_report'
-    if any(word in value for word in ('injured reserve', 'activated', 'designated to return', 'roster move', 'transaction', 'signed', 'waived')):
+    if any(word in value for word in ('injured reserve', 'from ir', 'return from ir', 'activated', 'designated to return', 'roster move', 'transaction', 'signed', 'waived')):
         return 'transaction_or_return'
     if any(word in value for word in ('injury', 'injuries', 'hurt', 'surgery', 'mri', 'questionable', 'ruled out', 'cleared to play')):
         return 'potential_injury_context'
@@ -38,7 +75,7 @@ def classify_headline(title):
     return 'other_news'
 
 
-def extract(xml_bytes, team, host, directory, start, end, review_details=False):
+def extract(xml_bytes, team, host, directory, start, end, review_details=False, reporting_week=None):
     if not isinstance(xml_bytes, bytes) or len(xml_bytes) > 2_000_000 or b'<!DOCTYPE' in xml_bytes.upper() or b'<!ENTITY' in xml_bytes.upper():
         raise ValueError('invalid or oversized RSS XML')
     if not isinstance(team, str) or HOST_TEAMS.get(host) != team:
@@ -46,6 +83,8 @@ def extract(xml_bytes, team, host, directory, start, end, review_details=False):
     root = ET.fromstring(xml_bytes)
     if root.tag != 'rss' or root.find('channel') is None:
         raise ValueError('expected RSS 2.0 channel')
+    if reporting_week is not None and (not isinstance(reporting_week, int) or not 1 <= reporting_week <= 18):
+        raise ValueError('invalid reporting week')
     index = registry_index(directory)
     start_dt, end_dt = timestamp(start), timestamp(end)
     events, diagnostics = [], {'items': 0, 'recognized': 0, 'withheld': 0, 'outside_window': 0}
@@ -87,16 +126,16 @@ def extract(xml_bytes, team, host, directory, start, end, review_details=False):
             diagnostics['outside_window'] += 1; continue
         match_data = None
         reason = 'unrecognized_headline_pattern'
-        for pattern, kind, template in RULES:
-            m = pattern.fullmatch(title)
-            if m:
-                name = m.group(1).strip()
-                ids = index.get((team, normalize_name(name)), set())
-                if len(ids) == 0: reason = 'no_unique_player_match'
-                elif len(ids) > 1: reason = 'ambiguous_player_match'
-                if len(ids) == 1:
-                    match_data = (name, kind, template.format(name=name), next(iter(ids)))
-                break
+        weeks = explicit_week(title)
+        if reporting_week is not None and weeks and weeks != {reporting_week}:
+            diagnostics['withheld'] += 1; record('explicit_week_mismatch'); continue
+        fact = headline_fact(title, team)
+        if fact:
+            name, kind, sentence = fact
+            ids = index.get((team, normalize_name(name)), set())
+            if len(ids) == 0: reason = 'no_unique_player_match'
+            elif len(ids) > 1: reason = 'ambiguous_player_match'
+            else: match_data = (name, kind, sentence, next(iter(ids)))
         if not match_data:
             diagnostics['withheld'] += 1; record(reason); continue
         name, kind, fact, player_id = match_data

@@ -41,15 +41,49 @@ def fetch_feed(opener=urlopen):
     return data
 
 
+def combine_ir_return_with_practice(snapshot, events):
+    """Retain a confirmed earlier return designation with a later full practice.
+
+    This narrow rule never changes source facts or invents an activation. The
+    standard snapshot builder still controls identity and validity checks.
+    """
+    from collections import defaultdict
+    from player_intelligence_data import timestamp
+    grouped = defaultdict(list)
+    for event in events:
+        if event['kind'] in {'designated_return', 'practice_full'}:
+            grouped[event['playerId']].append(event)
+    for player_id, player in snapshot['players'].items():
+        if player.get('latestKind') != 'practice_full':
+            continue
+        facts = sorted(grouped.get(player_id, []), key=lambda x: timestamp(x['publishedAt']))
+        latest = next((e for e in reversed(facts) if e['kind'] == 'practice_full'), None)
+        earlier = next((e for e in reversed(facts) if e['kind'] == 'designated_return' and
+                        timestamp(e['publishedAt']) < timestamp(latest['publishedAt'])), None) if latest else None
+        if not earlier or not latest:
+            continue
+        # Only enrich a record whose latest source and identity passed validation.
+        if player['latestSourceAt'] != timestamp(latest['publishedAt']).isoformat().replace('+00:00', 'Z'):
+            continue
+        player['summary'] = earlier['text'] + ' ' + latest['text']
+        player['sources'] = [
+            {'url': e['sourceUrl'], 'publishedAt': timestamp(e['publishedAt']).isoformat().replace('+00:00', 'Z')}
+            for e in (earlier, latest)
+        ]
+    return snapshot
+
+
 def run_probe(feed, directory, season, week, as_of):
     if not isinstance(season, int) or not 2020 <= season <= 2100 or not isinstance(week, int) or not 1 <= week <= 18:
         raise ValueError('season and week must be supplied explicitly')
     if not isinstance(as_of, datetime) or as_of.tzinfo is None:
         raise ValueError('as_of must be timezone-aware')
     end = as_of.astimezone(timezone.utc)
-    start = end - timedelta(days=7)
-    events, feed_diagnostics = extract(feed, 'DEN', HOST, directory, start.isoformat(), end.isoformat(), review_details=True)
-    snapshot = build_snapshot(events, directory, season, week, start.isoformat(), end.isoformat(), {HOST})
+    # Limit research to the current UTC Monday onward (also bounded to 7 days).
+    # This is a calendar-week heuristic, NOT NFL schedule verification.
+    start = max(end - timedelta(days=7), (end - timedelta(days=end.weekday())).replace(hour=0, minute=0, second=0, microsecond=0))
+    events, feed_diagnostics = extract(feed, 'DEN', HOST, directory, start.isoformat(), end.isoformat(), review_details=True, reporting_week=week)
+    snapshot = combine_ir_return_with_practice(build_snapshot(events, directory, season, week, start.isoformat(), end.isoformat(), {HOST}), events)
     snapshot.update({
         'reviewOnly': True, 'publicationAllowed': False, 'collectionEnabled': True,
         'sourceClaimsVerifiedByPipeline': False, 'reportingPeriodVerified': False,
@@ -61,6 +95,7 @@ def run_probe(feed, directory, season, week, as_of):
             'One manually triggered RSS feed retrieval; no article HTML retrieval.',
             'Season/week are operator-supplied and not verified against the NFL calendar.',
             'Only exact headline patterns are considered; facts are not independently corroborated.',
+            'The window starts no earlier than UTC Monday; this is not verified against the NFL schedule.',
             'Public redistribution and transformed-content rights remain unverified.',
         ],
     })

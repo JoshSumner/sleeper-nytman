@@ -60,3 +60,57 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(details['recognized'], 1)
 
 if __name__ == '__main__': unittest.main()
+
+class RealHeadlineRegressionTests(unittest.TestCase):
+    """Real Denver headlines from prior live diagnostic artifact; synthetic XML wrappers."""
+    def test_return_and_practice_headlines(self):
+        directory = {'100': {'full_name': 'Eyioma Uwazurike', 'team': 'DEN'}}
+        data = feed([
+            ('Broncos designate DL Eyioma Uwazurike for return from IR', 'Wed, 09 Dec 2026 22:48:37 GMT'),
+            ('Injury Report: DL Eyioma Uwazurike a full participant in return to Broncos practice', 'Wed, 09 Dec 2026 22:56:22 GMT'),
+        ])
+        result = run_probe(data, directory, 2026, 14, NOW)
+        self.assertEqual(result['sourceReports'][0]['diagnostics']['recognized'], 2)
+        self.assertEqual(len(result['players']), 1)
+        player = result['players']['100']
+        self.assertEqual(player['latestKind'], 'practice_full')
+        self.assertIn('designated to return', player['summary'])
+        self.assertIn('participated fully', player['summary'])
+        self.assertEqual(len(player['sources']), 2)
+
+    def test_ir_activation_supported_in_explicit_window(self):
+        from player_intelligence_rss_pilot import extract
+        directory = {'101': {'full_name': 'RJ Harvey', 'team': 'DEN'}}
+        data = feed([('Broncos activate RB RJ Harvey from IR', 'Sat, 05 Dec 2026 21:38:00 GMT')])
+        events, details = extract(data, 'DEN', 'www.denverbroncos.com', directory,
+                                  '2026-12-04T00:00:00Z', '2026-12-11T00:00:00Z', reporting_week=14)
+        self.assertEqual(details['recognized'], 1)
+        self.assertEqual(events[0]['kind'], 'active')
+
+    def test_week_13_questionable_withheld(self):
+        directory = {'101': {'full_name': 'RJ Harvey', 'team': 'DEN'}}
+        data = feed([("Injury Report: RB RJ Harvey listed as questionable for Broncos' Week 13 game vs. Dolphins", DATE)])
+        result = run_probe(data, directory, 2026, 14, NOW)
+        self.assertEqual(result['sourceReports'][0]['diagnostics']['reasonCounts']['explicit_week_mismatch'], 1)
+        self.assertEqual(result['players'], {})
+
+    def test_older_activation_not_current_week(self):
+        directory = {'101': {'full_name': 'RJ Harvey', 'team': 'DEN'}}
+        data = feed([('Broncos activate RB RJ Harvey from IR', 'Sat, 05 Dec 2026 21:38:00 GMT')])
+        result = run_probe(data, directory, 2026, 14, NOW)
+        self.assertEqual(result['sourceReports'][0]['diagnostics']['outside_window'], 1)
+        self.assertFalse(result['players'])
+
+    def test_nonmatching_or_ambiguous_names_withheld(self):
+        directory = {'100': {'full_name': 'Eyioma Uwazurike', 'team': 'DEN'}, '101': {'full_name': 'Eyioma Uwazurike', 'team': 'DEN'}}
+        data = feed([('Broncos designate DL Eyioma Uwazurike for return from IR', DATE)])
+        result = run_probe(data, directory, 2026, 14, NOW)
+        self.assertEqual(result['sourceReports'][0]['diagnostics']['reasonCounts']['ambiguous_player_match'], 1)
+        self.assertFalse(result['players'])
+
+    def test_no_guessing_from_general_headlines(self):
+        directory = {'100': {'full_name': 'Eyioma Uwazurike', 'team': 'DEN'}}
+        data = feed([('Broncos discuss DL Eyioma Uwazurike return to practice', DATE)])
+        result = run_probe(data, directory, 2026, 14, NOW)
+        self.assertEqual(result['sourceReports'][0]['diagnostics']['reasonCounts']['unrecognized_headline_pattern'], 1)
+        self.assertFalse(result['players'])
