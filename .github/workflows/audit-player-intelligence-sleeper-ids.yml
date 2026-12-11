@@ -1,0 +1,43 @@
+name: Audit Player Intelligence Sleeper IDs (Review Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/injury-report-testing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test identity matching and existing data foundation
+        run: python -m unittest -v test_player_intelligence_data test_player_intelligence_sample test_player_intelligence_sleeper_audit
+      - name: Download Sleeper directory and create review-only ID audit
+        run: |
+          python player_intelligence_sleeper_audit.py \
+            --candidates player_intelligence_fixtures/identity_candidates.json \
+            --output "$RUNNER_TEMP/player-intelligence-identity-review/sleeper_identity_audit.json"
+      - name: Summarize limitations
+        run: |
+          echo '## Sleeper ID audit — review only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Downloads only the official Sleeper NFL player directory; no article collection, injury claims, or publication.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Unmatched and ambiguous identities are withheld.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-intelligence-sleeper-id-audit
+          path: ${{ runner.temp }}/player-intelligence-identity-review/sleeper_identity_audit.json
+          if-no-files-found: error
+          retention-days: 7
