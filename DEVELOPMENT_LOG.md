@@ -291,3 +291,13 @@ Owner approved replacing fictional IDs with real Sleeper identity validation as 
 - **Safeguards:** Explicit fixture-only manifest, collection disabled, read-only branch-restricted workflow, bounded XML without DTD/entities, source/team binding, strict headline rules, real Sleeper matching, review-only artifact, no publishing.
 - **Validation:** Focused Python tests passed locally; GitHub CI, live Sleeper directory retrieval for this new workflow, owner acceptance and default-branch workflow registration pending. Browser behavior unchanged.
 - **Next:** Source-by-source permission decision, live RSS and unseen article tests, stronger player-fact extraction, then separately approved publication/UI integration.
+
+## Candidate handoff — INTEL.D5F — 2026-12-10
+
+- **Approved direction:** One manually initiated, no-cost official RSS pilot with real Sleeper identities; artifact only; no production publication. Limited implementation to Denver's RSS, without full-article scraping or scheduling.
+- **Baseline:** Supplied `injury-report-testing` ZIP comment `b7b9baef95dba243238f36f8646cbe8e4454a800`, ZIP integrity verified; live GitHub HEAD and Issues not independently verified.
+- **Source terms:** Denver's RSS page permits personal noncommercial RSS use with attribution, but its broader August 2026 terms restrict systematic retrieval and reuse/editing. The conflict remains unresolved. Therefore this is a one-off research diagnostic with affirmative operator confirmation; no public summaries or article HTML retrieval. The workflow must not be run if the owner's intended use is outside permitted personal/noncommercial research.
+- **Files:** New `player_intelligence_live_rss_probe.py`, `test_player_intelligence_live_rss_probe.py`, `.github/workflows/probe-player-intelligence-denver-rss.yml`; updated `PLAYER_INTELLIGENCE_DATA_README.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions/renames.
+- **Safeguards:** Exact HTTPS URL, no redirects, bounded response, accepted XML content type, single request, read-only GitHub permissions, testing-branch restriction, confirmation input, strict RSS player matching, rolling seven-day freshness, review-only flags, no publication or raw-feed retention. Season/week not calendar-verified; candidate facts not corroborated.
+- **Validation:** Focused offline tests executed against mocked HTTP and RSS; live GitHub network execution, CI, source permission for public reuse and owner acceptance pending. No application UI changes or deployment.
+- **Next:** Owner commit, default-branch workflow registration if needed, run with appropriate authorization, review diagnostics and candidate quality; separately resolve source permissions and calendar verification before any production integration.
