@@ -24,7 +24,21 @@ RULES = (
     (re.compile(r'^(.+?) (?:was |has been )?designated to return from injured reserve$', re.I), 'designated_return', '{name} was designated to return from injured reserve.'),
 )
 
-def extract(xml_bytes, team, host, directory, start, end):
+def classify_headline(title):
+    """Coarse review category, never a medical or player fact."""
+    value = title.casefold()
+    if any(word in value for word in ('injury report', 'practice report', 'practice participation')):
+        return 'structured_practice_report'
+    if any(word in value for word in ('injured reserve', 'activated', 'designated to return', 'roster move', 'transaction', 'signed', 'waived')):
+        return 'transaction_or_return'
+    if any(word in value for word in ('injury', 'injuries', 'hurt', 'surgery', 'mri', 'questionable', 'ruled out', 'cleared to play')):
+        return 'potential_injury_context'
+    if any(word in value for word in ('coach', 'press conference', 'shanahan', 'payton', 'notebook')):
+        return 'coaching_or_team_update'
+    return 'other_news'
+
+
+def extract(xml_bytes, team, host, directory, start, end, review_details=False):
     if not isinstance(xml_bytes, bytes) or len(xml_bytes) > 2_000_000 or b'<!DOCTYPE' in xml_bytes.upper() or b'<!ENTITY' in xml_bytes.upper():
         raise ValueError('invalid or oversized RSS XML')
     if not isinstance(team, str) or HOST_TEAMS.get(host) != team:
@@ -36,6 +50,9 @@ def extract(xml_bytes, team, host, directory, start, end):
     start_dt, end_dt = timestamp(start), timestamp(end)
     events, diagnostics = [], {'items': 0, 'recognized': 0, 'withheld': 0, 'outside_window': 0}
     seen = set()
+    if review_details:
+        diagnostics['recentArticles'] = []
+        diagnostics['reasonCounts'] = {}
     from email.utils import parsedate_to_datetime
     for item in root.findall('./channel/item')[:150]:
         diagnostics['items'] += 1
@@ -43,34 +60,54 @@ def extract(xml_bytes, team, host, directory, start, end):
         link = (item.findtext('link') or '').strip()
         date = (item.findtext('pubDate') or '').strip()
         url = urlsplit(link)
+        # Diagnostics never include article bodies or RSS descriptions.
+        review = None
+        if review_details:
+            review = {'title': ' '.join(title.split())[:180], 'url': link[:600],
+                      'publishedAt': None, 'classification': classify_headline(title),
+                      'outcome': 'withheld', 'reason': None}
+        def record(reason, *, recent=True, outcome='withheld'):
+            if review is None or not recent:
+                return
+            review['reason'] = reason
+            review['outcome'] = outcome
+            diagnostics['recentArticles'].append(review)
+            counts = diagnostics['reasonCounts']
+            counts[reason] = counts.get(reason, 0) + 1
         if url.scheme != 'https' or url.hostname != host or url.username or url.password or url.port not in (None, 443):
-            diagnostics['withheld'] += 1; continue
+            diagnostics['withheld'] += 1; record('invalid_source_url'); continue
         try:
             published = parsedate_to_datetime(date)
             if published.tzinfo is None: raise ValueError('missing timezone')
             when = timestamp(published.isoformat())
+            if review is not None: review['publishedAt'] = when.isoformat()
         except (ValueError, TypeError, OverflowError, IndexError):
-            diagnostics['withheld'] += 1; continue
+            diagnostics['withheld'] += 1; record('invalid_publication_date'); continue
         if not start_dt <= when <= end_dt:
             diagnostics['outside_window'] += 1; continue
         match_data = None
+        reason = 'unrecognized_headline_pattern'
         for pattern, kind, template in RULES:
             m = pattern.fullmatch(title)
             if m:
                 name = m.group(1).strip()
                 ids = index.get((team, normalize_name(name)), set())
+                if len(ids) == 0: reason = 'no_unique_player_match'
+                elif len(ids) > 1: reason = 'ambiguous_player_match'
                 if len(ids) == 1:
                     match_data = (name, kind, template.format(name=name), next(iter(ids)))
                 break
         if not match_data:
-            diagnostics['withheld'] += 1; continue
+            diagnostics['withheld'] += 1; record(reason); continue
         name, kind, fact, player_id = match_data
         key = (player_id, kind, link, when)
-        if key in seen: continue
+        if key in seen:
+            record('duplicate_recognized_record'); continue
         seen.add(key)
         events.append({'name': name, 'team': team, 'playerId': player_id, 'kind': kind,
                        'text': fact, 'sourceUrl': link, 'publishedAt': when.isoformat()})
         diagnostics['recognized'] += 1
+        record('recognized_supported_fact', outcome='recognized')
     return events, diagnostics
 
 def generate(manifest, directory, base_dir):

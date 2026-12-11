@@ -48,7 +48,7 @@ def run_probe(feed, directory, season, week, as_of):
         raise ValueError('as_of must be timezone-aware')
     end = as_of.astimezone(timezone.utc)
     start = end - timedelta(days=7)
-    events, feed_diagnostics = extract(feed, 'DEN', HOST, directory, start.isoformat(), end.isoformat())
+    events, feed_diagnostics = extract(feed, 'DEN', HOST, directory, start.isoformat(), end.isoformat(), review_details=True)
     snapshot = build_snapshot(events, directory, season, week, start.isoformat(), end.isoformat(), {HOST})
     snapshot.update({
         'reviewOnly': True, 'publicationAllowed': False, 'collectionEnabled': True,
