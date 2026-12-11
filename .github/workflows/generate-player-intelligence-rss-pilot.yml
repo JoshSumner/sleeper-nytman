@@ -1,0 +1,40 @@
+name: Generate Player Intelligence RSS Pilot (Offline Review Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-rss-pilot:
+    if: github.ref == 'refs/heads/injury-report-testing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run offline RSS and existing identity tests
+        run: python -m unittest -v test_player_intelligence_rss_pilot test_player_intelligence_data test_player_intelligence_sleeper_audit
+      - name: Generate review-only artifact using synthetic RSS and live Sleeper directory
+        run: |
+          python player_intelligence_rss_pilot.py \
+            --manifest player_intelligence_fixtures/rss_pilot_manifest.json \
+            --output "$RUNNER_TEMP/player-intelligence-rss-pilot/player_intelligence_rss_pilot.json"
+      - name: Explain limits
+        run: |
+          echo '## Player Intelligence RSS Pilot — synthetic RSS only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No NFL team feeds or article pages were downloaded. Live Sleeper player directory only.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No source claims were verified; no data was published or committed.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-intelligence-rss-pilot-offline
+          path: ${{ runner.temp }}/player-intelligence-rss-pilot/player_intelligence_rss_pilot.json
+          if-no-files-found: error
+          retention-days: 7
