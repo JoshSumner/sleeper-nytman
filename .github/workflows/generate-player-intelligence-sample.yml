@@ -1,0 +1,57 @@
+name: Generate Player Intelligence Sample (Review Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-intelligence-sample-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/injury-report-testing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run Player Intelligence regression tests
+        run: python -m unittest -v test_player_intelligence_data test_player_intelligence_sample
+      - name: Generate fixture-only prototype snapshot
+        run: |
+          mkdir -p "$RUNNER_TEMP/player-intelligence-review"
+          python player_intelligence_data.py \
+            --events player_intelligence_fixtures/sample_events.json \
+            --sleeper-directory player_intelligence_fixtures/sample_players.json \
+            --season 2026 --week 14 \
+            --start 2026-12-07T00:00:00Z \
+            --end 2026-12-11T00:00:00Z \
+            --allow-host example.org \
+            --output "$RUNNER_TEMP/player-intelligence-review/player_intelligence_sample.json"
+      - name: Validate generated fixture snapshot
+        env:
+          SNAPSHOT: ${{ runner.temp }}/player-intelligence-review/player_intelligence_sample.json
+        run: python validate_player_intelligence_sample.py "$SNAPSHOT"
+      - name: Summarize sample run
+        run: |
+          echo '## Player Intelligence — synthetic sample only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No live NFL article retrieval, real Sleeper directory, repository writes, or publication occurred.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The downloadable artifact contains fictional players and fictional source links.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: player-intelligence-synthetic-review
+          path: ${{ runner.temp }}/player-intelligence-review/player_intelligence_sample.json
+          if-no-files-found: error
+          retention-days: 7
