@@ -3582,11 +3582,11 @@ test("expanded recommendation sorting preserves urgency and original calculation
   expect(result.sorted).toEqual([
     "out",
     "doubtful",
-    "questionable-early",
-    "questionable-late",
-    "flex",
     "points-large",
-    "points-small"
+    "points-small",
+    "flex",
+    "questionable-early",
+    "questionable-late"
   ]);
 
   expect(result.after).toEqual(result.before);

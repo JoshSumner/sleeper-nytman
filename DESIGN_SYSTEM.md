@@ -76,6 +76,10 @@ Monday Full Lineups is a separate native disclosure, collapsed initially and ret
 ### UI-PLUS.3 — Portfolio and suggestion typography
 Portfolio rank groups use twelve equal columns with muted labels beneath the dots, including empty ranks. The refresh timestamp and chevron share a row. Suggestion league headings use 18px (17px at narrow widths) and 12px records; other league headings are unchanged.
 
+### Lineup Alerts and Player Exposure league priority (ENH.1)
+
+Use one shared league priority across Potential Action Needed and Questionable / Review, in both By Player and By League. Active Chopped leagues (explicitly not eliminated) appear first, followed by current place ascending, winning percentage descending, league name and ID. Unavailable standings remain unranked rather than receiving a fabricated place. In Player Exposure player cards, group league assignments by lineup status first (Starting, Bench/Not Starting, IR, Taxi), then apply the same league priority within each status. Display the user's record immediately after the league name on the same line where space permits, using the existing six-tier portfolio rank colors; preserve the established omission of Chopped or unavailable records. Do not move or re-color status labels. For suggestion cards within a league, show critical availability first, then Points, Flex and Questionable; preserve prerequisite order for Thursday-dependent recommendations.
+
 ### League alert grouping
 Player View remains default. League View uses purple outlined pressed buttons, shared record colors and compact three-column practice cards. Beta disclosure is section-level; estimated, retained, conflict and refresh warnings remain visible. Source details remain accessible.
 

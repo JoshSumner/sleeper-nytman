@@ -2,7 +2,7 @@
 
 ## Baseline and boundaries
 
-This reference describes the inspected feature archive `cffdcfd698166afd1c204c1a5327b9fdf6327750` (`feature/injury-report-names`) and separately identifies subsequent reported changes. It is not a live main-branch audit. Update this document when contracts or architecture change.
+This reference was reconciled against the supplied `main` archive recorded at commit `00cd6de5ba195ac0228bd4c4604d346df03a21d0` (ZIP comment, December 12, 2026) for the `feature/lineup-ui-enhancements` candidate. The archive is the verified source baseline for this batch; live GitHub HEAD and repository Issues were not independently accessible. Update this document when contracts or architecture change.
 
 ## Components
 
@@ -62,6 +62,12 @@ Shared desktop/mobile renderers in `app.js` create the expanded profile, practic
 ### GameDay and Monday Players to Watch (MNM.1)
 
 `nfl_player_exposure.js` and `player_exposure.css` share collapsed and expanded cards across GameDay and Monday Night Miracles. Each caller supplies player identity, own/opponent/bench assignment arrays, nullable full-PPR points, designation and current-period adapter output. Monday adapts existing matchup appearances without changing matchup calculations; it uses the existing weekly PPR cache and does not infer bench exposure. GameDay retains its coverage and stale-assignment indicators. Both sort combined starts descending, then name and ID. Existing validated snapshot loaders remain authoritative. Native details preserve expansion across same-view repaint.
+
+### Portfolio league priority (ENH.1)
+
+`NFL_PlayerExposure.compareLeaguePriority` is the shared deterministic league comparator. It places a Chopped roster first only when Sleeper explicitly reports `settings.eliminated` as zero; then it orders by a validated current place (ascending), winning percentage (descending), league name and ID. Missing standings do not become a fabricated rank; known winning percentage is used after ranked leagues. The dashboard's `leaguePriorityData` derives the current place from the existing `leagueRanks` standings logic only when every roster has a usable W-L-T record. Player Exposure assignment rows first group by lineup status (Starting, Bench/Not Starting, IR, Taxi), then apply the shared league comparator. Regular-league personal records are appended inline after the league name with the existing six-tier portfolio colors; Chopped and unavailable records remain omitted under the existing record contract.
+
+Lineup Alerts uses that same comparator for affected leagues in By Player and for league-card order in By League. It replaces the previous alphabetical/count-first ordering without changing player severity or the order of players within each league card. Lineup Suggestions display ordering is availability, Points, Flex, then Questionable; Thursday-dependent recommendation sequences retain engine order because their dependencies must not be reordered.
 
 ## Testing and deployment
 

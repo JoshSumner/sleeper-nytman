@@ -109,10 +109,6 @@ const NFL_TEAMS = new Set([
   "NYJ","PHI","PIT","SEA","SF","TB","TEN","WAS"
 ]);
 
-const STATUS_ORDER = {
-  Starting:0, Bench:1, "Not Starting":1, IR:2, Taxi:3
-};
-
 const $ = id => document.getElementById(id);
 
 function text(id,value) {
@@ -2498,6 +2494,42 @@ function leagueRanks(item) {
     pf:rank("fpts",false),
     maxPf:rank("ppts",true)
   };
+}
+
+function leaguePriorityData(item) {
+  const settings = item?.myRoster?.settings || {};
+  const validCount = value => value != null && value !== "" &&
+    Number.isInteger(Number(value)) && Number(value) >= 0;
+  const validRoster = roster => {
+    const record = roster?.settings || {};
+    return validCount(record.wins) && validCount(record.losses) &&
+      validCount(record.ties ?? 0);
+  };
+  const rosters = Array.isArray(item?.rosters) ? item.rosters : [];
+  const completeStandings = rosters.length > 0 && rosters.every(validRoster) &&
+    rosters.some(roster => String(roster.roster_id) === String(item?.myRoster?.roster_id));
+  const played = Number(settings.wins) + Number(settings.losses) + Number(settings.ties || 0);
+  const validMine = validRoster({settings});
+  const winPercentage = validMine && played > 0
+    ? (Number(settings.wins) + Number(settings.ties || 0) / 2) / played
+    : null;
+  const eliminated = settings.eliminated;
+
+  return {
+    activeChopped:leagueType(item?.league || {}) === "Chopped" &&
+      (eliminated === 0 || eliminated === "0"),
+    place:completeStandings ? leagueRanks(item).standing : null,
+    winPercentage
+  };
+}
+
+function appendExposureLeagueName(host, league) {
+  const name = append(host,"span",league.name,"league-name-text");
+  if (league.teamRecord) {
+    append(name,"span",` (${league.teamRecord.record})`,
+      `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
+  }
+  return name;
 }
 
 // ----------------------------------
@@ -5402,6 +5434,10 @@ function exposureData(items,mode=rosterMode) {
     }
 
     const leagueId = String(item.league.league_id);
+    const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(
+      item.league,item.myRoster,item.rosters
+    );
+    const priority = leaguePriorityData(item);
     const match = weeklyMatchup(leagueId);
 
     if (
@@ -5482,7 +5518,9 @@ function exposureData(items,mode=rosterMode) {
       p.leagues.push({
         id:leagueId,
         name:item.league.name || "Unnamed league",
-        status
+        status,
+        teamRecord,
+        ...priority
       });
     }
   }
@@ -5572,6 +5610,14 @@ function collectLineupAlerts(items) {
     const leagueId = String(item.league.league_id);
     const leagueName =
       item.league.name || "Unnamed league";
+    const leagueMetadata = {
+      id:leagueId,
+      name:leagueName,
+      teamRecord:globalThis.NFL_PlayerExposure.teamRecord(
+        item.league,item.myRoster,item.rosters
+      ),
+      ...leaguePriorityData(item)
+    };
 
     const starters = new Set(
       (item.myRoster.starters || [])
@@ -5620,14 +5666,7 @@ function collectLineupAlerts(items) {
         });
       }
 
-      map.get(id).leagues.push({
-        id:leagueId,
-        name:leagueName,
-        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters),
-        place:leagueType(item.league) === "Chopped"
-          ? null
-          : leagueRanks(item).standing
-      });
+      map.get(id).leagues.push(leagueMetadata);
     }
   }
 
@@ -7791,13 +7830,18 @@ function appendAlertRecord(host, league) {
   if (league.teamRecord) append(host,"span",` (${league.teamRecord.record})`,
     `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
 }
+function sortAlertLeagues(leagues) {
+  return [...leagues].sort(
+    globalThis.NFL_PlayerExposure.compareLeaguePriority
+  );
+}
 function groupAlertsByLeague(players) {
   const groups = new Map();
   for (const player of players) for (const league of player.leagues) {
     if (!groups.has(league.id)) groups.set(league.id,{...league,players:[]});
     groups.get(league.id).players.push(player);
   }
-  return [...groups.values()].sort((a,b)=>b.players.length-a.players.length || a.name.localeCompare(b.name));
+  return sortAlertLeagues([...groups.values()]);
 }
 function appendAlertIdentity(host, player, logo = false) {
   const pos = String(player.position || "").toUpperCase();
@@ -7889,9 +7933,7 @@ function renderAlertRows(container,players) {
   }
 
   for (const p of players) {
-    const leagues = [...p.leagues].sort(
-      (a,b) => a.name.localeCompare(b.name)
-    );
+    const leagues = sortAlertLeagues(p.leagues);
 
     // Preview the new card for Mike Evans only.
     // Other players retain their existing alert rows.
@@ -8526,9 +8568,9 @@ function renderBenchInjuryMonitoring(
 function sortLineupSuggestionsForDisplay(suggestions) {
   const priorities = {
     availability:0,
-    questionable:1,
+    points:1,
     flex:2,
-    points:3
+    questionable:3
   };
 
   function kickoffTime(value) {
@@ -9980,10 +10022,8 @@ function renderPlayerList(players) {
     const game = gameInfo(p.team);
     const avg = averagePoints(p);
 
-    const sorted = [...p.leagues].sort((a,b) =>
-      (STATUS_ORDER[a.status] ?? 9) -
-        (STATUS_ORDER[b.status] ?? 9) ||
-      a.name.localeCompare(b.name)
+    const sorted = [...p.leagues].sort(
+      globalThis.NFL_PlayerExposure.compareExposureLeagues
     );
 
     function addLeagueDetails(parent) {
@@ -9996,7 +10036,7 @@ function renderPlayerList(players) {
           list,"div","","league-item"
         );
 
-        append(line,"span",league.name);
+        appendExposureLeagueName(line,league);
 
         append(
           line,"span",
@@ -10349,7 +10389,8 @@ function renderDashboard() {
       leagues:[{
         id:String(item.league.league_id),
         name:item.league.name || "Unnamed league",
-        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters)
+        teamRecord:globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters),
+        ...leaguePriorityData(item)
       }]
     }))
   );
