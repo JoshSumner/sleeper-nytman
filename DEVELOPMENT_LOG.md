@@ -319,3 +319,11 @@ Owner approved replacing fictional IDs with real Sleeper identity validation as 
 - **Validation:** 645 Python tests passed locally, including 6 new headline regression tests. Existing workflow unchanged. Live GitHub execution, actual current Sleeper matching, CI and owner acceptance pending. No browser tests run (no UI changes).
 - **Risks:** UTC Monday is a heuristic, not NFL calendar verification; headline facts are uncorroborated; exact patterns may miss new variations; source public reuse permissions remain unresolved. Research-only flags remain. No deletions/renames.
 - **Next:** Commit to testing branch, run existing Denver RSS research workflow only under its stated research conditions, inspect JSON diagnostics and actual player matches; do not publish.
+
+## Candidate handoff — INTEL.D5Bsky.1 — 2026-12-11
+
+- **Approval:** Owner approved a four-account Bluesky pilot with corroboration tracking, no paid API/LLM and review-only JSON. Two ZIPs are required for the testing branch and `main` registration in the same delivery.
+- **Baselines:** Supplied `injury-report-testing` ZIP comment `3b6c2fb0a5623dfd3994b3c700d411435de4a6ce` and `main` ZIP comment `9783deba6dc0df4a9877572568a283620bdba8b8`; live GitHub HEAD not independently verified. AGENTS, README, ARCHITECTURE, DESIGN_SYSTEM, development standards and local testing guide reviewed. GitHub Issues not directly reviewed.
+- **Implementation:** New standalone public Bluesky API reader, conservative source diagnostics and grouped evidence, tests, manually dispatched read-only workflow, documentation. The `main` package registers the identical workflow file only. No production code or frontend changes.
+- **Safeguards:** Account allowlist, bounded read-only requests, explicit manual confirmation, branch guard, unique Sleeper identity, original-post filtering, Central-time reporting window, explicit incomplete coverage, no copied post bodies, zero independent confirmations unless separately verified, conflict flags, no publication.
+- **Limitations:** Actual live Bluesky API retrieval and GitHub CI remain pending; full-week pagination may truncate; article authorship and report independence cannot be inferred from account count; public content reuse rights and NFL week are not verified. GitHub commits, acceptance and deployment pending. No deletions or renames.

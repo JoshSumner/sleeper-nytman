@@ -1,0 +1,63 @@
+import unittest
+from datetime import datetime, timezone
+from player_intelligence_bluesky_pilot import window_start, process, collect_account, ACCOUNTS
+
+NOW = datetime(2026, 12, 11, 18, tzinfo=timezone.utc)
+DIR = {'11566': {'full_name':'Jayden Daniels','team':'WAS'}, '222':{'full_name':'Quinshon Judkins','team':'CLE'}}
+
+def post(handle, text, stamp='2026-12-10T15:00:00Z', rkey='a', reason=None):
+    return {'post': {'uri':'at://did:plc:'+handle.replace('.','')+'/app.bsky.feed.post/'+rkey,
+        'author': {'handle':handle, 'did':'did:plc:'+handle.replace('.','')},
+        'record': {'text':text, 'createdAt':stamp}}, 'reason':reason}
+
+class BlueskyPilotTests(unittest.TestCase):
+    def test_monday_cutoff(self):
+        self.assertEqual(window_start(NOW).isoformat(), '2026-12-07T11:00:00+00:00')
+    def test_before_monday_five_uses_previous_week(self):
+        self.assertEqual(window_start(datetime(2026,12,7,10,tzinfo=timezone.utc)).day,30)
+    def test_matching(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        self.assertEqual(result['factGroups'][0]['playerId'],'222')
+    def test_multiple_reports_not_independent(self):
+        a,b=ACCOUNTS[:2]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='a')],b:[post(b,'Quinshon Judkins will not play',rkey='b')]},DIR,NOW)
+        self.assertEqual(result['factGroups'][0]['reportingAccounts'],2)
+        self.assertEqual(result['factGroups'][0]['independentConfirmations'],0)
+    def test_conflicting(self):
+        a,b=ACCOUNTS[:2]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='a')],b:[post(b,'Quinshon Judkins cleared to play',rkey='b')]},DIR,NOW)
+        self.assertEqual(len(result['conflicts']),1)
+    def test_no_player_guessing(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'A Browns running back ruled out for the game')]},DIR,NOW)
+        self.assertFalse(result['factGroups'])
+    def test_reposts_excluded(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game',reason={'$type':'app.bsky.feed.defs#reasonRepost'})]},DIR,NOW)
+        self.assertFalse(result['factGroups'])
+    def test_outside_window(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game',stamp='2026-12-06T15:00:00Z')]},DIR,NOW)
+        self.assertFalse(result['factGroups'])
+    def test_duplicate_uri(self):
+        a=ACCOUNTS[0]; x=post(a,'Quinshon Judkins ruled out for the game'); result=process({a:[x,x]},DIR,NOW)
+        self.assertEqual(result['diagnostics']['withheldReasons']['duplicate_post'],1)
+    def test_invalid_timestamp(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game',stamp='bad')]},DIR,NOW)
+        self.assertFalse(result['factGroups'])
+    def test_not_reproduce_text(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        self.assertNotIn('Quinshon Judkins',str(result))
+    def test_pagination_with_zero_in_window(self):
+        a=ACCOUNTS[0]; calls=[]
+        class Response:
+            def __init__(self,url,payload): self.url=url; self.payload=payload
+            def __enter__(self):return self
+            def __exit__(self,*args):return None
+            def geturl(self):return self.url
+            def read(self,n):return self.payload
+        import json
+        def opener(req,timeout):
+            calls.append(req.full_url)
+            payload={'feed':[post(a,'not injury',stamp='2026-12-10T12:00:00Z',rkey='x')], 'cursor':'next'} if len(calls)==1 else {'feed':[post(a,'old',stamp='2026-12-01T12:00:00Z',rkey='y')]}
+            return Response(req.full_url,json.dumps(payload).encode())
+        items,status=collect_account(a,NOW,opener)
+        self.assertEqual(len(calls),2)
+        self.assertEqual(status,'window_reached')
+
+if __name__=='__main__': unittest.main()
