@@ -1,0 +1,60 @@
+name: Player Intelligence - Global Control
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: 'Set Injury Outlook for everyone'
+        required: true
+        type: choice
+        options: ['OFF', 'ON']
+      confirm_public_site:
+        description: 'I understand this is a publicly accessible GitHub Pages website'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  control:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_public_site == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Validate snapshot before enabling
+        env:
+          STATE: ${{ inputs.state }}
+        run: |
+          if [ "$STATE" = ON ]; then
+            python - <<'PYCODE'
+          import json
+          with open('player_intelligence.json',encoding='utf-8') as f: d=json.load(f)
+          assert d.get('schemaVersion') == 1 and d.get('publicationAllowed') is True
+          assert d.get('prototypeOnly') is False and d.get('reviewOnly') is False
+          assert isinstance(d.get('players'),dict) and len(d['players']) > 0
+          PYCODE
+          fi
+      - name: Update shared global setting
+        env:
+          STATE: ${{ inputs.state }}
+        run: |
+          python - <<'PYCODE'
+          import json,os
+          with open('player_intelligence_enabled.json','w',encoding='utf-8') as f:
+              json.dump({'schemaVersion':1,'enabled':os.environ['STATE']=='ON'},f)
+              f.write('\n')
+          PYCODE
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add player_intelligence_enabled.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: set global Player Intelligence $STATE"
+            git push origin HEAD:main
+          fi
+      - name: Redeploy current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-command-center.yml --ref main
