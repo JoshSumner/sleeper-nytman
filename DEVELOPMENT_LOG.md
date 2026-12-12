@@ -1,4 +1,17 @@
+## Candidate handoff — INTEL.D5B — 2026-12-10
+
+- **Scope:** Owner approved a manual, artifact-only synthetic workflow and explicit CI test coverage. Target `injury-report-testing`, supplied archive commit `702434a8da046e50180904475457c979101e4b1e` (ZIP comment; live HEAD not checked). No production publication or real article retrieval.
+- **Changes:** New `.github/workflows/generate-player-intelligence-sample.yml`, `player_intelligence_fixtures/sample_events.json`, `player_intelligence_fixtures/sample_players.json`, `validate_player_intelligence_sample.py`, `test_player_intelligence_sample.py`; modified `.github/workflows/test-nfl-reporting-calendar.yml`, `PLAYER_INTELLIGENCE_DATA_README.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Safeguards:** Manual dispatch, testing branch only, read-only token, synthetic identities and example.org URLs, prototype flag, strict output validator, artifact-only review. No network calls by processing code, no commit/push or Pages publication.
+- **Validation:** Local test and archive results recorded in delivery summary. GitHub CI and manual Action acceptance pending; no live website or player-data acceptance claimed.
+- **Next:** Owner commits complete-file ZIP, checks CI coverage and manual Action artifact. Only after acceptance, separately design approved-source retrieval, real Sleeper directory and publication.
+
 # Command Center development journal
+
+## Candidate handoff — INTEL.D5A — 2026-12-10
+
+Owner approved a focused Player Intelligence data foundation on supplied `injury-report-testing` archive baseline `9fbab087df7aaf621eadd988d05002363f6ebbec` (ZIP comment, not independently verified live HEAD). New offline `player_intelligence_data.py` and `test_player_intelligence_data.py` accept previously verified event facts and a caller-supplied Sleeper player directory, require unique full-name/team matching, preserve source evidence, reconcile a newer event with optional earlier medical context, and generate `prototypeOnly` JSON. No collection, automatic source permissions, publishing, frontend changes or new hosting. This is deliberately not a claim of generalized HTML extraction or real-world ID coverage. Tests and packaging results are recorded in delivery; GitHub commit, CI and owner acceptance pending. No deletions or renames. Next gates: validate real Sleeper directory, source permissions, previously unseen HTML and publication policy.
+
 
 ## Current handoff — 2026-12-10 — ALERTS.UI.2
 
@@ -257,3 +270,106 @@ Owner confirmed all checks passed after correcting nested file placement; UI-PLU
 - Owner reports the prior release journal was not committed to main and requests restoration with the formatting fix. Supplied main archive `57efc47a828004eac18a061e121fdc55877634ca` ends at HOTFIX.3A; owner-supplied `DEVELOPMENT_LOG 2.md` restores HOTFIX.3B in full. Main source includes Thursday diagnostics and the dedicated Thursday help anchor. The exact prior merge commit, live CI logs, deployment and post-merge production smoke results are not independently established; historical pending statements above describe the earlier handoff, not a new release gate.
 - ALERTS.UI.2 target `fix/questionable-player-card-layout`, merge target `main`, baseline as above. Preserve the original candidate CSS, browser assertions and design documentation byte-for-byte. Prior candidate validation: 793 non-browser JS tests passed and browser test syntax passed; Playwright unavailable. No application tests rerun for this journal-only revision.
 - Delivery `ALERTS.UI.2-reconciled.zip`: `index.html`, `test_command_center_browser.js`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames. Commit title `Fix Questionable By Player practice card formatting and reconcile release journal`. Archive integrity and unchanged candidate file bytes verified. CI, visual acceptance, commit, merge and deployment for this batch pending.
+
+## INTEL.D5C — Sleeper player identity audit candidate — 2026-12-10
+
+Owner approved replacing fictional IDs with real Sleeper identity validation as the next focused batch. Source: supplied `injury-report-testing` ZIP comment `eb88fe69c8283543952ec55f2c5395a28242b68d` (not independently checked against live HEAD). Added a separate read-only/manual GitHub Action and standard-library Python audit that fetches the official Sleeper player directory and matches six identity-only candidates by unique normalized full name and current team. Output is artifact-only with no injury claims, publication, repository writes or application changes. Added deterministic mocked HTTP tests, identity fixture and architecture/README documentation. Current endpoint behavior and live ID results require GitHub acceptance testing; workflow discovery may require registering this same workflow file on `main` separately. Commit, GitHub CI and owner acceptance pending. No deletions or renames.
+
+## INTEL.D5D — historical evidence / live identity review artifact — 2026-12-10
+
+- **Scope/approval:** Owner approved an artifact-only manual pipeline connecting the prior Python fact processing and verified Sleeper identity matching, using permitted or supplied source inputs. No paid services, frontend, deployment or production publication.
+- **Baseline:** Supplied `injury-report-testing` archive ZIP comment `1d28e3d08e48b56f544e4e61753e1abbed665410`, not independently verified against GitHub live HEAD. AGENTS, README, ARCHITECTURE, DESIGN_SYSTEM, prior Player Intelligence modules/workflows and development standards reviewed. GitHub Issues not available in supplied archive; backlog status unverified.
+- **Implementation:** New historical manually transcribed article-fact fixture, bridge script, 10 regression tests, and read-only manually dispatched workflow. The workflow retrieves real Sleeper directory IDs and creates a review-only JSON artifact, but deliberately **does not retrieve live article HTML** or claim to validate source assertions. No files published, no changes to app behavior or practice reports. Input contains historical dated observations and is not a current injury report. A zero-match run fails closed; unmatched individual identities are withheld. Fixed source-host allowlist.
+- **Validation:** 37 focused Python tests passed, 606 total Python tests passed in the local container. YAML parsed and reviewed for `workflow_dispatch`, branch guard, read-only permissions and artifact-only behavior. Live Sleeper network request, GitHub execution, actual identity matching on this new run, and full browser acceptance pending. No repository commit/merge/deployment performed. No deletions or renames.
+- **Next gates:** Owner commit and GitHub CI, workflow registration on `main` if required, live artifact review; then source permission clearance, new article collection and generalized extraction, current-week derivation, evidence verification and UI integration. Never publish this fixture artifact.
+
+## Candidate handoff — INTEL.D5E — 2026-12-10
+
+- **Scope:** Owner approved an official-news pilot with artifact-only safeguards and no paid services. Supplied `injury-report-testing` archive baseline `1203b28f23467e5ce08609544d46c6c9a8c49f35` (ZIP comment; live GitHub HEAD unverified).
+- **Decision:** Automated collection from official team websites is not enabled because reuse/collection permissions remain unresolved. This batch validates the RSS parsing and player-keyed JSON seam using explicitly synthetic offline RSS and live Sleeper identities; it does **not** claim live article collection.
+- **Files:** New `player_intelligence_rss_pilot.py`, `test_player_intelligence_rss_pilot.py`, `player_intelligence_fixtures/rss_pilot.xml`, `player_intelligence_fixtures/rss_pilot_manifest.json`, `.github/workflows/generate-player-intelligence-rss-pilot.yml`; updated `PLAYER_INTELLIGENCE_DATA_README.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions/renames.
+- **Safeguards:** Explicit fixture-only manifest, collection disabled, read-only branch-restricted workflow, bounded XML without DTD/entities, source/team binding, strict headline rules, real Sleeper matching, review-only artifact, no publishing.
+- **Validation:** Focused Python tests passed locally; GitHub CI, live Sleeper directory retrieval for this new workflow, owner acceptance and default-branch workflow registration pending. Browser behavior unchanged.
+- **Next:** Source-by-source permission decision, live RSS and unseen article tests, stronger player-fact extraction, then separately approved publication/UI integration.
+
+## Candidate handoff — INTEL.D5F — 2026-12-10
+
+- **Approved direction:** One manually initiated, no-cost official RSS pilot with real Sleeper identities; artifact only; no production publication. Limited implementation to Denver's RSS, without full-article scraping or scheduling.
+- **Baseline:** Supplied `injury-report-testing` ZIP comment `b7b9baef95dba243238f36f8646cbe8e4454a800`, ZIP integrity verified; live GitHub HEAD and Issues not independently verified.
+- **Source terms:** Denver's RSS page permits personal noncommercial RSS use with attribution, but its broader August 2026 terms restrict systematic retrieval and reuse/editing. The conflict remains unresolved. Therefore this is a one-off research diagnostic with affirmative operator confirmation; no public summaries or article HTML retrieval. The workflow must not be run if the owner's intended use is outside permitted personal/noncommercial research.
+- **Files:** New `player_intelligence_live_rss_probe.py`, `test_player_intelligence_live_rss_probe.py`, `.github/workflows/probe-player-intelligence-denver-rss.yml`; updated `PLAYER_INTELLIGENCE_DATA_README.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions/renames.
+- **Safeguards:** Exact HTTPS URL, no redirects, bounded response, accepted XML content type, single request, read-only GitHub permissions, testing-branch restriction, confirmation input, strict RSS player matching, rolling seven-day freshness, review-only flags, no publication or raw-feed retention. Season/week not calendar-verified; candidate facts not corroborated.
+- **Validation:** Focused offline tests executed against mocked HTTP and RSS; live GitHub network execution, CI, source permission for public reuse and owner acceptance pending. No application UI changes or deployment.
+- **Next:** Owner commit, default-branch workflow registration if needed, run with appropriate authorization, review diagnostics and candidate quality; separately resolve source permissions and calendar verification before any production integration.
+
+## Candidate handoff — INTEL.D5G — 2026-12-10
+
+- **Objective:** Explain why 25 recent Denver RSS headlines yielded zero player summaries, without broadening fact extraction or retaining full articles. Owner approved diagnostics on the existing manual workflow.
+- **Baseline:** Supplied `injury-report-testing` archive comment `8f3409c4e0102dfee5564d4ed9056fa785cc23d6`; not independently verified against live GitHub HEAD. GitHub Issues not reviewed; no live connector access. Project standards, local guide and repository AGENTS/architecture/design/readme reviewed.
+- **Implementation:** Optional per-item diagnostics in the existing RSS parser, enabled only for Denver's research probe; bounded headline, original URL, date, coarse classification, recognized/withheld outcome and explicit reason counts. Existing event rules, source safeguards, branch registration, workflow file, app and publication remain unchanged. No new action or main registration needed.
+- **Validation:** 639 Python tests passed locally including 8 new diagnostics tests; network retrieval, GitHub CI, owner acceptance and live artifact review pending. No frontend changes; browser tests not executed for this batch. Existing zero-summary result remains unexplained until new diagnostics artifact is reviewed.
+- **Risks:** Headline classification is heuristic and does not validate article content. Invalid dates/URLs may be present as troubleshooting metadata; review artifact only. No article body retained. Denver public reuse permissions remain unresolved; run only under existing research confirmation. No production publication.
+- **Files:** `player_intelligence_rss_pilot.py`, `player_intelligence_live_rss_probe.py`, new `test_player_intelligence_rss_diagnostics.py`, `PLAYER_INTELLIGENCE_DATA_README.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions or renames. GitHub commit and CI pending.
+
+## Candidate handoff — INTEL.D5H — 2026-12-10
+
+- **Scope:** Owner approved narrow deterministic improvements for real Denver RSS headlines after live diagnostics showed 25 recent records withheld. Transcript exploration is a separate discovery track and is not part of this code batch. No new workflow or `main` registration.
+- **Baseline:** Owner-supplied `injury-report-testing` archive ZIP comment `a1e1e19c7e45266582de547392761a99faa1f1d8`; GitHub live HEAD not independently verified. Repository AGENTS, README, architecture, design, development standards and local testing guide reviewed; GitHub Issues not available.
+- **Implementation:** Added anchored DEN headline patterns for IR return designation, IR activation and full return-to-practice; explicit week mismatch diagnostics; bounded live research window starting no earlier than UTC Monday; narrowly combined sequential return designation and full-practice facts with both sources for one validated Sleeper ID. No shared `build_snapshot` behavior change, new feed, article scraping, publication, frontend change or deployment.
+- **Validation:** 645 Python tests passed locally, including 6 new headline regression tests. Existing workflow unchanged. Live GitHub execution, actual current Sleeper matching, CI and owner acceptance pending. No browser tests run (no UI changes).
+- **Risks:** UTC Monday is a heuristic, not NFL calendar verification; headline facts are uncorroborated; exact patterns may miss new variations; source public reuse permissions remain unresolved. Research-only flags remain. No deletions/renames.
+- **Next:** Commit to testing branch, run existing Denver RSS research workflow only under its stated research conditions, inspect JSON diagnostics and actual player matches; do not publish.
+
+## Candidate handoff — INTEL.D5Bsky.1 — 2026-12-11
+
+- **Approval:** Owner approved a four-account Bluesky pilot with corroboration tracking, no paid API/LLM and review-only JSON. Two ZIPs are required for the testing branch and `main` registration in the same delivery.
+- **Baselines:** Supplied `injury-report-testing` ZIP comment `3b6c2fb0a5623dfd3994b3c700d411435de4a6ce` and `main` ZIP comment `9783deba6dc0df4a9877572568a283620bdba8b8`; live GitHub HEAD not independently verified. AGENTS, README, ARCHITECTURE, DESIGN_SYSTEM, development standards and local testing guide reviewed. GitHub Issues not directly reviewed.
+- **Implementation:** New standalone public Bluesky API reader, conservative source diagnostics and grouped evidence, tests, manually dispatched read-only workflow, documentation. The `main` package registers the identical workflow file only. No production code or frontend changes.
+- **Safeguards:** Account allowlist, bounded read-only requests, explicit manual confirmation, branch guard, unique Sleeper identity, original-post filtering, Central-time reporting window, explicit incomplete coverage, no copied post bodies, zero independent confirmations unless separately verified, conflict flags, no publication.
+- **Limitations:** Actual live Bluesky API retrieval and GitHub CI remain pending; full-week pagination may truncate; article authorship and report independence cannot be inferred from account count; public content reuse rights and NFL week are not verified. GitHub commits, acceptance and deployment pending. No deletions or renames.
+
+## Candidate handoff — INTEL.D5Bsky.2 — 2026-12-11
+
+- **Objective/approval:** Owner requested seven-account Bluesky research, improved readable player matching, chronological evidence, and transparent multi-source corroboration. No LLMs, paid services, publication or new workflow.
+- **Baseline:** `injury-report-testing` supplied ZIP comment `eee825c18ce4a7fedc4db8a6c9a9d8a279f5e508`; live GitHub HEAD and Issues not independently verified. Reviewed AGENTS, README, ARCHITECTURE, DESIGN_SYSTEM, project development standards and local testing guide.
+- **Implementation:** Extended existing account allowlist by three handles, added player names from uniquely matched Sleeper records, more specific unmatched-player diagnostics, post-date-ordered player timelines, and explicit unverified mirror flag. Retained evidence links and zero independent confirmations. Existing read-only manually dispatched workflow reused; summary wording updated for seven accounts. No frontend or publication changes.
+- **Validation:** 664 Python regression tests passed locally (19 Bluesky-focused tests). Python compilation and workflow YAML checks performed. GitHub execution, actual new account availability, CI, owner acceptance, publisher rights and full-week API pagination pending.
+- **Limitations:** `practiceDate` represents the local **post publication date**, not verified practice date. Mirror ownership/origin and source independence are not verified. Contradictory availability remains withheld. This is not a medical prognosis or publishable JSON. No deletions or renames.
+- **Next:** Owner commit, rerun the existing Bluesky research workflow on the testing branch, inspect source retrieval statuses, player matching, timelines and conflicts. No main registration required.
+
+## Candidate handoff — INTEL.D5Bsky.3 — 2026-12-11
+
+- **Objective/approval:** Owner approved short deterministic player injury outlooks from existing seven-account Bluesky evidence with source attribution, chronology caution, conflict withholding, and no LLM, paid API or publication.
+- **Baseline:** Owner-supplied `injury-report-testing` ZIP comment `c9fb6e601a7e5148a67283e193dc0cd2385750c7`; live GitHub HEAD and Issues not independently verified. Reviewed AGENTS, README, architecture, design, project development standards and local testing guide.
+- **Changes:** `player_intelligence_bluesky_pilot.py` now derives review-only `playerOutlooks` with full and summary-specific source lists, explicit unverified wording, conservative availability conflict withholding and negated/hypothetical-claim rejection. Added regression tests in `test_player_intelligence_bluesky_pilot.py`; updated this journal, architecture and Player Intelligence README. Existing manual workflow unchanged; no new `main` registration. No deletions/renames.
+- **Safeguards:** Source post counts are not independent confirmations; mirror involvement remains explicit; game week, practice dates and underlying claims are not independently verified; `publicationAllowed` stays false. Opposing availability categories remain withheld. No frontend or deployment changes.
+- **Validation:** 673 Python tests passed locally (28 Bluesky-focused tests), plus Python syntax compilation. No browser tests run (no frontend changes). GitHub CI, new live artifact, owner acceptance and public content-use permissions remain pending. Browser tests not applicable to this backend-only batch.
+- **Next:** Owner commits to testing branch, reruns the registered Bluesky workflow, and shares artifact for verification of reported-claim summaries and conflicts before any publication decision.
+
+### INTEL.D5Bsky.4 — Supplemental differing-report evidence (pending owner acceptance)
+
+- **Baseline/branch:** `injury-report-testing`, uploaded ZIP commit `955a2fd261d5bd82c5d2aa231ca00848ad43bd54` (not independently checked against live GitHub HEAD).
+- **Decision:** Owner confirmed supplemental reporting may remain unverified; differing attributed reports should be shown rather than automatically withheld. Owner provided ESPN evidence of Emanuel Wilson on Seattle; do not reject current Sleeper team matches based on historical roster assumptions.
+- **Changes:** Existing Bluesky Python processor and regression tests; Player Intelligence README, architecture and this journal. No workflow, frontend, publication or main-branch changes; no deletions or renames.
+- **Safeguards:** Keep strict unique Sleeper identity matching, explicit reported-language attribution, all source URLs, no inferred event dates or independent confirmations, no publication. Negated/hypothetical claims remain excluded.
+- **Validation:** See delivery report for executed tests. GitHub CI and owner acceptance pending.
+- **Next:** Owner commits testing-branch ZIP, reruns existing Bluesky review workflow and shares artifact for outlook/evidence inspection.
+
+### INTEL.D5Bsky.5 — local-only Injury Outlook preview (2026-12-11)
+Baseline archive `bb91e0d0f6be90caf47306a315d92052a95026cf`, target `injury-report-testing`. Added a local-only, opt-in By Player Injury Outlook preview below the practice trend and above Affected leagues. Sample data is explicitly illustrative and cannot be deployed by the current Pages allowlist. Changed app.js/index.html, added preview adapter, fixture and tests, updated architecture. CI, owner mobile/browser acceptance and source-publication permissions remain pending. No production publication or workflow change.
+
+### INTEL.D5Bsky.6 — Source-bearing local preview and release gate (2026-12-11)
+
+- **Branch/baseline:** `injury-report-testing`, supplied ZIP metadata `044769654416344ba7d2eec24e50a32088a1d4bd`; main reference ZIP metadata `28eb48ec1d998b00526436e4f0751bd01a72fd5a`. Live GitHub HEAD not independently verified.
+- **Objective:** Prepare the approved Injury Outlook source disclosure for a personal-use, publicly accessible GitHub Pages application while keeping public publication disabled pending source-policy review.
+- **Files:** `player_intelligence_preview.js`, `index.html`, `build_player_intelligence_local_preview.py`, `test_player_intelligence_local_preview.py`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Behavior:** Add muted news icon and latest available source-post timestamp; retain existing View sources native disclosure. Add offline converter for real Bluesky research artifact into the existing local-only fixture contract. The operator explicitly labels season/week, which remain unverified. Preserve localhost/query gating and deployment exclusion of fixture/research JSON.
+- **Risk/limitations:** Not a production publication workflow; source-use terms unresolved, public GitHub Pages access means any deployed JSON is public. No changes to lineup, official injury status, or automated recommendations. Owner CI, desktop/iPhone and release acceptance pending. No deletions or renames.
+
+### INTEL.D5Bsky.7 — Global switch and full dataset publication candidate (2026-12-11)
+
+- **Baseline:** `injury-report-testing` archive `8776dd605f44d4a593b0ac5c2694d6458dfd339c`, `main` archive `28eb48ec1d998b00526436e4f0751bd01a72fd5a`. Neither live HEAD verified.
+- **Approved:** Owner-controlled global ON/OFF via GitHub Actions; seven-account full dataset; supplemental original summaries; publicly accessible GitHub Pages; no automatic schedule.
+- **Changes:** Shared deployment-time config, public snapshot adapter and allowlist gate, explicit manual publication and global-control workflows, regression tests and documentation. Default OFF; preview still local-only.
+- **Safeguards:** ON fails without valid public snapshot; missing/stale player data hides outlook; complete source-window retrieval required for publication; exact Sleeper ID; no alteration to practice/lineup logic. Published JSON on public repository remains public when OFF. Manual week input is not independently schedule-verified.
+- **Release status:** Candidate only; owner must review CI, desktop/mobile, source-use conditions, main merge and first deployment. No GitHub actions executed or deployment performed by assistant.

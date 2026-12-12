@@ -6701,6 +6701,12 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
 
   trendElement.style.color = "var(--theme-ink-a0a7b5, #a0a7b5)";
 
+  // Local-only, opt-in supplemental intelligence preview; never alters official reports.
+  if (!compact && window.PlayerIntelligencePreview) {
+    window.PlayerIntelligencePreview.mount(card, String(player.id),
+      getStagingReportingPeriod());
+  }
+
   const reportDetails = document.createElement("details");
   reportDetails.className = "practice-source-details";
 

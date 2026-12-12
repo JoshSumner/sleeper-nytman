@@ -1,0 +1,15 @@
+{
+  "fixtureOnly": true,
+  "collectionEnabled": false,
+  "season": 2026,
+  "week": 14,
+  "windowStart": "2026-12-07T00:00:00Z",
+  "asOf": "2026-12-11T00:00:00Z",
+  "sources": [
+    {
+      "team": "WAS",
+      "host": "www.commanders.com",
+      "fixture": "rss_pilot.xml"
+    }
+  ]
+}
