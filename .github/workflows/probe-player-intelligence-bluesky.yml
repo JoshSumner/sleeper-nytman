@@ -1,0 +1,49 @@
+name: Probe Player Intelligence Bluesky (Review Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_research_only:
+        description: 'Confirm review-only public API research; no publication or verified medical claims'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bluesky-research:
+    if: github.ref == 'refs/heads/injury-report-testing' && inputs.confirm_research_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run offline regression tests
+        run: python -m unittest -v test_player_intelligence_bluesky_pilot test_player_intelligence_sleeper_audit test_player_intelligence_data
+      - name: Collect public posts and generate review-only evidence artifact
+        run: |
+          python player_intelligence_bluesky_pilot.py \
+            --output "$RUNNER_TEMP/player-intelligence-bluesky/bluesky_evidence_review.json"
+      - name: Research limitations
+        if: success()
+        run: |
+          echo '## Bluesky review-only pilot' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Public API posts from four selected accounts; no full article scraping.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Multiple accounts are NOT independently verified corroboration.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Partial pagination and network failures appear in retrievalStatus.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No production publishing, player availability changes or medical advice.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: player-intelligence-bluesky-research
+          path: ${{ runner.temp }}/player-intelligence-bluesky/bluesky_evidence_review.json
+          if-no-files-found: error
+          retention-days: 7
