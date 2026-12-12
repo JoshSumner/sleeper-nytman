@@ -2513,14 +2513,32 @@ function leaguePriorityData(item) {
   const winPercentage = validMine && played > 0
     ? (Number(settings.wins) + Number(settings.ties || 0) / 2) / played
     : null;
-  const eliminated = settings.eliminated;
-
   return {
+    // Match the application's authoritative elimination rule: a Chopped
+    // roster is active unless Sleeper explicitly marks it eliminated.
     activeChopped:leagueType(item?.league || {}) === "Chopped" &&
-      (eliminated === 0 || eliminated === "0"),
+      !isEliminatedChoppedRoster(item),
     place:completeStandings ? leagueRanks(item).standing : null,
     winPercentage
   };
+}
+
+function sortSuggestionCardsByLeaguePriority(cards) {
+  return [...cards].sort((a, b) =>
+    globalThis.NFL_PlayerExposure.compareLeaguePriority(
+      leaguePriorityData(a.item),
+      leaguePriorityData(b.item)
+    )
+  );
+}
+
+function lineupSuggestionSummaryRows(counts) {
+  return [
+    ["Alert",counts.availability,"red","availability"],
+    ["Points",counts.points,"yellow","points"],
+    ["Flex",counts.flex,"yellow","flex"],
+    ["Review",counts.questionable,"orange","questionable"]
+  ];
 }
 
 function appendExposureLeagueName(host, league) {
@@ -9044,44 +9062,12 @@ function renderSuggestionCards(cards, thursday) {
   container.replaceChildren();
 
   
-// v7.7.8 — Prioritize actionable lineup suggestions
-
-function suggestionCount(card, type) {
-  return card.suggestions.filter(
-    suggestion => suggestion.type === type
-  ).length;
-}
-
-cards.sort((a, b) => {
-  for (const type of [
-    "availability",
-    "questionable",
-    "flex",
-    "points"
-  ]) {
-    const difference =
-      suggestionCount(b,type) -
-      suggestionCount(a,type);
-
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-
-  const aPlace =
-    leagueRanks(a.item).standing ?? Infinity;
-
-  const bPlace =
-    leagueRanks(b.item).standing ?? Infinity;
-
-  if (aPlace !== bPlace) {
-    return aPlace - bPlace;
-  }
-
-  return a.item.league.name.localeCompare(
-    b.item.league.name
-  );
-});
+// League cards use the same competitive priority as alerts and
+// Player Exposure: active Chopped first, then place, then win percentage.
+// Suggestion counts determine the order within each league, not which
+// league is considered most competitive.
+const sortedCards = sortSuggestionCardsByLeaguePriority(cards);
+cards.splice(0,cards.length,...sortedCards);
   const total = cards.reduce(
     (sum,c) => sum+c.suggestions.length,0
   );
@@ -9305,9 +9291,9 @@ cards.sort((a, b) => {
 
     for (const [count,color] of [
       [counts.availability,"red"],
-      [counts.questionable,"orange"],
+      [counts.points,"yellow"],
       [counts.flex,"yellow"],
-      [counts.points,"yellow"]
+      [counts.questionable,"orange"]
     ]) {
       for (let i = 0; i < count; i++) {
         append(
@@ -9371,12 +9357,9 @@ cards.sort((a, b) => {
       header,"div","","league-action-summary"
     );
 
-    for (const [label,value,color,type] of [
-      ["Alert",counts.availability,"red","availability"],
-      ["Review",counts.questionable,"orange","questionable"],
-      ["Flex",counts.flex,"yellow","flex"],
-      ["Points",counts.points,"yellow","points"]
-    ]) {
+    for (const [label,value,color,type] of
+      lineupSuggestionSummaryRows(counts)
+    ) {
       const row = append(
         summary,"div","",
         `league-action-row ${value ? color : "league-action-zero"}`
