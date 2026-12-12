@@ -365,3 +365,11 @@ Baseline archive `bb91e0d0f6be90caf47306a315d92052a95026cf`, target `injury-repo
 - **Files:** `player_intelligence_preview.js`, `index.html`, `build_player_intelligence_local_preview.py`, `test_player_intelligence_local_preview.py`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
 - **Behavior:** Add muted news icon and latest available source-post timestamp; retain existing View sources native disclosure. Add offline converter for real Bluesky research artifact into the existing local-only fixture contract. The operator explicitly labels season/week, which remain unverified. Preserve localhost/query gating and deployment exclusion of fixture/research JSON.
 - **Risk/limitations:** Not a production publication workflow; source-use terms unresolved, public GitHub Pages access means any deployed JSON is public. No changes to lineup, official injury status, or automated recommendations. Owner CI, desktop/iPhone and release acceptance pending. No deletions or renames.
+
+### INTEL.D5Bsky.7 — Global switch and full dataset publication candidate (2026-12-11)
+
+- **Baseline:** `injury-report-testing` archive `8776dd605f44d4a593b0ac5c2694d6458dfd339c`, `main` archive `28eb48ec1d998b00526436e4f0751bd01a72fd5a`. Neither live HEAD verified.
+- **Approved:** Owner-controlled global ON/OFF via GitHub Actions; seven-account full dataset; supplemental original summaries; publicly accessible GitHub Pages; no automatic schedule.
+- **Changes:** Shared deployment-time config, public snapshot adapter and allowlist gate, explicit manual publication and global-control workflows, regression tests and documentation. Default OFF; preview still local-only.
+- **Safeguards:** ON fails without valid public snapshot; missing/stale player data hides outlook; complete source-window retrieval required for publication; exact Sleeper ID; no alteration to practice/lineup logic. Published JSON on public repository remains public when OFF. Manual week input is not independently schedule-verified.
+- **Release status:** Candidate only; owner must review CI, desktop/mobile, source-use conditions, main merge and first deployment. No GitHub actions executed or deployment performed by assistant.

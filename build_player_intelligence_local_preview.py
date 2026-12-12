@@ -9,7 +9,7 @@ from pathlib import Path
 from datetime import datetime
 
 
-def convert(data, season, week):
+def convert(data, season, week, publish=False):
     if not (data.get('prototypeOnly') is True and data.get('reviewOnly') is True
             and data.get('publicationAllowed') is False):
         raise ValueError('Input is not a review-only artifact')
@@ -36,22 +36,23 @@ def convert(data, season, week):
         if pid in players:
             raise ValueError('Duplicate player ID: ' + pid)
         players[pid] = {'summary':summary, 'sources':sources}
-    return {'schemaVersion':1, 'prototypeOnly':True, 'reviewOnly':True,
-            'publicationAllowed':False, 'season':season, 'week':week, 'players':players}
+    return {'schemaVersion':1, 'prototypeOnly':not publish, 'reviewOnly':not publish,
+            'publicationAllowed':bool(publish), 'season':season, 'week':week, 'players':players}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--input', required=True)
+    parser.add_argument('--publish', action='store_true', help='Explicit public snapshot authorization')
     parser.add_argument('--output', default='player_intelligence_preview_fixture.json')
     parser.add_argument('--season', type=int, required=True)
     parser.add_argument('--week', type=int, required=True)
     args = parser.parse_args()
     if not 2020 <= args.season <= 2100 or not 1 <= args.week <= 18:
         parser.error('Invalid season or week')
-    result = convert(json.loads(Path(args.input).read_text()), args.season, args.week)
+    result = convert(json.loads(Path(args.input).read_text()), args.season, args.week, publish=args.publish)
     Path(args.output).write_text(json.dumps(result, indent=2) + '\n')
-    print('Generated local-only fixture with', len(result['players']), 'players')
+    print('Generated', 'public snapshot' if args.publish else 'local-only fixture', 'with', len(result['players']), 'players')
 
 
 if __name__ == '__main__':

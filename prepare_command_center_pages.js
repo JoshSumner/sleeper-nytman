@@ -24,18 +24,38 @@ function preparePages(root, destination) {
     "nfl_injuries_combined.json",
     "nfl_injuries_staging.json",
     "nfl_team_sources.json",
+    "player_intelligence_config.json",
     "help/help.css",
     "help/auto-subs.html",
     "help/data-controls.html",
     "help/lineup-alerts.html",
     "help/lineup-suggestions.html"
   ]);
+  // Publish intelligence only when explicitly enabled and a validated public snapshot exists.
+  const controlPath = path.join(root,"player_intelligence_enabled.json");
+  const control = fs.existsSync(controlPath) ? JSON.parse(fs.readFileSync(controlPath,"utf8")) : {};
+  const intelligenceEnabled = control.schemaVersion === 1 && control.enabled === true;
+  const config = {schemaVersion:1,enabled:intelligenceEnabled};
+  if (intelligenceEnabled) {
+    const snapshot = path.join(root,"player_intelligence.json");
+    if (!fs.existsSync(snapshot)) throw new Error("Cannot enable Player Intelligence without published snapshot");
+    const data = JSON.parse(fs.readFileSync(snapshot,"utf8"));
+    if (data.schemaVersion !== 1 || data.prototypeOnly !== false || data.reviewOnly !== false ||
+        data.publicationAllowed !== true || !data.players || typeof data.players !== "object")
+      throw new Error("Invalid public Player Intelligence snapshot");
+    files.add("player_intelligence.json");
+  }
   for (const name of ["index.html", "nfl-injury-preview.html", "gameday.html"]) {
     const html = fs.readFileSync(path.join(root,name),"utf8");
     for (const match of html.matchAll(/<script\s+src="([a-zA-Z0-9_-]+\.js)"/g)) files.add(match[1]);
   }
   for (const name of files) {
     const source = path.join(root,name);
+    if (name === "player_intelligence_config.json") {
+      fs.mkdirSync(path.dirname(path.join(destination,name)),{recursive:true});
+      fs.writeFileSync(path.join(destination,name),JSON.stringify(config)+"\n");
+      continue;
+    }
     if (!fs.lstatSync(source).isFile()) throw new Error("Invalid public asset: " + name);
     const target = path.join(destination,name);
     fs.mkdirSync(path.dirname(target),{recursive:true});

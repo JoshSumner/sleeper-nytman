@@ -10,3 +10,10 @@ test("rejects publication enabled",()=>assert.equal(adapter.select({...base,publ
 test("rejects non-prototype",()=>assert.equal(adapter.select({...base,prototypeOnly:false},"11604",period),null));
 test("rejects invalid summaries",()=>assert.equal(adapter.select({...base,players:{"11604":{summary:"",sources:[]}}},"11604",period),null));
 test("allows Bluesky post URL only",()=>{assert.ok(adapter.safeUrl("https://bsky.app/profile/test.bsky.social/post/123"));assert.equal(adapter.safeUrl("javascript:alert(1)"),null);assert.equal(adapter.safeUrl("https://evil.example/post/123"),null);});
+
+test("accepts only explicitly publishable snapshot in public mode",()=>{
+  const pub={...base,prototypeOnly:false,reviewOnly:false,publicationAllowed:true};
+  assert.ok(adapter.select(pub,"11604",period,"public"));
+  assert.equal(adapter.select(base,"11604",period,"public"),null);
+  assert.equal(adapter.select(pub,"11604",period,"preview"),null);
+});

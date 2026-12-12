@@ -7,6 +7,12 @@ BASE = {'prototypeOnly': True, 'reviewOnly': True, 'publicationAllowed': False,
         'account':'Example', 'publishedAt':'2026-12-11T20:00:00Z'}]}]}
 
 class PreviewConversionTests(unittest.TestCase):
+    def test_public_conversion_requires_explicit_flag(self):
+        result=convert(BASE,2026,14,publish=True)
+        self.assertTrue(result['publicationAllowed'])
+        self.assertFalse(result['reviewOnly'])
+        self.assertEqual(len(result['players']),1)
+
     def test_valid_record(self):
         out=convert(BASE,2026,14)
         self.assertEqual(out['players']['8183']['sources'][0]['account'],'Example')
