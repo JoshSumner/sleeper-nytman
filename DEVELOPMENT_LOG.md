@@ -357,3 +357,11 @@ Owner approved replacing fictional IDs with real Sleeper identity validation as 
 
 ### INTEL.D5Bsky.5 — local-only Injury Outlook preview (2026-12-11)
 Baseline archive `bb91e0d0f6be90caf47306a315d92052a95026cf`, target `injury-report-testing`. Added a local-only, opt-in By Player Injury Outlook preview below the practice trend and above Affected leagues. Sample data is explicitly illustrative and cannot be deployed by the current Pages allowlist. Changed app.js/index.html, added preview adapter, fixture and tests, updated architecture. CI, owner mobile/browser acceptance and source-publication permissions remain pending. No production publication or workflow change.
+
+### INTEL.D5Bsky.6 — Source-bearing local preview and release gate (2026-12-11)
+
+- **Branch/baseline:** `injury-report-testing`, supplied ZIP metadata `044769654416344ba7d2eec24e50a32088a1d4bd`; main reference ZIP metadata `28eb48ec1d998b00526436e4f0751bd01a72fd5a`. Live GitHub HEAD not independently verified.
+- **Objective:** Prepare the approved Injury Outlook source disclosure for a personal-use, publicly accessible GitHub Pages application while keeping public publication disabled pending source-policy review.
+- **Files:** `player_intelligence_preview.js`, `index.html`, `build_player_intelligence_local_preview.py`, `test_player_intelligence_local_preview.py`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Behavior:** Add muted news icon and latest available source-post timestamp; retain existing View sources native disclosure. Add offline converter for real Bluesky research artifact into the existing local-only fixture contract. The operator explicitly labels season/week, which remain unverified. Preserve localhost/query gating and deployment exclusion of fixture/research JSON.
+- **Risk/limitations:** Not a production publication workflow; source-use terms unresolved, public GitHub Pages access means any deployed JSON is public. No changes to lineup, official injury status, or automated recommendations. Owner CI, desktop/iPhone and release acceptance pending. No deletions or renames.

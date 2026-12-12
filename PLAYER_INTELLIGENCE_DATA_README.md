@@ -110,3 +110,13 @@ Inspect `playerOutlooks` and `conflicts` together; also check `retrievalStatus`,
 ### INTEL.D5Bsky.4 — Supplemental differing-report outlooks
 
 The seven-account Bluesky pilot now presents attributed differing availability reports in one concise outlook instead of withholding the entire outlook. Each supporting post remains linked in `summarySupportingSources`, and the full evidence remains in `sources`, `factGroups`, and `playerTimelines`. A later *post* does not establish a later *injury event*, and multiple reporting accounts do not establish independent confirmation. New fields `hasDifferingAvailabilityReports`, `eventDatesVerified`, and `officialDesignationVerified` make those limitations explicit. Unmatched/ambiguous players and negated or hypothetical claims are still withheld. The current Sleeper directory determines team associations; historical assumptions are not used to reject a valid current directory match. No public publication, UI changes, or official injury-designation changes are authorized.
+
+### Local-only preview using real Bluesky research artifact (INTEL.D5Bsky.6)
+
+Extract `bluesky_evidence_review.json` from the downloaded `player-intelligence-bluesky-research` GitHub artifact. In a development environment with Python 3.10+, run:
+
+```sh
+python3 build_player_intelligence_local_preview.py --input bluesky_evidence_review.json --output player_intelligence_preview_fixture.json --season 2026 --week 14
+```
+
+The season/week values are **operator supplied**, not independently verified from the research artifact. Use only the actual current reporting period and do not publish the output. Place the resulting fixture alongside `index.html` in a local test folder, start the existing Ruby local server, and open `http://localhost:8000/?intelligencePreview=1`. The ordinary URL hides the section. Source links and timestamps now come from the real research artifact; only posts supporting the summary are shown in the disclosure. The fixture and research artifact must remain excluded from public GitHub Pages deployment. Do not run this converter on a company Mac if Python is unavailable; a GitHub artifact-only converter workflow can be added separately after approval.

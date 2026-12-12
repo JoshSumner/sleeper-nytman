@@ -28,7 +28,9 @@
     const section = document.createElement("section"); section.className = "intel-preview";
     section.setAttribute("aria-label", "Supplemental Injury Outlook preview");
     const header = document.createElement("div"); header.className = "intel-preview-header";
-    const heading = document.createElement("span"); heading.textContent = "Injury Outlook · Preview"; header.append(heading);
+    const heading = document.createElement("span"); heading.className = "intel-preview-heading";
+    const symbol = document.createElement("span"); symbol.className = "intel-preview-icon"; symbol.setAttribute("aria-hidden", "true"); symbol.textContent = "▤";
+    heading.append(symbol, document.createTextNode(" Injury Outlook · Preview")); header.append(heading);
     const validSources = record.sources.filter(s => s && safeUrl(s.url));
     const accounts = new Set(validSources.map(s => s.account).filter(Boolean));
     if (accounts.size) { const count = document.createElement("span"); count.className = "intel-preview-count";
@@ -37,7 +39,9 @@
     const summary = document.createElement("p"); summary.className = "intel-preview-summary";
     summary.textContent = record.summary; section.append(summary);
     const note = document.createElement("div"); note.className = "intel-preview-note";
-    note.textContent = "Supplemental reporting · local preview only"; section.append(note);
+    const dates = validSources.map(s => Date.parse(s.publishedAt)).filter(Number.isFinite);
+    const latest = dates.length ? new Date(Math.max(...dates)).toLocaleString("en-US", {timeZone:"America/Chicago",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}) : null;
+    note.textContent = "Supplemental reporting · local preview only" + (latest ? " · Latest: " + latest : ""); section.append(note);
     if (validSources.length) {
       const details = document.createElement("details"); const trigger = document.createElement("summary");
       trigger.textContent = "View sources (" + validSources.length + ")"; details.append(trigger);
