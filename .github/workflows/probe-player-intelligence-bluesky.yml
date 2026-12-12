@@ -36,8 +36,8 @@ jobs:
         if: success()
         run: |
           echo '## Bluesky review-only pilot' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Public API posts from four selected accounts; no full article scraping.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Multiple accounts are NOT independently verified corroboration.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Public API posts from seven selected accounts; no full article scraping.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Multiple accounts and mirrors are NOT independently verified corroboration.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Partial pagination and network failures appear in retrievalStatus.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No production publishing, player availability changes or medical advice.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
