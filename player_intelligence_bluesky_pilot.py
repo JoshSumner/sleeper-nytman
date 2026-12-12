@@ -1,4 +1,4 @@
-"""Read-only Bluesky four-account injury evidence pilot; never publish as verified news."""
+"""Read-only seven-account injury evidence pilot; never publish as verified news."""
 from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
@@ -14,7 +14,11 @@ from player_intelligence_data import registry_index, normalize_name
 
 API = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed'
 ACCOUNTS = ('rotoworld-fb.bsky.social', 'profootballtalk.bsky.social',
-            'news.optimusfantasy.com', 'fantasynowplus.com')
+            'news.optimusfantasy.com', 'fantasynowplus.com',
+            'nflnewsposter.bsky.social', 'adamscheftermirror.bsky.social',
+            'lateroundqb.bsky.social')
+# A mirror is not an independently verified original reporting source.
+MIRROR_ACCOUNTS = frozenset({'adamscheftermirror.bsky.social'})
 MAX_PAGES = 8
 MAX_BYTES = 1_500_000
 MAX_POSTS = 800
@@ -99,14 +103,27 @@ def collect_account(handle, now, opener=urlopen):
     return collected, reason
 
 
-def _players(directory):
-    """Only unique active full-name matches; avoid surname-only guessing."""
-    idx = registry_index(directory)
+def _player_catalog(directory):
+    """Unique normalized full names, plus unambiguous display names for review only."""
+    indexed = registry_index(directory)
     names = defaultdict(set)
-    for (team, normalized), ids in idx.items():
+    for (team, normalized), ids in indexed.items():
         if team and len(ids) == 1 and len(normalized.split()) >= 2:
-            names[normalized].add((team, next(iter(ids))))
-    return [(name, next(iter(ids))) for name, ids in names.items() if len(ids) == 1]
+            names[normalized].add((team, str(next(iter(ids)))))
+    catalog = []
+    for normalized, identities in names.items():
+        if len(identities) != 1:
+            continue
+        team, player_id = next(iter(identities))
+        entry = directory.get(player_id, {})
+        display = entry.get('full_name') or entry.get('fullName') or normalized.title()
+        catalog.append((normalized, (team, player_id), display))
+    return catalog
+
+
+def _players(directory):
+    """Backwards-compatible unique name/identity pairs."""
+    return [(name, identity) for name, identity, _ in _player_catalog(directory)]
 
 
 def identify(text, players):
@@ -118,11 +135,34 @@ def identify(text, players):
     return list(set(found))
 
 
+def _match_diagnostic(text, catalog):
+    normalized = normalize_name(text)
+    matches = [(identity, display) for name, identity, display in catalog
+               if re.search(r'(?<!\w)' + re.escape(name) + r'(?!\w)', normalized)]
+    unique = {(team, pid): display for (team, pid), display in matches}
+    if len(unique) == 1:
+        identity = next(iter(unique))
+        return identity, unique[identity], None
+    if len(unique) > 1:
+        return None, None, 'multiple_player_matches'
+    # A single-token surname match is diagnostic only, never a basis for matching.
+    surnames = {name.split()[-1] for name, _, _ in catalog if len(name.split()) >= 2}
+    if any(re.search(r'(?<!\w)' + re.escape(surname) + r'(?!\w)', normalized)
+           for surname in surnames if len(surname) >= 4):
+        return None, None, 'surname_only_or_incomplete_name'
+    return None, None, 'no_full_name_match'
+
+
+def _practice_day(stamp):
+    return stamp.astimezone(ZoneInfo('America/Chicago')).date().isoformat()
+
+
 def process(feeds, directory, now):
     cutoff = window_start(now)
-    players = _players(directory)
+    catalog = _player_catalog(directory)
     posts, reasons, facts = [], Counter(), defaultdict(list)
     seen = set()
+    # Never persist post bodies or guessed player identities in diagnostics.
     for handle in ACCOUNTS:
         for item in feeds.get(handle, []):
             post = item.get('post', {})
@@ -144,17 +184,17 @@ def process(feeds, directory, now):
             if not cutoff <= stamp <= now:
                 reasons['outside_window'] += 1
                 continue
-            text = record.get('text', '')
-            if not isinstance(text, str) or not INJURY_HINT.search(text):
+            body = record.get('text', '')
+            if not isinstance(body, str) or not INJURY_HINT.search(body):
                 reasons['not_injury_related'] += 1
                 continue
-            ids = identify(text, players)
-            matches = [(kind, pattern.search(text)) for kind, pattern in CLAIMS if pattern.search(text)]
-            if len(ids) != 1:
-                reasons['ambiguous_or_unmatched_player'] += 1
-                continue
+            matches = [(kind, pattern.search(body)) for kind, pattern in CLAIMS if pattern.search(body)]
             if len(matches) != 1:
                 reasons['no_unique_supported_claim'] += 1
+                continue
+            identity, display, match_reason = _match_diagnostic(body, catalog)
+            if match_reason:
+                reasons[match_reason] += 1
                 continue
             did = author.get('did', '')
             if not re.fullmatch(r'did:[a-z0-9]+:[A-Za-z0-9._:%-]+', did):
@@ -164,32 +204,54 @@ def process(feeds, directory, now):
             if not re.fullmatch(r'[A-Za-z0-9]+', rkey):
                 reasons['invalid_post_uri'] += 1
                 continue
-            player_team, player_id = ids[0]
+            team, player_id = identity
             kind = matches[0][0]
-            source_url = f'https://bsky.app/profile/{did}/post/{rkey}'
-            # No original post body in artifact, and no unsupported probability score.
-            fact = {'playerId': str(player_id), 'team': player_team, 'kind': kind,
-                    'sourceAccount': handle, 'sourceUrl': source_url, 'publishedAt': stamp.isoformat(),
-                    'underlyingOrigin': 'unknown', 'independentConfirmationVerified': False}
-            facts[(str(player_id), kind)].append(fact)
+            fact = {'playerId': str(player_id), 'playerName': display, 'team': team, 'kind': kind,
+                    'practiceDate': _practice_day(stamp) if kind in ('limited_practice', 'did_not_practice') else None,
+                    'sourceAccount': handle, 'sourceRole': 'mirror_or_republisher' if handle in MIRROR_ACCOUNTS else 'independence_unverified',
+                    'sourceUrl': f'https://bsky.app/profile/{did}/post/{rkey}',
+                    'publishedAt': stamp.isoformat(), 'underlyingOrigin': 'unknown',
+                    'independentConfirmationVerified': False}
+            # Practice-day grouping is a reporting-date proxy, not proof of the actual practice date.
+            facts[(str(player_id), kind, fact['practiceDate'])].append(fact)
             posts.append(fact)
     groups = []
-    for (player_id, kind), evidence in sorted(facts.items()):
-        groups.append({'playerId': player_id, 'kind': kind, 'reportingAccounts': len(set(e['sourceAccount'] for e in evidence)),
-                       'independentConfirmations': 0, 'independence': 'unverified', 'evidence': evidence})
+    for (player_id, kind, practice_date), evidence in sorted(facts.items(), key=lambda pair: str(pair[0])):
+        groups.append({'playerId': player_id, 'playerName': evidence[0]['playerName'],
+                       'team': evidence[0]['team'], 'kind': kind,
+                       'practiceDate': practice_date, 'practiceDateBasis': 'post_publication_date_only' if practice_date else None,
+                       'reportingAccounts': len(set(e['sourceAccount'] for e in evidence)),
+                       'independentConfirmations': 0, 'independence': 'unverified',
+                       'mirrorOrRepublisherPresent': any(e['sourceRole'] == 'mirror_or_republisher' for e in evidence),
+                       'evidence': sorted(evidence, key=lambda e: e['publishedAt'])})
     conflicts = []
     by_player = defaultdict(set)
     for group in groups:
         by_player[group['playerId']].add(group['kind'])
     for pid, kinds in by_player.items():
         if 'ruled_out' in kinds and 'cleared_to_play' in kinds:
-            conflicts.append({'playerId': pid, 'kinds': ['ruled_out', 'cleared_to_play'], 'resolution': 'withheld_pending_review'})
+            conflicts.append({'playerId': pid, 'kinds': ['ruled_out', 'cleared_to_play'],
+                              'resolution': 'withheld_pending_review'})
+    timelines = []
+    for pid in sorted(by_player):
+        own = [g for g in groups if g['playerId'] == pid]
+        events = sorted(own, key=lambda g: min(e['publishedAt'] for e in g['evidence']))
+        timelines.append({'playerId': pid, 'playerName': own[0]['playerName'],
+                          'team': own[0]['team'], 'events': [
+                              {'kind': g['kind'], 'practiceDate': g['practiceDate'],
+                               'firstReportedAt': min(e['publishedAt'] for e in g['evidence']),
+                               'lastReportedAt': max(e['publishedAt'] for e in g['evidence']),
+                               'reportingAccounts': g['reportingAccounts'],
+                               'sourceUrls': [e['sourceUrl'] for e in g['evidence']]}
+                              for g in events],
+                          'availabilityResolution': 'withheld_pending_review' if any(c['playerId'] == pid for c in conflicts) else 'not_verified'})
     return {'schemaVersion': 1, 'prototypeOnly': True, 'reviewOnly': True, 'publicationAllowed': False,
             'sourceClaimsVerifiedByPipeline': False, 'sourcePermissionForPublicReuseVerified': False,
             'reportingPeriodVerified': False, 'windowStart': cutoff.isoformat(), 'windowEnd': now.isoformat(),
-            'accounts': list(ACCOUNTS), 'factGroups': groups, 'conflicts': conflicts,
-            'diagnostics': {'recognizedPostCount': len(posts), 'withheldReasons': dict(reasons)},
-            'notice': 'Account counts are not independent confirmations. Do not publish or use as medical advice.'}
+            'accounts': list(ACCOUNTS), 'factGroups': groups, 'playerTimelines': timelines,
+            'conflicts': conflicts, 'diagnostics': {'recognizedPostCount': len(posts),
+            'withheldReasons': dict(reasons)},
+            'notice': 'Post publication day is not verified practice day. Account counts are not independent confirmations. Do not publish.'}
 
 
 def main():

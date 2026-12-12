@@ -42,7 +42,38 @@ class BlueskyPilotTests(unittest.TestCase):
         self.assertFalse(result['factGroups'])
     def test_not_reproduce_text(self):
         a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
-        self.assertNotIn('Quinshon Judkins',str(result))
+        self.assertNotIn('Quinshon Judkins ruled out for the game',str(result))
+    def test_seven_accounts(self):
+        self.assertEqual(len(ACCOUNTS), 7)
+        self.assertIn('adamscheftermirror.bsky.social', ACCOUNTS)
+    def test_names_in_review_output(self):
+        a=ACCOUNTS[0]; result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        self.assertEqual(result['factGroups'][0]['playerName'], 'Quinshon Judkins')
+        self.assertEqual(result['playerTimelines'][0]['playerName'], 'Quinshon Judkins')
+    def test_mirror_not_independent(self):
+        a='adamscheftermirror.bsky.social'; b=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game')], b:[post(b,'Quinshon Judkins ruled out for the game',rkey='z')]},DIR,NOW)
+        self.assertEqual(result['factGroups'][0]['reportingAccounts'],2)
+        self.assertEqual(result['factGroups'][0]['independentConfirmations'],0)
+        self.assertTrue(result['factGroups'][0]['mirrorOrRepublisherPresent'])
+    def test_practice_updates_separate_publication_days(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins did not practice',stamp='2026-12-09T16:00:00Z',rkey='x'),post(a,'Quinshon Judkins limited in practice',stamp='2026-12-10T16:00:00Z',rkey='y')]},DIR,NOW)
+        self.assertEqual(len(result['playerTimelines'][0]['events']),2)
+        self.assertEqual([e['practiceDate'] for e in result['playerTimelines'][0]['events']], ['2026-12-09','2026-12-10'])
+    def test_multiple_players_diagnostic(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins and Jayden Daniels ruled out for the game')]},DIR,NOW)
+        self.assertEqual(result['diagnostics']['withheldReasons']['multiple_player_matches'],1)
+    def test_surname_only_diagnostic(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Judkins ruled out for the game')]},DIR,NOW)
+        self.assertEqual(result['diagnostics']['withheldReasons']['surname_only_or_incomplete_name'],1)
+    def test_conflict_remains_unresolved_in_timeline(self):
+        a,b=ACCOUNTS[:2]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='x')],b:[post(b,'Quinshon Judkins cleared to play',rkey='y')]},DIR,NOW)
+        self.assertEqual(result['playerTimelines'][0]['availabilityResolution'],'withheld_pending_review')
+
     def test_pagination_with_zero_in_window(self):
         a=ACCOUNTS[0]; calls=[]
         class Response:
