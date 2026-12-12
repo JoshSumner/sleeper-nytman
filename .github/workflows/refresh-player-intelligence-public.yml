@@ -1,0 +1,67 @@
+name: Refresh Player Intelligence - Public Snapshot
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: 'NFL season (verify before running)'
+        required: true
+        type: string
+      week:
+        description: 'NFL reporting week (verify before running)'
+        required: true
+        type: string
+      confirm_publication:
+        description: 'I authorize publishing original summaries and source links on public GitHub Pages'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_publication == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate pipeline
+        run: python -m unittest -v test_player_intelligence_bluesky_pilot test_player_intelligence_local_preview test_player_intelligence_sleeper_audit
+      - name: Collect and validate complete source window
+        run: |
+          python player_intelligence_bluesky_pilot.py --output "$RUNNER_TEMP/bluesky_review.json"
+          python - "$RUNNER_TEMP/bluesky_review.json" <<'PYCODE'
+          import json,sys
+          d=json.load(open(sys.argv[1],encoding='utf-8'))
+          if d.get('coverageComplete') is not True or not d.get('playerOutlooks'):
+              raise SystemExit('Incomplete collection or no outlooks; refusing public publication')
+          PYCODE
+      - name: Convert and validate public summary snapshot
+        env:
+          SEASON: ${{ inputs.season }}
+          WEEK: ${{ inputs.week }}
+        run: |
+          python build_player_intelligence_local_preview.py --input "$RUNNER_TEMP/bluesky_review.json" --output player_intelligence.json --season "$SEASON" --week "$WEEK" --publish
+          python - <<'PYCODE'
+          import json
+          d=json.load(open('player_intelligence.json',encoding='utf-8'))
+          assert d['publicationAllowed'] and len(d['players']) > 0
+          print('Public player records:',len(d['players']))
+          PYCODE
+      - name: Commit public snapshot
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add player_intelligence.json
+          git commit -m 'data: refresh supplemental Player Intelligence' || exit 0
+          git push origin HEAD:main
+      - name: Deploy only if globally enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-command-center.yml --ref main

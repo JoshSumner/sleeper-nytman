@@ -35,6 +35,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$EXPECTED_COMMIT"
           node prepare_command_center_pages.js "$RUNNER_TEMP/pages-site"
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
