@@ -1,0 +1,650 @@
+{
+  "schemaVersion": 1,
+  "prototypeOnly": false,
+  "reviewOnly": false,
+  "publicationAllowed": true,
+  "season": 2026,
+  "week": 14,
+  "players": {
+    "10234": {
+      "summary": "A Bluesky account reported Derius Davis cleared to play.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gqkl3dbm2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T01:21:33.326183+00:00"
+        }
+      ]
+    },
+    "10914": {
+      "summary": "A Bluesky account reported Daiyan Henley ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gqunz3oy2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T01:27:11.973823+00:00"
+        }
+      ]
+    },
+    "11056": {
+      "summary": "A recent post reported Jared Wayne not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dwtcucf625",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:35:50.077194+00:00"
+        }
+      ]
+    },
+    "11435": {
+      "summary": "A recent post reported Emanuel Wilson limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4e2wwucxs23",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T23:49:26.916000+00:00"
+        }
+      ]
+    },
+    "11559": {
+      "summary": "Multiple Bluesky accounts reported Michael Penix Jr. ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n43ufvpfkk2d",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-07T17:31:14.923000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:qre6zxbmr3ixhdmgsgdretb5/post/3n43usj5nc22d",
+          "account": "adamscheftermirror.bsky.social",
+          "publishedAt": "2026-12-07T17:38:17.939000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:6yldqhxynki4isg36iszsvr3/post/3n44jj6mwo22x",
+          "account": "profootballtalk.bsky.social",
+          "publishedAt": "2026-12-07T23:48:53.521000+00:00"
+        }
+      ]
+    },
+    "11566": {
+      "summary": "A Bluesky account reported Jayden Daniels cleared to play. A recent post reported Jayden Daniels limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4bh4iavl22q",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-09T22:49:18.613000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4fkbjxggf2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T13:56:28.110801+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4fqfdul2t27",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T15:45:58.379670+00:00"
+        }
+      ]
+    },
+    "11577": {
+      "summary": "A Bluesky account reported Will Shipley cleared to play.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gdwhtque23",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T21:35:33.948482+00:00"
+        }
+      ]
+    },
+    "11604": {
+      "summary": "Multiple Bluesky accounts reported Brock Bowers listed as questionable. A recent post reported Brock Bowers limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4f65dt5xj2w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T10:19:22.554974+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:fuqjc7x4gxvnwzksnlxwbe4x/post/3n4g6l6vmjcqb",
+          "account": "nflnewsposter.bsky.social",
+          "publishedAt": "2026-12-11T19:59:47.137000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4g6s6bspc2u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:03:41.370000+00:00"
+        }
+      ]
+    },
+    "11647": {
+      "summary": "A Bluesky account reported Kimani Vidal ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gmc5uc3w2x",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T00:05:16.227290+00:00"
+        }
+      ]
+    },
+    "11655": {
+      "summary": "A recent post reported Tyrone Tracy Jr. limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dvk3kvqj2f",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:12:46.685007+00:00"
+        }
+      ]
+    },
+    "12490": {
+      "summary": "A recent post reported Bhayshul Tuten limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4gazxojuc23",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:43:50.366000+00:00"
+        }
+      ]
+    },
+    "12495": {
+      "summary": "A Bluesky account reported Ollie Gordon II listed as doubtful. A recent post reported Ollie Gordon II not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:lbe3b7ce6n7oa6cbl5jwoifo/post/3n4ay3rbn4g2w",
+          "account": "rotoworld-fb.bsky.social",
+          "publishedAt": "2026-12-09T18:20:28+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4fqanxzd223",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T15:43:21.461000+00:00"
+        }
+      ]
+    },
+    "12506": {
+      "summary": "A recent post reported Harold Fannin Jr. limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4dx4xmny227",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T22:41:14.072000+00:00"
+        }
+      ]
+    },
+    "12512": {
+      "summary": "Multiple Bluesky accounts reported Quinshon Judkins ruled out. A recent post reported Quinshon Judkins not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4fvk4j4lm2f",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T17:18:07.179175+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4fzbiypss2u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T18:24:53.472000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:fuqjc7x4gxvnwzksnlxwbe4x/post/3n4g6tg2zukqb",
+          "account": "nflnewsposter.bsky.social",
+          "publishedAt": "2026-12-11T20:04:23.089000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:qre6zxbmr3ixhdmgsgdretb5/post/3n4g7bs7dny2b",
+          "account": "adamscheftermirror.bsky.social",
+          "publishedAt": "2026-12-11T20:12:25.408000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gkpp2jop2f",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T23:37:02.956686+00:00"
+        }
+      ]
+    },
+    "12517": {
+      "summary": "Multiple Bluesky accounts reported Colston Loveland ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4g4ggzvgk2u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T19:21:20.411000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:qre6zxbmr3ixhdmgsgdretb5/post/3n4g4idvxer2b",
+          "account": "adamscheftermirror.bsky.social",
+          "publishedAt": "2026-12-11T19:22:24.136000+00:00"
+        }
+      ]
+    },
+    "12700": {
+      "summary": "Multiple Bluesky accounts reported Gavin Bartholomew ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:6yldqhxynki4isg36iszsvr3/post/3n4ei4midms2d",
+          "account": "profootballtalk.bsky.social",
+          "publishedAt": "2026-12-11T03:45:16.008000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4ei7ck2ur2f",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T03:46:45.862202+00:00"
+        }
+      ]
+    },
+    "13301": {
+      "summary": "A Bluesky account reported Antonio Williams ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4avnes54s2n",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-09T17:36:38.056000+00:00"
+        }
+      ]
+    },
+    "13320": {
+      "summary": "A recent post reported Zachariah Branch limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dwq4zi4g2c",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:34:03.284844+00:00"
+        }
+      ]
+    },
+    "13346": {
+      "summary": "A recent post reported Denzel Boston limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dz4amafh2w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T23:16:37.054264+00:00"
+        }
+      ]
+    },
+    "13424": {
+      "summary": "A recent post reported Seth McGowan not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4fyxpl3vk25",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T18:19:24.725486+00:00"
+        }
+      ]
+    },
+    "2133": {
+      "summary": "A Bluesky account reported Davante Adams ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4bfmv4k5527",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-09T22:22:41.112699+00:00"
+        }
+      ]
+    },
+    "2216": {
+      "summary": "A recent post reported Mike Evans not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4b4seg7vu2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-09T19:44:41.388899+00:00"
+        }
+      ]
+    },
+    "4033": {
+      "summary": "A recent post reported David Njoku not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4ddytr4f626",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T16:58:54.498618+00:00"
+        }
+      ]
+    },
+    "4035": {
+      "summary": "A recent post reported Alvin Kamara not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4duvhfbz32w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:01:14.442454+00:00"
+        }
+      ]
+    },
+    "4135": {
+      "summary": "A Bluesky account reported Trey Hendrickson ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4gai2yk7s23",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:33:49.860000+00:00"
+        }
+      ]
+    },
+    "5022": {
+      "summary": "Multiple Bluesky accounts reported Dallas Goedert ruled out. A recent post reported Dallas Goedert not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dmbsvhid2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T19:27:05.376637+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4dw2ki6ls27",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T22:21:59.444000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4gb4jsjks23",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:45:16.480000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gbmxs6h42p",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T20:54:27.919018+00:00"
+        }
+      ]
+    },
+    "5067": {
+      "summary": "A Bluesky account reported Arden Key ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4g2dbd4422g",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T18:43:46.065446+00:00"
+        }
+      ]
+    },
+    "5850": {
+      "summary": "A recent post reported Josh Jacobs limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dvjgvwcv2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:12:25.174792+00:00"
+        }
+      ]
+    },
+    "5872": {
+      "summary": "A recent post reported Deebo Samuel Sr. not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4b4s2rw262l",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-09T19:44:31.288850+00:00"
+        }
+      ]
+    },
+    "5967": {
+      "summary": "A recent post reported Tony Pollard not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4e7sucmhp2p",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T01:16:38.362659+00:00"
+        }
+      ]
+    },
+    "6770": {
+      "summary": "A Bluesky account reported Joe Burrow cleared to play. A recent post reported Joe Burrow limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dchh3ibf2w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T16:31:17.002488+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:lbe3b7ce6n7oa6cbl5jwoifo/post/3n4fw27zzk62d",
+          "account": "rotoworld-fb.bsky.social",
+          "publishedAt": "2026-12-11T17:27:07+00:00"
+        }
+      ]
+    },
+    "6783": {
+      "summary": "A recent post reported Jerry Jeudy limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4edqezjob2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T02:26:50.466996+00:00"
+        }
+      ]
+    },
+    "6790": {
+      "summary": "A Bluesky account reported D'Andre Swift listed as questionable. A recent post reported D'Andre Swift limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:lbe3b7ce6n7oa6cbl5jwoifo/post/3n4bgl76vx72x",
+          "account": "rotoworld-fb.bsky.social",
+          "publishedAt": "2026-12-09T22:39:38+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4g4cgjets2u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T19:19:05.652000+00:00"
+        }
+      ]
+    },
+    "6801": {
+      "summary": "Multiple Bluesky accounts reported Tee Higgins cleared to play. A recent post reported Tee Higgins limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dktbeodl2g",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T19:01:03.754092+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:lbe3b7ce6n7oa6cbl5jwoifo/post/3n4fvrayhzg2x",
+          "account": "rotoworld-fb.bsky.social",
+          "publishedAt": "2026-12-11T17:22:06+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4g33cchoi2w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T18:57:12.251052+00:00"
+        }
+      ]
+    },
+    "6888": {
+      "summary": "A Bluesky account reported Antoine Winfield Jr. ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gm4zuhrs26",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T00:02:24.112110+00:00"
+        }
+      ]
+    },
+    "7021": {
+      "summary": "A recent post reported Rico Dowdle limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4dw52b6v227",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T22:23:23.101000+00:00"
+        }
+      ]
+    },
+    "7527": {
+      "summary": "A recent post reported Mac Jones limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4b4sont462p",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-09T19:44:52.271182+00:00"
+        }
+      ]
+    },
+    "7553": {
+      "summary": "A Bluesky account reported Kyle Pitts Sr. listed as questionable.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4fyhlhbpk2u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T18:10:23.631000+00:00"
+        }
+      ]
+    },
+    "7571": {
+      "summary": "A Bluesky account reported Rashod Bateman listed as doubtful. A recent post reported Rashod Bateman not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4dsxdyops27",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T21:26:30.755000+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dwq2d3vz27",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:34:00.594592+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4g75ufkfs23",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:10:13.660000+00:00"
+        }
+      ]
+    },
+    "7596": {
+      "summary": "A Bluesky account reported Elijah Moore cleared to play.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gf3igfln2c",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T21:56:16.246603+00:00"
+        }
+      ]
+    },
+    "7694": {
+      "summary": "A recent post reported Tommy Tremble limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dqdvfxda2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T20:39:50.200546+00:00"
+        }
+      ]
+    },
+    "7714": {
+      "summary": "A Bluesky account reported Dan Moore Jr. ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gmab4x5f2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T00:04:12.347273+00:00"
+        }
+      ]
+    },
+    "8119": {
+      "summary": "A recent post reported Jahan Dotson limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dqdpyt5p2c",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T20:39:44.403391+00:00"
+        }
+      ]
+    },
+    "8150": {
+      "summary": "A recent post reported Kyren Williams limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4dzjcpxbs27",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-10T23:23:55.851000+00:00"
+        }
+      ]
+    },
+    "8161": {
+      "summary": "A recent post reported Malik Willis limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dvjs6yqy2t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:12:36.859306+00:00"
+        }
+      ]
+    },
+    "8374": {
+      "summary": "A Bluesky account reported Riq Woolen ruled out.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gmjqwjte2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-12T00:09:30.946383+00:00"
+        }
+      ]
+    },
+    "9221": {
+      "summary": "A recent post reported Jahmyr Gibbs not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dli3g4542t",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T19:12:41.893843+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4dvuhi6xm2b",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-10T22:18:34.731359+00:00"
+        }
+      ]
+    },
+    "9487": {
+      "summary": "A recent post reported Parker Washington limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4gaz4mrr223",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T20:43:21.997000+00:00"
+        }
+      ]
+    },
+    "9488": {
+      "summary": "A recent post reported Jaxon Smith-Njigba not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4ggmict5k2d",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T22:23:40.136324+00:00"
+        }
+      ]
+    },
+    "9501": {
+      "summary": "A recent post reported DeMario Douglas limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4735dufo72w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-09T00:09:42.960019+00:00"
+        }
+      ]
+    },
+    "9502": {
+      "summary": "A recent post reported Tank Dell limited in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4gdefw3hv2w",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T21:25:28.072987+00:00"
+        }
+      ]
+    },
+    "9504": {
+      "summary": "A Bluesky account reported Kayshon Boutte ruled out. A recent post reported Kayshon Boutte not participating in practice.",
+      "sources": [
+        {
+          "url": "https://bsky.app/profile/did:plc:xnifeduuc7fmgwz7aodg52zq/post/3n4fu3kbwhy2b",
+          "account": "fantasynowplus.com",
+          "publishedAt": "2026-12-11T16:52:04.423027+00:00"
+        },
+        {
+          "url": "https://bsky.app/profile/did:plc:xmmjutkgivggtwygoohiuen5/post/3n4gchexyo22u",
+          "account": "news.optimusfantasy.com",
+          "publishedAt": "2026-12-11T21:09:14.257000+00:00"
+        }
+      ]
+    }
+  }
+}
