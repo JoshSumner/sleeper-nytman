@@ -92,3 +92,61 @@ class BlueskyPilotTests(unittest.TestCase):
         self.assertEqual(status,'window_reached')
 
 if __name__=='__main__': unittest.main()
+
+class BlueskyOutlookTests(unittest.TestCase):
+    def test_reported_not_confirmed(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        outlook=result['playerOutlooks'][0]
+        self.assertEqual(outlook['status'],'unverified_reported_claim')
+        self.assertIn('A Bluesky account reported',outlook['summary'])
+        self.assertFalse(outlook['claimsVerified'])
+        self.assertEqual(len(outlook['sources']),1)
+    def test_multiple_sources_retained_not_independent(self):
+        a,b=ACCOUNTS[:2]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='a')],b:[post(b,'Quinshon Judkins ruled out for the game',rkey='b')]},DIR,NOW)
+        outlook=result['playerOutlooks'][0]
+        self.assertEqual(outlook['reportingAccounts'],2)
+        self.assertEqual(len(outlook['sources']),2)
+        self.assertEqual(outlook['independentConfirmations'],0)
+    def test_conflicting_availability_withheld_even_if_newer(self):
+        a,b=ACCOUNTS[:2]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game',stamp='2026-12-09T15:00:00Z',rkey='a')],b:[post(b,'Quinshon Judkins cleared to play',stamp='2026-12-10T15:00:00Z',rkey='b')]},DIR,NOW)
+        outlook=result['playerOutlooks'][0]
+        self.assertIsNone(outlook['summary'])
+        self.assertEqual(outlook['status'],'withheld_conflicting_availability')
+        self.assertEqual(len(outlook['sources']),2)
+    def test_different_practice_reports_do_not_invent_practice_date(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins did not practice',stamp='2026-12-09T15:00:00Z',rkey='a'),post(a,'Quinshon Judkins limited in practice',stamp='2026-12-10T15:00:00Z',rkey='b')]},DIR,NOW)
+        outlook=result['playerOutlooks'][0]
+        self.assertIn('limited in practice',outlook['summary'])
+        self.assertNotIn('Wednesday',outlook['summary'])
+        self.assertFalse(outlook['practiceDateVerified'])
+    def test_no_matched_player_means_no_outlook(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Judkins ruled out for the game')]},DIR,NOW)
+        self.assertEqual(result['playerOutlooks'],[])
+    def test_mirror_account_keeps_unverified_independence(self):
+        a='adamscheftermirror.bsky.social'
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        outlook=result['playerOutlooks'][0]
+        self.assertEqual(outlook['sources'][0]['sourceRole'],'mirror_or_republisher')
+        self.assertFalse(outlook['sources'][0]['independenceVerified'])
+    def test_no_publication_flags(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins ruled out for the game')]},DIR,NOW)
+        self.assertFalse(result['publicationAllowed'])
+        self.assertTrue(result['reviewOnly'])
+        self.assertFalse(result['sourceClaimsVerifiedByPipeline'])
+
+class BlueskyNegationTests(unittest.TestCase):
+    def test_not_ruled_out_is_withheld(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins not ruled out for the game')]},DIR,NOW)
+        self.assertFalse(result['playerOutlooks'])
+        self.assertEqual(result['diagnostics']['withheldReasons']['negated_or_hypothetical_claim'],1)
+    def test_not_cleared_is_withheld(self):
+        a=ACCOUNTS[0]
+        result=process({a:[post(a,'Quinshon Judkins has not been cleared to play')]},DIR,NOW)
+        self.assertFalse(result['playerOutlooks'])
