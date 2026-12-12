@@ -191,3 +191,7 @@ The existing research-only Bluesky adapter now allows seven configured handles, 
 ## INTEL.D5Bsky.3 — Nonpublishing reported-claim outlooks
 
 The seven-account Bluesky research adapter now adds a `playerOutlooks` projection derived only from existing uniquely matched, grouped evidence. It is separate from the official injury/practice contracts and frontend. Each record includes Sleeper ID, display name, team, an optional maximum-two-sentence reported-claim summary, withholding status, all evidence sources, summary-supporting sources, reporting-account count, and explicit unverified-claim flags. Opposing availability categories are withheld rather than resolved from post timestamps. Practice publication dates are not treated as confirmed participation dates. Source count is not independent confirmation; mirror reports remain unverified. The JSON remains review-only with publication disabled. No new workflow or public data asset is introduced.
+
+### INTEL.D5Bsky.4 supplemental reporting semantics
+
+The review-only Bluesky `playerOutlooks` adapter retains conflicting reported availability claims as attributed supplemental information (`status: supplemental_differing_reports`) with source links. It does not reconcile event chronology from post timestamps, infer official designations, or assign independent-confirmation credit. Identity matching remains strict against the retrieved Sleeper directory. `publicationAllowed` remains false and existing official injury/practice pipelines are untouched.

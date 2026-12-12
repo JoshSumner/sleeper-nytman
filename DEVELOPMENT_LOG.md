@@ -345,3 +345,12 @@ Owner approved replacing fictional IDs with real Sleeper identity validation as 
 - **Safeguards:** Source post counts are not independent confirmations; mirror involvement remains explicit; game week, practice dates and underlying claims are not independently verified; `publicationAllowed` stays false. Opposing availability categories remain withheld. No frontend or deployment changes.
 - **Validation:** 673 Python tests passed locally (28 Bluesky-focused tests), plus Python syntax compilation. No browser tests run (no frontend changes). GitHub CI, new live artifact, owner acceptance and public content-use permissions remain pending. Browser tests not applicable to this backend-only batch.
 - **Next:** Owner commits to testing branch, reruns the registered Bluesky workflow, and shares artifact for verification of reported-claim summaries and conflicts before any publication decision.
+
+### INTEL.D5Bsky.4 — Supplemental differing-report evidence (pending owner acceptance)
+
+- **Baseline/branch:** `injury-report-testing`, uploaded ZIP commit `955a2fd261d5bd82c5d2aa231ca00848ad43bd54` (not independently checked against live GitHub HEAD).
+- **Decision:** Owner confirmed supplemental reporting may remain unverified; differing attributed reports should be shown rather than automatically withheld. Owner provided ESPN evidence of Emanuel Wilson on Seattle; do not reject current Sleeper team matches based on historical roster assumptions.
+- **Changes:** Existing Bluesky Python processor and regression tests; Player Intelligence README, architecture and this journal. No workflow, frontend, publication or main-branch changes; no deletions or renames.
+- **Safeguards:** Keep strict unique Sleeper identity matching, explicit reported-language attribution, all source URLs, no inferred event dates or independent confirmations, no publication. Negated/hypothetical claims remain excluded.
+- **Validation:** See delivery report for executed tests. GitHub CI and owner acceptance pending.
+- **Next:** Owner commits testing-branch ZIP, reruns existing Bluesky review workflow and shares artifact for outlook/evidence inspection.

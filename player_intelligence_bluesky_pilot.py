@@ -171,64 +171,68 @@ CLAIM_LANGUAGE = {
 }
 
 
-def build_review_outlooks(groups, conflicts):
-    """Construct conservative *reported-claim* summaries, never verified designations.
+def _latest_report(group):
+    return max(e['publishedAt'] for e in group['evidence'])
 
-    Different availability claims cannot be reconciled from post timestamps alone:
-    they may concern different games or refer to the same original report. Likewise,
-    post publication dates are not independently verified practice dates.
+
+def build_review_outlooks(groups, conflicts):
+    """Supplemental reporting, with attribution and no inferred event chronology.
+
+    Preserve differing claims as reports; publication time is not event time.
+    Never treat account count as independent corroboration or an official status.
     """
     by_player = defaultdict(list)
     for group in groups:
         by_player[group['playerId']].append(group)
-    conflicted = {c['playerId'] for c in conflicts}
     outlooks = []
     for pid in sorted(by_player):
         own = by_player[pid]
-        availability = [g for g in own if g['kind'] in AVAILABILITY_KINDS]
-        practice = [g for g in own if g['kind'] in PRACTICE_KINDS]
-        # A later post does not prove that a game designation changed.
-        conflicting_availability = len({g['kind'] for g in availability}) > 1
-        if conflicting_availability or pid in conflicted:
-            outlooks.append({'playerId': pid, 'playerName': own[0]['playerName'],
-                             'team': own[0]['team'], 'summary': None,
-                             'status': 'withheld_conflicting_availability',
-                             'reason': 'Different reported availability claims; game and event times not verified.',
-                             'sources': _review_sources(own), 'reportingAccounts': len({e['sourceAccount'] for g in own for e in g['evidence']}),
-                             'independentConfirmations': 0, 'claimsVerified': False})
-            continue
-        parts = []
-        used = []
-        if availability:
-            g = availability[0]
-            parts.append(('Multiple Bluesky accounts reported ' if g['reportingAccounts'] > 1 else 'A Bluesky account reported ') + own[0]['playerName'] + ' ' + CLAIM_LANGUAGE[g['kind']] + '.')
+        availability = sorted((g for g in own if g['kind'] in AVAILABILITY_KINDS),
+                              key=lambda g: (_latest_report(g), g['kind']))
+        practice = sorted((g for g in own if g['kind'] in PRACTICE_KINDS),
+                          key=lambda g: (_latest_report(g), g['kind']))
+        differing = len({g['kind'] for g in availability}) > 1
+        parts, used = [], []
+        name = own[0]['playerName']
+        if differing:
+            # Enumerate at most two conflicting categories; retain all evidence
+            # separately, including additional categories and report timestamps.
+            labels = [CLAIM_LANGUAGE[g['kind']] for g in availability]
+            if len(availability) == 2:
+                parts.append('Bluesky accounts reported differing availability claims for ' + name + ': ' +
+                             labels[0] + ' and ' + labels[1] + '.')
+            else:
+                parts.append('Bluesky accounts reported differing availability claims for ' + name + '.')
+            used.extend(availability)
+        elif availability:
+            g = availability[-1]
+            parts.append(('Multiple Bluesky accounts reported ' if g['reportingAccounts'] > 1
+                          else 'A Bluesky account reported ') + name + ' ' + CLAIM_LANGUAGE[g['kind']] + '.')
             used.append(g)
-        if practice:
-            # Only use the latest post if no two different practice claims share its
-            # publication date. This is a post-date proxy, not a practice-day claim.
-            latest = max(max(e['publishedAt'] for e in g['evidence']) for g in practice)
-            most_recent = [g for g in practice if max(e['publishedAt'] for e in g['evidence']) == latest]
+        if practice and not differing:
+            latest = _latest_report(practice[-1])
+            most_recent = [g for g in practice if _latest_report(g) == latest]
             if len(most_recent) == 1:
                 g = most_recent[0]
-                parts.append('A recent post reported ' + own[0]['playerName'] + ' ' + CLAIM_LANGUAGE[g['kind']] + '.')
+                parts.append('A recent post reported ' + name + ' ' + CLAIM_LANGUAGE[g['kind']] + '.')
                 used.append(g)
+        accounts = len({e['sourceAccount'] for g in own for e in g['evidence']})
         if not parts:
-            outlooks.append({'playerId': pid, 'playerName': own[0]['playerName'],
-                             'team': own[0]['team'], 'summary': None,
-                             'status': 'withheld_insufficient_unambiguous_evidence',
-                             'sources': _review_sources(own), 'reportingAccounts': len({e['sourceAccount'] for g in own for e in g['evidence']}),
+            outlooks.append({'playerId': pid, 'playerName': name, 'team': own[0]['team'],
+                             'summary': None, 'status': 'withheld_insufficient_unambiguous_evidence',
+                             'sources': _review_sources(own), 'reportingAccounts': accounts,
                              'independentConfirmations': 0, 'claimsVerified': False})
             continue
-        # Avoid redundant second sentences about the same underlying event.
-        summary = ' '.join(parts[:2])
-        outlooks.append({'playerId': pid, 'playerName': own[0]['playerName'],
-                         'team': own[0]['team'], 'summary': summary,
-                         'status': 'unverified_reported_claim',
-                         'sources': _review_sources(own), 'summarySupportingSources': _review_sources(used),
-                         'reportingAccounts': len({e['sourceAccount'] for g in used for e in g['evidence']}),
+        outlooks.append({'playerId': pid, 'playerName': name, 'team': own[0]['team'],
+                         'summary': ' '.join(parts[:2]),
+                         'status': 'supplemental_differing_reports' if differing else 'unverified_reported_claim',
+                         'hasDifferingAvailabilityReports': differing,
+                         'eventDatesVerified': False, 'officialDesignationVerified': False,
+                         'sources': _review_sources(own),
+                         'summarySupportingSources': _review_sources(used),
+                         'reportingAccounts': accounts,
                          'independentConfirmations': 0, 'claimsVerified': False,
-                         'practiceDateVerified': False,
-                         'reportingPeriodVerified': False})
+                         'practiceDateVerified': False, 'reportingPeriodVerified': False})
     return outlooks
 
 
@@ -326,7 +330,7 @@ def process(feeds, directory, now):
     for pid, kinds in by_player.items():
         if 'ruled_out' in kinds and 'cleared_to_play' in kinds:
             conflicts.append({'playerId': pid, 'kinds': ['ruled_out', 'cleared_to_play'],
-                              'resolution': 'withheld_pending_review'})
+                              'resolution': 'supplemental_differing_reports'})
     timelines = []
     for pid in sorted(by_player):
         own = [g for g in groups if g['playerId'] == pid]
@@ -339,7 +343,7 @@ def process(feeds, directory, now):
                                'reportingAccounts': g['reportingAccounts'],
                                'sourceUrls': [e['sourceUrl'] for e in g['evidence']]}
                               for g in events],
-                          'availabilityResolution': 'withheld_pending_review' if any(c['playerId'] == pid for c in conflicts) else 'not_verified'})
+                          'availabilityResolution': 'supplemental_differing_reports' if any(c['playerId'] == pid for c in conflicts) else 'not_verified'})
     return {'schemaVersion': 1, 'prototypeOnly': True, 'reviewOnly': True, 'publicationAllowed': False,
             'sourceClaimsVerifiedByPipeline': False, 'sourcePermissionForPublicReuseVerified': False,
             'reportingPeriodVerified': False, 'windowStart': cutoff.isoformat(), 'windowEnd': now.isoformat(),
@@ -347,7 +351,7 @@ def process(feeds, directory, now):
             'playerOutlooks': build_review_outlooks(groups, conflicts),
             'conflicts': conflicts, 'diagnostics': {'recognizedPostCount': len(posts),
             'withheldReasons': dict(reasons)},
-            'notice': 'Outlooks summarize unverified Bluesky reporting, not medical facts or official designations. Post publication day is not verified practice day. Account counts are not independent confirmations. Do not publish.'}
+            'notice': 'Supplemental attributed Bluesky reporting; differing reports are displayed without resolving them. Post time is not event time. Account counts are not independent confirmations. Do not publish.'}
 
 
 def main():

@@ -72,7 +72,7 @@ class BlueskyPilotTests(unittest.TestCase):
     def test_conflict_remains_unresolved_in_timeline(self):
         a,b=ACCOUNTS[:2]
         result=process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='x')],b:[post(b,'Quinshon Judkins cleared to play',rkey='y')]},DIR,NOW)
-        self.assertEqual(result['playerTimelines'][0]['availabilityResolution'],'withheld_pending_review')
+        self.assertEqual(result['playerTimelines'][0]['availabilityResolution'],'supplemental_differing_reports')
 
     def test_pagination_with_zero_in_window(self):
         a=ACCOUNTS[0]; calls=[]
@@ -109,12 +109,17 @@ class BlueskyOutlookTests(unittest.TestCase):
         self.assertEqual(outlook['reportingAccounts'],2)
         self.assertEqual(len(outlook['sources']),2)
         self.assertEqual(outlook['independentConfirmations'],0)
-    def test_conflicting_availability_withheld_even_if_newer(self):
+    def test_conflicting_availability_retained_with_attribution(self):
         a,b=ACCOUNTS[:2]
         result=process({a:[post(a,'Quinshon Judkins ruled out for the game',stamp='2026-12-09T15:00:00Z',rkey='a')],b:[post(b,'Quinshon Judkins cleared to play',stamp='2026-12-10T15:00:00Z',rkey='b')]},DIR,NOW)
         outlook=result['playerOutlooks'][0]
-        self.assertIsNone(outlook['summary'])
-        self.assertEqual(outlook['status'],'withheld_conflicting_availability')
+        self.assertIn('differing availability claims',outlook['summary'])
+        self.assertIn('ruled out',outlook['summary'])
+        self.assertIn('cleared to play',outlook['summary'])
+        self.assertTrue(outlook['hasDifferingAvailabilityReports'])
+        self.assertFalse(outlook['eventDatesVerified'])
+        self.assertFalse(outlook['officialDesignationVerified'])
+        self.assertEqual(outlook['status'],'supplemental_differing_reports')
         self.assertEqual(len(outlook['sources']),2)
     def test_different_practice_reports_do_not_invent_practice_date(self):
         a=ACCOUNTS[0]
@@ -150,3 +155,36 @@ class BlueskyNegationTests(unittest.TestCase):
         a=ACCOUNTS[0]
         result=process({a:[post(a,'Quinshon Judkins has not been cleared to play')]},DIR,NOW)
         self.assertFalse(result['playerOutlooks'])
+
+class SupplementalReportingTests(unittest.TestCase):
+    def test_emanuel_wilson_seattle_directory_accepted(self):
+        a = ACCOUNTS[0]
+        directory = {'999': {'full_name': 'Emanuel Wilson', 'team': 'SEA'}}
+        result = process({a: [post(a, 'Emanuel Wilson ruled out for the game')]}, directory, NOW)
+        self.assertEqual(result['playerOutlooks'][0]['team'], 'SEA')
+        self.assertEqual(result['playerOutlooks'][0]['playerId'], '999')
+
+    def test_differing_reports_keep_all_supporting_urls(self):
+        a, b = ACCOUNTS[:2]
+        result = process({a: [post(a, 'Jayden Daniels ruled out for the game', rkey='x')],
+                          b: [post(b, 'Jayden Daniels cleared to play', rkey='y')]}, DIR, NOW)
+        outlook = result['playerOutlooks'][0]
+        self.assertEqual(len(outlook['summarySupportingSources']), 2)
+        self.assertEqual(outlook['independentConfirmations'], 0)
+        self.assertEqual(len(outlook['summary'].split('. ')), 1)
+
+    def test_three_differing_statuses_do_not_invent_order(self):
+        a,b,c = ACCOUNTS[:3]
+        result = process({a:[post(a,'Quinshon Judkins ruled out for the game',rkey='x')],
+                          b:[post(b,'Quinshon Judkins listed as questionable',rkey='y')],
+                          c:[post(c,'Quinshon Judkins cleared to play',rkey='z')]},DIR,NOW)
+        outlook = result['playerOutlooks'][0]
+        self.assertIn('differing availability claims',outlook['summary'])
+        self.assertEqual(len(outlook['summarySupportingSources']), 3)
+        self.assertNotIn('subsequently',outlook['summary'])
+
+    def test_single_report_not_promoted_to_official(self):
+        a=ACCOUNTS[0]
+        outlook=process({a:[post(a,'Jayden Daniels cleared to play')]},DIR,NOW)['playerOutlooks'][0]
+        self.assertFalse(outlook['officialDesignationVerified'])
+        self.assertIn('account reported',outlook['summary'])
