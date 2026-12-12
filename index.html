@@ -3824,6 +3824,18 @@ button.nfl-week-return:focus-visible {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+/* INTEL.D5Bsky.5 — optional, local-only Injury Outlook inside By Player cards. */
+.practice-card .intel-preview { border-top:1px solid var(--practice-border); margin:14px 0 4px; padding-top:14px; overflow-wrap:anywhere; }
+.practice-card .intel-preview-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-weight:700; }
+.practice-card .intel-preview-header .intel-preview-count { margin-left:auto; color:var(--practice-muted); font-size:12px; font-weight:400; }
+.practice-card .intel-preview-summary { margin:8px 0; line-height:1.55; color:var(--practice-text); }
+.practice-card .intel-preview-note { color:var(--practice-muted); font-size:12px; }
+.practice-card .intel-preview details { margin-top:10px; }
+.practice-card .intel-preview summary { cursor:pointer; color:var(--theme-ink-8ab4e8,#8ab4e8); min-height:36px; display:list-item; }
+.practice-card .intel-preview summary:focus-visible, .practice-card .intel-preview a:focus-visible { outline:2px solid var(--theme-ink-8ab4e8,#8ab4e8); outline-offset:3px; }
+.practice-card .intel-preview-source { border-top:1px solid var(--practice-border); padding:9px 0; font-size:13px; }
+.practice-card .intel-preview-source a { color:var(--theme-ink-8ab4e8,#8ab4e8); overflow-wrap:anywhere; }
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
@@ -4712,7 +4724,7 @@ button.nfl-week-return:focus-visible {
 <script src="monday_night_scoring.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="app.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
 
 </body>
 </html>

@@ -195,3 +195,6 @@ The seven-account Bluesky research adapter now adds a `playerOutlooks` projectio
 ### INTEL.D5Bsky.4 supplemental reporting semantics
 
 The review-only Bluesky `playerOutlooks` adapter retains conflicting reported availability claims as attributed supplemental information (`status: supplemental_differing_reports`) with source links. It does not reconcile event chronology from post timestamps, infer official designations, or assign independent-confirmation credit. Identity matching remains strict against the retrieved Sleeper directory. `publicationAllowed` remains false and existing official injury/practice pipelines are untouched.
+
+### INTEL.D5Bsky.5 — local preview-only By Player Injury Outlook
+The `player_intelligence_preview.js` adapter is loaded by `index.html`, but activates only on localhost with `?intelligencePreview=1`. It fetches `player_intelligence_preview_fixture.json` from the local development root (not included in the Pages allowlist). It validates schema, review-only flags, exact season/week, and exact Sleeper ID before inserting a supplemental section between practice trend and Affected leagues in noncompact By Player cards. No Bluesky network requests, publication, lineup logic or official practice fields change. The fixture is illustrative, not a live news snapshot; its source arrays are intentionally empty.

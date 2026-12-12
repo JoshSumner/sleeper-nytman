@@ -354,3 +354,6 @@ Owner approved replacing fictional IDs with real Sleeper identity validation as 
 - **Safeguards:** Keep strict unique Sleeper identity matching, explicit reported-language attribution, all source URLs, no inferred event dates or independent confirmations, no publication. Negated/hypothetical claims remain excluded.
 - **Validation:** See delivery report for executed tests. GitHub CI and owner acceptance pending.
 - **Next:** Owner commits testing-branch ZIP, reruns existing Bluesky review workflow and shares artifact for outlook/evidence inspection.
+
+### INTEL.D5Bsky.5 — local-only Injury Outlook preview (2026-12-11)
+Baseline archive `bb91e0d0f6be90caf47306a315d92052a95026cf`, target `injury-report-testing`. Added a local-only, opt-in By Player Injury Outlook preview below the practice trend and above Affected leagues. Sample data is explicitly illustrative and cannot be deployed by the current Pages allowlist. Changed app.js/index.html, added preview adapter, fixture and tests, updated architecture. CI, owner mobile/browser acceptance and source-publication permissions remain pending. No production publication or workflow change.
