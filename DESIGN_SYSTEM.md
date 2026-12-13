@@ -125,3 +125,8 @@ Keep the existing Thursday disclosure and status treatments. Do not create optio
 ### ALERTS.UI.2 — Questionable / Review By Player
 
 Use full-width identity and matchup above a separate row with the full designation badge at left and injury description at right. Center both vertically, allow long text to wrap, and retain the existing responsive practice tiles, evidence and affected leagues. By League is unchanged.
+
+
+### ENH.2A — separate availability from projection coverage
+
+Keep required availability actions visible when a starter is OUT/IR/doubtful/on bye or a starting slot is empty and an eligible, verified bench option exists, even if the league-scored projection is unavailable or zero. Show the replacement as an availability action, not a Points improvement, and explicitly label unavailable league projection rather than substituting PPR or zero. Do not rank scored and unscored alternatives as though their points are comparable. Missing league-scored values use the existing limited-data treatment; unknown identity, team, kickoff, schedule or roster data that prevents an availability decision retains the existing incomplete/alert treatment.

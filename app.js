@@ -3031,6 +3031,64 @@ function buildSuggestions(item) {
     return isVerifiedLineupReplacement(id);
   }
 
+  // Required availability actions must not depend on a league-scored
+  // projection. Score candidates when every eligible option is comparable;
+  // otherwise surface a transparent, unscored eligible option rather than
+  // withholding an OUT/IR/bye/empty-slot action entirely.
+  function selectAvailabilityReplacement(slot) {
+    const candidates = bench.filter(id =>
+      !usedBench.has(id) &&
+      safeBench(id) &&
+      eligibleFor(id,slot.slot)
+    ).map((id,index) => ({
+      id,
+      points:projectedPoints(id,item),
+      kickoff:Date.parse(scheduleInfo(
+        playerInfo(id).team,currentSchedule
+      ).date || ""),
+      index
+    }));
+
+    if (!candidates.length) return null;
+
+    const hasUnscoredCandidate = candidates.some(candidate =>
+      !Number.isFinite(candidate.points)
+    );
+
+    if (hasUnscoredCandidate) {
+      // Do not rank one candidate by points while another candidate's
+      // league-scored projection is unavailable. Preserve optionality by
+      // preferring the earliest verified kickoff, then roster order.
+      const earliest = [...candidates].sort((a,b) => {
+        const aKickoff = Number.isFinite(a.kickoff) ? a.kickoff : Infinity;
+        const bKickoff = Number.isFinite(b.kickoff) ? b.kickoff : Infinity;
+        return aKickoff - bKickoff || a.index - b.index;
+      })[0];
+      return {
+        id:earliest.id,
+        points:null,
+        projectionStatus:"unavailable"
+      };
+    }
+
+    // Availability is mandatory even when the candidate's projection is
+    // zero or negative. This is not a Points improvement recommendation.
+    const best = candidates.sort((a,b) =>
+      b.points - a.points || a.index - b.index
+    )[0];
+    return {
+      id:best.id,
+      points:best.points,
+      projectionStatus:"complete"
+    };
+  }
+
+  function availabilityProjectionMeta(candidate, player) {
+    return Number.isFinite(candidate.points)
+      ? `Projected ${formatPoints(candidate.points)} league points · ${shortTime(player.team,currentSchedule)}`
+      : `Eligible replacement option · league projection unavailable · ${shortTime(player.team,currentSchedule)}`;
+  }
+
   function add(type,title,detail,meta,ids=[],extra={}) {
     const questionableIds = [
       ...new Set(ids.filter(isQuestionable))
@@ -3067,20 +3125,7 @@ function buildSuggestions(item) {
       )
     ) continue;
 
-    let best = null;
-
-    for (const id of bench) {
-      if (usedBench.has(id)) continue;
-      if (!safeBench(id)) continue;
-      if (!eligibleFor(id,slot.slot)) continue;
-
-      const pts = projectedPoints(id,item);
-      if (pts == null || pts <= 0) continue;
-
-      if (!best || pts > best.points) {
-        best = {id,points:pts};
-      }
-    }
+    const best = selectAvailabilityReplacement(slot);
 
     if (!best) continue;
 
@@ -3095,8 +3140,7 @@ function buildSuggestions(item) {
       `Replace ${outgoing.name} ` +
         `(${availabilityReasons.join(" + ")}) ` +
         `with ${incoming.name}.`,
-      `Projected ${formatPoints(best.points)} league points · ` +
-        shortTime(incoming.team,currentSchedule),
+      availabilityProjectionMeta(best,incoming),
       [best.id,slot.id],
       {
         reason:confirmedBye
@@ -3108,6 +3152,7 @@ function buildSuggestions(item) {
         lineupSlot:slot.slot,
         lineupSlotIndex:slot.index,
         incomingProjection:best.points,
+        projectionStatus:best.projectionStatus,
         incomingKickoff:scheduleInfo(
           incoming.team,currentSchedule
         ).date || null
@@ -3135,7 +3180,6 @@ function buildSuggestions(item) {
       continue;
     }
 
-    let best = null;
     let replacementUnverified = false;
     let replacementCommitted = false;
 
@@ -3144,35 +3188,16 @@ function buildSuggestions(item) {
         replacementUnverified = true;
         continue;
       }
-
       if (!eligibleFor(id,slot.slot)) continue;
       if (confirmedTeamlessPlayer(id) || playerAlertPriority(id) === "high") continue;
-
       if (currentTiming(id) === "unknown") {
         replacementUnverified = true;
         continue;
       }
-
-      if (!safeBench(id)) continue;
-
-      const pts = projectedPoints(id,item);
-
-      if (!Number.isFinite(pts)) {
-        replacementUnverified = true;
-        continue;
-      }
-
-      if (pts <= 0) continue;
-
-      if (usedBench.has(id)) {
-        replacementCommitted = true;
-        continue;
-      }
-
-      if (!best || pts > best.points) {
-        best = {id,points:pts};
-      }
+      if (usedBench.has(id)) replacementCommitted = true;
     }
+
+    const best = selectAvailabilityReplacement(slot);
 
     if (best) {
       const incoming = playerInfo(best.id);
@@ -3182,8 +3207,7 @@ function buildSuggestions(item) {
         `${incoming.name} → ${displayPosition(slot.slot)}`,
         `Fill empty ${displayPosition(slot.slot)} slot ` +
           `with ${incoming.name}.`,
-        `Projected ${formatPoints(best.points)} league points · ` +
-          shortTime(incoming.team,currentSchedule),
+        availabilityProjectionMeta(best,incoming),
         [best.id],
         {
           reason:"EMPTY SLOT REPLACEMENT",
@@ -3191,6 +3215,7 @@ function buildSuggestions(item) {
           lineupSlotIndex:slot.index,
           incomingPlayerId:String(best.id),
           incomingProjection:best.points,
+          projectionStatus:best.projectionStatus,
           incomingKickoff:scheduleInfo(
             incoming.team,currentSchedule
           ).date || null
@@ -8821,8 +8846,8 @@ function getCriticalLineupCoverageIssues(issues) {
   const optionalBenchIssues = new Set([
     "Bench player information unavailable",
     "Bench kickoff unverified",
-    "Replacement projections incomplete",
-    "League-scored replacement projections incomplete"
+    "League-scored replacement projections incomplete",
+    "League-scored starter projections incomplete"
   ]);
 
   return issues.filter(
@@ -8942,7 +8967,7 @@ function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestio
   const eligible = (p,s) => !p.known || !p.eligible?.length || eligibleFor(p.id,s.slot);
   const playable = p => !p.noGame && !p.high && p.timing !== "locked";
   for (const p of bench.filter(p => p.noGame)) report("ignored","No scheduled game",p,"BN","Unavailable bench player");
-  const verifiedCandidate = p => isVerifiedLineupReplacement(p.id) && Number.isFinite(p.projection) && p.projection > 0;
+  const verifiedCandidate = p => isVerifiedLineupReplacement(p.id);
   const needsReplacement = s => !s.player || s.player.noGame || s.player.high || s.player.projection === 0;
   const replacementCovered = s => allSuggestions.some(x => x.incomingPlayerId && x.lineupSlotIndex === s.index);
   const assigned = new Set(allSuggestions.map(x => x.incomingPlayerId).filter(Boolean).map(String));
@@ -8966,8 +8991,8 @@ function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestio
       !p.known ? "Starter information unavailable" : "Starter kickoff unverified",p,slot.slot,
       relevant ? "Thursday starter, replacement or FLEX dependency" : "Thursday involvement unknown");
     if (p.timing === "upcoming" && !p.high && !Number.isFinite(p.projection)) report(
-      p.thursday || incoming ? "critical" : "ignored","Starter projections incomplete",p,slot.slot,
-      p.thursday || incoming ? "Thursday points comparison" : "Unrelated points comparison");
+      p.thursday || incoming ? "limited" : "ignored","League-scored starter projections incomplete",p,slot.slot,
+      p.thursday || incoming ? "Thursday points comparison unavailable; availability and kickoff checks remain active" : "Unrelated points comparison");
   }
   for (const p of bench.filter(playable)) {
     const targets = open.filter(s => eligible(p,s));
@@ -8982,7 +9007,7 @@ function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestio
       const blocked = targets.some(s => (p.thursday || s.player?.thursday) && needsReplacement(s) &&
         !replacementCovered(s) && !bench.some(b => availableReplacement(b,s)));
       report(relevant ? (blocked ? "critical" : "limited") : "ignored",
-        "Replacement projections incomplete",p,"BN",relevant ? (blocked ? "Necessary replacement cannot be verified" : "Optional points comparison incomplete") : "Unrelated later-game comparison");
+        "League-scored replacement projections incomplete",p,"BN",relevant ? (blocked ? "Necessary replacement cannot be verified" : "Optional points comparison incomplete") : "Unrelated later-game comparison");
     }
   }
   return finish();
@@ -9288,7 +9313,7 @@ cards.splice(0,cards.length,...sortedCards);
     if (!suggestions.length && limitedCoverage) {
       append(
         left,"div",
-        "Limited bench data coverage",
+        "Limited projection data coverage",
         "suggestion-meta"
       );
     }
@@ -9312,7 +9337,7 @@ cards.splice(0,cards.length,...sortedCards);
         : criticalCoverageIssues.length
           ? criticalCoverageIssues.join(". ")
           : limitedCoverage
-            ? "No changes identified. Limited bench data coverage."
+            ? "No changes identified. Limited projection data coverage."
             : "No lineup changes needed"
     );
 
@@ -9723,7 +9748,7 @@ card.addEventListener("toggle", () => {
         warning,"strong",
         criticalCoverageIssues.length
           ? "Lineup data incomplete"
-          : thursday ? "Limited Thursday data coverage" : "Limited bench data coverage",
+          : thursday ? "Limited Thursday data coverage" : "Limited projection data coverage",
         criticalCoverageIssues.length
           ? "yellow"
           : "muted"

@@ -2181,12 +2181,20 @@ test("Points suggestions use half-PPR scoring from the individual league", async
     projections: { "123": 10, "124": 14.9 }
   });
   await loadRecommendationDashboard(page);
-  const result = await page.evaluate(() => buildSuggestions(selectedLeagues()[0])
-    .filter(suggestion => suggestion.type === "points")
-    .map(suggestion => suggestion.projectedGain));
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points")
+        .map(suggestion => suggestion.projectedGain)
+    };
+  });
   // The headline PPR gap is 4.9, but the half-PPR league-scored gap is 2.45,
   // below the unchanged 2.5 league-point recommendation threshold.
-  expect(result).toEqual([]);
+  expect(result.starter).toBe(5);
+  expect(result.bench).toBe(7.45);
+  expect(result.recommendations).toEqual([]);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -2231,14 +2239,22 @@ for (const scenario of [
 
     await loadRecommendationDashboard(page);
 
-    const recommendations = await page.evaluate(() =>
-      selectedLeagues().flatMap(item =>
-        buildSuggestions(item).filter(
+    const result = await page.evaluate(() => {
+      const item = selectedLeagues()[0];
+      return {
+        starter:projectedPoints("123",item),
+        bench:projectedPoints("124",item),
+        scoringReady:typeof globalThis.NFLLeagueProjections?.scoreLeagueProjection === "function",
+        recommendations:buildSuggestions(item).filter(
           suggestion => suggestion.type === "points"
         )
-      )
-    );
+      };
+    });
+    const recommendations = result.recommendations;
 
+    expect(result.scoringReady).toBe(true);
+    expect(result.starter).toBe(10);
+    expect(result.bench).toBe(scenario.projection);
     expect(recommendations).toHaveLength(
       scenario.expected
     );
@@ -3017,18 +3033,29 @@ for (const scenario of [
     injury:"Out",
     starterProjection:10,
     benchProjection:0,
+    noBench:true,
     expectedReason:"UNRESOLVED AVAILABILITY",
     expectedType:"availability",
     expectedStatus:"unavailable"
   },
   {
-    label:"injured starter with unverified replacement",
+    label:"injured starter with zero-point eligible replacement",
+    injury:"Out",
+    starterProjection:10,
+    benchProjection:0,
+    expectedReason:"AVAILABILITY REPLACEMENT",
+    expectedType:"availability",
+    expectedProjectionStatus:"complete",
+    expectedIncomingProjection:0
+  },
+  {
+    label:"injured starter with unscored eligible replacement",
     injury:"Out",
     starterProjection:10,
     benchProjection:null,
-    expectedReason:"UNRESOLVED AVAILABILITY",
+    expectedReason:"AVAILABILITY REPLACEMENT",
     expectedType:"availability",
-    expectedStatus:"unverified"
+    expectedProjectionStatus:"unavailable"
   },
   {
     label:"zero projection with qualifying replacement",
@@ -3071,19 +3098,20 @@ for (const scenario of [
     injury:null,
     starterProjection:10,
     benchProjection:0,
+    noBench:true,
     expectedReason:"UNRESOLVED EMPTY SLOT",
     expectedType:"availability",
     expectedStatus:"unavailable"
   },
   {
-    label:"empty slot with unverified replacement",
+    label:"empty slot with unscored eligible replacement",
     empty:true,
     injury:null,
     starterProjection:10,
     benchProjection:null,
-    expectedReason:"UNRESOLVED EMPTY SLOT",
+    expectedReason:"EMPTY SLOT REPLACEMENT",
     expectedType:"availability",
-    expectedStatus:"unverified"
+    expectedProjectionStatus:"unavailable"
   },
   {
     label:"missing starter projection is not zero",
@@ -3091,7 +3119,7 @@ for (const scenario of [
     starterProjection:null,
     benchProjection:8,
     expectedReason:null,
-    expectedCritical:"Starter projections incomplete"
+    expectedLimited:"League-scored starter projections incomplete"
   },
   {
     label:"healthy starter with limited bench coverage",
@@ -3099,7 +3127,7 @@ for (const scenario of [
     starterProjection:15,
     benchProjection:null,
     expectedReason:null,
-    expectedLimited:"Replacement projections incomplete"
+    expectedLimited:"League-scored replacement projections incomplete"
   },
   {
     label:"missing lineup record is not an empty slot",
@@ -3161,14 +3189,16 @@ for (const scenario of [
       await loadRecommendationDashboard(page);
 
       const result = await page.evaluate(
-        ({ empty,missing }) => {
+        ({ empty,missing,noBench }) => {
           const original = selectedLeagues()[0];
 
           const myRoster = {
             ...original.myRoster,
-            players:empty || missing
-              ? ["124"]
-              : ["123","124"],
+            players:noBench
+              ? (empty || missing ? [] : ["123"])
+              : empty || missing
+                ? ["124"]
+                : ["123","124"],
             starters:missing
               ? []
               : empty
@@ -3199,7 +3229,8 @@ for (const scenario of [
         },
         {
           empty:Boolean(scenario.empty),
-          missing:Boolean(scenario.missing)
+          missing:Boolean(scenario.missing),
+          noBench:Boolean(scenario.noBench)
         }
       );
 
@@ -3234,6 +3265,17 @@ for (const scenario of [
         } else {
           expect(suggestion.incomingPlayerId)
             .toBe("124");
+        }
+        if (scenario.expectedProjectionStatus) {
+          expect(suggestion.projectionStatus).toBe(
+            scenario.expectedProjectionStatus
+          );
+          expect(suggestion.incomingProjection).toBe(
+            scenario.expectedIncomingProjection ?? null
+          );
+          if (scenario.expectedProjectionStatus === "unavailable") {
+            expect(suggestion.meta).toContain("league projection unavailable");
+          }
         }
 
         await expect(
@@ -3297,7 +3339,7 @@ for (const scenario of [
         ).toHaveText("Reviewed");
 
         await expect(card).toContainText(
-          "Limited bench data coverage"
+          "Limited projection data coverage"
         );
       }
 
@@ -3327,12 +3369,8 @@ test("lineup suggestions separate actionable clear and incomplete leagues", asyn
         full_name:"Healthy Starter",
         injury_status:null
       },
-      "125":{
-        ...player,
-        player_id:"125",
-        full_name:"Unprojected Starter",
-        injury_status:null
-      }
+      // Missing identity metadata is a genuinely critical roster issue;
+      // missing league-scored points alone is only limited coverage.
     },
     projections:{
       "123":15,
@@ -3442,7 +3480,7 @@ test("lineup suggestions separate actionable clear and incomplete leagues", asyn
 
   await expect(
     incomplete.locator(".suggestion-coverage-warning")
-  ).toContainText("Starter projections incomplete");
+  ).toContainText("Starter information unavailable");
 
   await expect(
     page.locator("#suggestionsSectionSummary")
