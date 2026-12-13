@@ -3148,6 +3148,14 @@ for (const scenario of [
     expectedProjectionStatus:"unavailable"
   },
   {
+    label:"empty roster without explicit empty starter remains excluded",
+    injury:null,
+    starterProjection:10,
+    benchProjection:8,
+    emptyRosterWithoutStarter:true,
+    expectedExcluded:true
+  },
+  {
     label:"missing starter projection is not zero",
     injury:null,
     starterProjection:null,
@@ -3223,16 +3231,18 @@ for (const scenario of [
       await loadRecommendationDashboard(page);
 
       const result = await page.evaluate(
-        ({ empty,missing,noBench }) => {
+        ({ empty,missing,noBench,emptyRosterWithoutStarter }) => {
           const original = selectedLeagues()[0];
 
           const myRoster = {
             ...original.myRoster,
-            players:noBench
-              ? (empty || missing ? [] : ["123"])
-              : empty || missing
-                ? ["124"]
-                : ["123","124"],
+            players:emptyRosterWithoutStarter
+              ? []
+              : noBench
+                ? (empty || missing ? [] : ["123"])
+                : empty || missing
+                  ? ["124"]
+                  : ["123","124"],
             starters:missing
               ? []
               : empty
@@ -3264,13 +3274,21 @@ for (const scenario of [
         {
           empty:Boolean(scenario.empty),
           missing:Boolean(scenario.missing),
-          noBench:Boolean(scenario.noBench)
+          noBench:Boolean(scenario.noBench),
+          emptyRosterWithoutStarter:Boolean(scenario.emptyRosterWithoutStarter)
         }
       );
 
       const card = page.locator(
         "#suggestionsList .league-card"
       );
+
+      if (scenario.expectedExcluded) {
+        await expect(card).toHaveCount(0);
+        expect(result.suggestions).toHaveLength(0);
+        expect(result.emptySlots).toBe(0);
+        return;
+      }
 
       await expect(card).toHaveCount(1);
 
@@ -3282,6 +3300,14 @@ for (const scenario of [
         expect(suggestion.reason).toBe(
           scenario.expectedReason
         );
+
+        if (scenario.label === "empty slot without qualifying replacement") {
+          expect(result.emptySlots).toBe(1);
+          expect(suggestion.unresolved).toBe(true);
+          expect(suggestion.replacementStatus).toBe("unavailable");
+          await expect(card).toContainText("Empty WR slot");
+          await expect(card).toContainText("No qualifying bench replacement identified");
+        }
 
         expect(suggestion.type).toBe(
           scenario.expectedType
@@ -3798,17 +3824,17 @@ test("points recommendations display full player names and projected gains", asy
   await expect(outgoing).toContainText(
     "Starting Receiver"
   );
-  await expect(outgoing).toContainText(/10(?:\.0)? PPR/);
+  await expect(outgoing).toContainText(/10(?:\.0)? league points/);
 
   await expect(incoming).toContainText("START");
   await expect(incoming).toContainText(
     "Replacement Receiver"
   );
-  await expect(incoming).toContainText(/15(?:\.0)? PPR/);
+  await expect(incoming).toContainText(/15(?:\.0)? league points/);
 
   await expect(
     card.locator(".suggestion-projected-gain")
-  ).toHaveText(/\+5(?:\.0)? projected PPR/);
+  ).toHaveText(/\+5(?:\.0)? projected league points/);
 
   const points = card.locator(
     '.league-action-row[data-suggestion-type="points"]'
@@ -3820,7 +3846,7 @@ test("points recommendations display full player names and projected gains", asy
 
   await expect(
     points.locator(".league-action-description")
-  ).toHaveText(/\+5(?:\.0)? projected PPR/);
+  ).toHaveText(/\+5(?:\.0)? projected league points/);
 
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);

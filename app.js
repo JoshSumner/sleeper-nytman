@@ -2794,7 +2794,6 @@ function getEmptyStartingSlots(item) {
     isBestBall(item.league) ||
     isEliminatedChoppedRoster(item) ||
     !Array.isArray(item.myRoster.players) ||
-    !item.myRoster.players.length ||
     !Array.isArray(item.myRoster.starters) ||
     !Array.isArray(item.league.roster_positions) ||
     !hasVerifiedNFLSchedule(
@@ -8353,7 +8352,7 @@ function buildSuggestionCategorySummary(suggestions,type) {
           suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
           suggestion.reason === "ZERO PROJECTION REVIEW"
         ) {
-          return `${playerLabel(id)} (0.0 PPR)`;
+          return `${playerLabel(id)} (0.0 league points)`;
         }
 
         return playerLabel(id) + " (Q)";
@@ -9042,13 +9041,19 @@ function renderSuggestions(items) {
   const cards = [];
 
   for (const item of items) {
+    const hasExplicitEmptyStarter =
+      Array.isArray(item.myRoster?.starters) &&
+      item.myRoster.starters.some(
+        id => id === "0" || id === 0
+      );
+    const hasEmptyRoster =
+      Array.isArray(item.myRoster?.players) &&
+      item.myRoster.players.length === 0;
+
     if (
       isBestBall(item.league) ||
       isEliminatedChoppedRoster(item) ||
-      (
-        Array.isArray(item.myRoster?.players) &&
-        item.myRoster.players.length === 0
-      )
+      (hasEmptyRoster && !hasExplicitEmptyStarter)
     ) continue;
 
     const suggestions = buildSuggestions(item);

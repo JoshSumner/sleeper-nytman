@@ -130,3 +130,8 @@ Use full-width identity and matchup above a separate row with the full designati
 ### ENH.2A — separate availability from projection coverage
 
 Keep required availability actions visible when a starter is OUT/IR/doubtful/on bye or a starting slot is empty and an eligible, verified bench option exists, even if the league-scored projection is unavailable or zero. Show the replacement as an availability action, not a Points improvement, and explicitly label unavailable league projection rather than substituting PPR or zero. Do not rank scored and unscored alternatives as though their points are comparable. Missing league-scored values use the existing limited-data treatment; unknown identity, team, kickoff, schedule or roster data that prevents an availability decision retains the existing incomplete/alert treatment.
+
+### ENH.2C — retain visible empty starting slots
+
+When Sleeper supplies a structurally valid starting lineup containing an explicit empty starter (`"0"`), retain the empty-slot Alert and league suggestion card even when the roster has zero remaining players and no replacement can be recommended. Show the unresolved slot and explain that no qualifying bench replacement was identified; do not hide the league or imply the slot is covered. Continue requiring a valid roster players array, starter array, league roster positions and verified current-week NFL schedule, and retain Best Ball and eliminated-Chopped exclusions. Points comparison labels in Lineup Suggestions use “league points”, not generic PPR wording.
+
