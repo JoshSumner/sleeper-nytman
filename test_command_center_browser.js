@@ -386,6 +386,17 @@ async function prepare(page, options = {}) {
               if (position === "QB") stats.pass_yd = points / 0.04;
               else if (position === "RB") stats.rush_yd = points / 0.1;
               else stats.rec = points;
+              // Optional explicit projected stat line, to mirror real Sleeper
+              // projections that omit rushing, first downs or incompletions.
+              if (options.projectionStats?.[id]) {
+                return {
+                  player_id:id,
+                  season:"2026",
+                  week:requestedWeek,
+                  category:"proj",
+                  stats:{ pts_ppr:points, ...options.projectionStats[id] }
+                };
+              }
               return {
                 player_id:id,
                 season:"2026",
@@ -2229,6 +2240,199 @@ test("Points suggestions use half-PPR scoring from the individual league", async
   expect(result.starter).toBe(5);
   expect(result.bench).toBe(7.45);
   expect(result.recommendations).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+// Real Sleeper projections often omit rushing for receivers, first downs and
+// incompletions, and leagues commonly configure long-touchdown bonuses. These
+// must still produce league-scored (baseline) Points suggestions.
+function receiverRoster(extra = {}) {
+  return {
+    roster:{ ...roster, players:["123","124"], starters:["123"] },
+    players:{
+      "123":{ ...player, full_name:"Starting Receiver", injury_status:null },
+      "124":{ ...player, player_id:"124", full_name:"Bench Receiver", injury_status:null }
+    },
+    projections:{ "123":10, "124":20 },
+    ...extra
+  };
+}
+
+test("Points suggestions survive long-touchdown bonus scoring as labeled estimates", async ({ page }) => {
+  const diagnostics = await prepare(page, receiverRoster({
+    league:{ ...league, scoring_settings:{ ...league.scoring_settings, rec_td_40p:2 } },
+    projectionStats:{
+      "123":{ rec:5, rec_yd:50, rec_td:0.3, fum_lost:0 },
+      "124":{ rec:9, rec_yd:100, rec_td:0.5, fum_lost:0 }
+    }
+  }));
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      estimated:projectionIsEstimate("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points")
+        .map(suggestion => ({ gain:suggestion.projectedGain, meta:suggestion.meta }))
+    };
+  });
+  expect(result.starter).toBeCloseTo(11.8, 4);
+  expect(result.bench).toBeCloseTo(22, 4);
+  expect(result.estimated).toBe(true);
+  expect(result.recommendations).toHaveLength(1);
+  expect(result.recommendations[0].gain).toBeCloseTo(10.2, 4);
+  expect(result.recommendations[0].meta).toContain("(est.)");
+  await expect(page.locator("#suggestionsList")).toContainText("(est.)");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("first-down leagues score one point per reception and ignore first downs", async ({ page }) => {
+  const diagnostics = await prepare(page, receiverRoster({
+    league:{
+      ...league,
+      scoring_settings:{ ...league.scoring_settings, rec:0.5, rec_fd:0.5, rush_fd:0.5 }
+    },
+    projectionStats:{
+      "123":{ rec:4, rec_yd:40, rec_td:0.5, rec_fd:3, rush_yd:0, rush_td:0, rush_fd:0, fum_lost:0 },
+      "124":{ rec:8, rec_yd:90, rec_td:0.5, rec_fd:6, rush_yd:0, rush_td:0, rush_fd:0, fum_lost:0 }
+    }
+  }));
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points")
+        .map(suggestion => suggestion.projectedGain)
+    };
+  });
+  expect(result.starter).toBeCloseTo(11, 4);
+  expect(result.bench).toBeCloseTo(20, 4);
+  expect(result.recommendations).toHaveLength(1);
+  expect(result.recommendations[0]).toBeCloseTo(9, 4);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("quarterback incompletions are derived from projected attempts and completions", async ({ page }) => {
+  const quarterback = { ...player, position:"QB", fantasy_positions:["QB"], injury_status:null };
+  const diagnostics = await prepare(page, {
+    league:{
+      ...league,
+      roster_positions:["QB","BN"],
+      scoring_settings:{ ...league.scoring_settings, pass_cmp:0.25, pass_inc:-0.25 }
+    },
+    roster:{ ...roster, players:["123","124"], starters:["123"] },
+    players:{
+      "123":{ ...quarterback, full_name:"Starting Quarterback" },
+      "124":{ ...quarterback, player_id:"124", full_name:"Bench Quarterback" }
+    },
+    projections:{ "123":13, "124":28 },
+    projectionStats:{
+      "123":{ pass_att:30, pass_cmp:18, pass_yd:200, pass_td:1, pass_int:1, rush_yd:10, rush_td:0.1, fum_lost:0.1 },
+      "124":{ pass_att:36, pass_cmp:26, pass_yd:300, pass_td:2.5, pass_int:0.5, rush_yd:20, rush_td:0.2, fum_lost:0.1 }
+    }
+  });
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      estimated:projectionIsEstimate("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points").length
+    };
+  });
+  expect(result.starter).toBeCloseTo(12.9, 4);
+  expect(result.bench).toBeCloseTo(28, 4);
+  expect(result.estimated).toBe(false);
+  expect(result.recommendations).toBe(1);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("an unrecognized scoring rule still withholds Points suggestions rather than using PPR", async ({ page }) => {
+  const diagnostics = await prepare(page, receiverRoster({
+    league:{ ...league, scoring_settings:{ ...league.scoring_settings, rec_40p:2 } },
+    projectionStats:{
+      "123":{ rec:5, rec_yd:50, rec_td:0.3, fum_lost:0 },
+      "124":{ rec:9, rec_yd:100, rec_td:0.5, fum_lost:0 }
+    }
+  }));
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points").length
+    };
+  });
+  // The generic headlines (10 vs 20) would otherwise recommend a swap.
+  expect(result.starter).toBeNull();
+  expect(result.bench).toBeNull();
+  expect(result.recommendations).toBe(0);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+// Regression for the owner's "Fantasy addicts" league (Week 14). The league
+// scores kicker, defense, special-teams, total-fumble and TE-premium rules. The
+// projected stat lines and scoring settings below are copied from the owner's
+// diagnostic output. Before the fix every player's league score was withheld,
+// so a bench tight end projected 11.03 never replaced a flex starter at 3.72.
+test("Fantasy addicts: bench TE Chig Okonkwo is suggested over flex starter Brian Thomas Jr.", async ({ page }) => {
+  const fantasyAddictsScoring = {
+    sack:1, fgm_40_49:4, bonus_rec_te:0.5, pass_int:-1, pts_allow_0:10, pass_2pt:2, st_td:6,
+    rec_td:6, fgm_30_39:3, xpmiss:-1, rush_td:6, rec_2pt:2, st_fum_rec:1, fgmiss:-1, ff:1,
+    rec:1, pts_allow_14_20:1, fgm_0_19:3, int:2, def_st_fum_rec:1, fum_lost:-2, pts_allow_1_6:7,
+    fgm_20_29:3, xpm:1, rush_2pt:2, fum_rec:2, def_st_td:6, fgm_50p:5, def_td:6, safe:2,
+    pass_yd:0.04, blk_kick:2, pass_td:6, rush_yd:0.1, fum:-1, pts_allow_28_34:-1, pts_allow_35p:-4,
+    fum_rec_td:6, rec_yd:0.1, def_st_ff:1, pts_allow_7_13:4, st_ff:1
+  };
+  const diagnostics = await prepare(page, {
+    league:{ ...league, roster_positions:["FLEX","BN"], scoring_settings:fantasyAddictsScoring },
+    roster:{ ...roster, players:["123","124"], starters:["123"] },
+    players:{
+      "123":{ ...player, full_name:"Brian Thomas Jr.", injury_status:null },
+      "124":{ ...player, player_id:"124", full_name:"Chig Okonkwo", position:"TE", fantasy_positions:["TE"], injury_status:null }
+    },
+    projections:{ "123":3.77, "124":9.18 },
+    projectionStats:{
+      "123":{ rec:1.2, rec_2pt:0.01, rec_td:0.13, rec_yd:17.31, fum:0.01, fum_lost:0.01, rush_2pt:0, rush_td:0, rush_yd:0.15, rec_fd:1.73 },
+      "124":{ rec:3.76, rec_2pt:0.02, rec_td:0.23, rec_yd:40.21, fum:0.03, fum_lost:0.01, rec_fd:4.02, bonus_rec_te:3.76 }
+    }
+  });
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      estimated:projectionIsEstimate("124",item),
+      coverage:getLineupSuggestionCoverage(item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points")
+        .map(suggestion => ({
+          incoming:suggestion.incomingPlayerId,
+          outgoing:suggestion.outgoingPlayerId,
+          gain:suggestion.projectedGain
+        }))
+    };
+  });
+  expect(result.starter).toBeCloseTo(3.716, 3);
+  expect(result.bench).toBeCloseTo(11.031, 3);
+  expect(result.estimated).toBe(false);
+  expect(result.coverage).toEqual([]);
+  expect(result.recommendations).toHaveLength(1);
+  expect(result.recommendations[0].incoming).toBe("124");
+  expect(result.recommendations[0].outgoing).toBe("123");
+  expect(result.recommendations[0].gain).toBeCloseTo(7.315, 3);
+  await expect(page.locator("#suggestionsList")).toContainText("Chig Okonkwo");
+  await expect(page.locator("#suggestionsList")).not.toContainText("Limited projection data coverage");
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });

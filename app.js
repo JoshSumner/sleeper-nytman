@@ -1373,19 +1373,43 @@ if (
   renderDashboard();
 }
 
+// League-scored projection result for one player in one league. Statuses:
+// complete, baseline (labeled estimate), incomplete, unavailable, unsupported.
+// Only complete and baseline results carry points; never a generic PPR fallback.
+function leagueProjectionResult(id, item) {
+  if (!currentDataReady || !item) return null;
+
+  return globalThis.NFLLeagueProjections?.scoreLeagueProjection(
+    currentProjectionStats.get(String(id)),
+    item.league?.scoring_settings,
+    playerInfo(id).position
+  ) ?? null;
+}
+
 function projectedPoints(id, item = null) {
   if (!currentDataReady) return null;
   if (!item) return currentProjections.get(String(id)) ?? null;
 
-  const result = globalThis.NFLLeagueProjections?.scoreLeagueProjection(
-    currentProjectionStats.get(String(id)),
-    item.league?.scoring_settings,
-    playerInfo(id).position
-  );
+  const result = leagueProjectionResult(id, item);
 
-  return result?.status === "complete" && Number.isFinite(result.points)
+  return (result?.status === "complete" || result?.status === "baseline") &&
+    Number.isFinite(result.points)
     ? result.points
     : null;
+}
+
+// True when a player's league projection is a baseline estimate.
+function projectionIsEstimate(id, item) {
+  const result = leagueProjectionResult(id, item);
+  return result?.status === "baseline" && Number.isFinite(result.points);
+}
+
+// Visible marker appended to league points that are baseline estimates.
+function estimateTag(...ids) {
+  const item = ids[ids.length - 1];
+  return ids.slice(0, -1).some(id => projectionIsEstimate(id, item))
+    ? " (est.)"
+    : "";
 }
 
 function hasZeroProjectionConcern(id, item = null) {
@@ -3084,7 +3108,7 @@ function buildSuggestions(item) {
 
   function availabilityProjectionMeta(candidate, player) {
     return Number.isFinite(candidate.points)
-      ? `Projected ${formatPoints(candidate.points)} league points · ${shortTime(player.team,currentSchedule)}`
+      ? `Projected ${formatPoints(candidate.points)} league points${estimateTag(candidate.id,item)} · ${shortTime(player.team,currentSchedule)}`
       : `Eligible replacement option · league projection unavailable · ${shortTime(player.team,currentSchedule)}`;
   }
 
@@ -3316,7 +3340,7 @@ function buildSuggestions(item) {
         `${incoming.name} → ${displayPosition(slot.slot)}`,
         `Review ${outgoing.name} (0.0 baseline projected points). ` +
           `Consider starting ${incoming.name}.`,
-        `Projected ${formatPoints(best.points)} league points · ` +
+        `Projected ${formatPoints(best.points)} league points${estimateTag(best.id,item)} · ` +
           shortTime(incoming.team,currentSchedule),
         [best.id,slot.id],
         {
@@ -3328,7 +3352,8 @@ function buildSuggestions(item) {
           lineupSlotIndex:slot.index,
           outgoingProjection:0,
           incomingProjection:best.points,
-          projectedGain:best.points
+          projectedGain:best.points,
+          incomingEstimated:projectionIsEstimate(best.id,item)
         }
       );
 
@@ -3435,7 +3460,8 @@ function buildSuggestions(item) {
       `Start ${incoming.name}; bench ${outgoing.name}.`,
       `${formatPoints(best.candidate)} vs ` +
         `${formatPoints(best.current)} league points · ` +
-        `+${formatPoints(best.gain)} projected points`,
+        `+${formatPoints(best.gain)} projected points` +
+        estimateTag(best.candidateId,best.currentId,item),
       [best.candidateId,best.currentId],
       {
         outgoingPlayerId:String(best.currentId),
@@ -3445,6 +3471,8 @@ function buildSuggestions(item) {
         outgoingProjection:best.current,
         incomingProjection:best.candidate,
         projectedGain:best.gain,
+        outgoingEstimated:projectionIsEstimate(best.currentId,item),
+        incomingEstimated:projectionIsEstimate(best.candidateId,item),
         outgoingKickoff:scheduleInfo(
           outgoing.team,currentSchedule
         ).date || null,
@@ -3679,7 +3707,7 @@ function buildSuggestions(item) {
             kickoffOf(later) > kickoffOf(id) && projectedPoints(later,item) >= projectedPoints(id,item)))
         .sort((a,b) => projectedPoints(b,item)-projectedPoints(a,item) || String(a).localeCompare(String(b)))[0];
       const reviewNote = thursdayOption
-        ? ` · Review before ${shortTime(playerInfo(thursdayOption).team,currentSchedule)}: ${playerInfo(thursdayOption).name} is an eligible Thursday alternative (${formatPoints(projectedPoints(thursdayOption,item))} league points). Not an assigned replacement.`
+        ? ` · Review before ${shortTime(playerInfo(thursdayOption).team,currentSchedule)}: ${playerInfo(thursdayOption).name} is an eligible Thursday alternative (${formatPoints(projectedPoints(thursdayOption,item))} league points${estimateTag(thursdayOption,item)}). Not an assigned replacement.`
         : "";
       add(
         "questionable",
@@ -8411,8 +8439,13 @@ function buildSuggestionCategorySummary(suggestions,type) {
       (sum,gain) => sum + gain,0
     );
 
+    const estimated = matching.some(suggestion =>
+      suggestion.outgoingEstimated || suggestion.incomingEstimated
+    );
+
     return total > 0
-      ? `+${formatPoints(total)} projected league points`
+      ? `+${formatPoints(total)} projected league points` +
+        (estimated ? " (est.)" : "")
       : "";
   }
 
@@ -9650,13 +9683,15 @@ cards.splice(0,cards.length,...sortedCards);
             label:"BENCH",
             color:"red",
             id:suggestion.outgoingPlayerId,
-            projection:suggestion.outgoingProjection
+            projection:suggestion.outgoingProjection,
+            estimated:Boolean(suggestion.outgoingEstimated)
           },
           {
             label:"START",
             color:"green",
             id:suggestion.incomingPlayerId,
-            projection:suggestion.incomingProjection
+            projection:suggestion.incomingProjection,
+            estimated:Boolean(suggestion.incomingEstimated)
           }
         ]) {
           const player = playerInfo(entry.id);
@@ -9683,7 +9718,8 @@ cards.splice(0,cards.length,...sortedCards);
 
           append(
             column,"div",
-            `${formatPoints(entry.projection)} league points`,
+            `${formatPoints(entry.projection)} league points` +
+              (entry.estimated ? " (est.)" : ""),
             "suggestion-note"
           );
         }
@@ -9691,7 +9727,9 @@ cards.splice(0,cards.length,...sortedCards);
         append(
           row,"div",
           `+${formatPoints(suggestion.projectedGain)} ` +
-            "projected league points",
+            "projected league points" +
+            (suggestion.outgoingEstimated || suggestion.incomingEstimated
+              ? " (est.)" : ""),
           "suggestion-projected-gain green"
         );
 
