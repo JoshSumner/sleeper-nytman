@@ -273,6 +273,7 @@ let manualWeekSelection = false;
 let currentNFLReportingPeriod = null;
 let currentSchedule = new Map();
 let currentProjections = new Map();
+let currentProjectionStats = new Map();
 let currentDataReady = false;
 let currentDataError = "";
 
@@ -1216,6 +1217,7 @@ async function refreshCurrentWeek() {
   currentNFLReportingPeriod = null;
   currentSchedule = new Map();
   currentProjections = new Map();
+  currentProjectionStats = new Map();
   currentDataError = "";
 
   text(
@@ -1308,6 +1310,7 @@ if (
     }
 
     const next = new Map();
+    const nextStats = new Map();
 
     for (const row of rows) {
       if (
@@ -1317,6 +1320,10 @@ if (
       ) continue;
 
       const pts = row.stats?.pts_ppr;
+
+      if (row.player_id && row.stats && typeof row.stats === "object" && !Array.isArray(row.stats)) {
+        nextStats.set(String(row.player_id), row.stats);
+      }
 
       if (
         row.player_id &&
@@ -1333,6 +1340,7 @@ if (
 
     currentSchedule = schedule;
     currentProjections = next;
+    currentProjectionStats = nextStats;
     currentDataReady = true;
 
     const byeTeams = schedule.byeTeams;
@@ -1347,7 +1355,7 @@ if (
     );
 
     text("projectionStatus",
-      `${next.size} current-week PPR projections loaded.`
+      `${next.size} current-week projection headlines and component stat lines loaded.`
     );
 
   } catch(error) {
@@ -1365,19 +1373,28 @@ if (
   renderDashboard();
 }
 
-function projectedPoints(id) {
-  return currentDataReady
-    ? currentProjections.get(String(id)) ?? null
+function projectedPoints(id, item = null) {
+  if (!currentDataReady) return null;
+  if (!item) return currentProjections.get(String(id)) ?? null;
+
+  const result = globalThis.NFLLeagueProjections?.scoreLeagueProjection(
+    currentProjectionStats.get(String(id)),
+    item.league?.scoring_settings,
+    playerInfo(id).position
+  );
+
+  return result?.status === "complete" && Number.isFinite(result.points)
+    ? result.points
     : null;
 }
 
-function hasZeroProjectionConcern(id) {
+function hasZeroProjectionConcern(id, item = null) {
   return Boolean(
     currentDataReady &&
     playerDatabase?.[String(id)] &&
     playerAlertPriority(id) === "none" &&
     currentTiming(id) === "upcoming" &&
-    projectedPoints(id) === 0
+    projectedPoints(id, item) === 0
   );
 }
 // ----------------------------------
@@ -3057,7 +3074,7 @@ function buildSuggestions(item) {
       if (!safeBench(id)) continue;
       if (!eligibleFor(id,slot.slot)) continue;
 
-      const pts = projectedPoints(id);
+      const pts = projectedPoints(id,item);
       if (pts == null || pts <= 0) continue;
 
       if (!best || pts > best.points) {
@@ -3078,7 +3095,7 @@ function buildSuggestions(item) {
       `Replace ${outgoing.name} ` +
         `(${availabilityReasons.join(" + ")}) ` +
         `with ${incoming.name}.`,
-      `Projected ${formatPoints(best.points)} PPR · ` +
+      `Projected ${formatPoints(best.points)} league points · ` +
         shortTime(incoming.team,currentSchedule),
       [best.id,slot.id],
       {
@@ -3138,7 +3155,7 @@ function buildSuggestions(item) {
 
       if (!safeBench(id)) continue;
 
-      const pts = projectedPoints(id);
+      const pts = projectedPoints(id,item);
 
       if (!Number.isFinite(pts)) {
         replacementUnverified = true;
@@ -3165,7 +3182,7 @@ function buildSuggestions(item) {
         `${incoming.name} → ${displayPosition(slot.slot)}`,
         `Fill empty ${displayPosition(slot.slot)} slot ` +
           `with ${incoming.name}.`,
-        `Projected ${formatPoints(best.points)} PPR · ` +
+        `Projected ${formatPoints(best.points)} league points · ` +
           shortTime(incoming.team,currentSchedule),
         [best.id],
         {
@@ -3222,7 +3239,7 @@ function buildSuggestions(item) {
   for (const slot of slots) {
     if (!slot.id || slot.id === "0") continue;
     if (changedSlots.has(slot.index)) continue;
-    if (!hasZeroProjectionConcern(slot.id)) continue;
+    if (!hasZeroProjectionConcern(slot.id,item)) continue;
 
     const outgoing = playerInfo(slot.id);
 
@@ -3248,7 +3265,7 @@ function buildSuggestions(item) {
 
       if (!safeBench(id)) continue;
 
-      const pts = projectedPoints(id);
+      const pts = projectedPoints(id,item);
 
       if (!Number.isFinite(pts)) {
         replacementUnverified = true;
@@ -3273,9 +3290,9 @@ function buildSuggestions(item) {
       add(
         "questionable",
         `${incoming.name} → ${displayPosition(slot.slot)}`,
-        `Review ${outgoing.name} (0.0 projected PPR). ` +
+        `Review ${outgoing.name} (0.0 baseline projected points). ` +
           `Consider starting ${incoming.name}.`,
-        `Projected ${formatPoints(best.points)} PPR · ` +
+        `Projected ${formatPoints(best.points)} league points · ` +
           shortTime(incoming.team,currentSchedule),
         [best.id,slot.id],
         {
@@ -3332,7 +3349,7 @@ function buildSuggestions(item) {
   }
 
   // 2. ORDINARY PROJECTED-POINTS SWAPS
-  // Minimum improvement: +2.5 PPR.
+  // Minimum improvement: +2.5 league-scored points.
   while (true) {
     let best = null;
 
@@ -3348,7 +3365,7 @@ function buildSuggestions(item) {
         continue;
       }
 
-      const current = projectedPoints(slot.id);
+      const current = projectedPoints(slot.id,item);
       if (current == null) continue;
 
       for (const id of bench) {
@@ -3356,7 +3373,7 @@ function buildSuggestions(item) {
         if (!safeBench(id)) continue;
         if (!eligibleFor(id,slot.slot)) continue;
 
-        const candidate = projectedPoints(id);
+        const candidate = projectedPoints(id,item);
         if (candidate == null) continue;
 
         const gain = candidate-current;
@@ -3393,8 +3410,8 @@ function buildSuggestions(item) {
       `${incoming.name} → ${displayPosition(best.slot.slot)}`,
       `Start ${incoming.name}; bench ${outgoing.name}.`,
       `${formatPoints(best.candidate)} vs ` +
-        `${formatPoints(best.current)} PPR · ` +
-        `+${formatPoints(best.gain)}`,
+        `${formatPoints(best.current)} league points · ` +
+        `+${formatPoints(best.gain)} projected points`,
       [best.candidateId,best.currentId],
       {
         outgoingPlayerId:String(best.currentId),
@@ -3564,7 +3581,7 @@ function buildSuggestions(item) {
 
         if (candidateState !== "upcoming") continue;
 
-        const projection = projectedPoints(id);
+        const projection = projectedPoints(id,item);
 
         if (!Number.isFinite(projection)) {
           replacementUnverified = true;
@@ -3633,18 +3650,18 @@ function buildSuggestions(item) {
         Number.isFinite(Date.parse(starterGame.date)) &&
         hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)
         ? bench.filter(id => !usedBench.has(id) && safeBench(id) && eligibleFor(id,slot.slot) &&
-            !isQuestionable(id) && Number.isFinite(projectedPoints(id)) &&
-            projectedPoints(id) >= MIN_THURSDAY_ALTERNATIVE && Number.isFinite(kickoffOf(id)))
+            !isQuestionable(id) && Number.isFinite(projectedPoints(id,item)) &&
+            projectedPoints(id,item) >= MIN_THURSDAY_ALTERNATIVE && Number.isFinite(kickoffOf(id)))
         : [];
       const thursdayOption = viableOptions.filter(id =>
           thursdayGame(scheduleInfo(playerInfo(id).team,currentSchedule)) &&
           kickoffOf(id) < Date.parse(starterGame.date) &&
           !viableOptions.some(later =>
             !thursdayGame(scheduleInfo(playerInfo(later).team,currentSchedule)) &&
-            kickoffOf(later) > kickoffOf(id) && projectedPoints(later) >= projectedPoints(id)))
-        .sort((a,b) => projectedPoints(b)-projectedPoints(a) || String(a).localeCompare(String(b)))[0];
+            kickoffOf(later) > kickoffOf(id) && projectedPoints(later,item) >= projectedPoints(id,item)))
+        .sort((a,b) => projectedPoints(b,item)-projectedPoints(a,item) || String(a).localeCompare(String(b)))[0];
       const reviewNote = thursdayOption
-        ? ` · Review before ${shortTime(playerInfo(thursdayOption).team,currentSchedule)}: ${playerInfo(thursdayOption).name} is an eligible Thursday alternative (${formatPoints(projectedPoints(thursdayOption))} PPR). Not an assigned replacement.`
+        ? ` · Review before ${shortTime(playerInfo(thursdayOption).team,currentSchedule)}: ${playerInfo(thursdayOption).name} is an eligible Thursday alternative (${formatPoints(projectedPoints(thursdayOption,item))} league points). Not an assigned replacement.`
         : "";
       add(
         "questionable",
@@ -3671,7 +3688,7 @@ function buildSuggestions(item) {
     for (const suggestion of suggestions) {
       if (!suggestion.unresolved || !suggestion.lineupSlot || isThursdaySuggestion(suggestion)) continue;
       const option = bench.filter(id => !usedBench.has(id) && safeBench(id) &&
-        eligibleFor(id,suggestion.lineupSlot) && !Number.isFinite(projectedPoints(id)) &&
+        eligibleFor(id,suggestion.lineupSlot) && !Number.isFinite(projectedPoints(id,item)) &&
         thursdayGame(scheduleInfo(playerInfo(id).team,currentSchedule)))
         .sort((a,b) => Date.parse(scheduleInfo(playerInfo(a).team,currentSchedule).date) -
           Date.parse(scheduleInfo(playerInfo(b).team,currentSchedule).date) || String(a).localeCompare(String(b)))[0];
@@ -3710,6 +3727,8 @@ function resetDashboard() {
   renderPortfolioHealth([]);
 
   leagueData = [];
+  currentProjections = new Map();
+  currentProjectionStats = new Map();
   seasonPprRanks = new Map();
   seasonRanksStatus = "Not loaded";
     ++weeklyPprGeneration;
@@ -5634,6 +5653,7 @@ function collectLineupAlerts(items) {
       teamRecord:globalThis.NFL_PlayerExposure.teamRecord(
         item.league,item.myRoster,item.rosters
       ),
+      isChopped:leagueType(item.league) === "Chopped",
       ...leaguePriorityData(item)
     };
 
@@ -6841,8 +6861,8 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
 
     const place = append(
       line, "span",
-      ordinal(league.place),
-      `practice-league-place ${portfolioRankColor(league.place)}`
+      league.isChopped ? "🪓" : ordinal(league.place),
+      `practice-league-place ${league.isChopped ? "practice-league-chopped" : portfolioRankColor(league.place)}`
     );
 
     place.style.flexShrink = "0";
@@ -6850,9 +6870,15 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
     place.style.textAlign = "right";
     place.style.fontWeight = "700";
 
-    place.title = league.place == null
-      ? "League standing unavailable or not applicable."
-      : "Estimated league standing.";
+    if (league.isChopped) {
+      place.title = "Chopped league — place is not applicable.";
+      place.setAttribute("role", "img");
+      place.setAttribute("aria-label", "Chopped league; place not applicable");
+    } else {
+      place.title = league.place == null
+        ? "League standing unavailable."
+        : "Estimated league standing.";
+    }
   }
 
   append(
@@ -8367,7 +8393,7 @@ function buildSuggestionCategorySummary(suggestions,type) {
     );
 
     return total > 0
-      ? `+${formatPoints(total)} projected PPR`
+      ? `+${formatPoints(total)} projected league points`
       : "";
   }
 
@@ -8750,9 +8776,9 @@ function getLineupSuggestionCoverage(item) {
 
     if (
       state === "upcoming" &&
-      !Number.isFinite(projectedPoints(slot.id))
+      !Number.isFinite(projectedPoints(slot.id,item))
     ) {
-      issues.add("Starter projections incomplete");
+      issues.add("League-scored starter projections incomplete");
     }
   }
 
@@ -8782,9 +8808,9 @@ function getLineupSuggestionCoverage(item) {
 
     if (
       state === "upcoming" &&
-      !Number.isFinite(projectedPoints(id))
+      !Number.isFinite(projectedPoints(id,item))
     ) {
-      issues.add("Replacement projections incomplete");
+      issues.add("League-scored replacement projections incomplete");
     }
   }
 
@@ -8795,7 +8821,8 @@ function getCriticalLineupCoverageIssues(issues) {
   const optionalBenchIssues = new Set([
     "Bench player information unavailable",
     "Bench kickoff unverified",
-    "Replacement projections incomplete"
+    "Replacement projections incomplete",
+    "League-scored replacement projections incomplete"
   ]);
 
   return issues.filter(
@@ -8902,7 +8929,7 @@ function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestio
     const info = playerInfo(id);
     const game = scheduleInfo(info.team,currentSchedule);
     const timing = known ? currentTiming(id) : "unknown";
-    return {...info,id,known,timing,noGame:known && (confirmedTeamlessPlayer(id) || timing === "bye" || timing === "no_game"),kickoff:game.date,projection:known ? projectedPoints(id) : null,
+    return {...info,id,known,timing,noGame:known && (confirmedTeamlessPlayer(id) || timing === "bye" || timing === "no_game"),kickoff:game.date,projection:known ? projectedPoints(id,item) : null,
       thursday:thursdayGame(game) && (timing === "upcoming" ||
         (timing === "unknown" && Date.parse(game.date) > Date.now())),high:known && playerAlertPriority(id) === "high"};
   };
@@ -9630,7 +9657,7 @@ cards.splice(0,cards.length,...sortedCards);
 
           append(
             column,"div",
-            `${formatPoints(entry.projection)} PPR`,
+            `${formatPoints(entry.projection)} league points`,
             "suggestion-note"
           );
         }
@@ -9638,7 +9665,7 @@ cards.splice(0,cards.length,...sortedCards);
         append(
           row,"div",
           `+${formatPoints(suggestion.projectedGain)} ` +
-            "projected PPR",
+            "projected league points",
           "suggestion-projected-gain green"
         );
 

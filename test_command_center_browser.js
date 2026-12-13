@@ -116,6 +116,11 @@ const league = {
   league_id: "100",
   name: "Browser Test League",
   roster_positions: ["WR", "BN"],
+  scoring_settings: {
+    pass_yd: 0.04, pass_td: 4, pass_int: -2,
+    rec: 1, rec_yd: 0.1, rec_td: 6,
+    rush_yd: 0.1, rush_td: 6, fum_lost: -2
+  },
   settings: {
     type: 0,
     best_ball: 0,
@@ -369,13 +374,26 @@ async function prepare(page, options = {}) {
 
         return json(
           Object.entries(projections).map(
-            ([id,points]) => ({
-              player_id:id,
-              season:"2026",
-              week:requestedWeek,
-              category:"proj",
-              stats:{pts_ppr:points}
-            })
+            ([id,points]) => {
+              const projectedPlayer = options.players?.[id] || (id === "123" ? player : null);
+              const position = String(projectedPlayer?.position || "WR").toUpperCase();
+              const stats = {
+                pts_ppr:points,
+                pass_yd:0, pass_td:0, pass_int:0, pass_2pt:0, pass_int_td:0,
+                rec:0, rec_yd:0, rec_td:0, rec_fd:0, rec_2pt:0,
+                rush_yd:0, rush_td:0, rush_fd:0, rush_2pt:0, fum_lost:0
+              };
+              if (position === "QB") stats.pass_yd = points / 0.04;
+              else if (position === "RB") stats.rush_yd = points / 0.1;
+              else stats.rec = points;
+              return {
+                player_id:id,
+                season:"2026",
+                week:requestedWeek,
+                category:"proj",
+                stats
+              };
+            }
           )
         );
       }
@@ -542,6 +560,25 @@ async function loadRecommendationDashboard(page) {
     page.locator("#loadButton")
   ).toBeEnabled();
 }
+
+test("Chopped practice league shows an axe instead of a place", async ({ page }) => {
+  const diagnostics = await prepare(page, {
+    league: {
+      ...league,
+      name: "Browser Guillotine League",
+      settings: { ...league.settings, type: 3 }
+    }
+  });
+  await loadRecommendationDashboard(page);
+  await page.locator("#questionableSection > summary").click();
+  const card = page.locator("#questionableList .practice-card").first();
+  await expect(card.locator(".practice-league-place")).toHaveText("🪓");
+  await expect(card.locator(".practice-league-place")).toHaveAttribute("aria-label", "Chopped league; place not applicable");
+  await expect(card.locator(".alert-league-list")).not.toContainText(/\b\d+(st|nd|rd|th)\b/);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 async function loadDashboard(page, url) {
   await page.goto(url);
 
@@ -2122,6 +2159,34 @@ test("expanded questionable suggestions display full names and actual injuries",
     recommendation.locator(".suggestion-meta")
   ).not.toContainText(/questionable/i);
 
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("Points suggestions use half-PPR scoring from the individual league", async ({ page }) => {
+  const diagnostics = await prepare(page, {
+    league: {
+      ...league,
+      scoring_settings: { ...league.scoring_settings, rec: 0.5 }
+    },
+    roster: {
+      ...roster,
+      players: ["123", "124"],
+      starters: ["123"]
+    },
+    players: {
+      "123": { ...player, full_name: "Starting Receiver", injury_status: null },
+      "124": { ...player, player_id: "124", full_name: "Bench Receiver", injury_status: null }
+    },
+    projections: { "123": 10, "124": 14.9 }
+  });
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => buildSuggestions(selectedLeagues()[0])
+    .filter(suggestion => suggestion.type === "points")
+    .map(suggestion => suggestion.projectedGain));
+  // The headline PPR gap is 4.9, but the half-PPR league-scored gap is 2.45,
+  // below the unchanged 2.5 league-point recommendation threshold.
+  expect(result).toEqual([]);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });

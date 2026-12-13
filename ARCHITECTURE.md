@@ -2,7 +2,15 @@
 
 ## Baseline and boundaries
 
-This reference was reconciled against the supplied `main` archive recorded at commit `00cd6de5ba195ac0228bd4c4604d346df03a21d0` (ZIP comment, December 12, 2026) for the `feature/lineup-ui-enhancements` candidate. The archive is the verified source baseline for this batch; live GitHub HEAD and repository Issues were not independently accessible. Update this document when contracts or architecture change.
+This reference was reconciled against the supplied `feature/lineup-ui-enhancements` archive recorded at commit `0cfeb8ca518f8509b1af44aca3fc50f9f3d1f92c` (ZIP comment, December 12, 2026). The archive is the verified source baseline for this batch; live GitHub HEAD and repository Issues were not independently accessible. Update this document when contracts or architecture change.
+
+## League-specific projected scoring
+
+The current-week projections request retains two separate values per player: the provider’s `pts_ppr` headline (`currentProjections`) for existing PPR-based features, and the projected component-stat object (`currentProjectionStats`) for league-specific recommendation scoring. `nfl_league_projections.js` adapts component stats plus the selected league’s `scoring_settings` through `MondayNightScoring.scorePlayer` in projection mode. It only returns a numeric score when the calculator reports `complete: true`; it never falls back to `pts_ppr` for Points-based Lineup Suggestions or Thursday comparisons. The unchanged +2.5 threshold and Thursday optional-alternative floor are applied to league-scored points.
+
+QB/RB/WR/TE are the initial supported positions. Missing league settings, missing component fields required by configured scoring rules, or unsupported configured bonuses make that player’s league-specific comparison unavailable; coverage diagnostics then report incomplete scoring rather than treating missing data as zero. K and DEF/IDP projections are not currently supported by this calculation path. PPR charts, headline values and Auto-Sub calculations remain on their prior PPR contracts. The scoring adapter is loaded after `monday_night_scoring.js` and before `app.js`. Unit tests run in the Command Center Browser workflow.
+
+Official practice-report affected-league lists show 🪓 instead of a numeric standing for Chopped leagues; this is a presentation label only and does not alter the shared Chopped priority or standings calculations.
 
 ## Components
 
@@ -12,6 +20,7 @@ This reference was reconciled against the supplied `main` archive recorded at co
 | Game Day | `gameday.html`, `gameday.js`, `gameday.css`, `nfl_gameday_*.js` | Game Day presentation and game/starter/channel helpers |
 | Auto-subs | `nfl_auto_sub*.js` | Timing, schedule, optimizer, preview and recommendations |
 | Monday Night Miracles | `monday_night_miracles.js`, `monday_night_needle.js`, `monday_night_scoring.js` | Matchup analysis and scoring helpers |
+| League-specific lineup projections | `nfl_league_projections.js`, `monday_night_scoring.js`, `app.js` | Re-score projected player stat components with each Sleeper league’s `scoring_settings` for Points-based lineup and Thursday recommendations |
 | Injury collection | `collect_nfl_injuries.py`, `injury_*parser.py`, `injury_report_extractor.py`, `nfl_injury_source_retrieval.py` | Retrieve and parse official team evidence |
 | Schedule and period | `nfl_sleeper_schedule_*.py`, `nfl_sleeper_schedule_*.js`, `nfl_sleeper_weekly_schedule.js`, `nfl_schedule.py`, `nfl_report_period.js`, `nfl_reporting_calendar.py` | Schedule validation, identity, reporting period and calendar |
 | Injury identity and verification | `nfl_injury_matching.js`, `nfl_positive_verification.py`, `nfl_injury_report_verification.py`, `nfl_report_evidence_validation.py` | Player association and evidence verification |

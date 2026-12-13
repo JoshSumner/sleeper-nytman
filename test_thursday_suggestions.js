@@ -309,7 +309,7 @@ test('empty slot with a verified zero projection does not create false missing-d
 });
 
 
-test('optional Thursday alternatives below five PPR do not create deadline reviews',()=>{
+test('optional Thursday alternatives below five league points do not create deadline reviews',()=>{
   for(const projection of [0.37,1.98,4.77,4.999]) {
     const result=availabilityFixture({injury:{sun:'Questionable'},points:{thu:projection}});
     assert.equal(result.focused.length,0);

@@ -22,6 +22,12 @@
     rush_2pt: "rush_2pt",
     pass_yd: "pass_yd",
     pass_td: "pass_td",
+    pass_fd: "pass_fd",
+    pass_att: "pass_att",
+    pass_cmp: "pass_cmp",
+    pass_inc: "pass_inc",
+    pass_sack: "pass_sack",
+    pass_cmp_40p: "pass_cmp_40p",
     pass_int: "pass_int",
     pass_2pt: "pass_2pt",
     pass_int_td: "pass_int_td",
@@ -44,7 +50,10 @@ st_td: "st_td"
 
 const UNPROJECTED_BONUS_RULES = new Set([
   "rec_td_40p",
-  "rush_td_40p"
+  "rush_td_40p",
+  "pass_td_40p",
+  "pass_td_50p",
+  "rush_td_50p"
 ]);
 
   function isNonApplicableStat(stat, position) {
@@ -53,6 +62,12 @@ const UNPROJECTED_BONUS_RULES = new Set([
     const passingStats = new Set([
       "pass_yd",
       "pass_td",
+      "pass_fd",
+      "pass_att",
+      "pass_cmp",
+      "pass_inc",
+      "pass_sack",
+      "pass_cmp_40p",
       "pass_int",
       "pass_int_td",
       "pass_2pt"
@@ -80,6 +95,13 @@ const UNPROJECTED_BONUS_RULES = new Set([
       return true;
     }
 
+    if (
+      ["QB", "RB", "WR", "TE"].includes(pos) &&
+      ["fum_rec", "fum_rec_td"].includes(stat)
+    ) {
+      return true;
+    }
+
     return false;
   }
 
@@ -102,8 +124,23 @@ function isIrrelevantPositionRule(rule, position) {
     return pos !== "RB";
   }
 
-  // Team defense/special teams scoring.
-  if (rule.startsWith("def_st_")) {
+  // Rules for positions outside the offensive skill-player projection
+  // model must not make a QB/RB/WR/TE projection look incomplete.
+  // Their own scores are still validated separately; these rules are
+  // ignored only while scoring an offensive skill player.
+  const nonSkillPrefixes = [
+    "fgm_", "fgmiss_", "idp_", "pts_allow_", "yds_allow_"
+  ];
+  if (nonSkillPrefixes.some(prefix => rule.startsWith(prefix))) {
+    return true;
+  }
+
+  const nonSkillRules = new Set([
+    "xpm", "xpmiss", "sack", "int", "safe", "blk_kick",
+    "ff", "def_td", "def_fum_td", "def_kr_td",
+    "fum_rec", "fum_rec_td", "def_st_td", "def_st_ff", "def_st_fum_rec"
+  ]);
+  if (nonSkillRules.has(rule) || rule.startsWith("def_st_")) {
     return true;
   }
 
@@ -184,6 +221,10 @@ function isIrrelevantPositionRule(rule, position) {
         continue;
       }
 
+      if (isNonApplicableStat(stat, position)) {
+        continue;
+      }
+
       const raw = stats[stat];
 
 
@@ -196,10 +237,6 @@ if (raw == null || raw === "") {
         }
 
   
-  if (isNonApplicableStat(stat, position)) {
-    continue;
-  }
-
   // Tight ends may rush, but Sleeper sometimes
   // provides no rushing projection.
   if (
