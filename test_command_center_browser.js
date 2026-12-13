@@ -561,6 +561,40 @@ async function loadRecommendationDashboard(page) {
   ).toBeEnabled();
 }
 
+test("current-week league projections survive Sleeper account reset", async ({ page }) => {
+  const diagnostics = await prepare(page, { projections: { "123": 15 } });
+  await loadRecommendationDashboard(page);
+
+  const before = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      ready: currentDataReady,
+      count: currentProjectionStats.size,
+      score: projectedPoints("123", item)
+    };
+  });
+
+  expect(before.ready).toBe(true);
+  expect(before.count).toBeGreaterThan(0);
+  expect(before.score).toBe(15);
+
+  const after = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    resetDashboard();
+    return {
+      ready: currentDataReady,
+      count: currentProjectionStats.size,
+      score: projectedPoints("123", item)
+    };
+  });
+
+  expect(after.ready).toBe(true);
+  expect(after.count).toBe(before.count);
+  expect(after.score).toBe(before.score);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 test("Chopped practice league shows an axe instead of a place", async ({ page }) => {
   const diagnostics = await prepare(page, {
     league: {
@@ -2793,7 +2827,7 @@ test("competing availability concerns do not reuse a bench replacement", async (
     projections:{
       "123":10,
       "124":12,
-      "125":8
+      "125":0
     }
   });
 

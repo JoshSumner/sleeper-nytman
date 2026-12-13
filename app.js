@@ -3606,15 +3606,9 @@ function buildSuggestions(item) {
 
         if (candidateState !== "upcoming") continue;
 
-        const projection = projectedPoints(id,item);
-
-        if (!Number.isFinite(projection)) {
-          replacementUnverified = true;
-          continue;
-        }
-
-        if (projection <= 0) continue;
-
+        // A verified bench player already assigned to another required
+        // action is committed regardless of whether league points exist.
+        // Availability status must not be inferred from optional projections.
         if (usedBench.has(id)) {
           replacementCommitted = true;
           continue;
@@ -3752,8 +3746,9 @@ function resetDashboard() {
   renderPortfolioHealth([]);
 
   leagueData = [];
-  currentProjections = new Map();
-  currentProjectionStats = new Map();
+  // Current-week NFL schedule and projection data are account-independent.
+  // Preserve them when switching/resetting Sleeper accounts; refreshCurrentWeek
+  // owns their freshness and clears them only while a refresh is in progress.
   seasonPprRanks = new Map();
   seasonRanksStatus = "Not loaded";
     ++weeklyPprGeneration;
@@ -8972,7 +8967,8 @@ function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestio
   const replacementCovered = s => allSuggestions.some(x => x.incomingPlayerId && x.lineupSlotIndex === s.index);
   const assigned = new Set(allSuggestions.map(x => x.incomingPlayerId).filter(Boolean).map(String));
   const availableReplacement = (b,s) => verifiedCandidate(b) && !assigned.has(String(b.id)) && eligible(b,s) &&
-    (s.player?.projection !== 0 || s.player?.high || s.player?.noGame || b.projection >= MIN_GAIN);
+    (!s.player || s.player.high || s.player.noGame ||
+      (s.player.projection === 0 && Number.isFinite(b.projection) && b.projection >= MIN_GAIN));
   const possibleThursdayBench = bench.filter(p => playable(p) && p.thursday);
   for (const slot of open) {
     const p = slot.player;
