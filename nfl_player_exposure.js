@@ -3,6 +3,21 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const starts=p=>Array.isArray(p.mine)?p.mine.length+p.opponents.length:p.mine+p.opponents;
 const compare=(a,b)=>starts(b)-starts(a)||a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id));
+const EXPOSURE_STATUS_ORDER={Starting:0,Bench:1,'Not Starting':1,IR:2,Taxi:3};
+function compareLeaguePriority(a,b){
+ const chopped=Number(Boolean(b.activeChopped))-Number(Boolean(a.activeChopped));
+ if(chopped)return chopped;
+ const place=value=>Number.isInteger(value?.place)&&value.place>0?value.place:Infinity;
+ const byPlace=place(a)-place(b);
+ if(byPlace)return byPlace;
+ const winPct=value=>typeof value?.winPercentage==='number'&&Number.isFinite(value.winPercentage)?value.winPercentage:-Infinity;
+ const byWinPct=winPct(b)-winPct(a);
+ if(byWinPct)return byWinPct;
+ return String(a.name||'').localeCompare(String(b.name||''))||String(a.id||'').localeCompare(String(b.id||''));
+}
+function compareExposureLeagues(a,b){
+ return (EXPOSURE_STATUS_ORDER[a.status]??9)-(EXPOSURE_STATUS_ORDER[b.status]??9)||compareLeaguePriority(a,b);
+}
 function designationText(raw){const s=String(raw??'').trim();return /^(?:healthy|none|unknown|unavailable|—|-)?$/i.test(s)?'':s;}
 function statusCode(raw){return ({questionable:'Q',q:'Q',doubtful:'D',d:'D',out:'O',o:'O','injured reserve':'IR',ir:'IR'})[String(raw).trim().toLowerCase()]||'';}
 function statusClass(raw){const code=statusCode(raw);return code==='Q'?'status-q':code?'status-red':'';}
@@ -37,5 +52,5 @@ function render(players,{order=null,prefix='player',open=new Set(),stale=[],part
  
  return {count:`${list.length} players · ${starts} combined starts`,body:(partial?'<p class="empty">League or opponent data incomplete · See Data Coverage.</p>':'')+(pprUnavailable?'<p class="empty">Full-PPR scores unavailable.</p>':'')+`<div class="exposure-legend"><span class="legend-own">● My starts</span>${showBench?'<span class="legend-bench">● My bench</span>':''}<span class="legend-against">● Opponent starts</span><span>Full PPR</span></div>`+ (list.map(p=>{const id=`${prefix}-${p.id}`;const status=designation(p), report=practice(p);return `<details class="exposure-player" data-id="${esc(id)}" ${open.has(id)?'open':''}><summary><span class="exposure-identity">${positionBadge(p.position)} <strong>${esc(p.name)}</strong> ${injuryBadge(status,report)} <span class="starter-count">· ${esc(p.team)}</span><span class="exposure-dots" role="img" aria-label="${p.mine.length} my starts, ${showBench?p.bench.length+' my bench, ':''}${p.opponents.length} opponent starts">${dots(p.mine.length,'own')}${dots(p.bench.length,'bench')}${dots(p.opponents.length,'against')}</span></span><span class="exposure-score">${score(p.ppr)}</span><span class="exposure-chevron" aria-hidden="true"></span></summary><div class="exposure-detail">${injuryContent(status,report)}${p.mine.length?'<div class="exposure-label">MY STARTING LINEUPS</div>'+rows(p.mine,'own'):''}${p.opponents.length?'<div class="exposure-label">OPPONENT STARTING LINEUPS</div>'+rows(p.opponents,'against'):''}${!p.mine.length&&!p.opponents.length?'<p class="empty">Bench exposure only.</p>':''}</div></details>`;}).join('')||`<p class="empty">${esc(emptyMessage)}</p>`)};
 }
-const api={rankColor,teamRecord,compare,designationText,statusCode,injuryBadge,positionBadge,render};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_PlayerExposure=api;
+const api={rankColor,teamRecord,compare,compareLeaguePriority,compareExposureLeagues,designationText,statusCode,injuryBadge,positionBadge,render};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_PlayerExposure=api;
 })();

@@ -76,6 +76,10 @@ Monday Full Lineups is a separate native disclosure, collapsed initially and ret
 ### UI-PLUS.3 — Portfolio and suggestion typography
 Portfolio rank groups use twelve equal columns with muted labels beneath the dots, including empty ranks. The refresh timestamp and chevron share a row. Suggestion league headings use 18px (17px at narrow widths) and 12px records; other league headings are unchanged.
 
+### Lineup Alerts and Player Exposure league priority (ENH.1)
+
+Use one shared league priority across Potential Action Needed and Questionable / Review, in both By Player and By League. Active Chopped leagues (explicitly not eliminated) appear first, followed by current place ascending, winning percentage descending, league name and ID. Unavailable standings remain unranked rather than receiving a fabricated place. In Player Exposure player cards, group league assignments by lineup status first (Starting, Bench/Not Starting, IR, Taxi), then apply the same league priority within each status. Display the user's record immediately after the league name on the same line where space permits, using the existing six-tier portfolio rank colors; preserve the established omission of Chopped or unavailable records. Do not move or re-color status labels. For suggestion cards within a league, show critical availability first, then Points, Flex and Questionable in both the expanded detail rows and the visible category summary; preserve prerequisite order for Thursday-dependent recommendations. Sort league cards by the shared competitive priority, not by suggestion counts. In official practice-report affected-league lists, display an axe emoji (🪓) instead of a place for Chopped leagues; expose an accessible text label that explains place is not applicable. Points and Thursday recommendation comparisons use league-specific projected points from Sleeper scoring settings, not the generic full-PPR headline. Do not display a recommendation score when the league settings or required projected stat components are unavailable or unsupported. The first supported projection positions are QB/RB/WR/TE; K and DEF remain explicitly unsupported.
+
 ### League alert grouping
 Player View remains default. League View uses purple outlined pressed buttons, shared record colors and compact three-column practice cards. Beta disclosure is section-level; estimated, retained, conflict and refresh warnings remain visible. Source details remain accessible.
 
@@ -121,3 +125,13 @@ Keep the existing Thursday disclosure and status treatments. Do not create optio
 ### ALERTS.UI.2 — Questionable / Review By Player
 
 Use full-width identity and matchup above a separate row with the full designation badge at left and injury description at right. Center both vertically, allow long text to wrap, and retain the existing responsive practice tiles, evidence and affected leagues. By League is unchanged.
+
+
+### ENH.2A — separate availability from projection coverage
+
+Keep required availability actions visible when a starter is OUT/IR/doubtful/on bye or a starting slot is empty and an eligible, verified bench option exists, even if the league-scored projection is unavailable or zero. Show the replacement as an availability action, not a Points improvement, and explicitly label unavailable league projection rather than substituting PPR or zero. Do not rank scored and unscored alternatives as though their points are comparable. Missing league-scored values use the existing limited-data treatment; unknown identity, team, kickoff, schedule or roster data that prevents an availability decision retains the existing incomplete/alert treatment.
+
+### ENH.2C — retain visible empty starting slots
+
+When Sleeper supplies a structurally valid starting lineup containing an explicit empty starter (`"0"`), retain the empty-slot Alert and league suggestion card even when the roster has zero remaining players and no replacement can be recommended. Show the unresolved slot and explain that no qualifying bench replacement was identified; do not hide the league or imply the slot is covered. Continue requiring a valid roster players array, starter array, league roster positions and verified current-week NFL schedule, and retain Best Ball and eliminated-Chopped exclusions. Points comparison labels in Lineup Suggestions use “league points”, not generic PPR wording.
+

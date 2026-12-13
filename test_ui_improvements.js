@@ -122,3 +122,83 @@ test('Iceman reduced-motion still retains the original RGBA PNG dimensions',()=>
   assert.equal(image.readUInt32BE(16),316);assert.equal(image.readUInt32BE(20),319);
   assert.equal(image[24],8);assert.equal(image[25],6,'RGBA color type');
 });
+
+
+test('league priority metadata uses the authoritative Chopped elimination rule and complete standings',()=>{
+  const ctx=vm.createContext({
+    leagueType:league=>Number(league?.settings?.type)===3?'Chopped':'Dynasty',
+    isEliminatedChoppedRoster:item=>Number.isInteger(item?.myRoster?.settings?.eliminated)&&item.myRoster.settings.eliminated>0,
+    leagueRanks:item=>({standing:2})
+  });
+  vm.runInContext(section('function leaguePriorityData(item) {','function sortSuggestionCardsByLeaguePriority('),ctx);
+  const roster=(id,wins,losses,ties=0)=>({roster_id:id,settings:{wins,losses,ties}});
+  const item={league:{settings:{type:3}},myRoster:roster('me',8,4,1),rosters:[roster('me',8,4,1),roster('rival',7,5)]};
+  assert.deepEqual({...ctx.leaguePriorityData(item)},{activeChopped:true,place:2,winPercentage:8.5/13});
+  item.myRoster.settings.eliminated=0;
+  assert.equal(ctx.leaguePriorityData(item).activeChopped,true);
+  item.myRoster.settings.eliminated=1;
+  assert.equal(ctx.leaguePriorityData(item).activeChopped,false);
+  item.rosters[1].settings.wins=undefined;
+  assert.equal(ctx.leaguePriorityData(item).place,null);
+});
+
+test('lineup suggestion summary visibly orders Alert, Points, Flex, then Review',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(section('function lineupSuggestionSummaryRows(counts) {','function appendExposureLeagueName('),ctx);
+  const rows=ctx.lineupSuggestionSummaryRows({availability:1,points:2,flex:3,questionable:4});
+  assert.deepEqual([...rows].map(row=>row[0]),['Alert','Points','Flex','Review']);
+  assert.deepEqual([...rows].map(row=>row[3]),['availability','points','flex','questionable']);
+});
+
+test('lineup suggestion league cards sort by active Chopped, then place, then win percentage',()=>{
+  const E=require('./nfl_player_exposure');
+  const ctx=vm.createContext({
+    globalThis:{NFL_PlayerExposure:E},
+    leaguePriorityData:item=>item.priority
+  });
+  vm.runInContext(section('function sortSuggestionCardsByLeaguePriority(cards) {','function appendExposureLeagueName('),ctx);
+  const cards=[
+    {item:{league:{name:'Best place normal'},priority:{activeChopped:false,place:1,winPercentage:.5}}},
+    {item:{league:{name:'Alive Chopped'},priority:{activeChopped:true,place:9,winPercentage:.1}}},
+    {item:{league:{name:'Second place'},priority:{activeChopped:false,place:2,winPercentage:.99}}},
+    {item:{league:{name:'Better win percentage'},priority:{activeChopped:false,place:2,winPercentage:.8}}}
+  ];
+  assert.deepEqual([...ctx.sortSuggestionCardsByLeaguePriority(cards)].map(c=>c.item.league.name),
+    ['Alive Chopped','Best place normal','Second place','Better win percentage']);
+});
+test('player exposure league record is appended inline and uses shared rank color',()=>{
+  const {ctx,host}=presentationFixture();
+  ctx.portfolioRankColor=rank=>rank===2?'portfolio-rank-elite':'';
+  vm.runInContext(section('function appendExposureLeagueName(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
+  ctx.appendExposureLeagueName(host,{name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
+  assert.equal(host.children.length,1);
+  assert.equal(host.children[0].text,'Fight Milk');
+  assert.equal(host.children[0].children[0].text,' (21-5)');
+  assert.equal(host.children[0].children[0].cls,'inline-league-record portfolio-rank-elite');
+});
+test('By Player and By League alert league sorting use the same league priority',()=>{
+  const E=require('./nfl_player_exposure');
+  const ctx=vm.createContext({globalThis:{NFL_PlayerExposure:E}});
+  vm.runInContext(section('function sortAlertLeagues(leagues) {','function appendAlertIdentity('),ctx);
+  const rows=[
+    {id:'a',name:'Regular first alphabetically',place:4,winPercentage:.8},
+    {id:'b',name:'Active Chopped',activeChopped:true,place:8,winPercentage:.2},
+    {id:'c',name:'Best regular',place:1,winPercentage:.5}
+  ];
+  assert.deepEqual([...ctx.sortAlertLeagues(rows)].map(x=>x.id),['b','c','a']);
+});
+
+test('lineup suggestions put availability first, then Points, Flex, and Questionable',()=>{
+  const ctx=vm.createContext({Date});
+  vm.runInContext(section('function sortLineupSuggestionsForDisplay(suggestions) {','function getLineupSuggestionCoverage('),ctx);
+  const rows=[
+    {id:'questionable',type:'questionable',kickoff:'2026-12-06T18:00:00Z'},
+    {id:'flex',type:'flex',earlierKickoff:'2026-12-06T17:00:00Z'},
+    {id:'points-small',type:'points',projectedGain:2},
+    {id:'doubtful',type:'availability',availabilityReasons:['DOUBTFUL']},
+    {id:'empty',type:'availability',reason:'EMPTY SLOT REPLACEMENT'},
+    {id:'points-large',type:'points',projectedGain:7}
+  ];
+  assert.deepEqual([...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id),
+    ['empty','doubtful','points-large','points-small','flex','questionable']);
+});

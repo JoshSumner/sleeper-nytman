@@ -118,3 +118,24 @@ test("calculates fumble penalties", () => {
 
   assert.equal(result.points, -2);
 });
+
+test("ignores non-skill-position scoring rules while scoring offensive skill players", () => {
+  const result = scorePlayer(
+    { rec: 5, rec_yd: 80, rec_td: 1 },
+    {
+      rec: 1,
+      rec_yd: 0.1,
+      rec_td: 6,
+      fgm_40_49: 4,
+      fgm_50p: 5,
+      xpm: 1,
+      sack: 1,
+      int: 2,
+      def_st_td: 6,
+      idp_tkl: 1
+    },
+    { position: "WR", mode: "projection" }
+  );
+  assert.equal(result.complete, true);
+  assert.equal(result.points, 19);
+});

@@ -136,3 +136,32 @@ test('UI-POLISH.1 records use standings, ties, chopped exclusion and missing dat
  const r=E.teamRecord({},mine,[mine,rival]);assert.deepEqual(r,{record:'5-4-1',rank:2});assert.equal(E.teamRecord({settings:{type:3}},mine,[mine]),null);assert.equal(E.teamRecord({}, {settings:{}},[]),null);assert.equal(E.rankColor(11),'portfolio-rank-bottom');
  const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[{name:'League',teamRecord:r,points:0}],opponents:[],bench:[]};assert.match(E.render([p]).body,/League <span class="exposure-record portfolio-rank-elite">\(5-4-1\)/);
 });
+
+
+test('shared league priority puts active Chopped first, then place and winning percentage',()=>{
+ const E=require('./nfl_player_exposure');
+ const leagues=[
+  {id:'low',name:'Low place',place:8,winPercentage:.9},
+  {id:'chopped-out',name:'Eliminated Chopped',activeChopped:false,place:1,winPercentage:1},
+  {id:'pct',name:'Higher win percentage',place:3,winPercentage:.8},
+  {id:'chopped-live',name:'Active Chopped',activeChopped:true,place:9,winPercentage:.2},
+  {id:'place',name:'Better place',place:2,winPercentage:.4},
+  {id:'tie-a',name:'Alpha tie',place:3,winPercentage:.6},
+  {id:'tie-b',name:'Beta tie',place:3,winPercentage:.6}
+ ];
+ const ordered=[...leagues].sort(E.compareLeaguePriority).map(x=>x.id);
+ assert.deepEqual(ordered,['chopped-live','chopped-out','place','pct','tie-a','tie-b','low']);
+});
+test('Player Exposure sorts lineup status before shared league priority',()=>{
+ const E=require('./nfl_player_exposure');
+ const leagues=[
+  {id:'bench-top',name:'Bench top',status:'Bench',place:1,winPercentage:1},
+  {id:'taxi-best',name:'Taxi best',status:'Taxi',activeChopped:true,place:1,winPercentage:1},
+  {id:'start-low',name:'Starter low',status:'Starting',place:5,winPercentage:.2},
+  {id:'start-chopped',name:'Starter Chopped',status:'Starting',activeChopped:true,place:8,winPercentage:.1},
+  {id:'bench-next',name:'Bench next',status:'Bench',place:2,winPercentage:.5},
+  {id:'ir',name:'IR',status:'IR',place:1,winPercentage:1}
+ ];
+ assert.deepEqual(leagues.sort(E.compareExposureLeagues).map(x=>x.id),
+  ['start-chopped','start-low','bench-top','bench-next','ir','taxi-best']);
+});
