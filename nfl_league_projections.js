@@ -3,13 +3,18 @@
  * Uses Sleeper's projected component statistics and the league's scoring rules.
  *
  * Result statuses:
- *   complete    - every configured rule was scored from projected components.
- *   baseline    - scored from projected components; only rare events that
- *                 Sleeper does not project were left out (for example a
- *                 tight end's rushing, 40+ yard touchdown bonuses, special
- *                 teams touchdowns), or the league's first-down scoring was
- *                 replaced by the documented first-down rule below. A baseline
- *                 score is a labeled estimate (estimated: true).
+ *   complete    - every scoring rule that can apply to an offensive skill
+ *                 player was scored from projected components. Rules that
+ *                 cannot apply (kicker misses, special-teams unit events) and
+ *                 receiver rushing that Sleeper does not project are reported
+ *                 in ignoredEvents; they do not make a score an estimate. This
+ *                 matches the projection Sleeper itself displays.
+ *   baseline    - scored from projected components, but a material event that
+ *                 Sleeper does not project was left out (for example 40+ yard
+ *                 touchdown bonuses or an unprojected fumble total), or the
+ *                 league's first-down scoring was replaced by the documented
+ *                 first-down rule below. A baseline score is a labeled
+ *                 estimate (estimated: true).
  *   incomplete  - a core projected stat or an unrecognized scoring rule is
  *                 missing. points is null; never zero and never generic PPR.
  *   unavailable - projection components or league settings were not supplied.
@@ -19,15 +24,25 @@
   "use strict";
 
   const SUPPORTED_POSITIONS = new Set(["QB", "RB", "WR", "TE"]);
+  const RECEIVER_POSITIONS = new Set(["WR", "TE"]);
 
   // Owner-approved rule for leagues that score first downs: ignore the
-  // first-down rules and score one point per reception (full PPR).
+  // first-down rules and score one point per reception.
   const FIRST_DOWN_RULES = ["rec_fd", "rush_fd", "pass_fd"];
   const FIRST_DOWN_LEAGUE_RECEPTION_VALUE = 1;
 
-  // Wide receivers often have no rushing projection. As with tight ends in
-  // the shared calculator, this is a rare unprojected event, not a zero.
-  const RUSHING_RULES = { rush_yd: "rush_yd", rush_td: "rush_td", rush_fd: "rush_fd", rush_2pt: "rush_2pt" };
+  // Sleeper omits rushing projections for most receivers because it expects
+  // essentially none; its own displayed projection leaves them out as well.
+  const RECEIVER_RUSHING_RULES = {
+    rush_yd: "rush_yd",
+    rush_td: "rush_td",
+    rush_fd: "rush_fd",
+    rush_2pt: "rush_2pt"
+  };
+
+  // Rules that do not apply to a QB/RB/WR/TE projection: kicker misses and
+  // special-teams unit events. Sleeper projects none of them for skill players.
+  const NOT_APPLICABLE_RULES = ["fgmiss", "st_td", "st_fum_rec", "st_ff"];
 
   function hasValue(value) {
     return value != null && value !== "" && Number.isFinite(Number(value));
@@ -54,6 +69,8 @@
     const settings = { ...scoringSettings };
     const projected = { ...stats };
     const adjustments = [];
+    const ignoredEvents = [];
+    const estimatedEvents = [];
 
     // 1. First-down leagues: ignore first downs, score 1 point per reception.
     if (FIRST_DOWN_RULES.some(rule => Number(settings[rule] ?? 0) !== 0)) {
@@ -70,14 +87,33 @@
       projected.pass_inc = Number(projected.pass_att) - Number(projected.pass_cmp);
     }
 
-    // 3. Wide receivers with no projected rushing: exclude those rules and
-    //    report them rather than treating the omission as zero or as missing.
-    const extraExcluded = [];
-    if (pos === "WR") {
-      for (const [rule, stat] of Object.entries(RUSHING_RULES)) {
+    // 3. Total fumbles ("fum") are projected by Sleeper and scored separately
+    //    from fumbles lost. The shared calculator does not score this rule, so
+    //    it is applied here from the projected total.
+    let fumblePoints = 0;
+    const fumbleWeight = Number(settings.fum ?? 0);
+    if (Number.isFinite(fumbleWeight) && fumbleWeight !== 0) {
+      if (hasValue(projected.fum)) fumblePoints = fumbleWeight * Number(projected.fum);
+      else estimatedEvents.push("fum: unprojected");
+      settings.fum = 0;
+    }
+
+    // 4. Kicker and special-teams rules do not apply to offensive players.
+    for (const rule of NOT_APPLICABLE_RULES) {
+      if (Number(settings[rule] ?? 0) !== 0) {
+        settings[rule] = 0;
+        ignoredEvents.push(`${rule}: not applicable`);
+      }
+    }
+
+    // 5. Receivers with no projected rushing: leave those rules out and report
+    //    them rather than treating the omission as zero or as missing. Running
+    //    backs and quarterbacks without rushing projections stay incomplete.
+    if (RECEIVER_POSITIONS.has(pos)) {
+      for (const [rule, stat] of Object.entries(RECEIVER_RUSHING_RULES)) {
         if (Number(settings[rule] ?? 0) !== 0 && !hasValue(projected[stat])) {
           settings[rule] = 0;
-          extraExcluded.push(`${stat}: unprojected`);
+          ignoredEvents.push(`${stat}: unprojected`);
         }
       }
     }
@@ -88,7 +124,7 @@
     });
 
     const missing = result?.missing || [];
-    const excludedEvents = [...new Set([...(result?.excludedEvents || []), ...extraExcluded])];
+    const excludedEvents = [...new Set([...(result?.excludedEvents || []), ...estimatedEvents])];
 
     if (!result || missing.length || !Number.isFinite(result.points)) {
       return {
@@ -100,6 +136,7 @@
           : "League-specific projection is incomplete.",
         missing,
         excludedEvents,
+        ignoredEvents,
         adjustments
       };
     }
@@ -107,13 +144,14 @@
     const estimated = excludedEvents.length > 0 || adjustments.length > 0;
     return {
       status: estimated ? "baseline" : "complete",
-      points: result.points,
+      points: Number((result.points + fumblePoints).toFixed(4)),
       estimated,
       reason: estimated
-        ? "Estimated from projected components; rare unprojected events or first-down scoring were not included."
+        ? "Estimated from projected components; some unprojected events or first-down scoring were not included."
         : null,
       missing: [],
       excludedEvents,
+      ignoredEvents,
       adjustments
     };
   }
