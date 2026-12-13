@@ -393,3 +393,14 @@ Baseline archive `bb91e0d0f6be90caf47306a315d92052a95026cf`, target `injury-repo
 - **Files:** `app.js`, `test_ui_improvements.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
 - **Validation:** 76 focused JavaScript tests passed; full non-browser JavaScript suite 811/811 passed; full Python suite 683/683 passed; all root JavaScript files passed `node --check`. Browser integration/Playwright and live Sleeper acceptance were not run locally.
 - **Limitations:** Exact branch HEAD and Issues were not independently checked. Browser Playwright and live Sleeper visual/account acceptance must be completed by the owner/GitHub CI.
+
+
+### ENH.1B — Browser regression expectation aligned with approved suggestion order (2026-12-12)
+
+- **Branch/baseline:** `feature/lineup-ui-enhancements`, exact GitHub Actions checkout commit `87bb1bc7935b3cbf7ee01a492f7b15319ded4bec` as recorded in the supplied browser-regression logs. The corrected browser test is based on the previously delivered ENH.1A replacement file, whose relevant test name, line, selector and stale expected values match the CI failure. GitHub was not reachable from this environment for a fresh clone; the log evidence establishes the tested commit and failure.
+- **Finding:** GitHub Actions checked out the feature branch, passed application syntax and all 60 Thursday/UI tests, then ran 130 browser test executions: 129 passed and one failed. The only failure was `expanded lineup cards retain all four recommendation categories`; application output was `Alert, Points, Flex, Review`, while the browser assertion still expected `Alert, Review, Flex, Points`.
+- **Change:** Updated only the browser test expectation to `Alert, Points, Flex, Review`. No application behavior or Thursday recommendation execution logic changed.
+- **Files:** `test_command_center_browser.js` (modified browser expectation), `DEVELOPMENT_LOG.md` (this CI finding and correction). No deletions or renames.
+- **Validation:** `node --check test_command_center_browser.js` passed. The GitHub log reports 60/60 focused Thursday/UI tests and 129/130 browser tests before this test-only correction. The full browser workflow has not yet been rerun against this correction; do not treat the browser suite as fully green until the owner commits this batch and CI passes.
+- **Other observations:** Browser logs also show `player_intelligence_config.json` and `/favicon.ico` returning 404 in the test fixture. These were not the cause of the failing assertion and are not changed in this batch. Node.js deprecation warnings are also non-fatal and unrelated.
+- **Next:** Apply this two-file ZIP to the same branch, commit, and rerun `Test Command Center Browser`. Confirm the browser suite passes all executions before marking ENH.1 accepted.

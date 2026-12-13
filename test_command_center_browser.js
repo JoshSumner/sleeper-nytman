@@ -1798,9 +1798,9 @@ test("expanded lineup cards retain all four recommendation categories", async ({
     rows.locator(".league-action-label")
   ).toHaveText([
     "Alert",
-    "Review",
+    "Points",
     "Flex",
-    "Points"
+    "Review"
   ]);
 
   await expect(
