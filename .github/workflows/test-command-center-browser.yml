@@ -55,6 +55,12 @@ jobs:
 
 
 
+      - name: Run league-specific projection scoring tests
+        run: |
+          node --check nfl_league_projections.js
+          node --check test_nfl_league_projections.js
+          node --test test_nfl_league_projections.js test_monday_night_scoring.js
+
       - name: Run Thursday optimization and UI regression tests
         run: node --test test_thursday_suggestions.js test_ui_improvements.js
 
