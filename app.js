@@ -3555,9 +3555,13 @@ function buildSuggestions(item) {
     const linked = prerequisites.length > 0;
     if (linked) prerequisites.forEach(s => { s.thursdayPrerequisite = true; });
 
+    // Short names keep the swap title readable on a phone.
+    const shortName = id => playerDatabase?.[String(id)]?.last_name ||
+      playerInfo(id).name;
+
     add(
       "flex",
-      `${later.name} → ${displayPosition(flex.slot)}`,
+      `Swap ${shortName(flex.id)} ⇄ ${shortName(laterId)}`,
       `Swap with ${earlier.name} in ` +
         `${displayPosition(best.fixed.slot)}.`,
       `${shortTime(earlier.team,currentSchedule)}` +
@@ -9633,39 +9637,55 @@ cards.splice(0,cards.length,...sortedCards);
           }
         ];
 
+        // One swap: both players appear side by side with a swap icon
+        // between them, using the same two-column pattern as Points.
+        const swap = append(
+          row,"div","","suggestion-swap"
+        );
+
+        swap.setAttribute("role","group");
+        swap.setAttribute(
+          "aria-label",
+          `Swap ${playerInfo(moves[0].id).name} and ` +
+            playerInfo(moves[1].id).name
+        );
+
         for (const move of moves) {
           const player = playerInfo(move.id);
 
-          const line = append(
-            row,"div","","suggestion-move-line"
-          );
-
-          const identity = append(
-            line,"div","","suggestion-move-player"
+          const column = append(
+            swap,"div","","suggestion-swap-player"
           );
 
           append(
-            identity,"strong",player.name
+            column,"small",
+            `${displayPosition(move.from)} → ` +
+              displayPosition(move.to),
+            "suggestion-swap-slots"
           );
 
           append(
-            identity,"div",
+            column,"strong",player.name
+          );
+
+          append(
+            column,"div",
             `${player.position} · ${player.team} · ` +
               shortTime(player.team,currentSchedule),
             "suggestion-meta"
           );
-
-          append(
-            line,"span",
-            `${displayPosition(move.from)} → ` +
-              displayPosition(move.to),
-            "suggestion-move-assignment"
-          );
         }
+
+        const swapIcon = append(
+          swap,"span","⇄","suggestion-swap-icon"
+        );
+
+        swapIcon.setAttribute("aria-hidden","true");
 
         append(
           row,"div",
-          "Preserves lineup flexibility for later games.",
+          "Both players stay in your lineup and trade slots. " +
+            "Preserves lineup flexibility for later games.",
           "suggestion-note"
         );
 

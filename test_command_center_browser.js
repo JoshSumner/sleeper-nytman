@@ -2625,29 +2625,78 @@ for (const scenario of [
       flex.locator(".league-action-description")
     ).toHaveText(scenario.description);
 
-    const moves = card.locator(
-      ".suggestion-move-line"
-    );
+    // One swap: a single title, two side-by-side players and a swap icon.
+    await expect(
+      card.locator(".suggestion-name").first()
+    ).toHaveText("Swap Higgins ⇄ Godwin");
 
-    await expect(moves).toHaveCount(2);
+    const swap = card.locator(".suggestion-swap");
 
-    await expect(moves.nth(0))
+    await expect(swap).toHaveCount(1);
+    await expect(swap).toHaveAttribute("role","group");
+
+    const players = swap.locator(".suggestion-swap-player");
+
+    await expect(players).toHaveCount(2);
+
+    await expect(players.nth(0))
       .toContainText("Tee Higgins");
 
     await expect(
-      moves.nth(0).locator(
-        ".suggestion-move-assignment"
-      )
+      players.nth(0).locator(".suggestion-swap-slots")
     ).toHaveText("FLEX → WR");
 
-    await expect(moves.nth(1))
+    await expect(players.nth(1))
       .toContainText("Chris Godwin");
 
     await expect(
-      moves.nth(1).locator(
-        ".suggestion-move-assignment"
-      )
+      players.nth(1).locator(".suggestion-swap-slots")
     ).toHaveText("WR → FLEX");
+
+    await expect(
+      swap.locator(".suggestion-swap-icon")
+    ).toHaveAttribute("aria-hidden","true");
+
+    await expect(
+      card.locator(".suggestion-swap + .suggestion-note")
+    ).toHaveText(
+      "Both players stay in your lineup and trade slots. " +
+      "Preserves lineup flexibility for later games."
+    );
+
+    await expect(card).not.toContainText(/one swap/i);
+
+    // The swap icon must never overlap a player's text or overflow the card,
+    // including on very narrow phones.
+    for (const width of [320,390,1280]) {
+      await page.setViewportSize({width,height:900});
+
+      const geometry = await swap.evaluate(element => {
+        const intersects = (a,b) =>
+          a.left < b.right && b.left < a.right &&
+          a.top < b.bottom && b.top < a.bottom;
+        const icon = element.querySelector(
+          ".suggestion-swap-icon"
+        ).getBoundingClientRect();
+        const content = [...element.querySelectorAll(
+          ".suggestion-swap-player > *"
+        )].map(node => node.getBoundingClientRect());
+        const box = element.getBoundingClientRect();
+
+        return {
+          iconOverlapsText:content.some(rect => intersects(icon,rect)),
+          contentOutside:content.some(rect =>
+            rect.left < box.left - 1 || rect.right > box.right + 1),
+          horizontalOverflow:element.scrollWidth > element.clientWidth + 1
+        };
+      });
+
+      expect(geometry,`width ${width}`).toEqual({
+        iconOverlapsText:false,
+        contentOutside:false,
+        horizontalOverflow:false
+      });
+    }
 
     await expect(
       card.locator(".suggestion-points-comparison")

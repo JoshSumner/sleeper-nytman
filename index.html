@@ -746,34 +746,68 @@ summary{cursor:pointer}
   overflow-wrap: anywhere;
 }
 
-.suggestion-move-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 0;
+/* FLEX swap: two players side by side with a swap icon between them. */
+.suggestion-swap {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  max-width: 560px;
+  margin-top: 12px;
 }
 
-.suggestion-move-line + .suggestion-move-line {
-  border-top: 1px solid var(--border);
+.suggestion-swap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px solid var(--border);
 }
 
-.suggestion-move-player {
-  flex: 1;
+.suggestion-swap-player {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.suggestion-move-player strong {
-  font-size: 13px;
+.suggestion-swap-player:first-child {
+  padding-right: 19px;
 }
 
-.suggestion-move-assignment {
+.suggestion-swap-player + .suggestion-swap-player {
+  padding-left: 19px;
+}
+
+.suggestion-swap-slots {
+  display: block;
   color: var(--green);
-  font-size: 13px;
-  font-weight: 650;
-  text-align: right;
-  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  margin-bottom: 5px;
+}
+
+.suggestion-swap-player strong {
+  display: block;
+  font-size: 14px;
+}
+
+.suggestion-swap-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--green);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .suggestion-points-comparison {
@@ -813,12 +847,16 @@ summary{cursor:pointer}
 }
 
 @media (max-width: 600px) {
-  .suggestion-move-line {
-    gap: 8px;
+  .suggestion-swap-player:first-child {
+    padding-right: 17px;
   }
 
-  .suggestion-move-assignment {
-    font-size: 12px;
+  .suggestion-swap-player + .suggestion-swap-player {
+    padding-left: 17px;
+  }
+
+  .suggestion-swap-player strong {
+    font-size: 13px;
   }
 
   .suggestion-points-comparison {
