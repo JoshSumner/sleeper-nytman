@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// WOLVES.1: builds wolves_next_game.json from the NBA league schedule feed.
+// WOLVES.1A: builds wolves_next_game.json from ESPN's public Timberwolves schedule.
 // Usage: node collect_wolves_next_game.js [--output wolves_next_game.json] [--input feed.json] [--now ISO]
 // An existing output file is replaced only after the new snapshot passes validation; any failure
 // exits non-zero and leaves the previous file untouched.
@@ -8,14 +8,31 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {FEED_URL,extractUpcoming,validateData}=require('./nba_wolves_next_game.js');
 
-async function fetchFeed(fetchImpl=globalThis.fetch){
-  const response=await fetchImpl(FEED_URL,{headers:{'accept':'application/json','user-agent':'sleeper-command-center-schedule-refresh (+https://github.com)'},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw new Error(`NBA schedule feed returned HTTP ${response.status}`);
-  return response.json();
+const sleepMs=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function fetchFeed({fetchImpl=globalThis.fetch,sleep=sleepMs,attempts=3}={}){
+  let lastError;
+  for(let attempt=1;attempt<=attempts;attempt++){
+    let response;
+    try{
+      response=await fetchImpl(FEED_URL,{headers:{'accept':'application/json','user-agent':'sleeper-command-center-schedule-refresh'},signal:AbortSignal.timeout(30000)});
+    }catch(error){
+      lastError=error; // network failure or timeout: retry
+    }
+    if(response){
+      if(response.ok)return response.json();
+      let body='';
+      try{body=String(await response.text()).replace(/\s+/g,' ').slice(0,200);}catch(_){}
+      const error=new Error(`ESPN schedule feed returned HTTP ${response.status}${body?`: ${body}`:''}`);
+      if(response.status>=400&&response.status<500&&response.status!==429)throw error; // retrying will not help
+      lastError=error;
+    }
+    if(attempt<attempts)await sleep(attempt*2000);
+  }
+  throw lastError;
 }
-async function run({output,input=null,now=new Date(),fetchImpl}={}){
+async function run({output,input=null,now=new Date(),fetchImpl,sleep}={}){
   if(!output)throw new Error('--output is required');
-  const feed=input?JSON.parse(fs.readFileSync(input,'utf8')):await fetchFeed(fetchImpl);
+  const feed=input?JSON.parse(fs.readFileSync(input,'utf8')):await fetchFeed({fetchImpl,sleep});
   const snapshot=extractUpcoming(feed,{now});
   const check=validateData(snapshot);
   if(!check.ok)throw new Error('Built snapshot failed validation: '+check.reason);
