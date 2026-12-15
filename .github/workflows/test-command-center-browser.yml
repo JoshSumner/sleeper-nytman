@@ -61,6 +61,11 @@ jobs:
           node --check test_nfl_league_projections.js
           node --test test_nfl_league_projections.js test_monday_night_scoring.js
 
+      - name: Run playoff status tests
+        run: |
+          node --check playoff_status.js
+          node --test test_playoff_status.js
+
       - name: Run Thursday optimization and UI regression tests
         run: node --test test_thursday_suggestions.js test_ui_improvements.js
 
