@@ -333,7 +333,7 @@ async function prepare(page, options = {}) {
 
       if (path === "/v1/league/100/rosters") {
         if (options.icemanRosterFailure) return route.fulfill({ status: 503, body: "Unavailable" });
-        return json([options.roster || roster]);
+        return json(options.rosters || [options.roster || roster]);
       }
 
       if (path === "/v1/players/nfl") {
@@ -346,6 +346,7 @@ async function prepare(page, options = {}) {
         /^\/v1\/league\/100\/matchups\/(12|13|14)$/
           .test(path)
       ) {
+        if (options.matchupRows) return json(options.matchupRows);
         return json([{
           roster_id: 1,
           matchup_id: 1,
@@ -6180,6 +6181,7 @@ test("production package includes Playoff Status help and styles", () => {
     expect(files).toContain("help/playoffs.html");
     expect(files).toContain("playoffs.css");
     expect(files).toContain("playoff_status.js");
+    expect(files).toContain("playoff_hub.js");
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -6297,7 +6299,12 @@ test("Lineup Suggestions show playoff seed and status beside the league name", a
   const badge = page.locator("#suggestionsList .league-card .playoff-inline").first();
   await expect(badge).toBeVisible();
   await expect(badge.locator(".playoff-inline-seed")).toHaveText("#6");
-  await expect(badge.locator(".playoff-pill")).toHaveText("Championship");
+  await expect(badge.locator(".playoff-inline-trophy")).toHaveText("🏆");
+  await expect(badge.locator(".playoff-inline-trophy")).toHaveAttribute("aria-label", "Championship");
+  await expect(badge.locator(".playoff-pill")).toHaveCount(0);
+  // Seed and trophy share one line.
+  const [seedBox, trophyBox] = await Promise.all([badge.locator(".playoff-inline-seed").boundingBox(), badge.locator(".playoff-inline-trophy").boundingBox()]);
+  expect(Math.abs((seedBox.y + seedBox.height / 2) - (trophyBox.y + trophyBox.height / 2))).toBeLessThan(6);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -6309,4 +6316,98 @@ test("regular-season Lineup Suggestions show no playoff badge", async ({ page })
   if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
   await expect(page.locator("#suggestionsList .league-card").first()).toBeVisible();
   await expect(page.locator("#suggestionsList .playoff-inline")).toHaveCount(0);
+});
+
+
+// PLAYOFF.2 — Players and Matchups tabs
+const playoffHubOptions = {
+  league: playoffLeague,
+  brackets: playoffBrackets,
+  players: {
+    "123": player,
+    "456": { ...player, player_id: "456", full_name: "Bracket Runner", position: "RB", team: "DAL", injury_status: null, fantasy_positions: ["RB"] }
+  },
+  rosters: [
+    roster,
+    { ...roster, roster_id: 8, owner_id: "208", players: ["456"], starters: ["456"] }
+  ],
+  leagueUsers: [
+    { user_id: "200", display_name: "browser-test", metadata: { team_name: "My Playoff Team" } },
+    { user_id: "208", display_name: "Bracket Foe" }
+  ],
+  // Sleeper's matchup_id pairs roster 1 with roster 2; the bracket says roster 8.
+  matchupRows: [
+    { roster_id: 1, matchup_id: 1, players: ["123"], starters: ["123"], players_points: { "123": 12.3 }, points: 12.3 },
+    { roster_id: 2, matchup_id: 1, players: ["999"], starters: ["999"], players_points: { "999": 50 }, points: 50 },
+    { roster_id: 8, matchup_id: 4, players: ["456"], starters: ["456"], players_points: { "456": 9.5 }, points: 9.5 }
+  ]
+};
+
+for (const width of [320, 1440]) {
+  test(`Playoffs? Playoffs!!! Players and Matchups tabs use the bracket opponent at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, playoffHubOptions);
+    await loadDashboard(page, base);
+    const section = page.locator("#playoffStandingsSection");
+    await section.locator(":scope > summary").click();
+    await expect(page.locator("#playoffTab_standings")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#playoffPanel_players")).toBeHidden();
+
+    await page.locator("#playoffTab_players").click();
+    await expect(page.locator("#playoffTab_players")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#playoffPanel_standings")).toBeHidden();
+    const players = page.locator("#playoffPlayersList .playoff-player");
+    await expect(players).toHaveCount(2);
+    await expect(players.nth(0)).toContainText("Example Player");
+    await expect(players.nth(0).locator(".playoff-stakes")).toHaveText("+1");
+    await expect(players.nth(1)).toContainText("Bracket Runner");
+    await expect(players.nth(1).locator(".playoff-stakes")).toHaveText("−1");
+    await players.nth(1).locator("summary").click();
+    await expect(players.nth(1).locator(".exposure-detail")).toContainText("First round");
+    await expect(page.locator("#playoffPlayersStatus")).toContainText("1 playoff game shown");
+
+    await page.locator("#playoffTab_matchups").click();
+    const card = page.locator("#playoffMatchupsList .playoff-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.locator(".playoff-card-round")).toHaveText("FIRST ROUND · WEEK 13");
+    await expect(card.locator(".mnm-team-mine .mnm-team-name")).toHaveText("#6 My Playoff Team");
+    await expect(card.locator(".mnm-team-opponent .mnm-team-name")).toHaveText("#3 Bracket Foe");
+    await expect(card.locator(".mnm-team-mine .mnm-total")).toHaveText("12.30");
+    await expect(card.locator(".mnm-team-opponent .mnm-total")).toHaveText("9.50");
+    await expect(page.locator("#playoffMatchupsOverview")).toContainText("title-bracket games ahead");
+
+    // Playoff boxes filter the tabs without refetching.
+    await page.locator('#playoffFilters input[value="championship"]').uncheck();
+    await expect(page.locator("#playoffMatchupsList")).toContainText("No playoff games match your filters.");
+    await page.locator('#playoffFilters input[value="championship"]').check();
+    await expect(card).toHaveCount(1);
+
+    // Arrow keys move between tabs.
+    await page.locator("#playoffTab_matchups").press("ArrowLeft");
+    await expect(page.locator("#playoffTab_players")).toBeFocused();
+    await expect(page.locator("#playoffTab_players")).toHaveAttribute("aria-selected", "true");
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("Playoffs tab choice persists and a bye league has no playoff game", async ({ page }) => {
+  const diagnostics = await prepare(page, {
+    ...playoffHubOptions,
+    // Roster 1 in a seed-1 bye slot.
+    brackets: { winners: playoffBrackets.winners.map(m => m.m === 2 ? { ...m, t1: 7 } : m.m === 3 ? { ...m, t1: 1 } : m), losers: [] }
+  });
+  await page.addInitScript(() => localStorage.setItem("scc_playoff_tab_v1", "matchups"));
+  await loadDashboard(page, base);
+  const section = page.locator("#playoffStandingsSection");
+  await section.locator(":scope > summary").click();
+  await expect(page.locator("#playoffTab_matchups")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#playoffMatchupsStatus")).toContainText("No playoff games this week");
+  await expect(page.locator("#refreshPlayoffMatchups")).toBeHidden();
+  await expect(page.locator("#playoffMatchupsList .playoff-card")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
 });

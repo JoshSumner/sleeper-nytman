@@ -29,6 +29,7 @@
     <ul>
       <li><strong>Playoff status boxes</strong> in League filters. Each league is in exactly one status for the current NFL week: Championship bracket, First-round bye, Consolation / toilet bowl, Eliminated / done, or Playoffs not started.</li>
       <li><strong>Playoffs? Playoffs!!!</strong>, a section that lists your seed, this week's playoff game and the status of every league once any league's playoffs have begun. It starts collapsed. Opening it shows your bye and championship-bracket leagues; a second arrow inside opens your consolation, toilet bowl and eliminated leagues.</li>
+      <li><strong>Three tabs</strong> inside that section: <strong>Standings</strong> (the list above), <strong>Players</strong> (every starter in this week's playoff games, ordered by how many of your games they are in) and <strong>Matchups</strong> (a scoreboard of all your playoff games plus a card for each one, with seeds, scores and full lineups).</li>
     </ul>
   </section>
 
@@ -38,6 +39,8 @@
       <li>Lineup Alerts and Suggestions stop asking about leagues where you have nothing left to play for.</li>
       <li>You can see at a glance how many titles you are still alive for and who you face.</li>
       <li>Bye leagues can be hidden from this week's lineup work while staying alive for the title.</li>
+      <li>Players shows which NFL players swing the most of your playoff games, for you or against you.</li>
+      <li>Matchups shows every playoff game in one place, closest title games first.</li>
     </ul>
   </section>
 
@@ -52,6 +55,9 @@
       <li><strong>Playoffs not started</strong>: the current week is before the league's playoff start week.</li>
     </ul>
     <p>Seeds come from Sleeper itself: Sleeper places each team in the bracket by its playoff seed, so the slot a team holds is the seed the Sleeper app shows. That includes division winners, most-points wild cards and commissioner edits, so your seed can differ from your place in the standings.</p>
+    <p><strong>Your playoff opponent comes from the bracket.</strong> During the playoffs Sleeper's weekly matchup pairings do not always match the bracket, so Players, Matchups and Monday Night Miracles all use the bracket opponent and read each team's points from its own weekly record. Byes and eliminated teams have no game, so they do not appear in Players, Matchups or Monday Night Miracles.</p>
+    <p><strong>Net stakes</strong> (Players tab) counts each start in a championship-bracket game (including 3rd- and 5th-place games) as 1 and each consolation or toilet-bowl start as 0.5: your starts minus your opponents' starts. A player you start in two games and face in one is +1.</p>
+    <p><strong>Margins</strong> (Matchups tab) are final once every starter has played. Before that they add Sleeper points scored so far to league-scored projections for players yet to play, labelled as an estimate.</p>
   </section>
 
   <section class="help-card">
@@ -59,7 +65,10 @@
     <ul>
       <li><strong>Each playoff status box</strong> shows or hides leagues with that status across Portfolio, Lineup Alerts, Suggestions, Thursday Suggestions, Auto Subs, Player Exposure and Monday Night Miracles. The count shows how many loaded leagues have that status.</li>
       <li>Your choices are remembered on this device.</li>
-      <li>Lineup Suggestions and Thursday Night Suggestions show your seed and status under each league's suggestion count (or next to the league name when there are no suggestions) once that league's playoffs have begun.</li>
+      <li>Lineup Suggestions and Thursday Night Suggestions show your seed and status under each league's suggestion count (or next to the league name when there are no suggestions) once that league's playoffs have begun. Championship-bracket leagues show 🏆 on the same line as the seed; other statuses show a small pill.</li>
+      <li><strong>Standings / Players / Matchups tabs</strong> switch the view inside Playoffs? Playoffs!!!. Arrow keys move between tabs. Your last tab is remembered on this device.</li>
+      <li><strong>Refresh scores</strong> (Players and Matchups) reloads this week's Sleeper scores. Scores load the first time you open either tab.</li>
+      <li>Tap a player in Players to see each game they are in, the round, your opponent and their Sleeper points. Tap <strong>Full Lineups</strong> on a matchup card to compare starters slot by slot.</li>
       <li><strong>Playoffs? Playoffs!!!</strong> always lists every league, so you can see what is hidden. Hidden leagues are dimmed.</li>
       <li>On <strong>GameDay</strong>, the same boxes apply to Player Exposure. <strong>Show all</strong> pauses the filter on that page until you reload; <strong>Edit filters</strong> opens the dashboard.</li>
       <li>The <strong>?</strong> link opens this guide.</li>
@@ -89,6 +98,8 @@
       <li><strong>Week 15, round one:</strong> you are the #2 seed in one league (bye) and the #4 seed in another. Clear First-round bye, and Lineup Alerts show only the #4-seed league.</li>
       <li><strong>Week 16:</strong> the bye league now has a semifinal, so it moves to Championship bracket automatically and shows again.</li>
       <li><strong>Lost in round one:</strong> the league stays in Championship bracket and shows "5th-place game" in week 16.</li>
+      <li><strong>Players tab:</strong> you start a running back in four title games and one opponent starts him against you. He shows +3 with four green dots and one red dot.</li>
+      <li><strong>Matchups tab:</strong> "2 of 3 title-bracket games ahead" means two title games project (or finished) in your favor.</li>
       <li><strong>Seed differs from standings:</strong> you finished 9th by record but your league gives the 6th seed to the most points among the rest. Playoffs? Playoffs!!! shows #6, as Sleeper does.</li>
     </ul>
   </section>
@@ -100,6 +111,9 @@
       <li>If a bracket cannot be retrieved or the current NFL week is unknown, the league's status is unknown. Unknown leagues are always shown and are never hidden by these boxes.</li>
       <li>Seeds are never guessed. The slot layout is confirmed for 5- and 6-team brackets (fixed and re-seeded). Other bracket sizes, and losers-bracket teams, show "—" for seed.</li>
       <li>Chopped leagues have no bracket and are never hidden by these boxes.</li>
+      <li>Players and Matchups follow the same league filters and playoff boxes as the rest of the dashboard. Changing a box does not reload scores.</li>
+      <li>Unknown is not zero: a missing score or projection shows "—", and a game whose projection is incomplete shows "Projected margin unavailable" and counts as unknown in the scoreboard. A league whose scores fail to refresh keeps its last loaded scores and says so.</li>
+      <li>Points are Sleeper's league scoring for that league, so the same player can show different points in different leagues.</li>
       <li>The GameDay page uses the same boxes. When leagues are hidden there, it says how many, with a Show all button that pauses the filter on that page only.</li>
     </ul>
   </section>

@@ -163,13 +163,18 @@
     myRoster,
     getRoster,
     getPlayer,
-    getGame
+    getGame,
+    opponentRow
   }) {
     if (isChopped(league)) {
       return null;
     }
 
-    const opponent = findOpponent(mine, records);
+    // PLAYOFF.2: during the playoffs the caller passes the bracket opponent's
+    // row, because Sleeper's matchup_id pairings can differ from the bracket.
+    const opponent = opponentRow !== undefined
+      ? opponentRow
+      : findOpponent(mine, records);
 
     if (!opponent) return null;
 

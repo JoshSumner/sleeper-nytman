@@ -3935,6 +3935,12 @@ button.nfl-week-return:focus-visible {
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
+    <div id="playoffTabs" class="playoff-tabs" role="tablist" aria-label="Playoff views">
+      <button type="button" id="playoffTab_standings" class="playoff-tab" role="tab" aria-selected="true" aria-controls="playoffPanel_standings">Standings</button>
+      <button type="button" id="playoffTab_players" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_players" tabindex="-1">Players</button>
+      <button type="button" id="playoffTab_matchups" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_matchups" tabindex="-1">Matchups</button>
+    </div>
+    <div id="playoffPanel_standings" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_standings">
     <div class="playoff-standings-header" aria-hidden="true">
       <span>Seed</span><span>League · this week</span><span>Status</span>
     </div>
@@ -3947,6 +3953,22 @@ button.nfl-week-return:focus-visible {
       <div id="playoffOtherList" class="playoff-standings"></div>
     </details>
     <p class="status">Seeds come from Sleeper's bracket, so they match the Sleeper app. Dimmed rows are hidden by your playoff status boxes.</p>
+    </div>
+    <div id="playoffPanel_players" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_players" hidden>
+      <div class="playoff-panel-bar">
+        <p id="playoffPlayersStatus" class="status" role="status"></p>
+        <button type="button" id="refreshPlayoffPlayers" class="playoff-refresh">Refresh scores</button>
+      </div>
+      <div id="playoffPlayersList" class="playoff-players"></div>
+    </div>
+    <div id="playoffPanel_matchups" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_matchups" hidden>
+      <div class="playoff-panel-bar">
+        <p id="playoffMatchupsStatus" class="status" role="status"></p>
+        <button type="button" id="refreshPlayoffMatchups" class="playoff-refresh">Refresh scores</button>
+      </div>
+      <div id="playoffMatchupsOverview" class="playoff-overview"></div>
+      <div id="playoffMatchupsList" class="playoff-matchups"></div>
+    </div>
   </div>
 </details>
 
@@ -4833,7 +4855,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
 
 </body>
 </html>
