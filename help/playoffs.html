@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <meta name="description" content="Learn how Playoff Status and Playoffs? Playoffs!!! focus the Command Center on the fantasy leagues you are still playing for.">
+  <title>Playoff Status Feature Guide | Sleeper Command Center</title>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+<main class="help-container">
+
+  <header class="help-brand">
+    <div class="help-brand-name">Sleeper Command Center</div>
+    <div class="help-brand-label">Feature Guide</div>
+    <a class="help-back-link" href="../index.html">← Command Center</a>
+  </header>
+
+  <section class="help-hero">
+    <h1>🏆 Playoff Status</h1>
+    <div class="help-tagline">Focus on the leagues you can still win.</div>
+    <p>See your seed and bracket in every league, then narrow the whole dashboard to the playoff leagues you care about.</p>
+  </section>
+
+  <section class="help-card">
+    <h2>1. What is this feature?</h2>
+    <p>Playoff Status has two parts:</p>
+    <ul>
+      <li><strong>Playoff status boxes</strong> in League filters. Each league is in exactly one status for the current NFL week: Championship bracket, First-round bye, Consolation / toilet bowl, Eliminated / done, or Playoffs not started.</li>
+      <li><strong>Playoffs? Playoffs!!!</strong>, a section that lists your seed, this week's playoff game and the status of every league once any league's playoffs have begun. It starts collapsed. Opening it shows your bye and championship-bracket leagues; a second arrow inside opens your consolation, toilet bowl and eliminated leagues.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>2. Why is it useful?</h2>
+    <ul>
+      <li>Lineup Alerts and Suggestions stop asking about leagues where you have nothing left to play for.</li>
+      <li>You can see at a glance how many titles you are still alive for and who you face.</li>
+      <li>Bye leagues can be hidden from this week's lineup work while staying alive for the title.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>3. How does it work?</h2>
+    <p>When you load your leagues, the Command Center also reads each league's winners and losers brackets from Sleeper. Using the current NFL week and the league's playoff start week and round length, it finds this week's round and your game in it.</p>
+    <ul>
+      <li><strong>Championship bracket</strong>: you have a game in Sleeper's championship (winners) bracket this week. The row names the game: First round, Quarterfinal, Semifinal, Championship, 3rd-place game or 5th-place game. A 3rd- or 5th-place game is still part of the championship bracket.</li>
+      <li><strong>First-round bye</strong>: you are in the championship bracket and skipped round one, so you have no game this week.</li>
+      <li><strong>Consolation / toilet bowl</strong>: you are in Sleeper's losers bracket. The row says which kind, read from the league's playoff setting: Consolation (the best non-playoff teams get byes and play for 7th) or Toilet bowl (the worst teams get byes).</li>
+      <li><strong>Eliminated / done</strong>: you missed the playoffs and are in no bracket, have no games left, or the league's playoffs are finished.</li>
+      <li><strong>Playoffs not started</strong>: the current week is before the league's playoff start week.</li>
+    </ul>
+    <p>Seeds come from Sleeper itself: Sleeper places each team in the bracket by its playoff seed, so the slot a team holds is the seed the Sleeper app shows. That includes division winners, most-points wild cards and commissioner edits, so your seed can differ from your place in the standings.</p>
+  </section>
+
+  <section class="help-card">
+    <h2>4. What does each control do?</h2>
+    <ul>
+      <li><strong>Each playoff status box</strong> shows or hides leagues with that status across Portfolio, Lineup Alerts, Suggestions, Thursday Suggestions, Auto Subs, Player Exposure and Monday Night Miracles. The count shows how many loaded leagues have that status.</li>
+      <li>Your choices are remembered on this device.</li>
+      <li>Lineup Suggestions and Thursday Night Suggestions show your seed and status under each league's suggestion count (or next to the league name when there are no suggestions) once that league's playoffs have begun.</li>
+      <li><strong>Playoffs? Playoffs!!!</strong> always lists every league, so you can see what is hidden. Hidden leagues are dimmed.</li>
+      <li>On <strong>GameDay</strong>, the same boxes apply to Player Exposure. <strong>Show all</strong> pauses the filter on that page until you reload; <strong>Edit filters</strong> opens the dashboard.</li>
+      <li>The <strong>?</strong> link opens this guide.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>5. When should I use it?</h2>
+    <ul>
+      <li>During fantasy playoff weeks, to clear Eliminated / done and focus alerts on live leagues.</li>
+      <li>In round one, to clear First-round bye if you only want leagues with a game this week.</li>
+      <li>Clear Consolation / toilet bowl if those games do not matter to you.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>6. When is no action necessary?</h2>
+    <ul>
+      <li>During the regular season, every league is Playoffs not started and nothing is hidden.</li>
+      <li>All boxes start checked, so the dashboard behaves exactly as before until you clear one.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>7. Practical examples</h2>
+    <ul>
+      <li><strong>Week 15, round one:</strong> you are the #2 seed in one league (bye) and the #4 seed in another. Clear First-round bye, and Lineup Alerts show only the #4-seed league.</li>
+      <li><strong>Week 16:</strong> the bye league now has a semifinal, so it moves to Championship bracket automatically and shows again.</li>
+      <li><strong>Lost in round one:</strong> the league stays in Championship bracket and shows "5th-place game" in week 16.</li>
+      <li><strong>Seed differs from standings:</strong> you finished 9th by record but your league gives the 6th seed to the most points among the rest. Playoffs? Playoffs!!! shows #6, as Sleeper does.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>8. Data sources, safeguards and limitations</h2>
+    <ul>
+      <li>Sources: Sleeper league settings, rosters, and the league's winners and losers brackets.</li>
+      <li>If a bracket cannot be retrieved or the current NFL week is unknown, the league's status is unknown. Unknown leagues are always shown and are never hidden by these boxes.</li>
+      <li>Seeds are never guessed. The slot layout is confirmed for 5- and 6-team brackets (fixed and re-seeded). Other bracket sizes, and losers-bracket teams, show "—" for seed.</li>
+      <li>Chopped leagues have no bracket and are never hidden by these boxes.</li>
+      <li>The GameDay page uses the same boxes. When leagues are hidden there, it says how many, with a Show all button that pauses the filter on that page only.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>Related feature guides</h2>
+    <ul>
+      <li><a href="lineup-alerts.html">Lineup Alerts</a></li>
+      <li><a href="lineup-suggestions.html">Lineup Suggestions</a></li>
+      <li><a href="monday-night-miracles.html">Monday Night Miracles</a></li>
+      <li><a href="data-controls.html">Command Center Data Controls</a></li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>
