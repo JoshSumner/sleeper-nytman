@@ -29,3 +29,10 @@ main.screen > a:first-child{display:inline-flex!important;align-items:center;min
 .wolves .empty{padding:10px 12px}
 .wolves-note{color:var(--muted);font-size:10px;text-align:center;padding:0 12px 10px;overflow-wrap:anywhere}
 @media(max-width:420px){.wolves .channel-grid{grid-template-columns:1fr}}
+
+/* PLAYOFF.1 — shared playoff filter note */
+.username .playoff-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:12px;color:var(--theme-ink-c5cbd7, #c5cbd7);margin:6px 0 0}
+.playoff-note[hidden]{display:none}
+.playoff-note-toggle{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--theme-border-3b4352, #3b4352);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.playoff-note-toggle:focus-visible,.playoff-note a:focus-visible{outline:2px solid #b9a1f7;outline-offset:2px}
+.playoff-note a{color:var(--theme-ink-b9a1f7, #b9a1f7)}

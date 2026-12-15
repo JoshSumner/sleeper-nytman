@@ -31,5 +31,8 @@ function exposure(result,stats){
  }
  return {players:[...map.values()].sort((a,b)=>(b.mine.length+b.opponents.length)-(a.mine.length+a.opponents.length)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),benchUnknown,benchIssues};
 }
-const api={points,group,load,exposure,extractWeeklyPpr};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_GameDayStarters=api;
+// PLAYOFF.1: keep only leagues the shared playoff filter allows, then
+// regroup starters so exposure counts reflect the remaining leagues.
+function filterLeagues(result,keep){const entries=result.entries.filter(e=>keep(String(e.league.league_id)));const opponentEntries=(result.opponentEntries||[]).filter(e=>keep(String(e.league.league_id)));const mine=group(entries,result.directory),rivals=group(opponentEntries,result.directory);const hidden=new Set(result.entries.filter(e=>!keep(String(e.league.league_id))).map(e=>String(e.league.league_id)));return {...result,entries,opponentEntries,players:mine.players,unknown:mine.unknown,opponents:rivals.players,opponentUnknown:rivals.unknown,hiddenLeagues:hidden.size};}
+const api={points,group,load,exposure,extractWeeklyPpr,filterLeagues};if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NFL_GameDayStarters=api;
 })();

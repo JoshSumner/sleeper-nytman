@@ -279,6 +279,13 @@ let currentDataError = "";
 
 let mondayMiraclesData = [];
 let mondayLatestSchedule = null;
+
+// PLAYOFF.1 — playoff status filter. Every box starts checked, so the
+// filter changes nothing until the user clears a box.
+const PLAYOFF_FILTER_KEY =
+  globalThis.SCCPlayoffStatus?.FILTER_KEY || "scc_playoff_filter_v1";
+let playoffFilter = loadPlayoffFilter();
+let playoffStatusCache = new WeakMap();
 let mondayMiraclesLoading = false;
 let mondayMiraclesLoadedWeek = null;
 let mondayMiraclesLoadedAccount = null;
@@ -402,8 +409,184 @@ function selectedLeagues() {
     types.has(leagueType(item.league)) &&
     (!$("excludeEmptyLeagues").checked || !item.empty) &&
     (!$("excludeBestBall").checked ||
-      !isBestBall(item.league))
+      !isBestBall(item.league)) &&
+    playoffFilterIncludes(item)
   );
+}
+
+// ----------------------------------
+// PLAYOFF STATUS (PLAYOFF.1)
+// ----------------------------------
+
+function loadPlayoffFilter() {
+  const module = globalThis.SCCPlayoffStatus;
+  if (!module) return null;
+  try {
+    return module.normalizeFilter(
+      JSON.parse(localStorage.getItem(PLAYOFF_FILTER_KEY))
+    );
+  } catch(_) {
+    return module.defaultFilter();
+  }
+}
+
+function savePlayoffFilter() {
+  try {
+    localStorage.setItem(PLAYOFF_FILTER_KEY,JSON.stringify(playoffFilter));
+  } catch(_) {}
+}
+
+// Brackets are optional enrichment: a failed request marks the league's
+// playoff status unknown and never fails the league itself.
+async function loadPlayoffBrackets(league) {
+  if (Number(league?.settings?.type) === 3) {
+    return {winners:null,losers:null,error:false};
+  }
+  const base = `${API}/league/${league.league_id}`;
+  const [winners,losers] = await Promise.allSettled([
+    getData(`${base}/winners_bracket`),
+    getData(`${base}/losers_bracket`)
+  ]);
+  return {
+    winners:winners.status === "fulfilled" ? winners.value : null,
+    losers:losers.status === "fulfilled" ? losers.value : null,
+    error:winners.status !== "fulfilled"
+  };
+}
+
+function playoffStatus(item) {
+  const module = globalThis.SCCPlayoffStatus;
+  if (!module || !item || item.failed) return null;
+  const cached = playoffStatusCache.get(item);
+  if (cached && cached.week === currentNFLWeek) return cached.result;
+  const result = module.classify({
+    league:item.league,
+    rosters:item.rosters,
+    myRoster:item.myRoster,
+    winners:item.playoff?.winners,
+    losers:item.playoff?.losers,
+    bracketError:!item.playoff || item.playoff.error,
+    week:currentNFLWeek
+  });
+  playoffStatusCache.set(item,{week:currentNFLWeek,result});
+  return result;
+}
+
+function playoffFilterIncludes(item) {
+  const module = globalThis.SCCPlayoffStatus;
+  if (!module || !playoffFilter) return true;
+  return module.matchesFilter(playoffStatus(item),playoffFilter);
+}
+
+function playoffFilterIncludesLeagueId(leagueId) {
+  const item = leagueData.find(x =>
+    String(x.league?.league_id) === String(leagueId)
+  );
+  return !item || playoffFilterIncludes(item);
+}
+
+function updatePlayoffFilterCounts() {
+  const module = globalThis.SCCPlayoffStatus;
+  const panel = $("playoffFilterGroup");
+  if (!module || !panel) return;
+  const results = leagueData
+    .filter(item => !item.failed)
+    .map(playoffStatus)
+    .filter(Boolean);
+  const counts = module.countByStatus(results);
+  for (const status of module.STATUSES) {
+    text(
+      `countPlayoff_${status}`,
+      loadedUsername ? `(${counts[status]})` : "(—)"
+    );
+  }
+  for (const input of document.querySelectorAll("#playoffFilters input")) {
+    input.checked = playoffFilter?.[input.value] !== false;
+  }
+  const hiddenCount = leagueData.filter(item =>
+    !item.failed && !playoffFilterIncludes(item)
+  ).length;
+  const unknown = counts.unknown;
+  text(
+    "playoffFilterStatus",
+    !loadedUsername ? "" :
+      (currentNFLWeek ? `Week ${currentNFLWeek}. ` : "Waiting for the current NFL week. ") +
+      (hiddenCount ? `${plural(hiddenCount,"league")} hidden by playoff status. ` : "") +
+      (unknown ? `${plural(unknown,"league")} with unknown playoff status always show.` : "")
+  );
+}
+
+function plural(count,word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function renderPlayoffStandings() {
+  const module = globalThis.SCCPlayoffStatus;
+  const section = $("playoffStandingsSection");
+  const list = $("playoffStandingsList");
+  if (!module || !section || !list) return;
+  const rows = leagueData
+    .filter(item => !item.failed && item.myRoster)
+    .map(item => ({
+      item,
+      leagueName:item.league?.name || "Unnamed league",
+      ...playoffStatus(item)
+    }))
+    .filter(row => row.status && row.status !== "not_applicable");
+  const started = rows.some(row =>
+    !["regular","unknown"].includes(row.status)
+  );
+  // Hide the section until at least one league's playoffs have begun.
+  section.hidden = !loadedUsername || !started;
+  if (section.hidden) {
+    list.replaceChildren();
+    return;
+  }
+  rows.sort(module.compareStandings);
+  const counts = module.countByStatus(rows);
+  text(
+    "playoffStandingsSummary",
+    [
+      `Week ${currentNFLWeek}`,
+      plural(counts.championship + counts.bye,"title race"),
+      plural(counts.bye,"bye"),
+      `${counts.consolation} consolation`
+    ].join(" · ")
+  );
+  list.replaceChildren(...rows.map(row => {
+    const el = document.createElement("div");
+    el.className = `playoff-row playoff-${row.status}`;
+    if (!playoffFilterIncludes(row.item)) el.classList.add("playoff-row-filtered");
+
+    const seed = document.createElement("span");
+    seed.className = row.seed ? "playoff-seed" : "playoff-seed playoff-seed-unknown";
+    seed.textContent = row.seed ? `#${row.seed}` : "—";
+    seed.title = row.seed
+      ? "Seed from Sleeper's playoff bracket"
+      : (row.seedReason || "Seed unavailable");
+    seed.setAttribute(
+      "aria-label",
+      row.seed ? `Seed ${row.seed}` : `Seed unavailable${row.seedReason ? `: ${row.seedReason}` : ""}`
+    );
+
+    const body = document.createElement("span");
+    body.className = "playoff-league";
+    const name = document.createElement("span");
+    name.className = "playoff-league-name";
+    name.textContent = row.leagueName;
+    const detail = document.createElement("span");
+    detail.className = "playoff-league-detail";
+    detail.textContent = row.detail || "";
+    body.append(name,detail);
+
+    const pill = document.createElement("span");
+    pill.className = "playoff-pill";
+    pill.textContent = row.shortLabel;
+    pill.title = row.label;
+
+    el.append(seed,body,pill);
+    return el;
+  }));
 }
 
 // Counts are based on loaded leagues before filters.
@@ -3777,6 +3960,7 @@ function resetDashboard() {
   renderPortfolioHealth([]);
 
   leagueData = [];
+  playoffStatusCache = new WeakMap();
   // Current-week NFL schedule and projection data are account-independent.
   // Preserve them when switching/resetting Sleeper accounts; refreshCurrentWeek
   // owns their freshness and clears them only while a refresh is in progress.
@@ -3888,9 +4072,12 @@ async function loadLeagues() {
 
     const results = await Promise.allSettled(
       leagues.map(async league => {
-        const rosters = await getData(
-          `${API}/league/${league.league_id}/rosters`
-        );
+        const [rosters,playoff] = await Promise.all([
+          getData(
+            `${API}/league/${league.league_id}/rosters`
+          ),
+          loadPlayoffBrackets(league)
+        ]);
 
         if (!Array.isArray(rosters)) {
           throw new Error("Invalid rosters");
@@ -3907,6 +4094,7 @@ async function loadLeagues() {
           league,
           rosters,
           myRoster,
+          playoff,
           empty:isEmptyLeague(rosters, myRoster)
         };
       })
@@ -4755,7 +4943,13 @@ function renderMondayNightMiracles() {
     !item.failed &&
     item.league &&
     item.myRoster &&
-    !module.isChopped(item.league)
+    !module.isChopped(item.league) &&
+    playoffFilterIncludes(item)
+  );
+  // PLAYOFF.1: matchups load for every league; the playoff filter applies
+  // at render time so changing a box never needs a new Monday request.
+  const visibleMondayMatchups = mondayMiraclesData.filter(m =>
+    playoffFilterIncludesLeagueId(m.leagueId)
   );
 
   
@@ -4766,7 +4960,7 @@ const loaded = mondayMiraclesLoadedWeek === currentNFLWeek &&
   if (button) button.disabled = mondayMiraclesLoading || !ready;
   document.querySelectorAll(".mnm-logo-refresh").forEach(el=>{el.disabled=mondayMiraclesLoading||!ready;});
   summary.textContent = mondayMiraclesLoading ? "Loading Monday matchups..." : loaded
-    ? `${mondayMiraclesData.length} Monday matchups · ${eligible.length} eligible leagues${mondayMiraclesPartial?" · Partial":""}`
+    ? `${visibleMondayMatchups.length} Monday matchups · ${eligible.length} eligible leagues${mondayMiraclesPartial?" · Partial":""}`
     : `${eligible.length} eligible leagues · Monday matchup analysis pending`;
   status.textContent = mondayMiraclesLoading ? "Checking Monday-night starters and opponents..."
     : mondayMiraclesError || (!ready ? "Waiting for current NFL schedule and player data."
@@ -4784,11 +4978,11 @@ const loaded = mondayMiraclesLoadedWeek === currentNFLWeek &&
     mondayMiraclesLoadedAccount === loadedUsername
   ) {
     renderMondayMiraclesPlayers(
-      mondayMiraclesData
+      visibleMondayMatchups
     );
 
     renderMondayMiraclesMatchups(
-      mondayMiraclesData
+      visibleMondayMatchups
     );
   } else {
     $("mondayMiraclesPlayers")?.replaceChildren();
@@ -10454,6 +10648,8 @@ function renderDashboard() {
     : exposureData(items,"current");
 
   updateLeagueFilterCounts();
+  updatePlayoffFilterCounts();
+  renderPlayoffStandings();
 
   text("leagueCount",items.length);
 
@@ -10900,6 +11096,18 @@ for (const input of document.querySelectorAll(
   input.addEventListener(
     "change",renderDashboard
   );
+}
+
+for (const input of document.querySelectorAll(
+  "#playoffFilters input"
+)) {
+  input.checked = playoffFilter?.[input.value] !== false;
+  input.addEventListener("change", () => {
+    if (!playoffFilter) return;
+    playoffFilter = {...playoffFilter,[input.value]:input.checked};
+    savePlayoffFilter();
+    renderDashboard();
+  });
 }
 
 for (const id of [

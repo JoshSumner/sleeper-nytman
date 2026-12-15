@@ -356,6 +356,13 @@ async function prepare(page, options = {}) {
         }]);
       }
 
+      const bracketMatch = path.match(/^\/v1\/league\/([^/]+)\/(winners|losers)_bracket$/);
+      if (bracketMatch) {
+        const failure = options.bracketFailure?.[bracketMatch[2]];
+        if (failure) return route.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": "*" }, body: "Bracket unavailable" });
+        return json(options.brackets?.[bracketMatch[2]] ?? null);
+      }
+
       if (path === "/v1/league/100/users") {
         options.onLeagueUsersRequest?.();
         if (options.commissionerFailure) return route.fulfill({status:503, body:"Users unavailable"});
@@ -6140,4 +6147,115 @@ test('minimal Thursday alternative does not create an optional deadline review',
   await expect(focused.locator('.section-help-link')).toHaveAttribute('href','help/lineup-suggestions.html#thursday-night');
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+
+// PLAYOFF.1 — playoff status filter and Playoff Standings
+const playoffLeague = {
+  ...league,
+  settings: { ...league.settings, playoff_week_start: 13, playoff_round_type: 0, playoff_teams: 6, playoff_type: 1 }
+};
+// Real 6-team Sleeper slot layout; roster 1 holds the 6th-seed slot.
+const playoffBrackets = {
+  winners: [
+    { m: 1, r: 1, t1: 12, t2: 11, w: null, l: null },
+    { m: 2, r: 1, t1: 1, t2: 8, w: null, l: null },
+    { m: 3, r: 2, t1: 5, t2: null, t2_from: { w: 1 }, w: null, l: null },
+    { m: 4, r: 2, t1: 9, t2: null, t2_from: { w: 2 }, w: null, l: null },
+    { m: 5, p: 5, r: 2, t1: null, t2: null, t1_from: { l: 1 }, t2_from: { l: 2 }, w: null, l: null },
+    { m: 6, p: 1, r: 3, t1: null, t2: null, t1_from: { w: 3 }, t2_from: { w: 4 }, w: null, l: null },
+    { m: 7, p: 3, r: 3, t1: null, t2: null, t1_from: { l: 3 }, t2_from: { l: 4 }, w: null, l: null }
+  ],
+  losers: []
+};
+
+test("production package includes Playoff Status help and styles", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { preparePages } = require("./prepare_command_center_pages.js");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pages-"));
+  try {
+    const files = preparePages(__dirname, path.join(temporary, "site"));
+    expect(files).toContain("help/playoffs.html");
+    expect(files).toContain("playoffs.css");
+    expect(files).toContain("playoff_status.js");
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("regular-season leagues keep Playoff Standings hidden and filters inert", async ({ page }) => {
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  await expect(page.locator("#playoffStandingsSection")).toBeHidden();
+  await expect(page.locator("#leagueCount")).toHaveText("1");
+  await page.locator('#playoffFilters input[value="championship"]').uncheck();
+  await expect(page.locator("#leagueCount")).toHaveText("1");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+for (const width of [320, 1440]) {
+  test(`playoff status filters leagues and Playoff Standings at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets });
+    await loadDashboard(page, base);
+
+    const section = page.locator("#playoffStandingsSection");
+    await expect(section).toBeVisible();
+    const row = page.locator("#playoffStandingsList .playoff-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveClass(/playoff-championship/);
+    await expect(row.locator(".playoff-pill")).toHaveText("Championship");
+    await expect(row.locator(".playoff-league-detail")).toHaveText("First round vs #3 seed");
+    await expect(row.locator(".playoff-seed")).toHaveText("#6");
+    await expect(page.locator("#countPlayoff_championship")).toHaveText("(1)");
+
+    const box = page.locator('#playoffFilters input[value="championship"]');
+    await box.uncheck();
+    await expect(page.locator("#leagueCount")).toHaveText("0");
+    await expect(row).toHaveClass(/playoff-row-filtered/);
+    await expect(page.locator("#playoffFilterStatus")).toContainText("1 league hidden");
+
+    await page.reload();
+    await expect(page.locator('#playoffFilters input[value="championship"]')).not.toBeChecked();
+    await page.locator('#playoffFilters input[value="championship"]').check();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("failed bracket request keeps the league visible as unknown", async ({ page }) => {
+  const diagnostics = await prepare(page, { league: playoffLeague, bracketFailure: { winners: true } });
+  await loadDashboard(page, base);
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  for (const status of ["championship", "bye", "consolation", "eliminated", "regular"]) {
+    await page.locator(`#playoffFilters input[value="${status}"]`).uncheck();
+  }
+  await expect(page.locator("#leagueCount")).toHaveText("1");
+  await expect(page.locator("#playoffFilterStatus")).toContainText("1 league with unknown playoff status always show");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("GameDay uses the dashboard's playoff boxes with Show all", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets, exposureFixtures: true });
+  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ championship: false })));
+  await page.goto(base + "/gameday.html");
+  await expect(page.locator(".week")).toContainText("Week 13");
+  await page.locator("#username").fill("browser-test");
+  await page.locator("#loadAccount").click();
+  const note = page.locator("#playoffNote");
+  await expect(note).toContainText("Playoff filter on · 1 league hidden");
+  await note.getByRole("button", { name: "Show all" }).click();
+  await expect(note).toContainText("Showing all leagues");
+  await note.getByRole("button", { name: "Apply filter" }).click();
+  await expect(note).toContainText("1 league hidden");
+  expect(diagnostics.errors).toEqual([]);
+  // Wolves card requests are unrelated to this feature; only check brackets were served.
+  expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
 });

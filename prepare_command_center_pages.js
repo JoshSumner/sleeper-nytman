@@ -21,6 +21,8 @@ function preparePages(root, destination) {
     "scc-mnm-logo.webp",
     "help/gameday.html",
     "help/monday-night-miracles.html",
+    "help/playoffs.html",
+    "playoffs.css",
     "nfl_injuries_combined.json",
     "nfl_injuries_staging.json",
     "nfl_team_sources.json",

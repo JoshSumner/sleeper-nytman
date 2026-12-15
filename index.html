@@ -3880,6 +3880,7 @@ button.nfl-week-return:focus-visible {
 </style>
 <link rel="stylesheet" href="player_exposure.css">
 <link rel="stylesheet" href="monday_matchup.css">
+<link rel="stylesheet" href="playoffs.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
 <link rel="stylesheet" href="griddy.css">
@@ -3923,6 +3924,24 @@ button.nfl-week-return:focus-visible {
 </section>
 
 
+
+<!-- Playoff Standings (PLAYOFF.1) -->
+<details id="playoffStandingsSection" class="dashboard-section" open hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Playoff Standings <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span id="playoffStandingsSummary" class="section-description"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div class="playoff-standings-header" aria-hidden="true">
+      <span>Seed</span><span>League · this week</span><span>Status</span>
+    </div>
+    <div id="playoffStandingsList" class="playoff-standings"></div>
+    <p class="status">Seeds come from Sleeper's bracket, so they match the Sleeper app. Dimmed rows are hidden by your playoff status boxes.</p>
+  </div>
+</details>
 
 <!-- Portfolio Summary -->
 <details id="portfolioSection" class="dashboard-section">
@@ -4026,6 +4045,47 @@ button.nfl-week-return:focus-visible {
         <span id="countBestBall" class="filter-count">(—)</span>
       </span>
     </label>
+  </div>
+  <div id="playoffFilterGroup">
+  <div class="filter-title">Playoff status
+    <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer"
+      aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
+  </div>
+
+  <div id="playoffFilters" class="filters filter-list">
+    <label>
+      <input type="checkbox" value="championship" checked>
+      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-championship" aria-hidden="true"></span>Championship bracket
+        <span id="countPlayoff_championship" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="bye" checked>
+      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-bye" aria-hidden="true"></span>First-round bye
+        <span id="countPlayoff_bye" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="consolation" checked>
+      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-consolation" aria-hidden="true"></span>Consolation / toilet bowl
+        <span id="countPlayoff_consolation" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="eliminated" checked>
+      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-eliminated" aria-hidden="true"></span>Eliminated / done
+        <span id="countPlayoff_eliminated" class="filter-count">(—)</span>
+      </span>
+    </label>
+    <label>
+      <input type="checkbox" value="regular" checked>
+      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-regular" aria-hidden="true"></span>Playoffs not started
+        <span id="countPlayoff_regular" class="filter-count">(—)</span>
+      </span>
+    </label>
+  </div>
+  <p class="status">Applies to Portfolio, Lineup Alerts, Suggestions, Auto Subs, Player Exposure, Monday Night Miracles and the GameDay page. A bye league is still alive for the title; its box lets you hide leagues with no game this week.</p>
+  <p id="playoffFilterStatus" class="status" role="status"></p>
   </div>
   <p id="emptyLeagueStatus" class="status"></p>
 </section>
@@ -4766,7 +4826,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
+<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
 
 </body>
 </html>
