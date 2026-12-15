@@ -187,9 +187,17 @@ test('collector reports HTTP errors with a body snippet, retries server errors, 
     assert.equal(await fetchFeed({sleep,fetchImpl:async()=>({ok:true,json:async()=>({x:1})})}).then(v=>v.x),1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('shipped placeholder snapshot is valid and empty',()=>{
+// The refresh workflow commits real data over the placeholder, so tests
+// build the "not published yet" state from the shipped file's shape.
+function placeholderSnapshot(){
+  const shipped=JSON.parse(fs.readFileSync(path.join(__dirname,'wolves_next_game.json'),'utf8'));
+  return {...shipped,generatedAt:null,games:[]};
+}
+test('shipped snapshot is valid (placeholder or refreshed data)',()=>{
   const data=JSON.parse(fs.readFileSync(path.join(__dirname,'wolves_next_game.json'),'utf8'));
-  assert.equal(mod.validateData(data).ok,true);assert.equal(data.generatedAt,null);assert.deepEqual(data.games,[]);
+  assert.equal(mod.validateData(data).ok,true);
+  if(data.generatedAt===null)assert.deepEqual(data.games,[]);
+  assert.equal(mod.validateData(placeholderSnapshot()).ok,true);
 });
 test('GameDay page places the card at the bottom and loads modules in order',()=>{
   const html=fs.readFileSync(path.join(__dirname,'gameday.html'),'utf8');
@@ -252,7 +260,7 @@ test('browser glue falls back to the ESPN Timberwolves record when Sleeper fails
   assert.ok(h.host.html.includes('KJZZ'),'previous game stays visible after a failed refresh');
 });
 test('browser glue reports pending, none, failed and old-version states and never requests Sleeper without a game',async()=>{
-  const placeholder=JSON.parse(fs.readFileSync(path.join(__dirname,'wolves_next_game.json'),'utf8'));
+  const placeholder=placeholderSnapshot();
   const pending=await harness(()=>ok(placeholder));
   assert.ok(pending.host.html.includes('has not been published yet'));
   assert.deepEqual(pending.calls,['./wolves_next_game.json']);
