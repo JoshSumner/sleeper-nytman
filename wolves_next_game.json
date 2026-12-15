@@ -1,12 +1,222 @@
 {
   "schemaVersion": 2,
-  "generatedAt": null,
+  "generatedAt": "2026-12-15T04:47:32.016Z",
   "team": "MIN",
-  "seasonYear": null,
-  "sleeperSeason": null,
+  "seasonYear": "2026-27",
+  "sleeperSeason": 2026,
   "source": {
     "name": "ESPN schedule feed",
     "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/min/schedule"
   },
-  "games": []
+  "games": [
+    {
+      "gameId": "401910129",
+      "tipoff": "2026-12-17T02:30:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "LAL",
+        "name": "Lakers",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/lal.png"
+      },
+      "home": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-7",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "arena": {
+        "name": "Target Center",
+        "city": "Minneapolis",
+        "state": "MN"
+      },
+      "broadcasts": {
+        "national": [
+          {
+            "label": "ESPN",
+            "kind": "tv"
+          }
+        ],
+        "away": [
+          {
+            "label": "Spectrum Sports Net",
+            "kind": "tv"
+          },
+          {
+            "label": "Spectrum Sports Net +",
+            "kind": "streaming"
+          }
+        ],
+        "home": [
+          {
+            "label": "DAZN MIN",
+            "kind": "streaming"
+          }
+        ]
+      }
+    },
+    {
+      "gameId": "401910142",
+      "tipoff": "2026-12-19T01:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "LAL",
+        "name": "Lakers",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/lal.png"
+      },
+      "home": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-7",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "arena": {
+        "name": "Target Center",
+        "city": "Minneapolis",
+        "state": "MN"
+      },
+      "broadcasts": {
+        "national": [],
+        "away": [
+          {
+            "label": "Spectrum Sports Net",
+            "kind": "tv"
+          },
+          {
+            "label": "Spectrum Sports Net +",
+            "kind": "streaming"
+          }
+        ],
+        "home": []
+      }
+    },
+    {
+      "gameId": "401910164",
+      "tipoff": "2026-12-22T01:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "PHX",
+        "name": "Suns",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/phx.png"
+      },
+      "home": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-7",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "arena": {
+        "name": "Target Center",
+        "city": "Minneapolis",
+        "state": "MN"
+      },
+      "broadcasts": {
+        "national": [],
+        "away": [
+          {
+            "label": "Suns Live",
+            "kind": "streaming"
+          },
+          {
+            "label": "Arizona's Family CBS5",
+            "kind": "tv"
+          }
+        ],
+        "home": [
+          {
+            "label": "KPHE",
+            "kind": "tv"
+          },
+          {
+            "label": "KPHO",
+            "kind": "tv"
+          }
+        ]
+      }
+    },
+    {
+      "gameId": "401910181",
+      "tipoff": "2026-12-24T01:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-7",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "home": {
+        "code": "MIL",
+        "name": "Bucks",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/mil.png"
+      },
+      "arena": {
+        "name": "Fiserv Forum",
+        "city": "Milwaukee",
+        "state": "WI"
+      },
+      "broadcasts": {
+        "national": [],
+        "away": [
+          {
+            "label": "DAZN MIN",
+            "kind": "streaming"
+          }
+        ],
+        "home": [
+          {
+            "label": "MyMi",
+            "kind": "tv"
+          },
+          {
+            "label": "Bucks App",
+            "kind": "streaming"
+          }
+        ]
+      }
+    },
+    {
+      "gameId": "401909100",
+      "tipoff": "2026-12-26T01:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "OKC",
+        "name": "Thunder",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/okc.png"
+      },
+      "home": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-7",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "arena": {
+        "name": "Target Center",
+        "city": "Minneapolis",
+        "state": "MN"
+      },
+      "broadcasts": {
+        "national": [
+          {
+            "label": "ABC",
+            "kind": "tv"
+          },
+          {
+            "label": "ESPN",
+            "kind": "tv"
+          }
+        ],
+        "away": [],
+        "home": []
+      }
+    }
+  ]
 }
