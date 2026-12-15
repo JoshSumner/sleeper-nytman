@@ -18,3 +18,14 @@ main{max-width:1000px;padding:22px 12px}.screen{border:0;padding:0}.screen h1{fo
 /* UI-IMPROVE.1: actual page uses main.screen, not the prototype main padding. */
 main.screen > a:first-child{display:inline-flex!important;align-items:center;min-height:44px;padding:4px 8px 4px 0}
 @media(max-width:700px){main.screen{padding-top:calc(23px + env(safe-area-inset-top, 0px))}}
+
+/* WOLVES.1 Timberwolves next game (bottom of GameDay) */
+#wolves{margin-top:10px}
+.wolves .games{grid-template-columns:1fr}
+.wolves .channel-grid.one{grid-template-columns:1fr}
+.wolves .tile-items{display:flex;flex-direction:column;align-items:center;gap:2px}
+.wolves .channel{white-space:normal;text-align:center}
+.wolves .channel.long{font-size:21px}
+.wolves .empty{padding:10px 12px}
+.wolves-note{color:var(--muted);font-size:10px;text-align:center;padding:0 12px 10px;overflow-wrap:anywhere}
+@media(max-width:420px){.wolves .channel-grid{grid-template-columns:1fr}}
