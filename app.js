@@ -516,6 +516,30 @@ function updatePlayoffFilterCounts() {
   );
 }
 
+// Seed and status pill beside a league name, matching Playoffs? Playoffs!!!
+// Shown only once the league's playoffs have begun.
+function playoffInlineBadge(item) {
+  const row = playoffStatus(item);
+  if (!row || !["championship","bye","consolation","eliminated"].includes(row.status)) {
+    return null;
+  }
+  const wrap = document.createElement("span");
+  wrap.className = `playoff-inline playoff-${row.status}`;
+  wrap.title = row.detail || row.label;
+  if (row.seed) {
+    const seed = document.createElement("span");
+    seed.className = "playoff-inline-seed";
+    seed.textContent = `#${row.seed}`;
+    seed.setAttribute("aria-label",`Seed ${row.seed}`);
+    wrap.append(seed);
+  }
+  const pill = document.createElement("span");
+  pill.className = "playoff-pill";
+  pill.textContent = row.shortLabel;
+  wrap.append(pill);
+  return wrap;
+}
+
 function plural(count,word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
@@ -524,6 +548,8 @@ function renderPlayoffStandings() {
   const module = globalThis.SCCPlayoffStatus;
   const section = $("playoffStandingsSection");
   const list = $("playoffStandingsList");
+  const more = $("playoffOtherLeagues");
+  const otherList = $("playoffOtherList");
   if (!module || !section || !list) return;
   const rows = leagueData
     .filter(item => !item.failed && item.myRoster)
@@ -540,6 +566,7 @@ function renderPlayoffStandings() {
   section.hidden = !loadedUsername || !started;
   if (section.hidden) {
     list.replaceChildren();
+    otherList?.replaceChildren();
     return;
   }
   rows.sort(module.compareStandings);
@@ -553,7 +580,7 @@ function renderPlayoffStandings() {
       `${counts.consolation} consolation`
     ].join(" · ")
   );
-  list.replaceChildren(...rows.map(row => {
+  const rowElement = row => {
     const el = document.createElement("div");
     el.className = `playoff-row playoff-${row.status}`;
     if (!playoffFilterIncludes(row.item)) el.classList.add("playoff-row-filtered");
@@ -586,7 +613,33 @@ function renderPlayoffStandings() {
 
     el.append(seed,body,pill);
     return el;
-  }));
+  };
+  // Title-bracket leagues first; everything else sits behind a second,
+  // collapsed disclosure whose open state survives re-renders.
+  const primary = rows.filter(row => ["bye","championship"].includes(row.status));
+  const others = rows.filter(row => !["bye","championship"].includes(row.status));
+  if (primary.length) {
+    list.replaceChildren(...primary.map(rowElement));
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "status";
+    empty.textContent = "No leagues in a championship bracket this week.";
+    list.replaceChildren(empty);
+  }
+  if (more && otherList) {
+    more.hidden = !others.length;
+    const otherCounts = module.countByStatus(others);
+    text(
+      "playoffOtherSummary",
+      [
+        otherCounts.consolation ? `${otherCounts.consolation} consolation / toilet bowl` : "",
+        otherCounts.eliminated ? `${otherCounts.eliminated} eliminated` : "",
+        otherCounts.regular ? `${otherCounts.regular} not started` : "",
+        otherCounts.unknown ? `${otherCounts.unknown} unknown` : ""
+      ].filter(Boolean).join(" · ")
+    );
+    otherList.replaceChildren(...others.map(rowElement));
+  }
 }
 
 // Counts are based on loaded leagues before filters.
@@ -9512,6 +9565,10 @@ cards.splice(0,cards.length,...sortedCards);
     const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
     if (teamRecord) append(leagueTitle,"span",` (${teamRecord.record})`,
       `inline-league-record ${portfolioRankColor(teamRecord.rank)}`);
+    const playoffTag = playoffInlineBadge(item);
+    // With suggestions, the playoff badge takes the "Suggestions" label's
+    // place under the count; otherwise it follows the league name.
+    if (playoffTag && !suggestions.length) leagueTitle.append(playoffTag);
 
     left.classList.add("league-compact-identity");
 
@@ -9592,8 +9649,14 @@ cards.splice(0,cards.length,...sortedCards);
     );
 
     if (suggestions.length) {
-      append(right,"strong",suggestions.length);
-      append(right,"small","Suggestions");
+      const count = append(right,"strong",suggestions.length);
+      if (playoffTag) {
+        count.setAttribute("aria-label",`${suggestions.length} suggestions`);
+        playoffTag.classList.add("playoff-inline-count");
+        right.append(playoffTag);
+      } else {
+        append(right,"small","Suggestions");
+      }
 
     } else if (criticalCoverageIssues.length) {
       const indicator = append(

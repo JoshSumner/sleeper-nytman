@@ -32,3 +32,17 @@
   .playoff-league-name{font-size:13px}
   .playoff-pill{padding:3px 7px;font-size:10px}
 }
+
+.playoff-more{margin-top:10px;border-top:1px solid var(--border)}
+.playoff-more>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:var(--theme-ink-b2a2f9, #b2a2f9)}
+.playoff-more>summary::-webkit-details-marker{display:none}
+.playoff-more>summary:focus-visible{outline:2px solid #b2a2f9;outline-offset:2px}
+.playoff-more-chevron{width:8px;height:8px;margin:0 6px 4px 0;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .18s;flex:none}
+.playoff-more[open] .playoff-more-chevron{transform:rotate(225deg);margin-bottom:-3px}
+@media(prefers-reduced-motion:reduce){.playoff-more-chevron{transition:none}}
+
+/* Seed and status beside league names in Lineup and Thursday Suggestions */
+.playoff-inline{display:inline-flex;align-items:center;gap:5px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.playoff-inline-seed{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--playoff-ink, var(--muted))}
+.playoff-inline .playoff-pill{font-size:10px;padding:2px 7px}
+.playoff-inline.playoff-inline-count{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin:4px 0 0}

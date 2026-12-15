@@ -3925,11 +3925,11 @@ button.nfl-week-return:focus-visible {
 
 
 
-<!-- Playoff Standings (PLAYOFF.1) -->
-<details id="playoffStandingsSection" class="dashboard-section" open hidden>
+<!-- Playoffs? Playoffs!!! (PLAYOFF.1) -->
+<details id="playoffStandingsSection" class="dashboard-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Playoff Standings <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
       <span id="playoffStandingsSummary" class="section-description"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -3939,6 +3939,13 @@ button.nfl-week-return:focus-visible {
       <span>Seed</span><span>League · this week</span><span>Status</span>
     </div>
     <div id="playoffStandingsList" class="playoff-standings"></div>
+    <details id="playoffOtherLeagues" class="playoff-more" hidden>
+      <summary>
+        <span id="playoffOtherSummary">Consolation, toilet bowl and eliminated</span>
+        <span class="playoff-more-chevron" aria-hidden="true"></span>
+      </summary>
+      <div id="playoffOtherList" class="playoff-standings"></div>
+    </details>
     <p class="status">Seeds come from Sleeper's bracket, so they match the Sleeper app. Dimmed rows are hidden by your playoff status boxes.</p>
   </div>
 </details>

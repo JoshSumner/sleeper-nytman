@@ -6204,6 +6204,10 @@ for (const width of [320, 1440]) {
 
     const section = page.locator("#playoffStandingsSection");
     await expect(section).toBeVisible();
+    await expect(section).not.toHaveAttribute("open", "");
+    await expect(section.locator(".section-title")).toContainText("Playoffs? Playoffs!!!");
+    await section.locator(":scope > summary").click();
+    await expect(page.locator("#playoffOtherLeagues")).toBeHidden();
     const row = page.locator("#playoffStandingsList .playoff-row");
     await expect(row).toHaveCount(1);
     await expect(row).toHaveClass(/playoff-championship/);
@@ -6258,4 +6262,51 @@ test("GameDay uses the dashboard's playoff boxes with Show all", async ({ page }
   expect(diagnostics.errors).toEqual([]);
   // Wolves card requests are unrelated to this feature; only check brackets were served.
   expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
+});
+
+
+test("Playoffs? Playoffs!!! keeps consolation and eliminated leagues behind a second disclosure", async ({ page }) => {
+  const diagnostics = await prepare(page, {
+    league: playoffLeague,
+    brackets: {
+      winners: playoffBrackets.winners.map(m => m.m === 2 ? { ...m, t1: 7 } : m),
+      losers: [{ m: 1, r: 1, t1: 1, t2: 4, w: null, l: null }]
+    }
+  });
+  await loadDashboard(page, base);
+  const section = page.locator("#playoffStandingsSection");
+  await section.locator(":scope > summary").click();
+  await expect(page.locator("#playoffStandingsList")).toContainText("No leagues in a championship bracket this week.");
+  const more = page.locator("#playoffOtherLeagues");
+  await expect(more).toBeVisible();
+  await expect(more).not.toHaveAttribute("open", "");
+  await expect(more.locator("summary")).toContainText("1 consolation / toilet bowl");
+  await more.locator("summary").click();
+  await expect(more.locator(".playoff-pill")).toHaveText("Consolation");
+  await page.locator('#baseFilters input[value="Redraft"]').uncheck();
+  await expect(more).toHaveAttribute("open", "");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("Lineup Suggestions show playoff seed and status beside the league name", async ({ page }) => {
+  const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets });
+  await loadDashboard(page, base);
+  const section = page.locator("#suggestionsSection");
+  if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+  const badge = page.locator("#suggestionsList .league-card .playoff-inline").first();
+  await expect(badge).toBeVisible();
+  await expect(badge.locator(".playoff-inline-seed")).toHaveText("#6");
+  await expect(badge.locator(".playoff-pill")).toHaveText("Championship");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("regular-season Lineup Suggestions show no playoff badge", async ({ page }) => {
+  await prepare(page);
+  await loadDashboard(page, base);
+  const section = page.locator("#suggestionsSection");
+  if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+  await expect(page.locator("#suggestionsList .league-card").first()).toBeVisible();
+  await expect(page.locator("#suggestionsList .playoff-inline")).toHaveCount(0);
 });
