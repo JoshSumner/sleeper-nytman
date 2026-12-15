@@ -1,95 +1,134 @@
 (function(){
 'use strict';
-// WOLVES.1: Timberwolves "Next Game" card. Pure data and rendering helpers shared by the
-// browser (gameday_wolves.js), the scheduled collector (collect_wolves_next_game.js) and tests.
+// WOLVES.1A: Timberwolves "Next Game" card. Pure data and rendering helpers shared by the browser
+// (gameday_wolves.js), the scheduled collector (collect_wolves_next_game.js) and tests.
+// Tip-off, logos and TV listings come from ESPN's public team schedule; records come from Sleeper.
 const TEAM='MIN';
-const FEED_URL='https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json';
-const LOGO_BASE='https://sleepercdn.com/images/team_logos/nba/';
+const FEED_URL='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/min/schedule';
+const LOGO_HOST='https://a.espncdn.com/';
+const SLEEPER_LOGO_BASE='https://sleepercdn.com/images/team_logos/nba/';
 const DAY=864e5;
 const NAMES={ATL:'Hawks',BOS:'Celtics',BKN:'Nets',CHA:'Hornets',CHI:'Bulls',CLE:'Cavaliers',DAL:'Mavericks',DEN:'Nuggets',DET:'Pistons',GSW:'Warriors',HOU:'Rockets',IND:'Pacers',LAC:'Clippers',LAL:'Lakers',MEM:'Grizzlies',MIA:'Heat',MIL:'Bucks',MIN:'Timberwolves',NOP:'Pelicans',NYK:'Knicks',OKC:'Thunder',ORL:'Magic',PHI:'76ers',PHX:'Suns',POR:'Trail Blazers',SAC:'Kings',SAS:'Spurs',TOR:'Raptors',UTA:'Jazz',WAS:'Wizards'};
-// Teams whose abbreviation differs between data providers. Used for Sleeper matching and logo fallbacks.
+// Teams whose abbreviation differs between providers (ESPN uses UTAH, GS, NO, NY, SA, WSH). The first
+// entry is the canonical code stored in the snapshot; all are tried for Sleeper matching and logos.
 const GROUPS=[['GSW','GS'],['NOP','NO'],['NYK','NY'],['SAS','SA'],['PHX','PHO'],['UTA','UTAH'],['BKN','BRK'],['CHA','CHO'],['WAS','WSH']];
-const tv='<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4M8 23h8"/></svg>';
+const icon={
+  tv:'<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4M8 23h8"/></svg>',
+  streaming:'<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>'
+};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function canonical(code){const c=String(code||'').toUpperCase();const g=GROUPS.find(x=>x.includes(c));return g?g[0]:c;}
 function variants(code){const c=String(code||'').toUpperCase();const g=GROUPS.find(x=>x.includes(c));return g?[c,...g.filter(x=>x!==c)]:[c];}
 function sameTeam(a,b){return variants(a).includes(String(b||'').toUpperCase());}
 function clean(v){if(typeof v!=='string')return null;const s=v.replace(/[\u0000-\u001f\u007f]/g,'').trim();return s&&s.length<=60?s:null;}
 function parseISO(v){if(typeof v!=='string')return null;const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toISOString():null;}
-function list(arr){
-  if(!Array.isArray(arr))return [];
-  const seen=new Set(),out=[];
-  for(const b of arr){
+const validRecord=r=>typeof r==='string'&&/^\d{1,2}-\d{1,2}$/.test(r)?r:null;
+const validLogo=u=>typeof u==='string'&&u.startsWith(LOGO_HOST)&&/^https:\/\/a\.espncdn\.com\/[\w\-./]+$/.test(u)?u:null;
+
+// ESPN broadcast entries look like {type:{shortName:'TV'|'Streaming'},market:{type:'National'|'Home'|'Away'},media:{shortName}}.
+// Home and Away are relative to the game's home and away teams. null means ESPN gave no list (unknown).
+const MARKETS={national:'national',home:'home',away:'away'};
+const KINDS={tv:'tv',streaming:'streaming'};
+function stationLabel(item){
+  const raw=clean(item&&item.media&&item.media.shortName);
+  return raw?raw.replace(/^([A-Z]{3,5})-TV$/,'$1'):null; // KJZZ-TV is shown as the call letters, KJZZ
+}
+function parseBroadcasts(list){
+  if(!Array.isArray(list))return null;
+  const out={national:[],away:[],home:[]},seen=new Set();
+  for(const b of list){
     if(!b||typeof b!=='object')continue;
-    const display=clean(b.broadcasterDisplay)||clean(b.broadcastDisplay)||clean(b.broadcasterName);
-    const abbr=clean(b.broadcasterAbbreviation)||clean(b.broadcastAbbreviation);
-    const label=abbr||display;
-    if(!label||seen.has(label.toLowerCase()))continue;
-    seen.add(label.toLowerCase());
-    out.push({label,name:display&&display!==label?display:null});
+    const market=MARKETS[String(b.market&&b.market.type||'').toLowerCase()];
+    const kind=KINDS[String(b.type&&b.type.shortName||'').toLowerCase()];
+    const label=stationLabel(b);
+    if(!market||!kind||!label)continue;
+    const key=`${market}|${kind}|${label.toLowerCase()}`;
+    if(seen.has(key))continue;
+    seen.add(key);
+    out[market].push({label,kind});
   }
   return out;
 }
-// null means the feed gave no broadcaster object at all (unknown); empty arrays mean nothing is listed.
-function broadcasts(raw){
-  if(!raw||typeof raw!=='object')return null;
-  const national=[].concat(Array.isArray(raw.nationalBroadcasters)?raw.nationalBroadcasters:[],Array.isArray(raw.nationalOttBroadcasters)?raw.nationalOttBroadcasters:[]);
-  return {national:list(national),away:list(raw.awayTvBroadcasters),home:list(raw.homeTvBroadcasters)};
+function pickLogo(t){
+  const logos=Array.isArray(t.logos)?t.logos:[];
+  const has=(l,rel)=>l&&Array.isArray(l.rel)&&l.rel.includes('full')&&l.rel.includes(rel)&&!l.rel.includes('scoreboard');
+  const dark=logos.find(l=>has(l,'dark')),light=logos.find(l=>has(l,'default'));
+  // The page is dark, so prefer ESPN's dark-background logo.
+  return validLogo(dark&&dark.href)||validLogo(light&&light.href)||validLogo(t.logo)||null;
 }
-function team(t){
+function team(c){
+  const t=c&&c.team;
   if(!t||typeof t!=='object')return null;
-  const code=String(t.teamTricode||'').toUpperCase();
-  if(!/^[A-Z]{2,4}$/.test(code))return null;
-  const n=x=>Number.isInteger(x)&&x>=0?x:null;
-  return {code,name:clean(t.teamName)||NAMES[code]||code,city:clean(t.teamCity),wins:n(t.wins),losses:n(t.losses)};
+  const raw=clean(t.abbreviation);
+  if(!raw||!/^[A-Za-z]{2,4}$/.test(raw))return null;
+  const code=canonical(raw);
+  return {code,name:clean(t.shortDisplayName)||NAMES[code]||code,record:null,logo:pickLogo(t)};
 }
-function normalizeGame(g){
-  if(!g||typeof g!=='object')return null;
-  const id=typeof g.gameId==='string'||typeof g.gameId==='number'?String(g.gameId):null;
-  const tipoff=parseISO(g.gameDateTimeUTC),home=team(g.homeTeam),away=team(g.awayTeam);
+function normalizeEvent(e,teamCode){
+  if(!e||typeof e!=='object')return null;
+  const comp=Array.isArray(e.competitions)?e.competitions[0]:null;
+  if(!comp||typeof comp!=='object')return null;
+  const id=typeof e.id==='string'||typeof e.id==='number'?String(e.id):null;
+  const tipoff=parseISO(e.date||comp.date);
+  const competitors=Array.isArray(comp.competitors)?comp.competitors:[];
+  const home=team(competitors.find(c=>c&&c.homeAway==='home')),away=team(competitors.find(c=>c&&c.homeAway==='away'));
   if(!id||!tipoff||!home||!away||home.code===away.code)return null;
-  const post=String(g.postponedStatus??'N').trim().toUpperCase();
-  return {gameId:id,tipoff,status:Number.isInteger(g.gameStatus)?g.gameStatus:null,postponed:post!==''&&post!=='N',away,home,arena:{name:clean(g.arenaName),city:clean(g.arenaCity),state:clean(g.arenaState)},broadcasts:broadcasts(g.broadcasters)};
+  if(home.code!==teamCode&&away.code!==teamCode)return null;
+  const type=comp.status&&comp.status.type;
+  const venue=comp.venue&&typeof comp.venue==='object'?comp.venue:{};
+  const address=venue.address&&typeof venue.address==='object'?venue.address:{};
+  return {gameId:id,tipoff,timeKnown:e.timeValid!==false&&comp.timeValid!==false,status:clean(type&&type.name),away,home,arena:{name:clean(venue.fullName),city:clean(address.city),state:clean(address.state)},broadcasts:parseBroadcasts(comp.broadcasts)};
 }
-// Builds the published snapshot from the NBA league schedule feed. Throws on any shape problem so a
-// scheduled run fails loudly instead of publishing a wrong "next game".
+// Builds the published snapshot from ESPN's team schedule. Throws on any shape problem so a scheduled
+// run fails loudly instead of publishing a wrong "next game".
 function extractUpcoming(feed,{now=new Date(),team:code=TEAM,limit=5}={}){
-  const ls=feed&&feed.leagueSchedule;
-  if(!ls||!Array.isArray(ls.gameDates)||!ls.gameDates.length)throw new Error('NBA schedule feed has no gameDates');
-  const season=/^\d{4}-\d{2}$/.test(String(ls.seasonYear))?String(ls.seasonYear):null;
-  if(!season)throw new Error('NBA schedule feed has no valid seasonYear');
-  let total=0,invalid=0;const games=[];
-  for(const d of ls.gameDates){
-    if(!d||!Array.isArray(d.games))continue;
-    for(const raw of d.games){
-      const tri=[raw&&raw.homeTeam&&raw.homeTeam.teamTricode,raw&&raw.awayTeam&&raw.awayTeam.teamTricode];
-      if(!tri.includes(code))continue;
-      total++;
-      const g=normalizeGame(raw);
-      if(!g){invalid++;continue;}
-      if(g.status!==3&&Date.parse(g.tipoff)>now.getTime())games.push(g);
+  if(!feed||typeof feed!=='object'||!Array.isArray(feed.events)||!feed.events.length)throw new Error('ESPN schedule feed has no events');
+  if(!feed.team||String(feed.team.abbreviation).toUpperCase()!==code)throw new Error(`ESPN schedule feed is not for ${code}`);
+  const year=feed.season&&feed.season.year;
+  if(!Number.isInteger(year)||year<2000||year>2100)throw new Error('ESPN schedule feed has no valid season year');
+  const label=String(feed.season.displayName||'');
+  const seasonYear=/^\d{4}-\d{2}$/.test(label)?label:`${year-1}-${String(year).slice(2)}`;
+  const teamRecord=validRecord(feed.team.recordSummary);
+  let invalid=0;const games=[];
+  for(const e of feed.events){
+    const g=normalizeEvent(e,code);
+    if(!g){invalid++;continue;}
+    if(g.status==='STATUS_SCHEDULED'&&Date.parse(g.tipoff)>now.getTime()){
+      for(const side of [g.home,g.away])if(side.code===code)side.record=teamRecord;
+      games.push(g);
     }
   }
-  if(!total)throw new Error(`NBA schedule feed has no ${code} games`);
-  if(invalid)throw new Error(`${invalid} ${code} games in the NBA schedule feed failed validation`);
+  if(invalid)throw new Error(`${invalid} events in the ESPN schedule feed failed validation`);
   games.sort((a,b)=>Date.parse(a.tipoff)-Date.parse(b.tipoff)||a.gameId.localeCompare(b.gameId));
-  return {schemaVersion:1,generatedAt:now.toISOString(),team:code,seasonYear:season,sleeperSeason:Number(season.slice(0,4)),source:{name:'NBA schedule feed',url:FEED_URL},games:games.slice(0,limit)};
+  return {schemaVersion:2,generatedAt:now.toISOString(),team:code,seasonYear,sleeperSeason:year-1,source:{name:'ESPN schedule feed',url:FEED_URL},games:games.slice(0,limit)};
 }
 function validateData(data){
   const bad=reason=>({ok:false,reason});
   if(!data||typeof data!=='object'||Array.isArray(data))return bad('Schedule file is not an object');
-  if(data.schemaVersion!==1)return bad('Unsupported schedule file version');
+  if(data.schemaVersion!==2)return bad('Unsupported schedule file version');
   if(!Array.isArray(data.games))return bad('Schedule file has no games list');
   if(data.generatedAt!==null&&!Number.isFinite(Date.parse(data.generatedAt)))return bad('Schedule file has an invalid update time');
   if(data.generatedAt!==null&&!Number.isInteger(data.sleeperSeason))return bad('Schedule file has no season');
   for(const g of data.games){
     if(!g||typeof g.gameId!=='string'||!Number.isFinite(Date.parse(g.tipoff)))return bad('Schedule file has an invalid game');
-    for(const side of ['home','away'])if(!g[side]||!/^[A-Z]{2,4}$/.test(String(g[side].code)))return bad('Schedule file has an invalid team');
+    for(const side of ['home','away']){
+      const t=g[side];
+      if(!t||!/^[A-Z]{2,4}$/.test(String(t.code)))return bad('Schedule file has an invalid team');
+      if(t.record!==null&&t.record!==undefined&&!validRecord(t.record))return bad('Schedule file has an invalid record');
+      if(t.logo!==null&&t.logo!==undefined&&!validLogo(t.logo))return bad('Schedule file has an invalid logo');
+    }
     const b=g.broadcasts;
-    if(b!==null&&b!==undefined&&(typeof b!=='object'||!['national','away','home'].every(k=>Array.isArray(b[k]))))return bad('Schedule file has invalid broadcasts');
+    if(b!==null&&b!==undefined){
+      if(typeof b!=='object')return bad('Schedule file has invalid broadcasts');
+      for(const k of ['national','away','home'])
+        if(!Array.isArray(b[k])||!b[k].every(i=>i&&typeof i.label==='string'&&i.label&&Object.values(KINDS).includes(i.kind)))return bad('Schedule file has invalid broadcasts');
+    }
   }
   return {ok:true};
 }
 function pickNext(data,now=new Date()){return (data.games||[]).filter(g=>Date.parse(g.tipoff)>now.getTime()).sort((a,b)=>Date.parse(a.tipoff)-Date.parse(b.tipoff))[0]||null;}
+
+// --- Sleeper records -------------------------------------------------------------------------
 function etDate(iso){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));}
 function dayNumber(ymd){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd||''));return m?Date.UTC(+m[1],+m[2]-1,+m[3])/DAY:null;}
 function walkGames(node,out,depth){
@@ -98,7 +137,6 @@ function walkGames(node,out,depth){
   for(const v of Array.isArray(node)?node:Object.values(node))walkGames(v,out,depth+1);
   return out;
 }
-const validRecord=r=>typeof r==='string'&&/^\d{1,2}-\d{1,2}$/.test(r)?r:null;
 // Finds the Sleeper schedule entry for this game (same teams and side, date within one day of the
 // Eastern-time tip-off date). Returns null when there is no single unambiguous match.
 function sleeperRecords(schedule,game){
@@ -116,14 +154,16 @@ function sleeperRecords(schedule,game){
   const away=validRecord(best.away.record),home=validRecord(best.home.record);
   return away||home?{away,home}:null;
 }
-// The NBA feed's own win-loss totals are only a fallback: a 0-0 total is treated as unknown and
-// the numbers are used only while the snapshot is fresh.
+// ESPN's schedule only carries the Timberwolves' own record, and only while the snapshot is fresh.
+// It is a fallback for Sleeper's records; the opponent's record is left unknown rather than guessed.
 function fallbackRecords(game,generatedAt,now=new Date()){
   const fresh=generatedAt&&now.getTime()-Date.parse(generatedAt)<=2*DAY;
-  const r=t=>fresh&&t.wins!==null&&t.losses!==null&&t.wins+t.losses>0?`${t.wins}-${t.losses}`:null;
+  const r=t=>fresh?validRecord(t.record):null;
   const away=r(game.away),home=r(game.home);
-  return {away,home,source:away||home?'nba':null};
+  return {away,home,source:away||home?'espn':null};
 }
+
+// --- Rendering -------------------------------------------------------------------------------
 function formatWhen(iso,zone){
   try{
     const d=new Date(iso);
@@ -134,41 +174,51 @@ function formatWhen(iso,zone){
   }catch(_){return null;}
 }
 function logo(t){
-  const [first,...rest]=variants(t.code).map(c=>LOGO_BASE+c.toLowerCase()+'.png');
-  const alts=rest.join(',');
-  return `<div class="logo"><b>${esc(t.code)}</b><img src="${esc(first)}" alt="${esc(t.name)} logo" data-alts="${esc(alts)}" onload="this.previousElementSibling.hidden=true" onerror="var a=(this.dataset.alts||'').split(',').filter(Boolean);if(a.length){this.dataset.alts=a.slice(1).join(',');this.src=a[0];}else{this.hidden=true;}"></div>`;
+  const sources=[...(t.logo?[t.logo]:[]),...variants(t.code).map(c=>SLEEPER_LOGO_BASE+c.toLowerCase()+'.png')];
+  const [first,...rest]=sources;
+  return `<div class="logo"><b>${esc(t.code)}</b><img src="${esc(first)}" alt="${esc(t.name)} logo" data-alts="${esc(rest.join(','))}" onload="this.previousElementSibling.hidden=true" onerror="var a=(this.dataset.alts||'').split(',').filter(Boolean);if(a.length){this.dataset.alts=a.slice(1).join(',');this.src=a[0];}else{this.hidden=true;}"></div>`;
 }
 const teamBlock=(t,record)=>`<div class="team">${logo(t)}<div class="record">${esc(record||'Record unavailable')}</div></div>`;
-function chips(items){return `<div class="tile-items">${items.map(i=>`<span class="channel${i.label.length>6?' long':''}">${tv}${esc(i.label)}</span>${i.name?`<span class="conditions">${esc(i.name)}</span>`:''}`).join('')}</div>`;}
+const chip=(item,kind)=>`<span class="channel${item.label.length>6?' long':''}">${icon[kind]}${esc(item.label)}</span>`;
+// One tile per market. TV listings are the main chips; streaming-only markets show their streaming
+// service instead; when both exist the streaming services appear as a caption.
+function tile(label,items){
+  const tv=items.filter(i=>i.kind==='tv'),streaming=items.filter(i=>i.kind==='streaming');
+  const main=tv.length?tv:streaming,kind=tv.length?'tv':'streaming';
+  const caption=tv.length&&streaming.length?`<span class="conditions">Also streaming: ${esc(streaming.map(i=>i.label).join(', '))}</span>`:'';
+  return `<div><span class="channel-team">${esc(label)} ${kind==='tv'?'TV':'STREAMING'}</span><div class="tile-items">${main.map(i=>chip(i,kind)).join('')}${caption}</div></div>`;
+}
 function watch(g){
   const b=g.broadcasts;
-  const local=b?[['away',`${g.away.code} · AWAY TV`],['home',`${g.home.code} · HOME TV`]].filter(([k])=>b[k].length):[];
-  const national=b&&b.national.length?[['national','NATIONAL TV']]:[];
+  const local=b?[['away',`${g.away.code} · AWAY`],['home',`${g.home.code} · HOME`]].filter(([k])=>b[k].length):[];
+  const national=b&&b.national.length?[['national','NATIONAL']]:[];
   if(!local.length&&!national.length)return '<p class="empty wolves-tv">TV listing not published yet.</p>';
-  const grid=tiles=>tiles.length?`<div class="channel-grid ${tiles.length===1?'one':''}">${tiles.map(([k,label])=>`<div><span class="channel-team">${esc(label)}</span>${chips(b[k])}</div>`).join('')}</div>`:'';
+  const grid=tiles=>tiles.length?`<div class="channel-grid ${tiles.length===1?'one':''}">${tiles.map(([k,label])=>tile(label,b[k])).join('')}</div>`:'';
   return `<div class="channel-section"><span class="channel-label">WHERE TO WATCH</span></div>${grid(local)}${grid(national)}`;
 }
 function dayCount(generatedAt,now){const t=Date.parse(generatedAt);return Number.isFinite(t)?Math.floor((now.getTime()-t)/DAY):null;}
 function note(state,now){
   const g=state.generatedAt?formatWhen(state.generatedAt,'UTC'):null;
   const rec=state.records||{};
-  const parts=[rec.source==='sleeper'?'Records: Sleeper.':rec.source==='nba'?'Records: NBA schedule feed (Sleeper unavailable).':'Records unavailable.'];
-  parts.push(`Tip-off and TV: NBA schedule feed${g?`, updated ${g.day}`:''}. Channels vary by TV market and blackouts may apply; not verified.`);
+  const parts=[rec.source==='sleeper'?'Records: Sleeper.':rec.source==='espn'?'Records: ESPN schedule feed (Sleeper unavailable).':'Records unavailable.'];
+  parts.push(`Tip-off, logos and TV: ESPN schedule feed${g?`, updated ${g.day}`:''}. Channels vary by TV market and blackouts may apply; not verified.`);
   const age=dayCount(state.generatedAt,now);
   if(age!==null&&age>8)parts.push(`Schedule data is ${age} days old.`);
   return `<p class="wolves-note">${esc(parts.join(' '))}</p>`;
 }
+function kickoff(g,zone){
+  const when=formatWhen(g.tipoff,zone);
+  if(!when)return 'Tip-off time unavailable';
+  return g.timeKnown===false?`${when.day} · Time to be announced`:`${when.day} · ${when.time}`;
+}
 function card(state,zone,now){
-  const g=state.game,when=formatWhen(g.tipoff,zone);
-  const rec=state.records||{};
+  const g=state.game,rec=state.records||{};
   const place=[g.arena.name,g.arena.city].filter(Boolean).join(' · ');
-  const kick=g.postponed?'Postponed · New date to be announced':when?`${when.day} · ${when.time}`:'Tip-off time unavailable';
-  return `<article class="game favorite"><div class="game-top"><div class="meta"><span class="rank">Next game</span><span class="game-state">${g.postponed?'Postponed':'Upcoming'}</span></div><div class="teams">${teamBlock(g.away,rec.away)}<div class="conditions">AT</div>${teamBlock(g.home,rec.home)}</div><div class="broadcast"><div class="kickoff">${esc(kick)}</div>${place?`<span class="conditions">${esc(place)}</span>`:''}</div>${watch(g)}</div>${note(state,now)}</article>`;
+  return `<article class="game favorite"><div class="game-top"><div class="meta"><span class="rank">Next game</span><span class="game-state">Upcoming</span></div><div class="teams">${teamBlock(g.away,rec.away)}<div class="conditions">AT</div>${teamBlock(g.home,rec.home)}</div><div class="broadcast"><div class="kickoff">${esc(kickoff(g,zone))}</div>${place?`<span class="conditions">${esc(place)}</span>`:''}</div>${watch(g)}</div>${note(state,now)}</article>`;
 }
 // state.kind: loading | failed | pending | none | ready
 function renderSection(state,{zone='America/Chicago',now=new Date(),open=false}={}){
-  const when=state.kind==='ready'?formatWhen(state.game.tipoff,zone):null;
-  const desc={loading:'Loading…',failed:'Unavailable',pending:'Waiting for first schedule update',none:'No upcoming games scheduled',ready:state.kind==='ready'?(state.game.postponed?'Postponed':when?`${when.day} · ${when.time}`:'Tip-off time unavailable'):''}[state.kind]||'';
+  const desc={loading:'Loading…',failed:'Unavailable',pending:'Waiting for first schedule update',none:'No upcoming games scheduled',ready:state.kind==='ready'?kickoff(state.game,zone):''}[state.kind]||'';
   const body={
     loading:'<p class="empty" role="status">Loading Timberwolves schedule…</p>',
     failed:`<p class="empty" role="status">Timberwolves schedule unavailable${state.message?` (${esc(state.message)})`:''}. Select Refresh to retry.</p>`,
@@ -178,6 +228,6 @@ function renderSection(state,{zone='America/Chicago',now=new Date(),open=false}=
   }[state.kind]||'';
   return `<details class="window wolves" data-id="wolves" ${open?'open':''}><summary class="section-toggle"><div><span class="section-title">Timberwolves · Next Game</span><span class="section-description">${esc(desc)}</span></div><span class="chev" aria-hidden="true"></span></summary><div class="games">${body}</div></details>`;
 }
-const api={TEAM,FEED_URL,NAMES,variants,sameTeam,normalizeGame,extractUpcoming,validateData,pickNext,sleeperRecords,fallbackRecords,formatWhen,renderSection};
+const api={TEAM,FEED_URL,NAMES,canonical,variants,sameTeam,normalizeEvent,extractUpcoming,validateData,pickNext,sleeperRecords,fallbackRecords,formatWhen,renderSection};
 if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NBA_WolvesNextGame=api;
 })();

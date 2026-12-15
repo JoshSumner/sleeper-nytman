@@ -1,12 +1,12 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedAt": null,
   "team": "MIN",
   "seasonYear": null,
   "sleeperSeason": null,
   "source": {
-    "name": "NBA schedule feed",
-    "url": "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
+    "name": "ESPN schedule feed",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/min/schedule"
   },
   "games": []
 }
