@@ -1,0 +1,43 @@
+name: Test Wolves Next Game
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+      - 'fix/**'
+      - 'hotfix/**'
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wolves-next-game-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wolves-next-game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate syntax
+        run: |
+          node --check nba_wolves_next_game.js
+          node --check gameday_wolves.js
+          node --check collect_wolves_next_game.js
+          node --check test_nba_wolves_next_game.js
+
+      - name: Test Timberwolves next game
+        run: node --test test_nba_wolves_next_game.js
