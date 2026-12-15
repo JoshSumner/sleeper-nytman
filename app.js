@@ -533,6 +533,17 @@ function playoffInlineBadge(item) {
     seed.setAttribute("aria-label",`Seed ${row.seed}`);
     wrap.append(seed);
   }
+  // Championship bracket shows a trophy beside the seed; other statuses keep
+  // their pill, still on the seed's line.
+  if (row.status === "championship") {
+    const trophy = document.createElement("span");
+    trophy.className = "playoff-inline-trophy";
+    trophy.textContent = "🏆";
+    trophy.setAttribute("role","img");
+    trophy.setAttribute("aria-label",row.shortLabel || "Championship");
+    wrap.append(trophy);
+    return wrap;
+  }
   const pill = document.createElement("span");
   pill.className = "playoff-pill";
   pill.textContent = row.shortLabel;
@@ -567,6 +578,7 @@ function renderPlayoffStandings() {
   if (section.hidden) {
     list.replaceChildren();
     otherList?.replaceChildren();
+    renderPlayoffHub();
     return;
   }
   rows.sort(module.compareStandings);
@@ -639,6 +651,365 @@ function renderPlayoffStandings() {
       ].filter(Boolean).join(" · ")
     );
     otherList.replaceChildren(...others.map(rowElement));
+  }
+  renderPlayoffHub();
+  maybeLoadPlayoffHub();
+}
+
+// Loads once per account and week when the Players or Matchups tab is
+// showing; Refresh fetches again.
+function maybeLoadPlayoffHub() {
+  if (
+    $("playoffStandingsSection")?.open &&
+    playoffHubTab !== "standings" &&
+    loadedUsername &&
+    Number.isInteger(currentNFLWeek) &&
+    playoffHubAttempt !== `${loadedUsername}|${currentNFLWeek}`
+  ) loadPlayoffHub();
+}
+
+// ----------------------------------
+// PLAYOFF HUB TABS (PLAYOFF.2)
+// ----------------------------------
+
+const PLAYOFF_TAB_KEY = "scc_playoff_tab_v1";
+const PLAYOFF_TABS = ["standings","players","matchups"];
+let playoffHubTab = (() => {
+  try {
+    const saved = localStorage.getItem(PLAYOFF_TAB_KEY);
+    return PLAYOFF_TABS.includes(saved) ? saved : "standings";
+  } catch(_) {
+    return "standings";
+  }
+})();
+let playoffHubData = null; // {week, account, games:Map, failures:Map, loadedAt}
+let playoffHubLoading = false;
+let playoffHubRequest = 0;
+let playoffHubAttempt = "";
+const playoffHubOpenPlayers = new Set();
+
+function resetPlayoffHub() {
+  ++playoffHubRequest;
+  playoffHubAttempt = "";
+  playoffHubData = null;
+  playoffHubLoading = false;
+  playoffHubOpenPlayers.clear();
+}
+
+// live / final split of the dashboard's "locked" timing.
+function playoffTiming(id) {
+  const state = currentTiming(id);
+  if (state !== "locked") return state;
+  const game = scheduleInfo(playerInfo(id).team,currentSchedule);
+  return game.state === "Final" ? "final" : "live";
+}
+
+function playoffGameItems() {
+  const hub = globalThis.SCCPlayoffHub;
+  if (!hub) return [];
+  return leagueData.filter(item =>
+    !item.failed && item.myRoster && hub.hasGame(playoffStatus(item))
+  );
+}
+
+function playoffHubLoaded() {
+  return Boolean(
+    playoffHubData &&
+    playoffHubData.week === currentNFLWeek &&
+    playoffHubData.account === loadedUsername
+  );
+}
+
+// Fetches this week's matchup rows and team names for every league with a
+// playoff game. Rendering applies the league and playoff filters, so
+// toggling a box never refetches.
+async function loadPlayoffHub(force = false) {
+  const hub = globalThis.SCCPlayoffHub;
+  const week = currentNFLWeek;
+  const account = loadedUsername;
+  if (!hub || !account || !Number.isInteger(week) || playoffHubLoading) return;
+  if (!force && playoffHubLoaded()) return;
+  const items = playoffGameItems();
+  const request = ++playoffHubRequest;
+  const accountRequest = accountVersion;
+  playoffHubAttempt = `${account}|${week}`;
+  playoffHubLoading = true;
+  renderPlayoffHub();
+  try {
+    const results = await Promise.allSettled(items.map(async item => {
+      const base = `${API}/league/${item.league.league_id}`;
+      const [records,users] = await Promise.allSettled([
+        getData(`${base}/matchups/${week}`),
+        getData(`${base}/users`)
+      ]);
+      if (records.status !== "fulfilled" || !Array.isArray(records.value)) {
+        throw new Error("Matchup request failed.");
+      }
+      return {records:records.value,users:users.status === "fulfilled" && Array.isArray(users.value) ? users.value : []};
+    }));
+    if (request !== playoffHubRequest || accountRequest !== accountVersion || week !== currentNFLWeek) return;
+    const prior = playoffHubLoaded() ? playoffHubData : null;
+    const games = new Map();
+    const failures = new Map();
+    results.forEach((result,index) => {
+      const item = items[index];
+      const id = String(item.league.league_id);
+      if (result.status === "fulfilled") {
+        try {
+          const game = hub.buildGame({
+            league:item.league,
+            rosters:item.rosters,
+            users:result.value.users,
+            records:result.value.records,
+            myRosterId:item.myRoster.roster_id,
+            status:playoffStatus(item),
+            getPlayer:playerId => playerInfo(playerId),
+            timing:playoffTiming,
+            projection:playerId => projectedPoints(playerId,item)
+          });
+          if (game) games.set(id,game);
+          return;
+        } catch(error) {
+          failures.set(id,error.message || "Matchup unavailable.");
+        }
+      } else {
+        failures.set(id,result.reason?.message || "Matchup request failed.");
+      }
+      // Keep the last good game for a league that failed this time.
+      if (prior?.games.has(id)) games.set(id,{...prior.games.get(id),stale:true});
+    });
+    playoffHubData = {week,account,games,failures,loadedAt:new Date()};
+  } catch(error) {
+    console.warn("Playoff hub unavailable:",error);
+  } finally {
+    if (request === playoffHubRequest) {
+      playoffHubLoading = false;
+      renderPlayoffHub();
+    }
+  }
+}
+
+function playoffHubVisibleGames() {
+  const hub = globalThis.SCCPlayoffHub;
+  if (!hub || !playoffHubLoaded()) return [];
+  const selected = new Set(selectedLeagues().map(item => String(item.league.league_id)));
+  return [...playoffHubData.games.values()]
+    .filter(game => selected.has(game.leagueId))
+    .sort(hub.compareGames);
+}
+
+function selectPlayoffTab(tab,focus = false) {
+  if (!PLAYOFF_TABS.includes(tab)) return;
+  playoffHubTab = tab;
+  try { localStorage.setItem(PLAYOFF_TAB_KEY,tab); } catch(_) {}
+  renderPlayoffHub();
+  if (focus) $(`playoffTab_${tab}`)?.focus();
+  if (tab !== "standings" && $("playoffStandingsSection")?.open) loadPlayoffHub();
+}
+
+function renderPlayoffHub() {
+  const hub = globalThis.SCCPlayoffHub;
+  const section = $("playoffStandingsSection");
+  if (!hub || !section) return;
+  for (const tab of PLAYOFF_TABS) {
+    const button = $(`playoffTab_${tab}`);
+    const panel = $(`playoffPanel_${tab}`);
+    const on = tab === playoffHubTab;
+    if (button) {
+      button.setAttribute("aria-selected",String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+    if (panel) panel.hidden = !on;
+  }
+  const gameLeagues = playoffGameItems().length;
+  const games = playoffHubVisibleGames();
+  const loaded = playoffHubLoaded();
+  const failures = loaded ? playoffHubData.failures.size : 0;
+  const statusText = playoffHubLoading ? "Loading playoff matchups..."
+    : !gameLeagues ? "No playoff games this week. Byes and eliminated teams have no game."
+    : !loaded ? "Open this tab to load this week's playoff matchups."
+    : [
+      `Week ${playoffHubData.week} · ${plural(games.length,"playoff game")} shown`,
+      failures ? `${plural(failures,"league")} unavailable` : "",
+      `Updated ${playoffHubData.loadedAt.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`
+    ].filter(Boolean).join(" · ");
+  for (const id of ["playoffPlayersStatus","playoffMatchupsStatus"]) text(id,statusText);
+  for (const id of ["refreshPlayoffPlayers","refreshPlayoffMatchups"]) {
+    const button = $(id);
+    if (button) {
+      button.disabled = playoffHubLoading || !gameLeagues;
+      button.hidden = !gameLeagues;
+    }
+  }
+  renderPlayoffPlayers(loaded ? games : null);
+  renderPlayoffMatchups(loaded ? games : null);
+}
+
+function playoffScore(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : "—";
+}
+
+function renderPlayoffPlayers(games) {
+  const hub = globalThis.SCCPlayoffHub;
+  const E = globalThis.NFL_PlayerExposure;
+  const list = $("playoffPlayersList");
+  if (!hub || !E || !list) return;
+  if (!games) {
+    list.replaceChildren();
+    return;
+  }
+  const players = hub.playersByStakes(games,id => playerInfo(id));
+  if (!players.length) {
+    list.replaceChildren();
+    append(list,"p",games.length ? "No starters found in these games." : "No playoff games match your filters.","status");
+    return;
+  }
+  list.replaceChildren();
+  const legend = append(list,"div","","exposure-legend");
+  append(legend,"span","● My starts","legend-own");
+  append(legend,"span","● Opponent starts","legend-against");
+  append(legend,"span","Net stakes");
+  for (const p of players) {
+    const key = `playoff-player-${p.id}`;
+    const details = append(list,"details","","exposure-player playoff-player");
+    details.dataset.id = key;
+    details.open = playoffHubOpenPlayers.has(key);
+    details.addEventListener("toggle",() => {
+      if (details.open) playoffHubOpenPlayers.add(key);
+      else playoffHubOpenPlayers.delete(key);
+    });
+    const summary = append(details,"summary");
+    const identity = append(summary,"span","","exposure-identity");
+    identity.insertAdjacentHTML("beforeend",E.positionBadge(p.position));
+    append(identity,"strong",p.name);
+    append(identity,"span",` · ${p.team || "FA"}`,"starter-count");
+    const dots = append(identity,"span","","exposure-dots");
+    dots.setAttribute("role","img");
+    dots.setAttribute("aria-label",`${p.mine.length} my starts, ${p.opponents.length} opponent starts`);
+    for (const [count,kind] of [[p.mine.length,"own"],[p.opponents.length,"against"]]) {
+      for (let i = 0; i < count; i++) append(dots,"span","",`exposure-dot ${kind}`).setAttribute("aria-hidden","true");
+    }
+    const stakes = append(summary,"span",hub.formatStakes(p.stakes),
+      `exposure-score playoff-stakes ${p.stakes > 0 ? "mnm-ahead" : p.stakes < 0 ? "mnm-behind" : ""}`);
+    stakes.title = "Net stakes: title-bracket starts count 1, consolation 0.5. Mine minus my opponents'.";
+    append(summary,"span","","exposure-chevron").setAttribute("aria-hidden","true");
+    const detail = append(details,"div","","exposure-detail");
+    for (const [label,rows,kind] of [["MY PLAYOFF LINEUPS",p.mine,"own"],["OPPONENT PLAYOFF LINEUPS",p.opponents,"against"]]) {
+      if (!rows.length) continue;
+      append(detail,"div",label,"exposure-label");
+      for (const row of rows) {
+        const line = append(detail,"div","","exposure-league");
+        append(line,"span","",`exposure-dot ${kind}`).setAttribute("aria-hidden","true");
+        const name = append(line,"span",row.name,"league");
+        append(name,"span",` · ${row.roundName}${kind === "against" ? ` · ${row.opponent}` : ""}`,"opponent-user");
+        append(line,"span",playoffScore(row.points),"exposure-score");
+      }
+    }
+  }
+  append(list,"p","Ordered by how many of your playoff games each player is in. Net stakes = starts for you minus starts against you; consolation and toilet-bowl games count half. Points are Sleeper league points this week; — means not available yet.","status");
+}
+
+function renderPlayoffMatchups(games) {
+  const hub = globalThis.SCCPlayoffHub;
+  const E = globalThis.NFL_PlayerExposure;
+  const list = $("playoffMatchupsList");
+  const overview = $("playoffMatchupsOverview");
+  if (!hub || !E || !list || !overview) return;
+  list.replaceChildren();
+  overview.replaceChildren();
+  if (!games) return;
+  if (!games.length) {
+    append(list,"p","No playoff games match your filters.","status");
+    return;
+  }
+  const s = hub.summarize(games);
+  const head = append(overview,"div","","playoff-overview-head");
+  append(head,"strong",s.title ? `${s.titleAhead} of ${s.title}` : `${s.ahead} of ${s.games}`,"playoff-overview-number");
+  append(head,"span",s.title ? "title-bracket games ahead" : "games ahead","playoff-overview-label");
+  append(overview,"div",[
+    plural(s.games,"game"),
+    `${s.ahead} ahead`,
+    `${s.behind} behind`,
+    s.tied ? `${s.tied} tied` : "",
+    s.unknown ? `${s.unknown} unknown` : ""
+  ].filter(Boolean).join(" · "),"playoff-overview-counts");
+  const strip = append(overview,"div","","playoff-overview-strip");
+  for (const game of games) {
+    const value = game.final ? game.margin : game.projectedMargin;
+    const chip = append(strip,"div","",`playoff-overview-game playoff-${game.status}`);
+    append(chip,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · ${game.leagueName}`,"playoff-overview-name");
+    append(chip,"strong",value == null ? "—" : globalThis.MondayMatchupView?.signed?.(value) ?? value.toFixed(2),
+      value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "");
+  }
+  append(overview,"p",
+    "Margins are final once every starter has played. Until then they add Sleeper points so far to league-scored projections for players yet to play (estimates).",
+    "status");
+
+  for (const game of games) {
+    const card = append(list,"article","",`mnm-card playoff-card playoff-${game.status}`);
+    card.dataset.leagueId = game.leagueId;
+    if (game.stale) card.classList.add("mnm-stale");
+    const header = append(card,"header","","mnm-card-header");
+    const titles = append(header,"div","","mnm-card-titles");
+    append(titles,"div",`${String(game.roundName || "Playoff game").toUpperCase()} · WEEK ${playoffHubData.week}`,"mnm-brand playoff-card-round");
+    append(titles,"h4",game.leagueName,"mnm-league-name");
+    const pill = append(header,"span",game.shortLabel || "Playoffs","playoff-pill");
+    pill.title = game.titleAlive ? "Still alive for the title" : "";
+    const teams = append(card,"div","","mnm-teams");
+    const side = (cls,seed,name,recordText,points) => {
+      const el = append(teams,"div","",`mnm-team ${cls}`);
+      append(el,"div",`${seed ? "#" + seed + " " : ""}${name}`,"mnm-team-name");
+      append(el,"div",recordText || "Record unavailable","mnm-record");
+      append(el,"div",playoffScore(points),"mnm-total");
+    };
+    side("mnm-team-mine",game.mySeed,game.myTeamName,game.myRecord,game.myPoints);
+    const middle = append(teams,"div","","mnm-games");
+    append(middle,"div",game.final ? "Final" : game.pregame ? "Not started" : "In progress");
+    side("mnm-team-opponent",game.opponentSeed,game.opponentTeamName,game.opponentRecord,game.opponentPoints);
+    const value = game.final ? game.margin : game.projectedMargin;
+    const margin = append(card,"div","","mnm-margin");
+    const tone = value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "";
+    append(margin,"div",value == null ? "—" : globalThis.MondayMatchupView?.signed?.(value) ?? value.toFixed(2),`mnm-margin-number ${tone}`);
+    const bar = append(margin,"div","","mnm-bar");
+    bar.setAttribute("aria-hidden","true");
+    const fill = append(bar,"div","",`mnm-bar-fill ${tone}`);
+    const width = value == null ? 0 : Math.min(Math.abs(value),40) / 40 * 50;
+    fill.style.width = `${width}%`;
+    fill.style.left = `${value < 0 ? 50 - width : 50}%`;
+    append(bar,"span","","mnm-zero");
+    append(margin,"div",
+      value == null ? "Projected margin unavailable · a starter's projection or score is missing"
+        : game.final ? `Final · ${value > 0 ? "won" : value < 0 ? "lost" : "tied"}`
+        : `Projected ${value > 0 ? "ahead" : value < 0 ? "behind" : "tied"} · ${playoffScore(game.myProjected)} to ${playoffScore(game.opponentProjected)}${game.projectionIsEstimate ? " · estimate" : ""}`,
+      "mnm-margin-label");
+    const lineup = append(card,"details","","mnm-card-details mnm-full-lineup");
+    append(lineup,"summary","Full Lineups");
+    const content = append(lineup,"div","","mnm-lineup-content");
+    const labels = append(content,"div","","mnm-lineup-labels");
+    append(labels,"span","MY STARTERS");
+    append(labels,"span","OPPONENT STARTERS");
+    for (const r of game.lineup || []) {
+      const row = append(content,"div","","mnm-lineup-row");
+      const name = (player) => {
+        const el = append(row,"span","","mnm-lineup-name");
+        append(el,"span",player.name,"mnm-lineup-full-name");
+        const parts = player.name.split(/\s+/);
+        append(el,"span",parts.length > 1 && player.id ? `${parts[0][0]}. ${parts.slice(1).join(" ")}` : player.name,"mnm-lineup-short-name");
+        el.title = player.name;
+      };
+      name(r.mine);
+      append(row,"strong",playoffScore(r.mine.points));
+      append(row,"span","","mnm-lineup-slot").innerHTML = E.positionBadge(r.slot);
+      append(row,"strong",playoffScore(r.opponent.points));
+      name(r.opponent);
+    }
+    if (!game.lineup?.length) append(content,"div","Starting lineups unavailable.","mnm-footer");
+    const totals = append(content,"div","","mnm-lineup-labels mnm-lineup-totals");
+    append(totals,"strong",playoffScore(game.myPoints));
+    append(totals,"span","TOTAL");
+    append(totals,"strong",playoffScore(game.opponentPoints));
+    append(content,"div","Actual league points · — unavailable","mnm-footer");
+    if (game.stale) append(card,"p","This league failed to refresh. Showing the last scores loaded.","status");
   }
 }
 
@@ -4014,6 +4385,7 @@ function resetDashboard() {
 
   leagueData = [];
   playoffStatusCache = new WeakMap();
+  resetPlayoffHub();
   // Current-week NFL schedule and projection data are account-independent.
   // Preserve them when switching/resetting Sleeper accounts; refreshCurrentWeek
   // owns their freshness and clears them only while a refresh is in progress.
@@ -4501,13 +4873,23 @@ if (
 }
 
 
-if (freshMine.matchup_id != null && !M.findOpponent(freshMine, records)) {
+// PLAYOFF.2: in the playoffs the opponent comes from Sleeper's bracket, not
+// matchup_id. Byes and eliminated teams have no game that matters.
+const playoffRow = playoffStatus(item);
+const inPlayoffs = ["championship","consolation","bye","eliminated"].includes(playoffRow?.status);
+let opponentRow;
+if (inPlayoffs) {
+  if (!globalThis.SCCPlayoffHub?.hasGame(playoffRow)) return null;
+  opponentRow = globalThis.SCCPlayoffHub.rowFor(records, playoffRow.opponentRosterId);
+  if (!opponentRow) throw new Error("Playoff opponent matchup unavailable.");
+} else if (freshMine.matchup_id != null && !M.findOpponent(freshMine, records)) {
   throw new Error("Opponent matchup unavailable or ambiguous.");
 }
 const matchup = M.buildMatchup({
   league,
   mine: freshMine,
   records,
+  opponentRow,
   myRoster: item.myRoster,
 
   getRoster: rosterId =>
@@ -11172,6 +11554,24 @@ for (const input of document.querySelectorAll(
     renderDashboard();
   });
 }
+
+for (const tab of PLAYOFF_TABS) {
+  $(`playoffTab_${tab}`)?.addEventListener("click",() => selectPlayoffTab(tab));
+}
+$("playoffTabs")?.addEventListener("keydown",event => {
+  const step = {ArrowRight:1,ArrowLeft:-1}[event.key];
+  const edge = {Home:0,End:PLAYOFF_TABS.length - 1}[event.key];
+  if (step == null && edge == null) return;
+  event.preventDefault();
+  const index = PLAYOFF_TABS.indexOf(playoffHubTab);
+  const next = edge ?? (index + step + PLAYOFF_TABS.length) % PLAYOFF_TABS.length;
+  selectPlayoffTab(PLAYOFF_TABS[next],true);
+});
+$("playoffStandingsSection")?.addEventListener("toggle",maybeLoadPlayoffHub);
+for (const id of ["refreshPlayoffPlayers","refreshPlayoffMatchups"]) {
+  $(id)?.addEventListener("click",() => loadPlayoffHub(true));
+}
+renderPlayoffHub();
 
 for (const id of [
   "playerSearch",
