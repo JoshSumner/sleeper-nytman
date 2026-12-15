@@ -64,7 +64,8 @@ jobs:
       - name: Run playoff status tests
         run: |
           node --check playoff_status.js
-          node --test test_playoff_status.js
+          node --check playoff_hub.js
+          node --test test_playoff_status.js test_playoff_hub.js
 
       - name: Run Thursday optimization and UI regression tests
         run: node --test test_thursday_suggestions.js test_ui_improvements.js
