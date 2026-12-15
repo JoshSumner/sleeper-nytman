@@ -24,6 +24,7 @@ function preparePages(root, destination) {
     "nfl_injuries_combined.json",
     "nfl_injuries_staging.json",
     "nfl_team_sources.json",
+    "wolves_next_game.json",
     "player_intelligence_config.json",
     "help/help.css",
     "help/auto-subs.html",
