@@ -1029,6 +1029,18 @@ function renderPlayoffMatchups(games) {
     append(middle,"div",game.final ? "Final" : game.pregame ? "Not started" : "In progress");
     side("mnm-team-opponent",game.opponentSeed,game.opponentTeamName,game.opponentUsername,game.opponentRecord,game.opponentPoints,game.opponentProjected);
     const margin = append(body,"div","","mnm-margin");
+    // Owner request: the margin sits centered above the bar's zero line,
+    // colored like the rest of the card.
+    const word = value > 0 ? "ahead" : value < 0 ? "behind" : "tied";
+    const headline = append(margin,"div","",`mnm-margin-number playoff-margin-headline ${tone}`);
+    if (value == null) {
+      headline.textContent = "Projection unavailable";
+    } else {
+      // Owner: the colored signed number alone is clear; the words stay
+      // available to screen readers.
+      append(headline,"span",playoffSigned(value),"playoff-margin-value");
+      headline.setAttribute("aria-label",`${game.final ? (value > 0 ? "Won" : value < 0 ? "Lost" : "Tied") : `Projected ${word}`} ${playoffSigned(value)}`);
+    }
     const bar = append(margin,"div","","mnm-bar");
     bar.setAttribute("aria-hidden","true");
     const fill = append(bar,"div","",`mnm-bar-fill ${tone}`);
@@ -1037,10 +1049,10 @@ function renderPlayoffMatchups(games) {
     fill.style.left = `${value < 0 ? 50 - width : 50}%`;
     append(bar,"span","","mnm-zero");
     append(margin,"div",
-      value == null ? "Projection unavailable until projections load"
-        : game.final ? `Final · ${value > 0 ? "won" : value < 0 ? "lost" : "tied"} by ${Math.abs(value).toFixed(2)}`
-        : game.pregame ? `Projected ${value > 0 ? "ahead" : value < 0 ? "behind" : "tied"} · estimate`
-        : `Points so far + projections for players yet to play · estimate`,
+      value == null ? "Waiting for projections to load"
+        : game.final ? "Final · every starter has played"
+        : game.pregame ? "Estimate from league projections"
+        : "Points so far + projections for players yet to play · estimate",
       "mnm-margin-label");
 
     const content = append(body,"div","","mnm-lineup-content playoff-lineup");

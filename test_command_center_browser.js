@@ -6413,6 +6413,17 @@ for (const width of [320, 1440]) {
     await expect(game.locator(".mnm-team-opponent .mnm-total")).toHaveText("9.50");
     await expect(game.locator(".mnm-lineup-row")).toHaveCount(1);
     await expect(game.locator(".mnm-lineup-row .playoff-dot")).toHaveCount(2);
+    // Ahead/behind sits centered above the bar's zero line, colored by margin.
+    const headline = game.locator(".playoff-margin-headline");
+    await expect(headline).toHaveText(/^[+−]?\d+\.\d\d$/);
+    await expect(headline).toHaveAttribute("aria-label", /^(Projected (ahead|behind|tied)|Won|Lost|Tied) /);
+    await expect(headline).toHaveClass(/mnm-(ahead|behind)/);
+    const [headBox, zeroBox] = await Promise.all([headline.boundingBox(), game.locator(".mnm-zero").boundingBox()]);
+    expect(headBox.y + headBox.height).toBeLessThanOrEqual(zeroBox.y + 2);
+    expect(Math.abs((headBox.x + headBox.width / 2) - (zeroBox.x + zeroBox.width / 2))).toBeLessThan(4);
+    // Opponent names hug the right edge.
+    const [oppName, rowBox] = await Promise.all([game.locator(".mnm-lineup-row .mnm-lineup-name").last().boundingBox(), game.locator(".mnm-lineup-row").first().boundingBox()]);
+    expect(rowBox.x + rowBox.width - (oppName.x + oppName.width)).toBeLessThan(2);
     await expect(page.locator("#playoffMatchupsOverview")).toContainText("title-bracket games ahead");
 
     // Playoff tiles filter the tabs without refetching; open rows stay open.

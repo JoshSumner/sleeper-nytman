@@ -124,7 +124,9 @@ button.playoff-tile:focus-visible{outline:2px solid var(--accent);outline-offset
 .playoff-game-body .mnm-teams{padding-top:10px}
 .playoff-game-stale>summary{opacity:.75}
 .playoff-lineup .mnm-lineup-name{display:inline-flex;align-items:center;gap:5px}
-.playoff-lineup .mnm-lineup-name:last-child{justify-content:flex-end;flex-direction:row-reverse}
+.playoff-lineup .mnm-lineup-name:last-child{flex-direction:row-reverse;justify-content:flex-start;text-align:right;justify-self:end}
+.playoff-margin-headline{display:flex;align-items:baseline;justify-content:center;gap:8px;flex-wrap:wrap;font-size:20px}
+.playoff-margin-value{font-variant-numeric:tabular-nums}
 .playoff-projected{font-style:italic;font-weight:500;color:var(--muted)}
 .playoff-player-upcoming{color:var(--theme-ink-f5f6fa, #f5f6fa)}
 .playoff-player-final{color:var(--muted)}
