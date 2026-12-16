@@ -17,9 +17,6 @@
   // Games that count toward the Players and Matchups tabs.
   const GAME_STATUSES = ["championship", "consolation"];
 
-  // Title-bracket games (including 3rd/5th-place games) count fully;
-  // consolation and toilet-bowl games count at half.
-  const WEIGHTS = { championship: 1, consolation: 0.5 };
 
   function finite(value) {
     if (value == null || value === "") return null;
@@ -44,6 +41,17 @@
     if (!Array.isArray(records) || rosterId == null) return null;
     const rows = records.filter(r => r && String(r.roster_id) === String(rosterId));
     return rows.length === 1 ? rows[0] : null;
+  }
+
+  function userFor(rosterId, rosters, users) {
+    const roster = (rosters || []).find(r => String(r?.roster_id) === String(rosterId));
+    return (users || []).find(u => roster?.owner_id != null && String(u?.user_id) === String(roster.owner_id)) || null;
+  }
+
+  // Sleeper username as shown in the app (display_name), without the @.
+  function username(rosterId, rosters, users) {
+    const user = userFor(rosterId, rosters, users);
+    return user?.display_name || user?.username || null;
   }
 
   function teamName(rosterId, rosters, users) {
@@ -93,7 +101,7 @@
     return Array.isArray(row?.starters) ? row.starters.filter(id => !isEmptySlot(id)).map(String) : [];
   }
 
-  function lineup(league, mine, opponent, getPlayer, timing) {
+  function lineup(league, mine, opponent, getPlayer, timing, projection) {
     const slots = Array.isArray(league?.roster_positions)
       ? league.roster_positions.filter(p => !["BN", "IR", "TAXI"].includes(String(p).toUpperCase()))
       : [];
@@ -104,18 +112,47 @@
       const id = ids[i];
       if (isEmptySlot(id)) return { id: null, name: "Empty slot", points: null, state: "empty" };
       const player = getPlayer(String(id));
+      const state = timing(String(id));
       return {
         id: String(id),
         name: player?.name || `Player ${id}`,
         position: player?.position || "",
         team: player?.team || "",
         points: finite(row.players_points?.[id]),
-        state: timing(String(id))
+        projection: state === "upcoming" ? finite(projection(String(id))) : null,
+        state
       };
     }
     return Array.from({ length: Math.max(slots.length, a?.length || 0, b?.length || 0) }, (_, i) => ({
       slot: String(slots[i] || "—"), mine: entry(mine, a, i), opponent: entry(opponent, b, i)
     }));
+  }
+
+  // Starter game states for the status dots: done, playing, yet to play.
+  // Players with no NFL game this week count as done; unknown stays unknown.
+  function progress(row, timing) {
+    const out = { done: 0, live: 0, upcoming: 0, unknown: 0 };
+    for (const id of starterIds(row)) {
+      const state = timing(id);
+      if (state === "final" || state === "bye" || state === "no_game") out.done++;
+      else if (state === "live" || state === "locked") out.live++;
+      else if (state === "upcoming") out.upcoming++;
+      else out.unknown++;
+    }
+    return out;
+  }
+
+  // Short playoff badge for league rows in the Players tab.
+  function gameBadge(game) {
+    if (!game) return null;
+    if (game.status === "consolation") {
+      return /toilet/i.test(game.shortLabel || "")
+        ? { text: "TOILET", label: "Toilet bowl", status: "consolation" }
+        : { text: "CONS", label: "Consolation", status: "consolation" };
+    }
+    const place = String(game.roundName || "").match(/^(\d+)(st|nd|rd|th)-place/i);
+    if (place) return { text: `${place[1]}${place[2].toUpperCase()}`, label: game.roundName, status: "championship" };
+    return { text: "CHAMP", label: `Championship bracket · ${game.roundName}`, status: "championship" };
   }
 
   /*
@@ -153,7 +190,6 @@
       shortLabel: status.shortLabel,
       roundName: status.roundName || status.label,
       titleAlive: status.titleAlive !== false && status.status === "championship",
-      weight: WEIGHTS[status.status] || 0,
       myRosterId: String(myRosterId),
       opponentRosterId: String(status.opponentRosterId),
       mySeed: status.seed ?? null,
@@ -175,7 +211,10 @@
       opponentStarters: starterIds(opponent),
       myPlayersPoints: mine.players_points || {},
       opponentPlayersPoints: opponent.players_points || {},
-      lineup: lineup(league, mine, opponent, getPlayerFn, timingFn)
+      opponentUsername: username(status.opponentRosterId, rosters, users),
+      myProgress: progress(mine, timingFn),
+      opponentProgress: progress(opponent, timingFn),
+      lineup: lineup(league, mine, opponent, getPlayerFn, timingFn, projectionFn)
     };
   }
 
@@ -214,16 +253,17 @@
   }
 
   /*
-   * Every starter in the games, grouped by player.
-   * stakes = weighted starts for me minus weighted starts against me
-   * (title bracket 1, consolation 0.5). involvement = weighted starts on
-   * either side; the list is ordered by involvement, then by |stakes|.
+   * Every starter in the games, grouped by player, in the shape
+   * NFL_PlayerExposure.render expects (as on GameDay). Each playoff game
+   * counts once; the playoff boxes decide which games are included.
    */
-  function playersByStakes(games, getPlayer) {
+  function exposurePlayers(games, getPlayer, ppr) {
     const players = new Map();
     const getPlayerFn = typeof getPlayer === "function" ? getPlayer : () => null;
+    const pprFn = typeof ppr === "function" ? ppr : () => null;
     for (const game of games || []) {
       if (!game) continue;
+      const badge = gameBadge(game);
       for (const [side, ids, pointsMap] of [
         ["mine", game.myStarters, game.myPlayersPoints],
         ["opponents", game.opponentStarters, game.opponentPlayersPoints]
@@ -237,45 +277,26 @@
               position: info.position || "",
               team: info.team || "",
               mine: [],
+              bench: [],
               opponents: [],
-              stakes: 0,
-              involvement: 0
+              ppr: finite(pprFn(id))
             });
           }
-          const p = players.get(id);
-          p[side].push({
+          players.get(id)[side].push({
             id: game.leagueId,
             name: game.leagueName,
-            roundName: game.roundName,
-            status: game.status,
-            weight: game.weight,
             points: finite(pointsMap?.[id]),
-            opponent: game.opponentTeamName
+            badge,
+            opponent: side === "opponents" && game.opponentUsername ? `@${game.opponentUsername}` : ""
           });
-          p.involvement += game.weight;
-          p.stakes += side === "mine" ? game.weight : -game.weight;
         }
       }
     }
-    return [...players.values()].sort((a, b) =>
-      b.involvement - a.involvement ||
-      Math.abs(b.stakes) - Math.abs(a.stakes) ||
-      b.stakes - a.stakes ||
-      a.name.localeCompare(b.name) ||
-      a.id.localeCompare(b.id)
-    );
-  }
-
-  function formatStakes(value) {
-    if (!Number.isFinite(value) || value === 0) return "0";
-    const abs = Math.abs(value);
-    const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(1);
-    return (value > 0 ? "+" : "−") + text;
+    return [...players.values()];
   }
 
   const api = {
     GAME_STATUSES,
-    WEIGHTS,
     hasGame,
     rowFor,
     teamName,
@@ -284,8 +305,10 @@
     outlook,
     summarize,
     compareGames,
-    playersByStakes,
-    formatStakes
+    progress,
+    gameBadge,
+    username,
+    exposurePlayers
   };
 
   if (typeof module === "object" && module.exports) module.exports = api;

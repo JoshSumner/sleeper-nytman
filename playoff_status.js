@@ -50,6 +50,9 @@
     for (const key of STATUSES) {
       if (typeof value[key] === "boolean") base[key] = value[key];
     }
+    // PLAYOFF-UI.1: there is no "Playoffs not started" tile, so a saved
+    // false from the old checkbox must not hide leagues with no way back.
+    base.regular = true;
     return base;
   }
 
