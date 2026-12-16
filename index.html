@@ -3925,18 +3925,46 @@ button.nfl-week-return:focus-visible {
 
 
 
+<!-- Playoff status tiles (PLAYOFF-UI.1): moved from League filters -->
+<div id="playoffFilterBar" class="playoff-filter-bar" hidden>
+  <div class="playoff-filter-head">
+    <span class="playoff-filter-heading">Show leagues where I'm…</span>
+    <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
+  </div>
+  <div id="playoffFilters" class="playoff-tiles" role="group" aria-label="Playoff status filter">
+    <button type="button" class="playoff-tile playoff-championship" data-status="championship" aria-pressed="true" title="Championship bracket">
+      <strong id="countPlayoff_championship" class="playoff-tile-count">—</strong>
+      <span class="playoff-tile-label"><span class="playoff-tile-short">Title</span><span class="playoff-tile-long">Championship</span></span>
+    </button>
+    <button type="button" class="playoff-tile playoff-bye" data-status="bye" aria-pressed="true" title="First-round bye">
+      <strong id="countPlayoff_bye" class="playoff-tile-count">—</strong>
+      <span class="playoff-tile-label"><span class="playoff-tile-short">Bye</span><span class="playoff-tile-long">First-round bye</span></span>
+    </button>
+    <button type="button" class="playoff-tile playoff-consolation" data-status="consolation" aria-pressed="true" title="Consolation / toilet bowl">
+      <strong id="countPlayoff_consolation" class="playoff-tile-count">—</strong>
+      <span class="playoff-tile-label"><span class="playoff-tile-short">Consol.</span><span class="playoff-tile-long">Consolation</span></span>
+    </button>
+    <button type="button" class="playoff-tile playoff-eliminated" data-status="eliminated" aria-pressed="true" title="Eliminated / done">
+      <strong id="countPlayoff_eliminated" class="playoff-tile-count">—</strong>
+      <span class="playoff-tile-label"><span class="playoff-tile-short">Out</span><span class="playoff-tile-long">Eliminated</span></span>
+    </button>
+  </div>
+  <p class="playoff-filter-note">Selected statuses apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay.</p>
+  <p id="playoffFilterStatus" class="status" role="status"></p>
+</div>
+
 <!-- Playoffs? Playoffs!!! (PLAYOFF.1) -->
-<details id="playoffStandingsSection" class="dashboard-section" hidden>
+<details id="playoffStandingsSection" class="dashboard-section playoff-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">🏆 Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
       <span id="playoffStandingsSummary" class="section-description"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
     <div id="playoffTabs" class="playoff-tabs" role="tablist" aria-label="Playoff views">
-      <button type="button" id="playoffTab_standings" class="playoff-tab" role="tab" aria-selected="true" aria-controls="playoffPanel_standings">Standings</button>
+      <button type="button" id="playoffTab_standings" class="playoff-tab" role="tab" aria-selected="true" aria-controls="playoffPanel_standings">My Teams</button>
       <button type="button" id="playoffTab_players" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_players" tabindex="-1">Players</button>
       <button type="button" id="playoffTab_matchups" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_matchups" tabindex="-1">Matchups</button>
     </div>
@@ -4074,47 +4102,6 @@ button.nfl-week-return:focus-visible {
         <span id="countBestBall" class="filter-count">(—)</span>
       </span>
     </label>
-  </div>
-  <div id="playoffFilterGroup">
-  <div class="filter-title">Playoff status
-    <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer"
-      aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
-  </div>
-
-  <div id="playoffFilters" class="filters filter-list">
-    <label>
-      <input type="checkbox" value="championship" checked>
-      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-championship" aria-hidden="true"></span>Championship bracket
-        <span id="countPlayoff_championship" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="bye" checked>
-      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-bye" aria-hidden="true"></span>First-round bye
-        <span id="countPlayoff_bye" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="consolation" checked>
-      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-consolation" aria-hidden="true"></span>Consolation / toilet bowl
-        <span id="countPlayoff_consolation" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="eliminated" checked>
-      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-eliminated" aria-hidden="true"></span>Eliminated / done
-        <span id="countPlayoff_eliminated" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="regular" checked>
-      <span class="playoff-filter-label"><span class="playoff-filter-mark playoff-mark-regular" aria-hidden="true"></span>Playoffs not started
-        <span id="countPlayoff_regular" class="filter-count">(—)</span>
-      </span>
-    </label>
-  </div>
-  <p class="status">Applies to Portfolio, Lineup Alerts, Suggestions, Auto Subs, Player Exposure, Monday Night Miracles and the GameDay page. A bye league is still alive for the title; its box lets you hide leagues with no game this week.</p>
-  <p id="playoffFilterStatus" class="status" role="status"></p>
   </div>
   <p id="emptyLeagueStatus" class="status"></p>
 </section>

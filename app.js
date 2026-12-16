@@ -487,7 +487,7 @@ function playoffFilterIncludesLeagueId(leagueId) {
 
 function updatePlayoffFilterCounts() {
   const module = globalThis.SCCPlayoffStatus;
-  const panel = $("playoffFilterGroup");
+  const panel = $("playoffFilterBar");
   if (!module || !panel) return;
   const results = leagueData
     .filter(item => !item.failed)
@@ -497,11 +497,16 @@ function updatePlayoffFilterCounts() {
   for (const status of module.STATUSES) {
     text(
       `countPlayoff_${status}`,
-      loadedUsername ? `(${counts[status]})` : "(—)"
+      loadedUsername ? String(counts[status]) : "—"
     );
   }
-  for (const input of document.querySelectorAll("#playoffFilters input")) {
-    input.checked = playoffFilter?.[input.value] !== false;
+  for (const tile of document.querySelectorAll("#playoffFilters [data-status]")) {
+    const status = tile.dataset.status;
+    tile.setAttribute("aria-pressed",String(playoffFilter?.[status] !== false));
+    tile.setAttribute(
+      "aria-label",
+      `${module.LABELS?.[status] || tile.title}${loadedUsername ? `, ${plural(counts[status],"league")}` : ""}`
+    );
   }
   const hiddenCount = leagueData.filter(item =>
     !item.failed && !playoffFilterIncludes(item)
@@ -575,6 +580,8 @@ function renderPlayoffStandings() {
   );
   // Hide the section until at least one league's playoffs have begun.
   section.hidden = !loadedUsername || !started;
+  const filterBar = $("playoffFilterBar");
+  if (filterBar) filterBar.hidden = section.hidden;
   if (section.hidden) {
     list.replaceChildren();
     otherList?.replaceChildren();
@@ -616,6 +623,13 @@ function renderPlayoffStandings() {
     const detail = document.createElement("span");
     detail.className = "playoff-league-detail";
     detail.textContent = row.detail || "";
+    const game = playoffHubLoaded() ? playoffHubData.games.get(String(row.item.league?.league_id)) : null;
+    if (game?.opponentUsername) {
+      const user = document.createElement("span");
+      user.className = "playoff-opponent-user";
+      user.textContent = ` @${game.opponentUsername}`;
+      detail.append(user);
+    }
     body.append(name,detail);
 
     const pill = document.createElement("span");
@@ -661,7 +675,6 @@ function renderPlayoffStandings() {
 function maybeLoadPlayoffHub() {
   if (
     $("playoffStandingsSection")?.open &&
-    playoffHubTab !== "standings" &&
     loadedUsername &&
     Number.isInteger(currentNFLWeek) &&
     playoffHubAttempt !== `${loadedUsername}|${currentNFLWeek}`
@@ -736,6 +749,8 @@ async function loadPlayoffHub(force = false) {
   playoffHubLoading = true;
   renderPlayoffHub();
   try {
+    if (force) weeklyPprCache.delete(`${SEASON}:${week}`);
+    const statsRequest = getWeeklyPpr(week).catch(() => null);
     const results = await Promise.allSettled(items.map(async item => {
       const base = `${API}/league/${item.league.league_id}`;
       const [records,users] = await Promise.allSettled([
@@ -765,7 +780,7 @@ async function loadPlayoffHub(force = false) {
             status:playoffStatus(item),
             getPlayer:playerId => playerInfo(playerId),
             timing:playoffTiming,
-            projection:playerId => projectedPoints(playerId,item)
+            projection:playerId => playoffProjection(playerId,item)
           });
           if (game) games.set(id,game);
           return;
@@ -778,13 +793,16 @@ async function loadPlayoffHub(force = false) {
       // Keep the last good game for a league that failed this time.
       if (prior?.games.has(id)) games.set(id,{...prior.games.get(id),stale:true});
     });
-    playoffHubData = {week,account,games,failures,loadedAt:new Date()};
+    const stats = await statsRequest;
+    if (request !== playoffHubRequest || accountRequest !== accountVersion || week !== currentNFLWeek) return;
+    playoffHubData = {week,account,games,failures,stats,loadedAt:new Date()};
   } catch(error) {
     console.warn("Playoff hub unavailable:",error);
   } finally {
     if (request === playoffHubRequest) {
       playoffHubLoading = false;
-      renderPlayoffHub();
+      // Standings rows pick up opponent usernames from this data.
+      renderPlayoffStandings();
     }
   }
 }
@@ -804,7 +822,7 @@ function selectPlayoffTab(tab,focus = false) {
   try { localStorage.setItem(PLAYOFF_TAB_KEY,tab); } catch(_) {}
   renderPlayoffHub();
   if (focus) $(`playoffTab_${tab}`)?.focus();
-  if (tab !== "standings" && $("playoffStandingsSection")?.open) loadPlayoffHub();
+  maybeLoadPlayoffHub();
 }
 
 function renderPlayoffHub() {
@@ -827,7 +845,7 @@ function renderPlayoffHub() {
   const failures = loaded ? playoffHubData.failures.size : 0;
   const statusText = playoffHubLoading ? "Loading playoff matchups..."
     : !gameLeagues ? "No playoff games this week. Byes and eliminated teams have no game."
-    : !loaded ? "Open this tab to load this week's playoff matchups."
+    : !loaded ? "Open this section to load this week's playoff matchups."
     : [
       `Week ${playoffHubData.week} · ${plural(games.length,"playoff game")} shown`,
       failures ? `${plural(failures,"league")} unavailable` : "",
@@ -849,6 +867,38 @@ function playoffScore(value) {
   return typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : "—";
 }
 
+function playoffSigned(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}`;
+}
+
+// Matchup estimate for one player in one league, for Playoffs? Playoffs!!!
+// only (never alerts or suggestions): the league-scored projection when it
+// is complete; otherwise the scorable part of it; otherwise Sleeper's full-PPR
+// projection (kickers, defenses); otherwise 0, as Sleeper shows for a player
+// with no projection. Null only while projections have not loaded.
+function playoffProjection(id,item) {
+  if (!currentDataReady) return null;
+  const result = leagueProjectionResult(id,item);
+  if ((result?.status === "complete" || result?.status === "baseline") && Number.isFinite(result.points)) {
+    return result.points;
+  }
+  if (Number.isFinite(result?.partialPoints)) return result.partialPoints;
+  const ppr = currentProjections.get(String(id));
+  return Number.isFinite(ppr) ? ppr : 0;
+}
+
+// "Sun 12:00 PM vs CIN" for this week's NFL game.
+function playoffGameLine(team) {
+  const game = scheduleInfo(team,currentSchedule);
+  if (!game?.date || !game.opponent) return game?.text || "";
+  const date = new Date(game.date);
+  if (Number.isNaN(date.getTime())) return "";
+  const when = new Intl.DateTimeFormat(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"}).format(date);
+  const state = game.state === "Final" ? " · Final" : game.state === "Live" ? " · Live" : "";
+  return `${when} ${game.home ? "vs" : "@"} ${game.opponent}${state}`;
+}
+
 function renderPlayoffPlayers(games) {
   const hub = globalThis.SCCPlayoffHub;
   const E = globalThis.NFL_PlayerExposure;
@@ -858,55 +908,57 @@ function renderPlayoffPlayers(games) {
     list.replaceChildren();
     return;
   }
-  const players = hub.playersByStakes(games,id => playerInfo(id));
+  const stats = playoffHubData?.stats;
+  const players = hub.exposurePlayers(
+    games,
+    id => playerInfo(id),
+    id => stats ? extractWeeklyPpr(stats,id) : null
+  );
   if (!players.length) {
     list.replaceChildren();
     append(list,"p",games.length ? "No starters found in these games." : "No playoff games match your filters.","status");
     return;
   }
-  list.replaceChildren();
-  const legend = append(list,"div","","exposure-legend");
-  append(legend,"span","● My starts","legend-own");
-  append(legend,"span","● Opponent starts","legend-against");
-  append(legend,"span","Net stakes");
-  for (const p of players) {
-    const key = `playoff-player-${p.id}`;
-    const details = append(list,"details","","exposure-player playoff-player");
-    details.dataset.id = key;
-    details.open = playoffHubOpenPlayers.has(key);
+  const esc = E.esc;
+  const view = E.render(players,{
+    prefix:"playoff-player",
+    open:playoffHubOpenPlayers,
+    showBench:false,
+    pprUnavailable:!stats,
+    designation:p => playerDatabase?.[p.id]?.injury_status || "",
+    leagueTag:l => l.badge
+      ? ` <span class="playoff-pill playoff-mini-pill playoff-${esc(l.badge.status)}" title="${esc(l.badge.label)}">${esc(l.badge.text)}</span>`
+      : "",
+    detailTop:p => {
+      const line = playoffGameLine(p.team);
+      return line ? `<div class="playoff-game-line">${esc(line)}</div>` : "";
+    },
+    emptyMessage:"No playoff games match your filters."
+  });
+  list.innerHTML = view.body;
+  for (const details of list.querySelectorAll("details.exposure-player")) {
+    details.classList.add("playoff-player");
     details.addEventListener("toggle",() => {
-      if (details.open) playoffHubOpenPlayers.add(key);
-      else playoffHubOpenPlayers.delete(key);
+      if (details.open) playoffHubOpenPlayers.add(details.dataset.id);
+      else playoffHubOpenPlayers.delete(details.dataset.id);
     });
-    const summary = append(details,"summary");
-    const identity = append(summary,"span","","exposure-identity");
-    identity.insertAdjacentHTML("beforeend",E.positionBadge(p.position));
-    append(identity,"strong",p.name);
-    append(identity,"span",` · ${p.team || "FA"}`,"starter-count");
-    const dots = append(identity,"span","","exposure-dots");
-    dots.setAttribute("role","img");
-    dots.setAttribute("aria-label",`${p.mine.length} my starts, ${p.opponents.length} opponent starts`);
-    for (const [count,kind] of [[p.mine.length,"own"],[p.opponents.length,"against"]]) {
-      for (let i = 0; i < count; i++) append(dots,"span","",`exposure-dot ${kind}`).setAttribute("aria-hidden","true");
-    }
-    const stakes = append(summary,"span",hub.formatStakes(p.stakes),
-      `exposure-score playoff-stakes ${p.stakes > 0 ? "mnm-ahead" : p.stakes < 0 ? "mnm-behind" : ""}`);
-    stakes.title = "Net stakes: title-bracket starts count 1, consolation 0.5. Mine minus my opponents'.";
-    append(summary,"span","","exposure-chevron").setAttribute("aria-hidden","true");
-    const detail = append(details,"div","","exposure-detail");
-    for (const [label,rows,kind] of [["MY PLAYOFF LINEUPS",p.mine,"own"],["OPPONENT PLAYOFF LINEUPS",p.opponents,"against"]]) {
-      if (!rows.length) continue;
-      append(detail,"div",label,"exposure-label");
-      for (const row of rows) {
-        const line = append(detail,"div","","exposure-league");
-        append(line,"span","",`exposure-dot ${kind}`).setAttribute("aria-hidden","true");
-        const name = append(line,"span",row.name,"league");
-        append(name,"span",` · ${row.roundName}${kind === "against" ? ` · ${row.opponent}` : ""}`,"opponent-user");
-        append(line,"span",playoffScore(row.points),"exposure-score");
-      }
-    }
   }
-  append(list,"p","Ordered by how many of your playoff games each player is in. Net stakes = starts for you minus starts against you; consolation and toilet-bowl games count half. Points are Sleeper league points this week; — means not available yet.","status");
+  append(list,"p","Most starts first: each playoff game your playoff boxes allow counts once. The right column is full-PPR points this week; each league row shows that league's own scoring. — means not available yet.","status");
+}
+
+const playoffOpenGames = new Set();
+
+function playoffDots(parent,progress,side) {
+  const wrap = append(parent,"span","",`playoff-dots playoff-dots-${side}`);
+  const parts = [];
+  for (const [state,label] of [["done","done"],["live","playing"],["upcoming","yet to play"],["unknown","unknown"]]) {
+    const count = progress?.[state] || 0;
+    if (count) parts.push(`${count} ${label}`);
+    for (let i = 0; i < count; i++) append(wrap,"span","",`playoff-dot playoff-dot-${state}`).setAttribute("aria-hidden","true");
+  }
+  wrap.setAttribute("role","img");
+  wrap.setAttribute("aria-label",`${side === "mine" ? "My" : "Opponent"} starters: ${parts.join(", ") || "none"}`);
+  return wrap;
 }
 
 function renderPlayoffMatchups(games) {
@@ -933,43 +985,50 @@ function renderPlayoffMatchups(games) {
     s.tied ? `${s.tied} tied` : "",
     s.unknown ? `${s.unknown} unknown` : ""
   ].filter(Boolean).join(" · "),"playoff-overview-counts");
-  const strip = append(overview,"div","","playoff-overview-strip");
-  for (const game of games) {
-    const value = game.final ? game.margin : game.projectedMargin;
-    const chip = append(strip,"div","",`playoff-overview-game playoff-${game.status}`);
-    append(chip,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · ${game.leagueName}`,"playoff-overview-name");
-    append(chip,"strong",value == null ? "—" : globalThis.MondayMatchupView?.signed?.(value) ?? value.toFixed(2),
-      value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "");
+  const legend = append(overview,"div","","playoff-dot-legend");
+  for (const [state,label] of [["done","Done"],["live","Playing"],["upcoming","Yet to play"]]) {
+    const item = append(legend,"span");
+    append(item,"span","",`playoff-dot playoff-dot-${state}`).setAttribute("aria-hidden","true");
+    append(item,"span",label);
   }
-  append(overview,"p",
-    "Margins are final once every starter has played. Until then they add Sleeper points so far to league-scored projections for players yet to play (estimates).",
-    "status");
 
   for (const game of games) {
-    const card = append(list,"article","",`mnm-card playoff-card playoff-${game.status}`);
-    card.dataset.leagueId = game.leagueId;
-    if (game.stale) card.classList.add("mnm-stale");
-    const header = append(card,"header","","mnm-card-header");
-    const titles = append(header,"div","","mnm-card-titles");
-    append(titles,"div",`${String(game.roundName || "Playoff game").toUpperCase()} · WEEK ${playoffHubData.week}`,"mnm-brand playoff-card-round");
-    append(titles,"h4",game.leagueName,"mnm-league-name");
-    const pill = append(header,"span",game.shortLabel || "Playoffs","playoff-pill");
-    pill.title = game.titleAlive ? "Still alive for the title" : "";
-    const teams = append(card,"div","","mnm-teams");
-    const side = (cls,seed,name,recordText,points) => {
+    const value = game.final ? game.margin : game.projectedMargin;
+    const tone = value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "";
+    const row = append(list,"details","",`playoff-game playoff-${game.status}`);
+    row.dataset.leagueId = game.leagueId;
+    row.open = playoffOpenGames.has(game.leagueId);
+    row.addEventListener("toggle",() => {
+      if (row.open) playoffOpenGames.add(game.leagueId);
+      else playoffOpenGames.delete(game.leagueId);
+    });
+    if (game.stale) row.classList.add("playoff-game-stale");
+    const summary = append(row,"summary","","playoff-game-summary");
+    const top = append(summary,"span","","playoff-game-top");
+    append(top,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · ${game.leagueName}`,"playoff-game-name");
+    append(top,"strong",playoffSigned(value),`playoff-game-margin ${tone}`);
+    append(top,"span","","playoff-more-chevron").setAttribute("aria-hidden","true");
+    const sub = append(summary,"span","","playoff-game-sub");
+    append(sub,"span",`${game.roundName || "Playoff game"}${game.final ? " · Final" : game.pregame ? " · Projected" : " · Live + projected"}`,"playoff-game-round");
+    const dots = append(sub,"span","","playoff-game-dots");
+    playoffDots(dots,game.myProgress,"mine");
+    append(dots,"span","v","playoff-dots-vs");
+    playoffDots(dots,game.opponentProgress,"opponent");
+
+    const body = append(row,"div","","playoff-game-body");
+    const teams = append(body,"div","","mnm-teams");
+    const side = (cls,seed,name,user,recordText,points,projected) => {
       const el = append(teams,"div","",`mnm-team ${cls}`);
       append(el,"div",`${seed ? "#" + seed + " " : ""}${name}`,"mnm-team-name");
-      append(el,"div",recordText || "Record unavailable","mnm-record");
+      append(el,"div",[user ? `@${user}` : "",recordText || ""].filter(Boolean).join(" · ") || "Record unavailable","mnm-record");
       append(el,"div",playoffScore(points),"mnm-total");
+      append(el,"div",game.final ? "Final" : `Proj ${playoffScore(projected)}`,"mnm-tonight");
     };
-    side("mnm-team-mine",game.mySeed,game.myTeamName,game.myRecord,game.myPoints);
+    side("mnm-team-mine",game.mySeed,game.myTeamName,null,game.myRecord,game.myPoints,game.myProjected);
     const middle = append(teams,"div","","mnm-games");
     append(middle,"div",game.final ? "Final" : game.pregame ? "Not started" : "In progress");
-    side("mnm-team-opponent",game.opponentSeed,game.opponentTeamName,game.opponentRecord,game.opponentPoints);
-    const value = game.final ? game.margin : game.projectedMargin;
-    const margin = append(card,"div","","mnm-margin");
-    const tone = value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "";
-    append(margin,"div",value == null ? "—" : globalThis.MondayMatchupView?.signed?.(value) ?? value.toFixed(2),`mnm-margin-number ${tone}`);
+    side("mnm-team-opponent",game.opponentSeed,game.opponentTeamName,game.opponentUsername,game.opponentRecord,game.opponentPoints,game.opponentProjected);
+    const margin = append(body,"div","","mnm-margin");
     const bar = append(margin,"div","","mnm-bar");
     bar.setAttribute("aria-hidden","true");
     const fill = append(bar,"div","",`mnm-bar-fill ${tone}`);
@@ -978,29 +1037,39 @@ function renderPlayoffMatchups(games) {
     fill.style.left = `${value < 0 ? 50 - width : 50}%`;
     append(bar,"span","","mnm-zero");
     append(margin,"div",
-      value == null ? "Projected margin unavailable · a starter's projection or score is missing"
-        : game.final ? `Final · ${value > 0 ? "won" : value < 0 ? "lost" : "tied"}`
-        : `Projected ${value > 0 ? "ahead" : value < 0 ? "behind" : "tied"} · ${playoffScore(game.myProjected)} to ${playoffScore(game.opponentProjected)}${game.projectionIsEstimate ? " · estimate" : ""}`,
+      value == null ? "Projection unavailable until projections load"
+        : game.final ? `Final · ${value > 0 ? "won" : value < 0 ? "lost" : "tied"} by ${Math.abs(value).toFixed(2)}`
+        : game.pregame ? `Projected ${value > 0 ? "ahead" : value < 0 ? "behind" : "tied"} · estimate`
+        : `Points so far + projections for players yet to play · estimate`,
       "mnm-margin-label");
-    const lineup = append(card,"details","","mnm-card-details mnm-full-lineup");
-    append(lineup,"summary","Full Lineups");
-    const content = append(lineup,"div","","mnm-lineup-content");
+
+    const content = append(body,"div","","mnm-lineup-content playoff-lineup");
     const labels = append(content,"div","","mnm-lineup-labels");
     append(labels,"span","MY STARTERS");
     append(labels,"span","OPPONENT STARTERS");
     for (const r of game.lineup || []) {
-      const row = append(content,"div","","mnm-lineup-row");
-      const name = (player) => {
-        const el = append(row,"span","","mnm-lineup-name");
+      const line = append(content,"div","","mnm-lineup-row");
+      const name = player => {
+        const el = append(line,"span","",`mnm-lineup-name playoff-player-${player.state || "unknown"}`);
+        const dot = append(el,"span","",`playoff-dot playoff-dot-${player.state === "final" || player.state === "bye" || player.state === "no_game" ? "done" : player.state === "live" ? "live" : player.state === "upcoming" ? "upcoming" : "unknown"}`);
+        dot.setAttribute("aria-hidden","true");
         append(el,"span",player.name,"mnm-lineup-full-name");
         const parts = player.name.split(/\s+/);
         append(el,"span",parts.length > 1 && player.id ? `${parts[0][0]}. ${parts.slice(1).join(" ")}` : player.name,"mnm-lineup-short-name");
-        el.title = player.name;
+        el.title = `${player.name}${player.state === "upcoming" ? " · yet to play" : player.state === "live" ? " · playing" : ""}`;
+      };
+      const points = player => {
+        if (player.state === "upcoming") {
+          const el = append(line,"strong",playoffScore(player.projection),"playoff-projected");
+          el.title = "Projected · yet to play";
+        } else {
+          append(line,"strong",playoffScore(player.points));
+        }
       };
       name(r.mine);
-      append(row,"strong",playoffScore(r.mine.points));
-      append(row,"span","","mnm-lineup-slot").innerHTML = E.positionBadge(r.slot);
-      append(row,"strong",playoffScore(r.opponent.points));
+      points(r.mine);
+      append(line,"span","","mnm-lineup-slot").innerHTML = E.positionBadge(r.slot);
+      points(r.opponent);
       name(r.opponent);
     }
     if (!game.lineup?.length) append(content,"div","Starting lineups unavailable.","mnm-footer");
@@ -1008,9 +1077,12 @@ function renderPlayoffMatchups(games) {
     append(totals,"strong",playoffScore(game.myPoints));
     append(totals,"span","TOTAL");
     append(totals,"strong",playoffScore(game.opponentPoints));
-    append(content,"div","Actual league points · — unavailable","mnm-footer");
-    if (game.stale) append(card,"p","This league failed to refresh. Showing the last scores loaded.","status");
+    append(content,"div","Sleeper league points · italic = projection for a player yet to play","mnm-footer");
+    if (game.stale) append(body,"p","This league failed to refresh. Showing the last scores loaded.","status");
   }
+  append(list,"p",
+    "Before kickoff the margin is projected. Once games start it adds points scored so far to projections for players yet to play, and it is final when every starter has played. Projections use each league's scoring where Sleeper's projection covers it, and Sleeper's full-PPR projection otherwise.",
+    "status");
 }
 
 // Counts are based on loaded leagues before filters.
@@ -11543,13 +11615,14 @@ for (const input of document.querySelectorAll(
   );
 }
 
-for (const input of document.querySelectorAll(
-  "#playoffFilters input"
+for (const tile of document.querySelectorAll(
+  "#playoffFilters [data-status]"
 )) {
-  input.checked = playoffFilter?.[input.value] !== false;
-  input.addEventListener("change", () => {
+  const status = tile.dataset.status;
+  tile.setAttribute("aria-pressed",String(playoffFilter?.[status] !== false));
+  tile.addEventListener("click", () => {
     if (!playoffFilter) return;
-    playoffFilter = {...playoffFilter,[input.value]:input.checked};
+    playoffFilter = {...playoffFilter,[status]:playoffFilter[status] === false};
     savePlayoffFilter();
     renderDashboard();
   });

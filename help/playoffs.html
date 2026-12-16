@@ -27,9 +27,9 @@
     <h2>1. What is this feature?</h2>
     <p>Playoff Status has two parts:</p>
     <ul>
-      <li><strong>Playoff status boxes</strong> in League filters. Each league is in exactly one status for the current NFL week: Championship bracket, First-round bye, Consolation / toilet bowl, Eliminated / done, or Playoffs not started.</li>
+      <li><strong>Playoff status tiles</strong> just above the section: Title (championship bracket), Bye, Consol. (consolation / toilet bowl) and Out (eliminated / done). Each league is in exactly one status for the current NFL week. Leagues whose playoffs have not started are always shown.</li>
       <li><strong>Playoffs? Playoffs!!!</strong>, a section that lists your seed, this week's playoff game and the status of every league once any league's playoffs have begun. It starts collapsed. Opening it shows your bye and championship-bracket leagues; a second arrow inside opens your consolation, toilet bowl and eliminated leagues.</li>
-      <li><strong>Three tabs</strong> inside that section: <strong>Standings</strong> (the list above), <strong>Players</strong> (every starter in this week's playoff games, ordered by how many of your games they are in) and <strong>Matchups</strong> (a scoreboard of all your playoff games plus a card for each one, with seeds, scores and full lineups).</li>
+      <li><strong>Three tabs</strong> inside that section: <strong>My Teams</strong> (the list above, with your opponent's seed and Sleeper username), <strong>Players</strong> (every starter in this week's playoff games, laid out like GameDay's Player Exposure) and <strong>Matchups</strong> (a scoreboard of all your playoff games; tap a game to open its lineups).</li>
     </ul>
   </section>
 
@@ -56,21 +56,23 @@
     </ul>
     <p>Seeds come from Sleeper itself: Sleeper places each team in the bracket by its playoff seed, so the slot a team holds is the seed the Sleeper app shows. That includes division winners, most-points wild cards and commissioner edits, so your seed can differ from your place in the standings.</p>
     <p><strong>Your playoff opponent comes from the bracket.</strong> During the playoffs Sleeper's weekly matchup pairings do not always match the bracket, so Players, Matchups and Monday Night Miracles all use the bracket opponent and read each team's points from its own weekly record. Byes and eliminated teams have no game, so they do not appear in Players, Matchups or Monday Night Miracles.</p>
-    <p><strong>Net stakes</strong> (Players tab) counts each start in a championship-bracket game (including 3rd- and 5th-place games) as 1 and each consolation or toilet-bowl start as 0.5: your starts minus your opponents' starts. A player you start in two games and face in one is +1.</p>
-    <p><strong>Margins</strong> (Matchups tab) are final once every starter has played. Before that they add Sleeper points scored so far to league-scored projections for players yet to play, labelled as an estimate.</p>
+    <p><strong>Players tab order</strong>: players in the most of your playoff games come first. Each game counts once, whatever its bracket; the status tiles decide which games are included. The right-hand number is the player's full-PPR points this week. Each league row shows that league's own scoring, a badge for the game (CHAMP, 3RD or 5TH place game, CONS for consolation, TOILET for toilet bowl) and, for opponents, their Sleeper username. Opening a player also shows his NFL game, for example "Sun 12:00 PM vs CIN".</p>
+    <p><strong>Margins</strong> (Matchups tab) are projected before kickoff. Once games start, each team's number adds points already scored to projections for players yet to play, and it is final when every starter has played. Projections use each league's scoring where Sleeper's projection covers the rule; rules Sleeper does not project (such as return yards or some bonuses) are left out, and kickers and defenses use Sleeper's full-PPR projection. A starter with no Sleeper projection counts 0, as in the Sleeper app. Every projected margin is labelled an estimate.</p>
+    <p><strong>Status dots</strong> on each game show your starters (green) and your opponent's (red): filled = done, filled with a ring = playing now, hollow = yet to play.</p>
   </section>
 
   <section class="help-card">
     <h2>4. What does each control do?</h2>
     <ul>
-      <li><strong>Each playoff status box</strong> shows or hides leagues with that status across Portfolio, Lineup Alerts, Suggestions, Thursday Suggestions, Auto Subs, Player Exposure and Monday Night Miracles. The count shows how many loaded leagues have that status.</li>
+      <li><strong>Each playoff status tile</strong> shows or hides leagues with that status across Command Center: Portfolio, Lineup Alerts, Suggestions, Thursday Suggestions, Auto Subs, Player Exposure, Monday Night Miracles, GameDay and the Players and Matchups tabs. A pressed (solid, colored) tile is selected; a dashed tile is not. The big number is how many loaded leagues have that status.</li>
       <li>Your choices are remembered on this device.</li>
       <li>Lineup Suggestions and Thursday Night Suggestions show your seed and status under each league's suggestion count (or next to the league name when there are no suggestions) once that league's playoffs have begun. Championship-bracket leagues show 🏆 on the same line as the seed; other statuses show a small pill.</li>
-      <li><strong>Standings / Players / Matchups tabs</strong> switch the view inside Playoffs? Playoffs!!!. Arrow keys move between tabs. Your last tab is remembered on this device.</li>
-      <li><strong>Refresh scores</strong> (Players and Matchups) reloads this week's Sleeper scores. Scores load the first time you open either tab.</li>
-      <li>Tap a player in Players to see each game they are in, the round, your opponent and their Sleeper points. Tap <strong>Full Lineups</strong> on a matchup card to compare starters slot by slot.</li>
+      <li><strong>My Teams / Players / Matchups tabs</strong> switch the view inside Playoffs? Playoffs!!!. The selected tab has a purple outline. Arrow keys move between tabs. Your last tab is remembered on this device.</li>
+      <li><strong>Refresh scores</strong> (Players and Matchups) reloads this week's Sleeper scores. Scores load the first time you open the section.</li>
+      <li>Tap a player in Players to see his NFL game and each playoff game he is in. Tap a game in Matchups to open both teams, the margin bar and the full lineups; players yet to play show their projection in italics. Open games stay open while you change tiles.</li>
+      <li>On <strong>GameDay</strong>, games in Other Time Slots (such as Saturday games) show the day and date before the kickoff time.</li>
       <li><strong>Playoffs? Playoffs!!!</strong> always lists every league, so you can see what is hidden. Hidden leagues are dimmed.</li>
-      <li>On <strong>GameDay</strong>, the same boxes apply to Player Exposure. <strong>Show all</strong> pauses the filter on that page until you reload; <strong>Edit filters</strong> opens the dashboard.</li>
+      <li>On <strong>GameDay</strong>, the same tiles apply to Player Exposure. <strong>Show all</strong> pauses the filter on that page until you reload; <strong>Edit filters</strong> opens the dashboard.</li>
       <li>The <strong>?</strong> link opens this guide.</li>
     </ul>
   </section>
@@ -78,9 +80,9 @@
   <section class="help-card">
     <h2>5. When should I use it?</h2>
     <ul>
-      <li>During fantasy playoff weeks, to clear Eliminated / done and focus alerts on live leagues.</li>
-      <li>In round one, to clear First-round bye if you only want leagues with a game this week.</li>
-      <li>Clear Consolation / toilet bowl if those games do not matter to you.</li>
+      <li>During fantasy playoff weeks, to turn off the Out tile and focus alerts on live leagues.</li>
+      <li>In round one, to turn off the Bye tile if you only want leagues with a game this week.</li>
+      <li>Turn off the Consol. tile if those games do not matter to you.</li>
     </ul>
   </section>
 
@@ -88,18 +90,18 @@
     <h2>6. When is no action necessary?</h2>
     <ul>
       <li>During the regular season, every league is Playoffs not started and nothing is hidden.</li>
-      <li>All boxes start checked, so the dashboard behaves exactly as before until you clear one.</li>
+      <li>All tiles start selected, so the dashboard behaves exactly as before until you press one off.</li>
     </ul>
   </section>
 
   <section class="help-card">
     <h2>7. Practical examples</h2>
     <ul>
-      <li><strong>Week 15, round one:</strong> you are the #2 seed in one league (bye) and the #4 seed in another. Clear First-round bye, and Lineup Alerts show only the #4-seed league.</li>
+      <li><strong>Week 15, round one:</strong> you are the #2 seed in one league (bye) and the #4 seed in another. Turn off the Bye tile, and Lineup Alerts show only the #4-seed league.</li>
       <li><strong>Week 16:</strong> the bye league now has a semifinal, so it moves to Championship bracket automatically and shows again.</li>
       <li><strong>Lost in round one:</strong> the league stays in Championship bracket and shows "5th-place game" in week 16.</li>
-      <li><strong>Players tab:</strong> you start a running back in four title games and one opponent starts him against you. He shows +3 with four green dots and one red dot.</li>
-      <li><strong>Matchups tab:</strong> "2 of 3 title-bracket games ahead" means two title games project (or finished) in your favor.</li>
+      <li><strong>Players tab:</strong> you start a receiver in three playoff games and one opponent starts him against you. He shows three green dots and one red dot near the top of the list; open him to see each league with its badge and points.</li>
+      <li><strong>Matchups tab:</strong> "2 of 3 title-bracket games ahead" means two title games project (or finished) in your favor. Tap "#6 v #3 · SF Auction Draft League" to see its lineups without scrolling to another card.</li>
       <li><strong>Seed differs from standings:</strong> you finished 9th by record but your league gives the 6th seed to the most points among the rest. Playoffs? Playoffs!!! shows #6, as Sleeper does.</li>
     </ul>
   </section>
@@ -108,13 +110,13 @@
     <h2>8. Data sources, safeguards and limitations</h2>
     <ul>
       <li>Sources: Sleeper league settings, rosters, and the league's winners and losers brackets.</li>
-      <li>If a bracket cannot be retrieved or the current NFL week is unknown, the league's status is unknown. Unknown leagues are always shown and are never hidden by these boxes.</li>
+      <li>If a bracket cannot be retrieved or the current NFL week is unknown, the league's status is unknown. Unknown leagues are always shown and are never hidden by these tiles.</li>
       <li>Seeds are never guessed. The slot layout is confirmed for 5- and 6-team brackets (fixed and re-seeded). Other bracket sizes, and losers-bracket teams, show "—" for seed.</li>
-      <li>Chopped leagues have no bracket and are never hidden by these boxes.</li>
-      <li>Players and Matchups follow the same league filters and playoff boxes as the rest of the dashboard. Changing a box does not reload scores.</li>
-      <li>Unknown is not zero: a missing score or projection shows "—", and a game whose projection is incomplete shows "Projected margin unavailable" and counts as unknown in the scoreboard. A league whose scores fail to refresh keeps its last loaded scores and says so.</li>
+      <li>Chopped leagues have no bracket and are never hidden by these tiles.</li>
+      <li>Players and Matchups follow the same league filters and playoff tiles as the rest of the dashboard. Changing a tile does not reload scores.</li>
+      <li>A missing score shows "—". Before projections load, margins are unknown and count as unknown in the scoreboard. Matchup projections are estimates for this section only; Lineup Alerts and Suggestions still use only complete league projections. A league whose scores fail to refresh keeps its last loaded scores and says so.</li>
       <li>Points are Sleeper's league scoring for that league, so the same player can show different points in different leagues.</li>
-      <li>The GameDay page uses the same boxes. When leagues are hidden there, it says how many, with a Show all button that pauses the filter on that page only.</li>
+      <li>The GameDay page uses the same tiles. When leagues are hidden there, it says how many, with a Show all button that pauses the filter on that page only.</li>
     </ul>
   </section>
 

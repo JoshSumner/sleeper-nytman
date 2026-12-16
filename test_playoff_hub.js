@@ -100,26 +100,46 @@ test("lineup pairs starters by slot and marks empty slots", () => {
   assert.equal(g.lineup[2].opponent.points, null);
 });
 
-test("players by stakes weights consolation at half and cancels shared starters", () => {
+test("Players tab rows count each game once with the opponent's username and a playoff badge", () => {
   const title = game();
   const consolation = H.buildGame({
     league: { ...league, league_id: "L2", name: "Toilet League" }, rosters, users, records, myRosterId: 3,
     status: { status: "consolation", shortLabel: "Toilet bowl", roundName: "Toilet bowl first round", opponentRosterId: 5 },
     getPlayer: player, timing: () => "upcoming", projection: () => 5
   });
-  assert.equal(consolation.weight, 0.5);
-  const players = H.playersByStakes([title, consolation], player);
+  const players = H.exposurePlayers([title, consolation], player, id => ({ b: 21.4 })[id] ?? null);
   const byId = Object.fromEntries(players.map(p => [p.id, p]));
-  assert.equal(byId.a.stakes, 1.5);      // mine in both
-  assert.equal(byId.a.involvement, 1.5);
-  assert.equal(byId.b.stakes, 0.5);      // mine twice, against once in the title game
-  assert.equal(byId.b.involvement, 2.5);
-  assert.equal(byId.x.stakes, -0.5);
-  assert.equal(players[0].id, "b");      // most involved first
-  assert.equal(byId.b.opponents[0].opponent, "DaWitcher");
-  assert.equal(H.formatStakes(-0.5), "−0.5");
-  assert.equal(H.formatStakes(2), "+2");
-  assert.equal(H.formatStakes(0), "0");
+  assert.equal(byId.a.mine.length, 2);
+  assert.equal(byId.b.mine.length, 2);
+  assert.equal(byId.b.opponents.length, 1);
+  assert.equal(byId.b.opponents[0].opponent, "@DaWitcher");
+  assert.equal(byId.b.mine[0].opponent, "");
+  assert.equal(byId.b.ppr, 21.4);
+  assert.equal(byId.a.ppr, null);
+  assert.deepEqual(byId.b.bench, []);
+  assert.equal(byId.b.mine[0].badge.text, "CHAMP");
+  assert.equal(byId.a.mine[1].badge.text, "TOILET");
+  assert.equal(byId.x.opponents[0].opponent, "@notmyopp");
+});
+
+test("playoff badges abbreviate the game", () => {
+  assert.equal(H.gameBadge({ status: "championship", roundName: "Semifinal" }).text, "CHAMP");
+  assert.equal(H.gameBadge({ status: "championship", roundName: "3rd-place game" }).text, "3RD");
+  assert.equal(H.gameBadge({ status: "championship", roundName: "5th-place game" }).text, "5TH");
+  assert.equal(H.gameBadge({ status: "consolation", shortLabel: "Consolation" }).text, "CONS");
+  assert.equal(H.gameBadge({ status: "consolation", shortLabel: "Toilet bowl" }).text, "TOILET");
+});
+
+test("status dots count done, playing and yet-to-play starters", () => {
+  const g = game();
+  assert.deepEqual(g.myProgress, { done: 1, live: 1, upcoming: 0, unknown: 0 });
+  assert.deepEqual(g.opponentProgress, { done: 1, live: 1, upcoming: 1, unknown: 0 });
+  assert.equal(g.opponentUsername, "DaWitcher");
+  // Lineup carries the projection only for players yet to play.
+  const d = g.lineup.find(r => r.opponent.id === "d").opponent;
+  assert.equal(d.state, "upcoming");
+  assert.equal(d.projection, 9.25);
+  assert.equal(g.lineup[0].mine.projection, null);
 });
 
 test("summary and ordering put title games first, then closest", () => {

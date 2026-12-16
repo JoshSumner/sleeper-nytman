@@ -342,3 +342,14 @@ test("a player with no projection components stays withheld in this league", () 
   assert.equal(result.status, "incomplete");
   assert.equal(result.points, null);
 });
+
+test("PLAYOFF-UI.1: incomplete projections carry a best-effort partialPoints for matchup estimates only", () => {
+  const result = scoreLeagueProjection(
+    { rec: 5, rec_yd: 60, rec_td: 0.5 },
+    { rec: 1, rec_yd: 0.1, rec_td: 6, kr_yd: 0.04 },
+    "WR"
+  );
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.points, null);
+  assert.equal(result.partialPoints, 14);
+});

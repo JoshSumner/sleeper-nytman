@@ -126,10 +126,29 @@
     const missing = result?.missing || [];
     const excludedEvents = [...new Set([...(result?.excludedEvents || []), ...estimatedEvents])];
 
+    // PLAYOFF-UI.1: score again without the rules that could not be scored,
+    // for a clearly labelled matchup estimate only.
+    function partialPoints() {
+      if (!missing.length) return null;
+      const reduced = { ...settings };
+      for (const entry of missing) {
+        const rule = String(entry).replace(/^Unsupported:\s*/, "").trim();
+        if (rule) reduced[rule] = 0;
+      }
+      const retry = calculator.scorePlayer(projected, reduced, { position: pos, mode: "projection" });
+      return retry && !(retry.missing || []).length && Number.isFinite(retry.points)
+        ? Number((retry.points + fumblePoints).toFixed(4))
+        : null;
+    }
+
     if (!result || missing.length || !Number.isFinite(result.points)) {
       return {
         status: "incomplete",
         points: null,
+        // PLAYOFF-UI.1: best-effort total from the components that could be
+        // scored, for clearly labelled matchup estimates only. Never used by
+        // lineup alerts or suggestions.
+        partialPoints: partialPoints(),
         estimated: false,
         reason: missing.length
           ? `Unsupported or missing scoring components: ${missing.join(", ")}.`

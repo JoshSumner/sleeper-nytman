@@ -6192,8 +6192,9 @@ test("regular-season leagues keep Playoff Standings hidden and filters inert", a
   await loadDashboard(page, base);
   await expect(page.locator("#playoffStandingsSection")).toBeHidden();
   await expect(page.locator("#leagueCount")).toHaveText("1");
-  await page.locator('#playoffFilters input[value="championship"]').uncheck();
-  await expect(page.locator("#leagueCount")).toHaveText("1");
+  // The playoff tiles appear only once playoffs begin.
+  await expect(page.locator("#playoffFilterBar")).toBeHidden();
+  await expect(page.locator("#playoffFilterGroup")).toHaveCount(0);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -6207,7 +6208,17 @@ for (const width of [320, 1440]) {
     const section = page.locator("#playoffStandingsSection");
     await expect(section).toBeVisible();
     await expect(section).not.toHaveAttribute("open", "");
-    await expect(section.locator(".section-title")).toContainText("Playoffs? Playoffs!!!");
+    await expect(section.locator(".section-title")).toContainText("🏆 Playoffs? Playoffs!!!");
+    // Tiles sit just above the section and say they apply everywhere.
+    const bar = page.locator("#playoffFilterBar");
+    await expect(bar).toBeVisible();
+    await expect(bar.locator(".playoff-filter-note")).toContainText("apply across Command Center");
+    const barBox = await bar.boundingBox();
+    const sectionBox = await section.boundingBox();
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(sectionBox.y);
+    await expect(bar.locator("button.playoff-tile")).toHaveCount(4);
+    const tileTops = await bar.locator("button.playoff-tile").evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tileTops).size).toBe(1);
     await section.locator(":scope > summary").click();
     await expect(page.locator("#playoffOtherLeagues")).toBeHidden();
     const row = page.locator("#playoffStandingsList .playoff-row");
@@ -6216,17 +6227,28 @@ for (const width of [320, 1440]) {
     await expect(row.locator(".playoff-pill")).toHaveText("Championship");
     await expect(row.locator(".playoff-league-detail")).toHaveText("First round vs #3 seed");
     await expect(row.locator(".playoff-seed")).toHaveText("#6");
-    await expect(page.locator("#countPlayoff_championship")).toHaveText("(1)");
+    await expect(page.locator("#countPlayoff_championship")).toHaveText("1");
+    await expect(page.locator("#playoffTab_standings")).toHaveText("My Teams");
 
-    const box = page.locator('#playoffFilters input[value="championship"]');
-    await box.uncheck();
+    const box = page.locator('#playoffFilters [data-status="championship"]');
+    await expect(box).toHaveAttribute("aria-pressed", "true");
+    await expect(box).toHaveAttribute("aria-label", "Championship bracket, 1 league");
+    await box.click();
+    await expect(box).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("#leagueCount")).toHaveText("0");
     await expect(row).toHaveClass(/playoff-row-filtered/);
     await expect(page.locator("#playoffFilterStatus")).toContainText("1 league hidden");
 
-    await page.reload();
-    await expect(page.locator('#playoffFilters input[value="championship"]')).not.toBeChecked();
-    await page.locator('#playoffFilters input[value="championship"]').check();
+    // Reload: the saved tile state survives (the league is still filtered out).
+    await page.goto(base);
+    await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 13");
+    await page.locator("#sleeperUsername").fill("browser-test");
+    await page.locator("#loadButton").click();
+    await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+    await expect(page.locator("#leagueCount")).toHaveText("0");
+    await expect(page.locator('#playoffFilters [data-status="championship"]')).toHaveAttribute("aria-pressed", "false");
+    await page.locator('#playoffFilters [data-status="championship"]').click();
+    await expect(page.locator("#leagueCount")).toHaveText("1");
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -6237,11 +6259,9 @@ for (const width of [320, 1440]) {
 
 test("failed bracket request keeps the league visible as unknown", async ({ page }) => {
   const diagnostics = await prepare(page, { league: playoffLeague, bracketFailure: { winners: true } });
+  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ championship: false, bye: false, consolation: false, eliminated: false, regular: false })));
   await loadDashboard(page, base);
   await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
-  for (const status of ["championship", "bye", "consolation", "eliminated", "regular"]) {
-    await page.locator(`#playoffFilters input[value="${status}"]`).uncheck();
-  }
   await expect(page.locator("#leagueCount")).toHaveText("1");
   await expect(page.locator("#playoffFilterStatus")).toContainText("1 league with unknown playoff status always show");
   expect(diagnostics.errors).toEqual([]);
@@ -6344,7 +6364,7 @@ const playoffHubOptions = {
 };
 
 for (const width of [320, 1440]) {
-  test(`Playoffs? Playoffs!!! Players and Matchups tabs use the bracket opponent at ${width}px`, async ({ page }) => {
+  test(`Playoffs? Playoffs!!! My Teams, Players and Matchups use the bracket opponent at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const diagnostics = await prepare(page, playoffHubOptions);
     await loadDashboard(page, base);
@@ -6353,34 +6373,54 @@ for (const width of [320, 1440]) {
     await expect(page.locator("#playoffTab_standings")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#playoffPanel_players")).toBeHidden();
 
+    // My Teams shows the bracket opponent's username once matchups load.
+    await expect(page.locator("#playoffStandingsList .playoff-opponent-user")).toHaveText(" @Bracket Foe");
+    const selectedShadow = await page.locator("#playoffTab_standings").evaluate(e => getComputedStyle(e).boxShadow);
+    expect(selectedShadow).toContain("inset");
+
     await page.locator("#playoffTab_players").click();
     await expect(page.locator("#playoffTab_players")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#playoffPanel_standings")).toBeHidden();
     const players = page.locator("#playoffPlayersList .playoff-player");
     await expect(players).toHaveCount(2);
-    await expect(players.nth(0)).toContainText("Example Player");
-    await expect(players.nth(0).locator(".playoff-stakes")).toHaveText("+1");
-    await expect(players.nth(1)).toContainText("Bracket Runner");
-    await expect(players.nth(1).locator(".playoff-stakes")).toHaveText("−1");
-    await players.nth(1).locator("summary").click();
-    await expect(players.nth(1).locator(".exposure-detail")).toContainText("First round");
+    await expect(page.locator("#playoffPlayersList .playoff-stakes")).toHaveCount(0);
+    await expect(players.nth(0)).toContainText("Bracket Runner");
+    await expect(players.nth(1)).toContainText("Example Player");
+    await players.nth(0).locator("summary").click();
+    const detail = players.nth(0).locator(".exposure-detail");
+    await expect(detail).toContainText("OPPONENT STARTING LINEUPS");
+    await expect(detail.locator(".playoff-mini-pill")).toHaveText("CHAMP");
+    await expect(detail.locator(".opponent-user")).toHaveText("@Bracket Foe");
+    await expect(detail.locator(".exposure-score")).toHaveText("9.50");
     await expect(page.locator("#playoffPlayersStatus")).toContainText("1 playoff game shown");
 
     await page.locator("#playoffTab_matchups").click();
-    const card = page.locator("#playoffMatchupsList .playoff-card");
-    await expect(card).toHaveCount(1);
-    await expect(card.locator(".playoff-card-round")).toHaveText("FIRST ROUND · WEEK 13");
-    await expect(card.locator(".mnm-team-mine .mnm-team-name")).toHaveText("#6 My Playoff Team");
-    await expect(card.locator(".mnm-team-opponent .mnm-team-name")).toHaveText("#3 Bracket Foe");
-    await expect(card.locator(".mnm-team-mine .mnm-total")).toHaveText("12.30");
-    await expect(card.locator(".mnm-team-opponent .mnm-total")).toHaveText("9.50");
+    const game = page.locator("#playoffMatchupsList .playoff-game");
+    await expect(game).toHaveCount(1);
+    await expect(game).not.toHaveAttribute("open", "");
+    await expect(game.locator(".playoff-game-name")).toHaveText("#6 v #3 · Browser Test League");
+    await expect(game.locator(".playoff-game-margin")).toHaveText(/^[+−]\d+\.\d\d$/);
+    await expect(game.locator(".playoff-game-round")).toContainText("First round");
+    await expect(game.locator(".playoff-dots-mine .playoff-dot")).toHaveCount(1);
+    await expect(game.locator(".playoff-dots-opponent .playoff-dot")).toHaveCount(1);
+    const summaryHeight = await game.locator("summary").evaluate(e => e.getBoundingClientRect().height);
+    expect(summaryHeight).toBeLessThanOrEqual(110);
+    await game.locator("summary").click();
+    await expect(game.locator(".mnm-team-mine .mnm-team-name")).toHaveText("#6 My Playoff Team");
+    await expect(game.locator(".mnm-team-opponent .mnm-team-name")).toHaveText("#3 Bracket Foe");
+    await expect(game.locator(".mnm-team-opponent .mnm-record")).toContainText("@Bracket Foe");
+    await expect(game.locator(".mnm-team-mine .mnm-total")).toHaveText("12.30");
+    await expect(game.locator(".mnm-team-opponent .mnm-total")).toHaveText("9.50");
+    await expect(game.locator(".mnm-lineup-row")).toHaveCount(1);
+    await expect(game.locator(".mnm-lineup-row .playoff-dot")).toHaveCount(2);
     await expect(page.locator("#playoffMatchupsOverview")).toContainText("title-bracket games ahead");
 
-    // Playoff boxes filter the tabs without refetching.
-    await page.locator('#playoffFilters input[value="championship"]').uncheck();
+    // Playoff tiles filter the tabs without refetching; open rows stay open.
+    await page.locator('#playoffFilters [data-status="championship"]').click();
     await expect(page.locator("#playoffMatchupsList")).toContainText("No playoff games match your filters.");
-    await page.locator('#playoffFilters input[value="championship"]').check();
-    await expect(card).toHaveCount(1);
+    await page.locator('#playoffFilters [data-status="championship"]').click();
+    await expect(game).toHaveCount(1);
+    await expect(game).toHaveAttribute("open", "");
 
     // Arrow keys move between tabs.
     await page.locator("#playoffTab_matchups").press("ArrowLeft");
@@ -6407,7 +6447,20 @@ test("Playoffs tab choice persists and a bye league has no playoff game", async 
   await expect(page.locator("#playoffTab_matchups")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#playoffMatchupsStatus")).toContainText("No playoff games this week");
   await expect(page.locator("#refreshPlayoffMatchups")).toBeHidden();
-  await expect(page.locator("#playoffMatchupsList .playoff-card")).toHaveCount(0);
+  await expect(page.locator("#playoffMatchupsList .playoff-game")).toHaveCount(0);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("GameDay Other Time Slots show the day and date", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, { gameDateOverrides: { "2026-13-2": "2026-12-05" } });
+  await page.goto(base + "/gameday.html");
+  await expect(page.locator(".week")).toContainText("Week 13");
+  const other = page.locator('#windows details.window[data-id="Other"]');
+  await expect(other).toHaveCount(1);
+  await other.locator(":scope > summary").click();
+  await expect(other.locator(".kickoff").first()).toContainText("Sat, Dec 5 · ");
+  await expect(page.locator('#windows details.window[data-id="Early"] .kickoff').first()).not.toContainText("Dec");
+  expect(diagnostics.errors).toEqual([]);
 });

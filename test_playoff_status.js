@@ -214,6 +214,8 @@ test("filter normalisation keeps defaults for missing or invalid keys", () => {
   const f = P.normalizeFilter({ bye: false, eliminated: "no" });
   assert.equal(f.bye, false);
   assert.equal(f.eliminated, true);
+  // No tile for "Playoffs not started": an old saved false is ignored.
+  assert.equal(P.normalizeFilter({ regular: false }).regular, true);
 });
 
 test("counts and standings order", () => {
