@@ -117,3 +117,61 @@ test("descriptions read as text for screen readers", () => {
   assert.equal(H.seasonDescription({ season: "2024", place: 9, teams: 12, record: "13-15", tier: "missed", inBracket: false }),
     "2024: 9th of 12, record 13-15, missed the playoffs");
 });
+
+// PORTFOLIO.2 — Chopped finishes, best-ball Max PF and the trophy case.
+const choppedRosters = [
+  { roster_id: 1, owner_id: "a", settings: { eliminated: 5 } },
+  { roster_id: 2, owner_id: "me", settings: { eliminated: null } },
+  { roster_id: 3, owner_id: "c", settings: { eliminated: 17 } },
+  { roster_id: 4, owner_id: "d", settings: { eliminated: 16 } },
+  { roster_id: 5, owner_id: "e", settings: { eliminated: 9 } },
+  { roster_id: 6, owner_id: "f", settings: { eliminated: 9 } }
+];
+const choppedLeague = { league_id: "C1", season: "2025", name: "Sabbath", status: "complete", settings: { type: 3 } };
+
+test("Chopped: last team standing is 1st, then the latest teams chopped", () => {
+  const places = H.choppedPlaces(choppedRosters);
+  assert.equal(places.get(2), 1);
+  assert.equal(places.get(3), 2);
+  assert.equal(places.get(4), 3);
+  assert.equal(places.get(1), 6);
+  // Same-week chops share an unknown place.
+  assert.equal(places.get(5), undefined);
+  assert.equal(places.get(6), undefined);
+  const row = H.seasonResult({ league: choppedLeague, rosters: choppedRosters, winners: null, userId: "me" });
+  assert.equal(row.place, 1);
+  assert.equal(row.chopped, true);
+  assert.equal(row.inBracket, false);
+  assert.equal(row.name, "Sabbath");
+  // An unfinished Chopped league (two teams alive) has no places.
+  const unfinished = choppedRosters.map(r => r.roster_id === 3 ? { ...r, settings: { eliminated: 0 } } : r);
+  assert.equal(H.choppedPlaces(unfinished), null);
+});
+
+test("best ball: Max PF falls back to points scored", () => {
+  const { rosters, winners } = real.fm2_2025;
+  const noMax = rosters.map(r => ({ ...r, settings: { ...r.settings, ppts: null, fpts: r.settings.ppts, fpts_decimal: r.settings.ppts_decimal } }));
+  assert.equal(H.finalPlaces(noMax, winners).get(11), undefined);
+  assert.deepEqual(order(H.finalPlaces(noMax, winners, true)), order(H.finalPlaces(rosters, winners)));
+  const league = { ...real.fm2_2025.league, settings: { type: 2, best_ball: 1 } };
+  assert.equal(H.seasonResult({ league, rosters: noMax, winners, userId: "u11" }).place, 12);
+});
+
+test("trophy case groups top-3 finishes by season, gold first", () => {
+  const rows = [
+    { leagueId: "a", season: "2024", place: 3, name: "Zeta" },
+    { leagueId: "b", season: "2025", place: 2, name: "Revenge" },
+    { leagueId: "c", season: "2025", place: 1, name: "Sabbath", chopped: true },
+    { leagueId: "d", season: "2025", place: 1, name: "Fight Milk 2" },
+    { leagueId: "e", season: "2025", place: 4, name: "Fourth" },
+    { leagueId: "f", season: "2023", place: null, name: "Unknown" },
+    { leagueId: "g", season: "2026", live: true, place: null, name: "Live" }
+  ];
+  const t = H.trophyCase(rows);
+  assert.deepEqual(t.totals, { gold: 2, silver: 1, bronze: 1 });
+  assert.equal(t.count, 4);
+  assert.deepEqual(t.years.map(y => y.season), ["2025", "2024"]);
+  assert.deepEqual(t.years[0].trophies.map(x => [x.tier, x.name, x.chopped]),
+    [["gold", "Fight Milk 2", false], ["gold", "Sabbath", true], ["silver", "Revenge", false]]);
+  assert.deepEqual(H.trophyCase([]).years, []);
+});

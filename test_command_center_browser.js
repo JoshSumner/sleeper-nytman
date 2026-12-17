@@ -6674,3 +6674,165 @@ test("production package includes the Portfolio Summary guide and styles", () =>
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+// PORTFOLIO.2 — Trophy case.
+function trophyFixture({ failBracket = false } = {}) {
+  const base = portfolioFixture();
+  const rosters12 = (myId, extra = {}) => Array.from({ length: 12 }, (_, i) => ({
+    roster_id: i + 1,
+    owner_id: i + 1 === myId ? "200" : `o${i + 1}`,
+    settings: { wins: 7, losses: 7, ties: 0, ppts: 1400 + i * 10, ...(extra[i + 1] || {}) }
+  }));
+  const bracket = [
+    { r: 1, m: 1, t1: 4, t2: 5, w: 4, l: 5 },
+    { r: 1, m: 2, t1: 6, t2: 3, w: 3, l: 6 },
+    { r: 2, m: 3, t1: 1, t2: 4, w: 1, l: 4 },
+    { r: 2, m: 4, t1: 2, t2: 3, w: 2, l: 3 },
+    { r: 2, m: 5, t1: 5, t2: 6, w: 5, l: 6, p: 5 },
+    { r: 3, m: 6, t1: 1, t2: 2, w: 1, l: 2, p: 1 },
+    { r: 3, m: 7, t1: 4, t2: 3, w: 3, l: 4, p: 3 }
+  ];
+  const leagues = {
+    "2025": [
+      { league_id: "T1", season: "2025", status: "complete", name: "Title League", settings: { type: 2 } },
+      { league_id: "T2", season: "2025", status: "complete", name: "Runner League", settings: { type: 2 } },
+      { league_id: "T3", season: "2025", status: "complete", name: "Axe League", settings: { type: 3 } },
+      { league_id: "T4", season: "2025", status: "complete", name: "Missed League", settings: { type: 0 } }
+    ],
+    "2024": [
+      { league_id: "T5", season: "2024", status: "complete", name: "Bronze League With A Very Long Name For Narrow Screens", settings: { type: 2 } },
+      { league_id: "T6", season: "2024", status: "complete", name: "Broken Bracket League", settings: { type: 2 } }
+    ]
+  };
+  const data = {
+    T1: { rosters: rosters12(1), bracket },
+    T2: { rosters: rosters12(2), bracket },
+    T3: { rosters: Array.from({ length: 6 }, (_, i) => ({ roster_id: i + 1, owner_id: i === 0 ? "200" : `o${i + 1}`, settings: { eliminated: i === 0 ? null : i + 10 } })) },
+    T4: { rosters: rosters12(9), bracket },
+    T5: { rosters: rosters12(3), bracket },
+    T6: { rosters: rosters12(8), bracket: failBracket ? "FAIL" : bracket }
+  };
+  const requests = [];
+  const sleeperRoute = path => {
+    const list = path.match(/^\/v1\/user\/200\/leagues\/nfl\/(\d{4})$/);
+    if (list) {
+      if (list[1] === "2026") return undefined;
+      requests.push(path);
+      return leagues[list[1]] || [];
+    }
+    const league = path.match(/^\/v1\/league\/(T\d)\/(rosters|winners_bracket)$/);
+    if (league) {
+      requests.push(path);
+      return league[2] === "rosters" ? data[league[1]].rosters : data[league[1]].bracket;
+    }
+    return base.sleeperRoute(path);
+  };
+  return { ...base, sleeperRoute, requests };
+}
+
+test("trophy case loads on open, lists years newest first and is saved", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = trophyFixture();
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+
+  const trophyCase = page.locator("#portfolioTrophyCase");
+  await expect(trophyCase).toBeVisible();
+  await expect(page.locator("#portfolioTrophyTotals .portfolio-trophy-total")).toHaveCount(0);
+  expect(fixture.requests).toEqual([]);
+  // Sits between the league table and the "Tap a league" note.
+  const order = await page.evaluate(() => {
+    const box = document.querySelector("#portfolioTrophyCase");
+    const note = [...document.querySelectorAll("#portfolioSection p.status")].find(p => p.textContent.includes("Tap a league"));
+    return [
+      !!(document.querySelector("#portfolioStandings").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING),
+      !!(box.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ];
+  });
+  expect(order).toEqual([true, true]);
+
+  await trophyCase.locator("summary").click();
+  const years = trophyCase.locator(".portfolio-trophy-year-toggle");
+  await expect(years).toHaveCount(2);
+  await expect(years.locator(".portfolio-trophy-season")).toHaveText(["2025", "2024"]);
+  await expect(years.nth(0).locator(".trophy-icon")).toHaveCount(3);
+  expect(await years.nth(0).locator(".trophy-icon").evaluateAll(icons => icons.map(i => i.getAttribute("class"))))
+    .toEqual(["trophy-icon trophy-gold", "trophy-icon trophy-gold", "trophy-icon trophy-silver"]);
+  await expect(years.nth(0)).toHaveAttribute("aria-label", "2025: 2 titles, 1 second");
+  await expect(years.nth(1)).toHaveAttribute("aria-label", "2024: 1 third");
+  await expect(page.locator("#portfolioTrophyTotals")).toHaveAttribute("aria-label", "2 titles, 1 second, 1 third");
+  await expect(page.locator("#portfolioTrophyTotals .portfolio-trophy-total")).toHaveText(["2", "1", "1"]);
+
+  await years.nth(0).click();
+  await expect(years.nth(0)).toHaveAttribute("aria-expanded", "true");
+  const leagues = trophyCase.locator(".portfolio-trophy-league");
+  await expect(leagues.locator(".portfolio-trophy-name")).toHaveText(["Axe League", "Title League", "Runner League"]);
+  await expect(leagues.locator(".portfolio-trophy-place")).toHaveText(["1st", "1st", "2nd"]);
+  await expect(leagues.nth(0).locator(".portfolio-player-tag")).toHaveText("Chopped");
+  await expect(leagues.nth(1).locator(".portfolio-player-tag")).toHaveCount(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflow).toBe(false);
+  // 10 yearly league lists (2017-2025 here, 2026 from the normal route) + 11 league requests.
+  expect(fixture.requests.filter(p => /leagues\/nfl/.test(p))).toHaveLength(9);
+  expect(fixture.requests.filter(p => /\/league\/T/.test(p))).toHaveLength(11);
+
+  // A fresh visit: totals show closed, and opening only rechecks the yearly lists.
+  const saved = await page.evaluate(() => localStorage.getItem("scc_league_seasons_v1:200"));
+  expect(JSON.parse(saved).updatedAt).toBeTruthy();
+  fixture.requests.length = 0;
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click().catch(() => {});
+  if (!(await page.locator("#portfolioSection").evaluate(el => el.open))) await page.locator("#portfolioSection > summary").click();
+  await expect(page.locator("#portfolioTrophyTotals .portfolio-trophy-total")).toHaveText(["2", "1", "1"]);
+  await page.locator("#portfolioTrophyCase summary").click();
+  await expect(page.locator("#portfolioTrophyCase .portfolio-trophy-year-toggle")).toHaveCount(2);
+  await expect(page.locator("#portfolioTrophyCase .portfolio-history-legend")).toContainText("Saved on this device");
+  expect(fixture.requests.filter(p => /\/league\/T/.test(p))).toEqual([]);
+
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("trophy case reports a failed league and retries it on the next open", async ({ page }) => {
+  const fixture = trophyFixture({ failBracket: true });
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  const trophyCase = page.locator("#portfolioTrophyCase");
+  await trophyCase.locator("summary").click();
+  await expect(trophyCase).toContainText("Some leagues could not be checked.");
+  await expect(trophyCase.locator(".portfolio-trophy-year-toggle")).toHaveCount(2);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("scc_league_seasons_v1:200")));
+  expect(saved.updatedAt).toBeNull();
+  expect(Object.keys(saved.leagues).sort()).toEqual(["T1", "T2", "T3", "T4", "T5"]);
+  fixture.requests.length = 0;
+  await trophyCase.locator("summary").click();
+  await trophyCase.locator("summary").click();
+  await expect.poll(() => fixture.requests.filter(p => /\/league\/T6/.test(p)).length).toBe(2);
+  await expect(trophyCase).toContainText("Some leagues could not be checked.");
+  expect(fixture.requests.filter(p => /\/league\/T[1-5]/.test(p))).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("league history reuses saved seasons without refetching", async ({ page }) => {
+  const fixture = portfolioFixture();
+  const diagnostics = await prepare(page, fixture);
+  await page.goto(base);
+  await page.evaluate(() => localStorage.setItem("scc_league_seasons_v1:200", JSON.stringify({
+    v: 1, updatedAt: null,
+    leagues: { "90": { previous: null, row: { leagueId: "90", season: "2025", name: "Browser Test League", teams: 12,
+      place: 2, inBracket: true, live: false, record: "11-3", tier: "silver", pct: 92, chopped: false } } }
+  })));
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  const history = page.locator("#portfolio-detail-100 .portfolio-history-row");
+  await expect(history.locator(".portfolio-history-place")).toHaveText(["Live", "2nd"]);
+  await expect(page.locator("#portfolio-detail-100 .portfolio-history-status")).toHaveCount(0);
+  expect(fixture.requests).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});

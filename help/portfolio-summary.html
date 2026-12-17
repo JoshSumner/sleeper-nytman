@@ -29,6 +29,7 @@
       <li><strong>The summary line</strong> shows a dot for each league at its estimated place, from 1st to 12th and below.</li>
       <li><strong>The league table</strong> lists your leagues by estimated place, with your PF rank and, for Dynasty leagues, your Reverse Max PF rank.</li>
       <li><strong>Each league opens</strong> when you tap it. You see your current roster grouped by position, then your franchise history in that league, one season per row, newest first.</li>
+      <li><strong>Trophy case</strong>, at the bottom, lists every year you finished in the top 3 of a Sleeper league, newest first, with a gold, silver or bronze trophy for each finish. Tap a year to see which leagues they came from.</li>
     </ul>
   </section>
 
@@ -47,6 +48,7 @@
       <li><strong>Franchise history.</strong> The Command Center follows the league back through Sleeper's previous seasons. Places 1st to 6th come from the championship bracket: the final decides 1st and 2nd, the 3rd-place game decides 3rd and 4th, and the 5th-place game decides 5th and 6th. Every team that missed the championship bracket is then placed by Max PF, highest first, so the lowest Max PF finishes last.</li>
       <li><strong>The bar.</strong> A longer bar means a better finish; 1st fills the bar. Gold, silver and bronze bars end in a trophy. Purple bars are other playoff finishes, grey bars missed the playoffs, and a striped bar is the season still being played (its length follows your current standing).</li>
       <li>The summary beside the heading counts titles and playoff trips, including this season once you are in the bracket.</li>
+      <li><strong>Trophy case.</strong> It checks every finished Sleeper league you played in, season by season, including leagues you have since left, and uses the same place rules. Chopped leagues count too: the last team standing is 1st, then the last teams chopped are 2nd and 3rd; those trophies are tagged Chopped. It loads only when you open it, and finished seasons are saved on this device, so later visits only check for newly finished leagues.</li>
     </ul>
   </section>
 
@@ -54,7 +56,8 @@
     <h2>4. What does each control do?</h2>
     <ul>
       <li><strong>League row:</strong> opens or closes that league. Several leagues can be open at once, and they stay open while the dashboard refreshes.</li>
-      <li><strong>League filters:</strong> the table follows the same filters as the rest of the dashboard.</li>
+      <li><strong>League filters:</strong> the table follows the same filters as the rest of the dashboard. The Trophy case does not: it always covers your whole Sleeper history.</li>
+      <li><strong>Trophy case:</strong> opens or closes the trophy list; the totals beside it (gold, silver, bronze) appear once it has been checked once on this device. <strong>Year:</strong> opens the list of leagues behind that year's trophies.</li>
     </ul>
   </section>
 
@@ -89,6 +92,9 @@
       <li>A bracket that does not play for every place (for example a 5-team bracket with no 5th-place game) orders the remaining playoff teams by the round they were eliminated in, then Max PF.</li>
       <li>Ranks and PPG are full PPR, not your league's scoring, and a player who has not played this season shows "—".</li>
       <li>Chopped leagues are not in this table, so they cannot be opened.</li>
+      <li>The first Trophy case check takes two requests per finished league (one for Chopped) plus one per year, about 200 for a large portfolio, and shows its progress. Results are saved in this browser only; a league that could not be checked is retried the next time you open the Trophy case.</li>
+      <li>Sleeper only records what happened in Sleeper. Guillotine leagues run before Sleeper added Chopped leagues, leagues with no playoffs, and leagues on other platforms have no top-3 place here. Two teams chopped in the same week share an unknown place.</li>
+      <li>In best-ball leagues Sleeper leaves Max PF empty, so points scored is used instead.</li>
     </ul>
   </section>
 
