@@ -1,0 +1,264 @@
+/* PORTFOLIO.1 — expandable league rows in Portfolio Summary.
+   Approved design: Option A "Finish bars" (2026-12-16). */
+
+:root {
+  --portfolio-gold:#e6b84a;
+  --portfolio-gold-ink:#f2cd6b;
+  --portfolio-silver:#b9c1cc;
+  --portfolio-silver-ink:#d3d9e1;
+  --portfolio-bronze:#c2834f;
+  --portfolio-bronze-ink:#dc9b66;
+  --portfolio-playoff:#8f86e8;
+  --portfolio-playoff-ink:#b9b2fb;
+  --portfolio-missed:#4a5263;
+}
+:root[data-theme="light"] {
+  --portfolio-gold:#c99a1e;
+  --portfolio-gold-ink:#805800;
+  --portfolio-silver:#9aa3b0;
+  --portfolio-silver-ink:#4e5868;
+  --portfolio-bronze:#b06f3a;
+  --portfolio-bronze-ink:#8a4a17;
+  --portfolio-playoff:#7d72d9;
+  --portfolio-playoff-ink:#5644b8;
+  --portfolio-missed:#b4bac6;
+}
+
+.portfolio-standings { gap:2px; }
+.portfolio-standing-header-league { padding-left:15px; }
+
+.portfolio-standing-toggle {
+  appearance:none;
+  margin:0;
+  padding:4px 0;
+  min-height:32px;
+  border:0;
+  border-radius:8px;
+  background:none;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.portfolio-standing-toggle:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+.portfolio-standing-toggle .portfolio-standing-name {
+  position:relative;
+  padding-left:15px;
+}
+.portfolio-standing-toggle .portfolio-standing-name::before {
+  content:"";
+  position:absolute;
+  left:1px;
+  top:.42em;
+  width:5px;
+  height:5px;
+  border-right:1.5px solid var(--muted);
+  border-bottom:1.5px solid var(--muted);
+  transform:rotate(-45deg);
+  transition:transform .15s ease;
+}
+.portfolio-standing-toggle[aria-expanded="true"] .portfolio-standing-name {
+  font-weight:650;
+}
+.portfolio-standing-toggle[aria-expanded="true"] .portfolio-standing-name::before {
+  transform:rotate(45deg);
+  top:.3em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-standing-toggle .portfolio-standing-name::before { transition:none; }
+}
+
+.portfolio-league-detail {
+  margin:4px 0 10px;
+  padding:12px;
+  border:1px solid var(--theme-border-303642, #303642);
+  border-radius:12px;
+  background:var(--theme-surface-151a22, #151a22);
+  min-width:0;
+}
+.portfolio-detail-heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:10px;
+  margin:0 0 6px;
+}
+.portfolio-history .portfolio-detail-heading { margin-top:22px; }
+.portfolio-detail-title {
+  margin:0;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+.portfolio-detail-meta {
+  color:var(--muted);
+  font-size:11px;
+  white-space:nowrap;
+}
+
+/* Roster */
+.portfolio-player-list { list-style:none; margin:0; padding:0; }
+.portfolio-player-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 26px 34px 44px;
+  column-gap:8px;
+  align-items:center;
+  padding:4px 0;
+  border-bottom:1px solid var(--theme-surface-242936, #242936);
+  font-variant-numeric:tabular-nums;
+}
+.portfolio-player-columns {
+  padding:0 0 2px;
+  border:0;
+  color:var(--muted);
+  font-size:10px;
+}
+.portfolio-player-columns span:not(:first-child) { text-align:right; }
+.portfolio-position-group { margin-top:10px; }
+.portfolio-position-heading {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin-bottom:2px;
+}
+.portfolio-player-name {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+  font-size:13px;
+}
+.portfolio-player-text {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:var(--text);
+}
+.portfolio-player-name .alert-team-logo,
+.portfolio-player-name .alert-team-fallback { flex:none; margin-left:0; }
+.portfolio-player-tag {
+  flex:none;
+  padding:0 4px;
+  border:1px solid var(--theme-border-3b4352, #3b4352);
+  border-radius:4px;
+  color:var(--muted);
+  font-size:9px;
+  font-weight:700;
+}
+.portfolio-player-stat {
+  color:var(--muted);
+  font-size:12px;
+  text-align:right;
+}
+.portfolio-player-rank {
+  font-size:12px;
+  font-weight:700;
+  text-align:right;
+  white-space:nowrap;
+}
+.pos-ink-qb { color:var(--theme-ink-d68fb0, #d68fb0); }
+.pos-ink-rb { color:var(--theme-ink-70bea1, #70bea1); }
+.pos-ink-wr { color:var(--theme-ink-79b7dc, #79b7dc); }
+.pos-ink-te { color:var(--theme-ink-d9a665, #d9a665); }
+.pos-ink-k { color:var(--theme-ink-a99ad9, #a99ad9); }
+.pos-ink-def { color:var(--theme-ink-aab4c2, #aab4c2); }
+
+/* Franchise history */
+.portfolio-history-list {
+  list-style:none;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:8px 0 0;
+  padding:0;
+}
+.portfolio-history-row {
+  display:grid;
+  grid-template-columns:34px minmax(0,1fr) 40px 40px;
+  column-gap:12px;
+  align-items:center;
+  min-height:26px;
+  font-variant-numeric:tabular-nums;
+  --tier-fill:var(--portfolio-missed);
+  --tier-ink:var(--muted);
+}
+.portfolio-history-row.tier-gold { --tier-fill:var(--portfolio-gold); --tier-ink:var(--portfolio-gold-ink); }
+.portfolio-history-row.tier-silver { --tier-fill:var(--portfolio-silver); --tier-ink:var(--portfolio-silver-ink); }
+.portfolio-history-row.tier-bronze { --tier-fill:var(--portfolio-bronze); --tier-ink:var(--portfolio-bronze-ink); }
+.portfolio-history-row.tier-playoff,
+.portfolio-history-row.tier-live { --tier-fill:var(--portfolio-playoff); --tier-ink:var(--portfolio-playoff-ink); }
+.portfolio-history-season {
+  color:var(--theme-ink-c2cad6, #c2cad6);
+  font-size:12px;
+  font-weight:600;
+}
+.portfolio-history-bar {
+  position:relative;
+  display:flex;
+  align-items:center;
+  height:24px;
+}
+.portfolio-history-bar::before {
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  height:8px;
+  border-radius:4px;
+  background:var(--theme-surface-242936, #242936);
+}
+.portfolio-history-fill {
+  position:relative;
+  height:8px;
+  border-radius:4px;
+  background:var(--tier-fill);
+}
+.tier-live .portfolio-history-fill {
+  background:repeating-linear-gradient(135deg,var(--portfolio-playoff) 0 4px,transparent 4px 8px);
+  box-shadow:inset 0 0 0 1px var(--portfolio-playoff);
+}
+.portfolio-history-trophy {
+  position:absolute;
+  right:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:24px;
+  height:24px;
+  border-radius:50%;
+  background:var(--tier-fill);
+  box-shadow:0 0 0 3px var(--theme-surface-151a22, #151a22);
+}
+.portfolio-history-trophy svg {
+  fill:none;
+  stroke:#1b2029;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.portfolio-history-place {
+  color:var(--tier-ink);
+  font-size:13px;
+  font-weight:700;
+  text-align:right;
+  white-space:nowrap;
+}
+.portfolio-history-record {
+  color:var(--muted);
+  font-size:11px;
+  text-align:right;
+  white-space:nowrap;
+}
+.portfolio-history-status { margin:8px 0 0; }
+.portfolio-history-legend {
+  margin:10px 0 0;
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.4;
+}
