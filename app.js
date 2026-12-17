@@ -196,6 +196,12 @@ let portfolioLastLoaded = null;
 // past seasons are fetched once per league and account.
 let portfolioExpanded = new Set();
 let portfolioHistoryCache = new Map();
+// PORTFOLIO.2 — Trophy case and the saved finished seasons it shares with
+// the league history panels.
+const SEASON_STORE_PREFIX = "scc_league_seasons_v1:";
+const TROPHY_FIRST_SEASON = 2017;
+let seasonStoreMemo = null;
+let trophyState = newTrophyState();
 
 let accountVersion = 0;
 let commissionerAccountId = null;
@@ -3465,6 +3471,7 @@ function renderPortfolioStandings(items) {
 
   paintCommissionerDots();
   void loadPortfolioCommissioners();
+  renderTrophyCase();
   if (!ranked.length) {
     append(
       container,"p",
@@ -3613,17 +3620,25 @@ async function loadPortfolioHistory(item) {
         seen.size <= H.MAX_SEASONS) {
       const leagueId = String(previous);
       seen.add(leagueId);
+      const saved = savedSeason(userId, leagueId);
+      if (saved) {
+        if (saved.row) entry.rows.push(saved.row);
+        previous = saved.previous;
+        continue;
+      }
       const base = `${API}/league/${encodeURIComponent(leagueId)}`;
+      let bracketFailed = false;
       const [league, rosters, winners] = await Promise.all([
         getData(base),
         getData(`${base}/rosters`),
         // A missing bracket leaves that season's place unknown only.
-        getData(`${base}/winners_bracket`).catch(() => null)
+        getData(`${base}/winners_bracket`).catch(() => { bracketFailed = true; return null; })
       ]);
       if (stale()) return;
       if (!league || !Array.isArray(rosters)) throw new Error("Season unavailable");
       const row = H.seasonResult({league, rosters, winners, userId});
       if (row) entry.rows.push(row);
+      if (!bracketFailed) rememberSeason(userId, league, row);
       previous = league.previous_league_id;
       repaint();
     }
@@ -3634,6 +3649,263 @@ async function loadPortfolioHistory(item) {
   }
   repaint();
 }
+
+// ----------------------------------
+// SAVED SEASONS + TROPHY CASE (PORTFOLIO.2)
+// ----------------------------------
+
+// Finished seasons never change, so they are kept on this device per
+// Sleeper account. Only complete leagues whose data loaded are saved.
+function seasonStore(userId) {
+  const key = SEASON_STORE_PREFIX + String(userId);
+  if (seasonStoreMemo?.key === key) return seasonStoreMemo.data;
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+  if (!data || data.v !== 1 || typeof data.leagues !== "object" || !data.leagues) {
+    data = {v:1, leagues:{}, updatedAt:null};
+  }
+  seasonStoreMemo = {key, data};
+  return data;
+}
+
+function saveSeasonStore(userId) {
+  try {
+    localStorage.setItem(SEASON_STORE_PREFIX + String(userId),
+      JSON.stringify(seasonStore(userId)));
+  } catch (_) { /* Storage full or blocked: results stay for this visit. */ }
+}
+
+function savedSeason(userId, leagueId) {
+  if (userId == null) return null;
+  const saved = seasonStore(userId).leagues[String(leagueId)];
+  return saved && typeof saved === "object" ? saved : null;
+}
+
+function rememberSeason(userId, league, row) {
+  if (userId == null || league?.status !== "complete" || league?.league_id == null) return;
+  seasonStore(userId).leagues[String(league.league_id)] = {
+    row:row || null,
+    previous:league.previous_league_id ? String(league.previous_league_id) : null
+  };
+  saveSeasonStore(userId);
+}
+
+function newTrophyState() {
+  return {status:"idle", done:0, total:0, rows:new Map(), openYears:new Set(), account:null};
+}
+
+function savedTrophyRows(userId) {
+  if (userId == null) return [];
+  return Object.values(seasonStore(userId).leagues)
+    .map(entry => entry?.row)
+    .filter(row => row && !row.live);
+}
+
+async function loadTrophyCase() {
+  const H = globalThis.SCCPortfolioHistory;
+  const userId = commissionerAccountId;
+  if (userId == null || !$("portfolioTrophyCase").open) return;
+  // A partial result retries on the next open; a full one does not.
+  if (trophyState.status === "loading" ||
+      (trophyState.account === accountVersion && trophyState.status === "ready")) return;
+  const account = accountVersion;
+  const state = newTrophyState();
+  state.openYears = trophyState.openYears;
+  state.account = account;
+  state.status = "loading";
+  for (const row of savedTrophyRows(userId)) state.rows.set(row.leagueId, row);
+  trophyState = state;
+  renderTrophyCase();
+  const stale = () => account !== accountVersion || state !== trophyState;
+  let partial = false;
+
+  const years = [];
+  for (let year = Number(SEASON); year >= TROPHY_FIRST_SEASON; year--) years.push(year);
+  const lists = await Promise.allSettled(years.map(year =>
+    getData(`${API}/user/${encodeURIComponent(userId)}/leagues/nfl/${year}`)));
+  if (stale()) return;
+  const leagues = [];
+  for (const list of lists) {
+    if (list.status !== "fulfilled") { partial = true; continue; }
+    for (const league of Array.isArray(list.value) ? list.value : []) {
+      if (league?.status === "complete" && league.league_id != null) leagues.push(league);
+    }
+  }
+  const pending = leagues.filter(league => !savedSeason(userId, league.league_id));
+  state.total = leagues.length;
+  state.done = leagues.length - pending.length;
+  renderTrophyCase();
+
+  await Promise.all(Array.from({length:4}, async () => {
+    while (pending.length && !stale()) {
+      const league = pending.shift();
+      const base = `${API}/league/${encodeURIComponent(league.league_id)}`;
+      try {
+        const chopped = H.isChopped(league);
+        let bracketFailed = false;
+        const [rosters, winners] = await Promise.all([
+          getData(`${base}/rosters`),
+          chopped ? null : getData(`${base}/winners_bracket`)
+            .catch(() => { bracketFailed = true; return null; })
+        ]);
+        if (stale()) return;
+        if (!Array.isArray(rosters)) throw new Error("Rosters unavailable");
+        const row = H.seasonResult({league, rosters, winners, userId});
+        if (row) state.rows.set(row.leagueId, row);
+        if (bracketFailed) partial = true;
+        else rememberSeason(userId, league, row);
+      } catch (_) {
+        if (stale()) return;
+        partial = true;
+      }
+      state.done += 1;
+      renderTrophyCase();
+    }
+  }));
+  if (stale()) return;
+  state.status = partial ? "partial" : "ready";
+  if (!partial) {
+    seasonStore(userId).updatedAt = new Date().toISOString();
+    saveSeasonStore(userId);
+  }
+  renderTrophyCase();
+}
+
+function appendTrophyIcon(host, tier, size = 18) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("width",String(size));
+  svg.setAttribute("height",String(size));
+  svg.setAttribute("aria-hidden","true");
+  svg.setAttribute("class",`trophy-icon trophy-${tier}`);
+  const path = document.createElementNS(ns,"path");
+  path.setAttribute("d",TROPHY_PATH);
+  svg.appendChild(path);
+  host.appendChild(svg);
+  return svg;
+}
+
+function trophyCountText(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function renderTrophyCase() {
+  const H = globalThis.SCCPortfolioHistory;
+  const totalsHost = $("portfolioTrophyTotals");
+  const body = $("portfolioTrophyBody");
+  if (!totalsHost || !body || !H) return;
+  totalsHost.replaceChildren();
+  body.replaceChildren();
+  const userId = commissionerAccountId;
+  const rows = trophyState.account === accountVersion && trophyState.status !== "idle"
+    ? [...trophyState.rows.values()]
+    : savedTrophyRows(userId);
+
+  const trophies = H.trophyCase(rows);
+  const loadedNow = trophyState.account === accountVersion && trophyState.status !== "idle";
+  // Saved totals count only after one full check; seasons saved by the
+  // league panels alone would undercount.
+  const known = rows.length > 0 &&
+    (loadedNow || (userId != null && !!seasonStore(userId).updatedAt));
+
+  if (known && trophyState.status !== "loading") {
+    for (const tier of ["gold","silver","bronze"]) {
+      const total = append(totalsHost,"span","","portfolio-trophy-total");
+      appendTrophyIcon(total, tier, 14);
+      append(total,"span",String(trophies.totals[tier]));
+    }
+    totalsHost.setAttribute("aria-label",
+      `${trophyCountText(trophies.totals.gold,"title")}, ` +
+      `${trophies.totals.silver} second, ${trophies.totals.bronze} third`);
+  } else {
+    totalsHost.removeAttribute("aria-label");
+  }
+
+  if (userId == null) {
+    append(body,"p","Load your leagues to see your trophies.","status");
+    return;
+  }
+
+  if (trophyState.status === "loading") {
+    const progress = append(body,"div","","portfolio-trophy-progress");
+    append(progress,"p",
+      trophyState.total
+        ? `Checking ${trophyState.done} of ${trophyState.total} leagues…`
+        : "Finding your leagues…",
+      "status");
+    const bar = append(progress,"div","","portfolio-trophy-progress-track");
+    bar.setAttribute("role","progressbar");
+    bar.setAttribute("aria-label","Trophy case loading");
+    bar.setAttribute("aria-valuemin","0");
+    bar.setAttribute("aria-valuemax",String(trophyState.total || 1));
+    bar.setAttribute("aria-valuenow",String(trophyState.done));
+    append(bar,"span","","portfolio-trophy-progress-fill").style.width =
+      `${trophyState.total ? Math.round(trophyState.done / trophyState.total * 100) : 0}%`;
+  }
+
+  if (trophies.years.length && (known || trophyState.status === "loading")) {
+    const list = append(body,"ul","","portfolio-trophy-years");
+    for (const year of trophies.years) {
+      const open = trophyState.openYears.has(year.season);
+      const item = append(list,"li","","portfolio-trophy-year");
+      const button = append(item,"button","","portfolio-trophy-year-toggle");
+      button.type = "button";
+      button.setAttribute("aria-expanded",String(open));
+      const counts = {1:0,2:0,3:0};
+      for (const trophy of year.trophies) counts[trophy.place] += 1;
+      button.setAttribute("aria-label",
+        `${year.season}: ${[
+          counts[1] ? trophyCountText(counts[1],"title") : "",
+          counts[2] ? `${counts[2]} second` : "",
+          counts[3] ? `${counts[3]} third` : ""
+        ].filter(Boolean).join(", ")}`);
+      append(button,"span",year.season,"portfolio-trophy-season");
+      const icons = append(button,"span","","portfolio-trophy-icons");
+      for (const trophy of year.trophies) appendTrophyIcon(icons, trophy.tier);
+      button.addEventListener("click", () => {
+        if (trophyState.openYears.has(year.season)) trophyState.openYears.delete(year.season);
+        else trophyState.openYears.add(year.season);
+        renderTrophyCase();
+      });
+      if (open) {
+        const leagues = append(item,"ul","","portfolio-trophy-leagues");
+        for (const trophy of year.trophies) {
+          const row = append(leagues,"li","",`portfolio-trophy-league tier-${trophy.tier}`);
+          appendTrophyIcon(row, trophy.tier, 14);
+          append(row,"span",H.ordinal(trophy.place),"portfolio-trophy-place");
+          append(row,"span",trophy.name,"portfolio-trophy-name");
+          if (trophy.chopped) append(row,"span","Chopped","portfolio-player-tag");
+        }
+      }
+    }
+  } else if (trophyState.status === "ready" || trophyState.status === "partial") {
+    append(body,"p","No top-3 finishes yet.","status");
+  } else if (trophyState.status === "idle" && !known) {
+    append(body,"p","Open to check every Sleeper league you have finished.","status");
+  }
+
+  if (trophyState.status === "partial") {
+    append(body,"p","Some leagues could not be checked. Open again later to retry.","status");
+  }
+  if (known || trophyState.status === "ready") {
+    const updated = seasonStore(userId).updatedAt;
+    append(body,"p",
+      "Every Sleeper league you have finished, including leagues you have left. " +
+      "Chopped: last team standing is 1st, then the latest teams chopped. " +
+      "Saved on this device" + (updated
+        ? ` · checked ${new Date(updated).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}.`
+        : "."),
+      "portfolio-history-legend");
+  }
+}
+
+$("portfolioTrophyCase").addEventListener("toggle", () => {
+  if ($("portfolioTrophyCase").open) {
+    renderTrophyCase();
+    void loadTrophyCase();
+  }
+});
 
 const TROPHY_PATH = "M7 4h10v3a5 5 0 0 1-10 0V4z M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10 " +
   "M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10 M12 12v4 M8.5 20h7 M9.5 16h5v4h-5z";
@@ -4695,6 +4967,10 @@ function resetDashboard() {
   commissionerAccountId = null;
   portfolioExpanded = new Set();
   portfolioHistoryCache = new Map();
+  trophyState = newTrophyState();
+  seasonStoreMemo = null;
+  $("portfolioTrophyCase").open = false;
+  renderTrophyCase();
   commissionerCache = new Map();
   commissionerPending = new Set();
   commissionerRunning = false;

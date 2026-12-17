@@ -17,6 +17,11 @@
  *   for every place) is ordered after the placed teams by the round it
  *   was eliminated in, latest first, then Max PF.
  * Unknown is never a place: a missing bracket or Max PF gives null.
+ *
+ * Chopped (guillotine) leagues (PORTFOLIO.2, owner decision 2026-12-17):
+ * the one roster never eliminated is 1st, then rosters by the week they
+ * were chopped, latest first. Two rosters chopped the same week share an
+ * unknown place.
  */
 
 (function (root) {
@@ -45,12 +50,19 @@
   }
 
   // Sleeper splits points into a whole part and a hundredths part.
-  function maxPf(roster) {
-    const settings = roster?.settings || {};
-    const whole = finite(settings.ppts);
+  function points(settings, field) {
+    const whole = finite(settings?.[field]);
     if (whole == null) return null;
-    const decimal = finite(settings.ppts_decimal ?? 0);
+    const decimal = finite(settings[`${field}_decimal`] ?? 0);
     return decimal == null ? null : whole + decimal / 100;
+  }
+
+  // Best-ball leagues start the best lineup automatically, so Sleeper
+  // leaves Max PF empty there: points scored is the Max PF.
+  function maxPf(roster, bestBall = false) {
+    const settings = roster?.settings || {};
+    const max = points(settings, "ppts");
+    return max == null && bestBall ? points(settings, "fpts") : max;
   }
 
   function record(roster) {
@@ -85,7 +97,7 @@
    * Returns a Map of roster id -> final place, or null when the
    * championship bracket is unavailable or unfinished.
    */
-  function finalPlaces(rosters, winners) {
+  function finalPlaces(rosters, winners, bestBall = false) {
     if (!Array.isArray(rosters) || !rosters.length) return null;
     if (!Array.isArray(winners) || !winners.length) return null;
     const bracket = bracketTeams(winners);
@@ -111,7 +123,8 @@
     // Without the final there is no champion to anchor the order.
     if (![...places.values()].includes(1)) return null;
 
-    const byMaxPf = (a, b) => (maxPf(b) ?? -Infinity) - (maxPf(a) ?? -Infinity);
+    const byMaxPf = (a, b) =>
+      (maxPf(b, bestBall) ?? -Infinity) - (maxPf(a, bestBall) ?? -Infinity);
     const ids = new Map(rosters.map(r => [rosterId(r?.roster_id), r]));
     let next = Math.max(0, ...places.values()) + 1;
 
@@ -130,12 +143,37 @@
     });
     // Max PF is required for every non-bracket team; otherwise their
     // order is unknown and none of them gets a place.
-    if (rest.every(r => maxPf(r) != null)) {
+    if (rest.every(r => maxPf(r, bestBall) != null)) {
       for (const roster of [...rest].sort(byMaxPf)) {
         places.set(rosterId(roster.roster_id), next++);
       }
     }
     return places;
+  }
+
+  function eliminatedWeek(roster) {
+    const week = finite(roster?.settings?.eliminated);
+    return Number.isInteger(week) && week > 0 ? week : null;
+  }
+
+  // Map of roster id -> place for a finished Chopped league, or null.
+  function choppedPlaces(rosters) {
+    if (!Array.isArray(rosters) || !rosters.length) return null;
+    const alive = rosters.filter(r => eliminatedWeek(r) == null);
+    if (alive.length !== 1) return null;
+    const places = new Map([[rosterId(alive[0].roster_id), 1]]);
+    const chopped = rosters.filter(r => eliminatedWeek(r) != null)
+      .sort((a, b) => eliminatedWeek(b) - eliminatedWeek(a));
+    chopped.forEach((roster, index) => {
+      const week = eliminatedWeek(roster);
+      const tied = chopped.filter(r => eliminatedWeek(r) === week).length > 1;
+      if (!tied) places.set(rosterId(roster.roster_id), index + 2);
+    });
+    return places;
+  }
+
+  function isChopped(league) {
+    return Number(league?.settings?.type) === 3;
   }
 
   function tierFor(place, inBracket) {
@@ -155,10 +193,12 @@
     if (!mine) return null;
     const teams = Array.isArray(rosters) ? rosters.length : 0;
     const id = rosterId(mine.roster_id);
-    const inBracket = id != null && bracketTeams(winners).has(id);
+    const chopped = isChopped(league);
+    const inBracket = !chopped && id != null && bracketTeams(winners).has(id);
     let place = null;
     if (!live) {
-      const places = finalPlaces(rosters, winners);
+      const bestBall = Number(league?.settings?.best_ball) === 1;
+      const places = chopped ? choppedPlaces(rosters) : finalPlaces(rosters, winners, bestBall);
       place = places?.get(id) ?? null;
     }
     const barPlace = live ? livePlace : place;
@@ -168,6 +208,8 @@
     return {
       leagueId: String(league?.league_id ?? ""),
       season: String(league?.season ?? ""),
+      name: String(league?.name ?? ""),
+      chopped,
       teams,
       place,
       inBracket,
@@ -247,6 +289,38 @@
       }));
   }
 
+  /*
+   * Trophy case: podium finishes (1st-3rd) grouped by season, newest
+   * first; within a season gold, silver, bronze, then league name.
+   */
+  function trophyCase(rows) {
+    const years = new Map();
+    const totals = { gold: 0, silver: 0, bronze: 0 };
+    const key = { 1: "gold", 2: "silver", 3: "bronze" };
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row || row.live || !key[row.place]) continue;
+      totals[key[row.place]] += 1;
+      if (!years.has(row.season)) years.set(row.season, []);
+      years.get(row.season).push({
+        place: row.place,
+        tier: key[row.place],
+        name: row.name || "Unnamed league",
+        chopped: !!row.chopped,
+        leagueId: row.leagueId
+      });
+    }
+    return {
+      totals,
+      count: totals.gold + totals.silver + totals.bronze,
+      years: [...years.entries()]
+        .sort(([a], [b]) => Number(b) - Number(a))
+        .map(([season, trophies]) => ({
+          season,
+          trophies: trophies.sort((a, b) => a.place - b.place || a.name.localeCompare(b.name))
+        }))
+    };
+  }
+
   const api = {
     MAX_SEASONS,
     POSITION_LABELS,
@@ -255,6 +329,9 @@
     findUserRoster,
     bracketTeams,
     finalPlaces,
+    choppedPlaces,
+    isChopped,
+    trophyCase,
     tierFor,
     seasonResult,
     seasonLabel,

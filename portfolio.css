@@ -262,3 +262,127 @@
   font-size:10px;
   line-height:1.4;
 }
+
+/* PORTFOLIO.2 — Trophy case (approved mockup 2026-12-17). */
+.portfolio-trophy-case {
+  margin-top:8px;
+  border-top:1px solid var(--theme-border-303642, #303642);
+}
+.portfolio-trophy-summary {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  padding:0 0 0 15px;
+  position:relative;
+  cursor:pointer;
+  list-style:none;
+  border-radius:8px;
+}
+.portfolio-trophy-summary::-webkit-details-marker { display:none; }
+.portfolio-trophy-summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.portfolio-trophy-summary::before,
+.portfolio-trophy-year-toggle::before {
+  content:"";
+  position:absolute;
+  left:1px;
+  top:50%;
+  width:5px;
+  height:5px;
+  margin-top:-4px;
+  border-right:1.5px solid var(--muted);
+  border-bottom:1.5px solid var(--muted);
+  transform:rotate(-45deg);
+  transition:transform .15s ease;
+}
+.portfolio-trophy-case[open] > .portfolio-trophy-summary::before,
+.portfolio-trophy-year-toggle[aria-expanded="true"]::before {
+  transform:rotate(45deg);
+  margin-top:-5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-trophy-summary::before,
+  .portfolio-trophy-year-toggle::before { transition:none; }
+}
+.portfolio-trophy-title { font-size:14px; font-weight:700; color:var(--text); }
+.portfolio-trophy-totals {
+  margin-left:auto;
+  display:flex;
+  gap:8px;
+  color:var(--muted);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.portfolio-trophy-total { display:inline-flex; align-items:center; gap:2px; }
+.portfolio-trophy-body { padding:0 0 6px; }
+.portfolio-trophy-body .status { margin:4px 0; }
+
+.trophy-icon {
+  flex:none;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill-opacity:.28;
+}
+.trophy-gold { stroke:var(--portfolio-gold); fill:var(--portfolio-gold); }
+.trophy-silver { stroke:var(--portfolio-silver); fill:var(--portfolio-silver); }
+.trophy-bronze { stroke:var(--portfolio-bronze); fill:var(--portfolio-bronze); }
+
+.portfolio-trophy-progress { margin:2px 0 8px; }
+.portfolio-trophy-progress-track {
+  height:4px;
+  border-radius:2px;
+  background:var(--theme-surface-242936, #242936);
+  overflow:hidden;
+}
+.portfolio-trophy-progress-fill {
+  display:block;
+  height:100%;
+  background:var(--accent);
+}
+
+.portfolio-trophy-years { list-style:none; margin:0; padding:0; }
+.portfolio-trophy-year { border-bottom:1px solid var(--theme-surface-242936, #242936); }
+.portfolio-trophy-year-toggle {
+  appearance:none;
+  position:relative;
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr);
+  column-gap:8px;
+  align-items:center;
+  width:100%;
+  min-height:40px;
+  margin:0;
+  padding:4px 0 4px 15px;
+  border:0;
+  border-radius:8px;
+  background:none;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.portfolio-trophy-year-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.portfolio-trophy-season { font-size:14px; font-weight:700; color:var(--text); }
+.portfolio-trophy-icons { display:flex; flex-wrap:wrap; gap:3px; }
+.portfolio-trophy-leagues {
+  list-style:none;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:0 0 10px;
+  padding:0 0 0 15px;
+}
+.portfolio-trophy-league {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+  font-size:12px;
+  color:var(--theme-ink-c2cad6, #c2cad6);
+}
+.portfolio-trophy-place { width:26px; flex:none; font-weight:700; }
+.portfolio-trophy-league.tier-gold .portfolio-trophy-place { color:var(--portfolio-gold-ink); }
+.portfolio-trophy-league.tier-silver .portfolio-trophy-place { color:var(--portfolio-silver-ink); }
+.portfolio-trophy-league.tier-bronze .portfolio-trophy-place { color:var(--portfolio-bronze-ink); }
+.portfolio-trophy-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
