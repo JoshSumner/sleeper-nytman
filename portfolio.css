@@ -386,3 +386,16 @@
 .portfolio-trophy-league.tier-silver .portfolio-trophy-place { color:var(--portfolio-silver-ink); }
 .portfolio-trophy-league.tier-bronze .portfolio-trophy-place { color:var(--portfolio-bronze-ink); }
 .portfolio-trophy-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* PORTFOLIO.3 — Draft Picks group (after Tight Ends). */
+.pos-picks {
+  background:var(--theme-surface-39304e, #39304e);
+  color:var(--theme-ink-c7a9ff, #c7a9ff);
+}
+.portfolio-pick-row { grid-template-columns:minmax(0,1fr) auto; }
+.portfolio-pick-season-start { margin-top:6px; }
+.portfolio-pick-from { flex:none; color:var(--muted); font-size:12px; }
+.portfolio-pick-slot { font-size:12px; text-align:right; white-space:nowrap; }
+.portfolio-pick-est { margin-right:4px; color:var(--muted); font-size:10px; }
+.portfolio-pick-value { font-weight:700; color:var(--theme-ink-c7a9ff, #c7a9ff); }
+.portfolio-pick-none { color:var(--muted); }

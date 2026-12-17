@@ -6836,3 +6836,70 @@ test("league history reuses saved seasons without refetching", async ({ page }) 
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+// PORTFOLIO.3 — Draft Picks group.
+test("draft picks follow Tight Ends with traded-in owners and estimates", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = portfolioFixture();
+  fixture.league = { ...fixture.league, settings: { ...fixture.league.settings, type: 2, draft_rounds: 2, playoff_teams: 6 } };
+  // Owner (roster 1, 8-4) is 1st; roster 12 has the lowest Max PF of the rest.
+  fixture.rosters = fixture.rosters.map(r => r.roster_id === 12 ? { ...r, settings: { ...r.settings, ppts: 900 } } : r);
+  const route = fixture.sleeperRoute;
+  let pickRequests = 0;
+  fixture.sleeperRoute = path => {
+    if (path === "/v1/league/100/traded_picks") {
+      pickRequests++;
+      return [
+        { season: "2027", round: 1, roster_id: 12, owner_id: 1, previous_owner_id: 12 },
+        { season: "2027", round: 2, roster_id: 1, owner_id: 5, previous_owner_id: 1 }
+      ];
+    }
+    if (path === "/v1/league/100/drafts") return [{ season: "2026", status: "complete", type: "linear" }];
+    if (path === "/v1/league/100/users") return [{ user_id: "o12", display_name: "LastPlace" }, { user_id: "200", display_name: "browser-test" }];
+    return route(path);
+  };
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  const detail = page.locator("#portfolio-detail-100");
+  await expect(detail.locator(".portfolio-position-heading .exposure-position"))
+    .toHaveText(["Quarterbacks", "Running Backs", "Wide Receivers", "Tight Ends", "Draft Picks"]);
+  await expect(detail.locator(".pos-picks")).toHaveCount(1);
+  const picks = detail.locator('ul[aria-label="Draft Picks"] > li');
+  await expect(picks.locator(".portfolio-player-text")).toHaveText(["2027 1st", "2027 1st", "2028 1st", "2028 2nd"]);
+  await expect(picks.nth(0).locator(".portfolio-pick-from")).toHaveText("(LastPlace)");
+  await expect(picks.nth(0).locator(".portfolio-pick-value")).toHaveText("1.01");
+  await expect(picks.nth(1).locator(".portfolio-pick-from")).toHaveCount(0);
+  await expect(picks.nth(1).locator(".portfolio-pick-value")).toHaveText("1.12");
+  await expect(picks.nth(1).locator(".portfolio-pick-est")).toHaveText("est.");
+  await expect(picks.nth(2).locator(".portfolio-pick-none")).toHaveText("—");
+  await expect(picks.nth(0)).toHaveAttribute("aria-label", "2027 1st pick, from LastPlace, estimated pick 1.01");
+  await expect(detail.locator(".portfolio-picks .portfolio-detail-meta")).toHaveText("4");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflow).toBe(false);
+  await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+  await expect(page.locator('#portfolio-detail-100 ul[aria-label="Draft Picks"] > li')).toHaveCount(4);
+  expect(pickRequests).toBe(1);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("draft picks are not shown for non-dynasty leagues and report a failure", async ({ page }) => {
+  const fixture = portfolioFixture();
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  await expect(page.locator("#portfolio-detail-100 .portfolio-history-row").first()).toBeVisible();
+  await expect(page.locator("#portfolio-detail-100 .portfolio-picks")).toHaveCount(0);
+  await page.evaluate(() => {
+    leagueData[0].league.settings.type = 2;
+    leagueData[0].league.settings.draft_rounds = 4;
+    portfolioExpanded.clear();
+    renderPortfolioStandings(selectedLeagues());
+  });
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  await expect(page.locator("#portfolio-detail-100 .portfolio-picks")).toContainText("Draft picks could not be loaded.");
+  expect(diagnostics.errors).toEqual([]);
+});

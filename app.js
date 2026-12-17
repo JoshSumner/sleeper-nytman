@@ -196,6 +196,8 @@ let portfolioLastLoaded = null;
 // past seasons are fetched once per league and account.
 let portfolioExpanded = new Set();
 let portfolioHistoryCache = new Map();
+// PORTFOLIO.3 — draft picks data per league (traded picks, drafts, users).
+let portfolioPicksCache = new Map();
 // PORTFOLIO.2 — Trophy case and the saved finished seasons it shares with
 // the league history panels.
 const SEASON_STORE_PREFIX = "scc_league_seasons_v1:";
@@ -3574,11 +3576,125 @@ function renderPortfolioRoster(host, item) {
       const rank = append(row,"span",player.rank == null ? "—" : `${group.position}${player.rank}`,`portfolio-player-rank pos-ink-${pos}`);
       rank.setAttribute("aria-label",player.rank == null ? "Unranked" : `${group.position} rank ${player.rank}`);
     }
+    if (group.position === "TE") appendPortfolioPicks(host, item);
   }
+  if (!host.querySelector(".portfolio-picks")) appendPortfolioPicks(host, item);
   if (seasonRanksStatus.startsWith("PPR ranks unavailable")) {
     append(host,"p","Season ranks and PPG are unavailable right now.","status");
   }
 }
+
+// ----------------------------------
+// PORTFOLIO DRAFT PICKS (PORTFOLIO.3)
+// ----------------------------------
+
+// Rookie picks exist in dynasty leagues only.
+function portfolioHasPicks(item) {
+  return leagueType(item?.league || {}) === "Dynasty" &&
+    Number(item?.league?.settings?.draft_rounds) > 0;
+}
+
+function appendPortfolioPicks(host, item) {
+  if (!portfolioHasPicks(item)) return;
+  const block = append(host,"div","","portfolio-position-group portfolio-picks");
+  block.dataset.portfolioPicks = String(item.league.league_id);
+  renderPortfolioPicks(block, item);
+  void loadPortfolioPicks(item);
+}
+
+async function loadPortfolioPicks(item) {
+  const id = String(item?.league?.league_id ?? "");
+  if (!id || portfolioPicksCache.has(id)) return;
+  const account = accountVersion;
+  const cache = portfolioPicksCache;
+  const entry = {status:"loading"};
+  cache.set(id, entry);
+  const base = `${API}/league/${encodeURIComponent(id)}`;
+  try {
+    const [traded, drafts, users] = await Promise.all([
+      getData(`${base}/traded_picks`),
+      getData(`${base}/drafts`),
+      // Names are a nicety: without them the original team number shows.
+      getData(`${base}/users`).catch(() => [])
+    ]);
+    if (account !== accountVersion || cache !== portfolioPicksCache) return;
+    if (!Array.isArray(traded) || !Array.isArray(drafts)) throw new Error("Picks unavailable");
+    Object.assign(entry, {status:"ready", traded, drafts, users:Array.isArray(users) ? users : []});
+  } catch (error) {
+    if (account !== accountVersion || cache !== portfolioPicksCache) return;
+    entry.status = "failed";
+  }
+  const host = $("portfolioStandings")
+    .querySelector(`[data-portfolio-picks="${CSS.escape(id)}"]`);
+  if (host) renderPortfolioPicks(host, item);
+}
+
+function portfolioUsernames(item, users) {
+  const byUser = new Map(users.map(user => [String(user?.user_id), user]));
+  const names = new Map();
+  for (const roster of item.rosters || []) {
+    const user = byUser.get(String(roster?.owner_id));
+    const name = user?.display_name || user?.username;
+    if (name) names.set(Number(roster.roster_id), String(name));
+  }
+  return names;
+}
+
+function renderPortfolioPicks(host, item) {
+  host.replaceChildren();
+  const entry = portfolioPicksCache.get(String(item.league.league_id)) || {status:"loading"};
+  const label = append(host,"div","","portfolio-position-heading");
+  append(label,"span","Draft Picks","exposure-position pos-picks");
+  const count = append(label,"span","","portfolio-detail-meta");
+  if (entry.status === "loading") {
+    append(host,"p","Loading draft picks…","status");
+    return;
+  }
+  if (entry.status === "failed") {
+    append(host,"p","Draft picks could not be loaded.","status");
+    return;
+  }
+  const rows = globalThis.SCCPortfolioPicks.pickRows({
+    league:item.league,
+    rosters:item.rosters,
+    winners:item.playoff?.winners,
+    traded:entry.traded,
+    drafts:entry.drafts,
+    myRosterId:item.myRoster?.roster_id,
+    usernames:portfolioUsernames(item, entry.users)
+  });
+  count.textContent = String(rows.length);
+  if (!rows.length) {
+    append(host,"p","No draft picks in the next two drafts.","status");
+    return;
+  }
+  const list = append(host,"ul","","portfolio-player-list");
+  list.setAttribute("aria-label","Draft Picks");
+  let season = null;
+  for (const pick of rows) {
+    const row = append(list,"li","","portfolio-player-row portfolio-pick-row");
+    if (season != null && pick.season !== season) row.classList.add("portfolio-pick-season-start");
+    season = pick.season;
+    const name = append(row,"span","","portfolio-player-name");
+    append(name,"span",pick.label,"portfolio-player-text");
+    if (pick.from) append(name,"span",`(${pick.from})`,"portfolio-pick-from");
+    const slot = append(row,"span","","portfolio-pick-slot");
+    if (pick.text) {
+      if (pick.estimated) append(slot,"span","est.","portfolio-pick-est");
+      append(slot,"span",pick.text,"portfolio-pick-value");
+    } else append(slot,"span","—","portfolio-pick-none");
+    row.setAttribute("aria-label",
+      `${pick.label} pick` + (pick.from ? `, from ${pick.from}` : "") +
+      (pick.text ? `, ${pick.estimated ? "estimated " : ""}pick ${pick.text}` : ", slot not estimated"));
+  }
+  if (rows.some(pick => pick.estimated)) {
+    append(host,"p",
+      "est. = projected slot until Sleeper sets the draft order. Missed playoffs: by Max PF, lowest picks first. " +
+      "Playoff places: by current place. Near the playoff line: a range between the two.",
+      "portfolio-history-legend");
+  }
+}
+
 
 // The current season, from data the dashboard already loaded.
 function portfolioCurrentSeason(item) {
@@ -4967,6 +5083,7 @@ function resetDashboard() {
   commissionerAccountId = null;
   portfolioExpanded = new Set();
   portfolioHistoryCache = new Map();
+  portfolioPicksCache = new Map();
   trophyState = newTrophyState();
   seasonStoreMemo = null;
   $("portfolioTrophyCase").open = false;
