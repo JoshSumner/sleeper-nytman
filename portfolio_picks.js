@@ -332,7 +332,64 @@
       a.originalRosterId - b.originalRosterId);
   }
 
+  /*
+   * All Dynasty Picks (PORTFOLIO.4): next-draft picks across leagues,
+   * one row per slot. leagues: [{leagueId, name, teams, rows}] with rows
+   * from pickRows. A range estimate sits at its middle slot (earlier when
+   * even) and is flagged. Each round lists slots up to the largest league
+   * up to 12, or deeper only as far as a pick held in that round; rounds
+   * stop after the deepest round with a pick.
+   */
+  function allPicksBoard(leagues) {
+    const picks = [];
+    const unslotted = [];
+    const later = new Map();
+    let season = null;
+    for (const league of Array.isArray(leagues) ? leagues : []) {
+      const rows = Array.isArray(league?.rows) ? league.rows : [];
+      const next = rows.length ? Math.min(...rows.map(r => Number(r.season))) : null;
+      for (const row of rows) {
+        if (Number(row.season) !== next) {
+          const key = `${row.season}:${row.round}`;
+          later.set(key, (later.get(key) || 0) + 1);
+          continue;
+        }
+        season = season == null ? next : Math.min(season, next);
+        if (row.slot == null) { unslotted.push({ ...row, leagueId: league.leagueId, league: league.name }); continue; }
+        const range = row.slotMax != null && row.slotMax !== row.slot;
+        picks.push({
+          ...row,
+          leagueId: league.leagueId,
+          league: league.name,
+          teams: league.teams,
+          range,
+          at: range ? Math.floor((row.slot + row.slotMax) / 2) : row.slot
+        });
+      }
+    }
+    const rounds = [];
+    const deepest = Math.max(0, ...picks.map(p => p.round));
+    for (let round = 1; round <= deepest; round++) {
+      const inRound = picks.filter(p => p.round === round);
+      // Slots past 12 only show as deep as a pick the owner holds.
+      const size = Math.max(Math.min(12, Math.max(0, ...picks.map(p => p.teams || 0))),
+        ...inRound.map(p => p.at));
+      const slots = [];
+      for (let slot = 1; slot <= size; slot++) {
+        const here = inRound.filter(p => p.at === slot)
+          .sort((a, b) => Number(a.range) - Number(b.range) || String(a.league).localeCompare(String(b.league)));
+        slots.push({ round, slot, label: slotLabel(round, slot), picks: here });
+      }
+      rounds.push({ round, slots });
+    }
+    const laterRows = [...later.entries()]
+      .map(([key, count]) => { const [s, r] = key.split(":"); return { season: s, round: Number(r), count }; })
+      .sort((a, b) => Number(a.season) - Number(b.season) || a.round - b.round);
+    return { season, rounds, unslotted, later: laterRows, count: picks.length };
+  }
+
   const api = {
+    allPicksBoard,
     ownedPicks,
     bracketRanges,
     placeRanges,

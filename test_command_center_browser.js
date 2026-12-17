@@ -6903,3 +6903,53 @@ test("draft picks are not shown for non-dynasty leagues and report a failure", a
   await expect(page.locator("#portfolio-detail-100 .portfolio-picks")).toContainText("Draft picks could not be loaded.");
   expect(diagnostics.errors).toEqual([]);
 });
+
+// PORTFOLIO.4 — All Dynasty Picks.
+test("all dynasty picks loads on open with a dot per pick and slot details", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = portfolioFixture();
+  fixture.league = { ...fixture.league, settings: { ...fixture.league.settings, type: 2, draft_rounds: 2, playoff_teams: 6 } };
+  fixture.rosters = fixture.rosters.map(r => r.roster_id === 12 ? { ...r, settings: { ...r.settings, ppts: 900 } } : r);
+  const route = fixture.sleeperRoute;
+  let pickRequests = 0;
+  fixture.sleeperRoute = path => {
+    if (path === "/v1/league/100/traded_picks") {
+      pickRequests++;
+      return [{ season: "2027", round: 1, roster_id: 12, owner_id: 1 }, { season: "2027", round: 2, roster_id: 1, owner_id: 5 }];
+    }
+    if (path === "/v1/league/100/drafts") return [];
+    if (path === "/v1/league/100/users") return [{ user_id: "o12", display_name: "LastPlace" }];
+    return route(path);
+  };
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  const box = page.locator("#portfolioAllPicks");
+  // Sits just above the Trophy case.
+  expect(await page.evaluate(() => document.querySelector("#portfolioAllPicks").nextElementSibling?.id)).toBe("portfolioTrophyCase");
+  expect(pickRequests).toBe(0);
+  await box.locator("summary").click();
+  await expect(page.locator("#portfolioAllPicksMeta")).toHaveText("2027 · 2 picks");
+  const rounds = box.locator(".portfolio-allpicks-round");
+  await expect(rounds).toHaveCount(1);
+  const slots = rounds.first().locator(".portfolio-allpicks-toggle");
+  await expect(slots).toHaveCount(12);
+  await expect(slots.nth(0)).toHaveAttribute("aria-label", "1.01: 1 pick");
+  await expect(slots.nth(1)).toBeDisabled();
+  await expect(slots.nth(1).locator(".portfolio-allpicks-none")).toHaveText("—");
+  await expect(slots.nth(11).locator(".portfolio-allpicks-dot")).toHaveCount(1);
+  await slots.nth(0).click();
+  const leagues = box.locator(".portfolio-allpicks-league");
+  await expect(leagues).toHaveCount(1);
+  await expect(leagues.first()).toContainText("Browser Test League (LastPlace)");
+  await expect(leagues.first().locator(".portfolio-allpicks-est")).toHaveText("est. 1.01");
+  await expect(box).toContainText("2028: 1 1st, 1 2nd.");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflow).toBe(false);
+  // The league panel reuses the same data.
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  await expect(page.locator('#portfolio-detail-100 ul[aria-label="Draft Picks"] > li')).toHaveCount(4);
+  expect(pickRequests).toBe(1);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});

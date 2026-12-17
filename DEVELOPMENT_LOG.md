@@ -13,3 +13,14 @@
 - **Limitations and risks:** (1) League lottery or custom draft-order rules are not modelled. (2) The Max PF of non-playoff teams is assumed final once the playoffs start. (3) Once the dashboard moves to the 2027 season the 2027 draft order comes from the new league's draft.
 - **Acceptance tests for the owner:** Open Fight Milk 3: Draft Picks after Tight Ends shows 2027 1st/2nd/4th from RisingCrust est. x.02 and your own est. picks, then 2028 picks without estimates; compare a few traded picks with Sleeper's Trades/Draft Picks view.
 - **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
+### PORTFOLIO.4 — All Dynasty Picks (2026-12-17)
+
+- **Objective:** One expandable view of next year's rookie picks across every dynasty league, from the owner's sketch, above Trophy case.
+- **Branch / baseline:** `feature/portfolio-summary-updates`, on top of PORTFOLIO.3 (baseline archive `e5eb4b68e95b50d71cc8b3311b57997d73cc4e6f`; PORTFOLIO.3 not yet reported merged, so this archive includes its files).
+- **Owner decisions:** Rows 1.01 … with dots per pick (purple chosen over yellow, to match the Draft Picks badge), a slot opens to its leagues, thin dark line between rounds, slots past 12 only when a pick is held that deep.
+- **Decisions (assistant, changeable):** Range estimates sit at the middle slot as a hollow dot; following seasons are summarised as a count line; follows league filters like the table; loads only on open.
+- **Real data check:** 21 owner dynasty leagues: 87 picks for 2027 (rounds 1–5), 2028 22/21/21/21/3.
+- **Files:** Modified (beyond PORTFOLIO.3): `portfolio_picks.js`, `app.js`, `index.html`, `portfolio.css`, `help/portfolio-summary.html`, `test_portfolio_picks.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** `node --test test_portfolio_picks.js` 7/7. All non-browser Node suites 911/911. Full Playwright suite (1.51.1, local Google Chrome) 163/163, including one new test (loads on open above Trophy case, dot per pick, disabled empty slots, slot detail with owner and estimate, later-season line, no overflow, shared requests with the league panel).
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.

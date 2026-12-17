@@ -167,3 +167,7 @@ Approved mockup (2026-12-17). A native disclosure under the ranked league table,
 ### PORTFOLIO.3 — Draft Picks
 
 After Tight Ends in an open dynasty league, a "Draft Picks" group heading in the shared badge style with the purple practice tint (`pos-picks`) and a count. Rows: "2027 1st" in primary text, the original owner's username in muted parentheses for traded-in picks, and a right-aligned purple slot (1.07, or a range 1.07–1.10) preceded by a small muted "est." while it is an estimate; "—" when there is no estimate. A small gap separates seasons. A muted legend explains "est." when any estimate shows.
+
+### PORTFOLIO.4 — All Dynasty Picks
+
+From the owner's sketch: a disclosure styled like Trophy case, directly above it, with "2027 · N picks" on the right. One compact row per slot: chevron (only when picks exist), slot label (1.01) in 13px semibold, then 7px purple dots, one per pick (hollow for range estimates); empty slots are muted with "—" and not interactive. Rounds are separated by a thin border line. A slot opens to its leagues: dot, league name (original owner in muted parentheses), right-aligned muted "est. 1.02".

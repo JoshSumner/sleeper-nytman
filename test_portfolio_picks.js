@@ -116,3 +116,27 @@ test("before this season's rookie draft, this season and next are listed", () =>
   assert.deepEqual([...new Set(rows.map(r => r.season))], ["2026", "2027"]);
   assert.ok(rows.every(r => r.text === ""));
 });
+
+test("all dynasty picks: one row per slot, ranges at their middle, deep slots only when held", () => {
+  const row = (season, round, slot, slotMax = slot) => ({ season, round, slot, slotMax, estimated: true, text: "" });
+  const board = P.allPicksBoard([
+    { leagueId: "a", name: "Alpha", teams: 12, rows: [row("2027", 1, 2), row("2027", 1, 7, 10), row("2028", 1, null, null)] },
+    { leagueId: "b", name: "Bravo", teams: 14, rows: [row("2027", 2, 14), row("2027", 1, 2), row("2028", 2, null, null)] },
+    { leagueId: "c", name: "Charlie", teams: 12, rows: [{ ...row("2027", 3, null, null) }] }
+  ]);
+  assert.equal(board.season, 2027);
+  assert.equal(board.count, 4);
+  assert.equal(board.unslotted.length, 1);
+  assert.deepEqual(board.later, [{ season: "2028", round: 1, count: 1 }, { season: "2028", round: 2, count: 1 }]);
+  assert.equal(board.rounds.length, 2);
+  // Round 1: only Alpha and Bravo picks, no 14-team pick deeper than 12 -> 12 rows.
+  assert.equal(board.rounds[0].slots.length, 12);
+  assert.deepEqual(board.rounds[0].slots[1].picks.map(p => p.league), ["Alpha", "Bravo"]);
+  // 7-10 range sits at 1.08 and is flagged.
+  assert.equal(board.rounds[0].slots[7].label, "1.08");
+  assert.equal(board.rounds[0].slots[7].picks[0].range, true);
+  // Round 2 holds a 14-team pick: rows run to 2.14.
+  assert.equal(board.rounds[1].slots.length, 14);
+  assert.equal(board.rounds[1].slots[13].label, "2.14");
+  assert.equal(board.rounds[1].slots[0].picks.length, 0);
+});

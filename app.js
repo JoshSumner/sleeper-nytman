@@ -198,6 +198,7 @@ let portfolioExpanded = new Set();
 let portfolioHistoryCache = new Map();
 // PORTFOLIO.3 — draft picks data per league (traded picks, drafts, users).
 let portfolioPicksCache = new Map();
+let allPicksState = {status:"idle", account:null, openSlots:new Set()};
 // PORTFOLIO.2 — Trophy case and the saved finished seasons it shares with
 // the league history panels.
 const SEASON_STORE_PREFIX = "scc_league_seasons_v1:";
@@ -3474,6 +3475,7 @@ function renderPortfolioStandings(items) {
   paintCommissionerDots();
   void loadPortfolioCommissioners();
   renderTrophyCase();
+  renderAllPicks();
   if (!ranked.length) {
     append(
       container,"p",
@@ -3602,13 +3604,19 @@ function appendPortfolioPicks(host, item) {
   void loadPortfolioPicks(item);
 }
 
-async function loadPortfolioPicks(item) {
+function loadPortfolioPicks(item) {
   const id = String(item?.league?.league_id ?? "");
-  if (!id || portfolioPicksCache.has(id)) return;
+  if (!id) return Promise.resolve();
+  if (portfolioPicksCache.has(id)) return portfolioPicksCache.get(id).promise;
+  const entry = {status:"loading"};
+  portfolioPicksCache.set(id, entry);
+  entry.promise = fetchPortfolioPicks(item, id, entry);
+  return entry.promise;
+}
+
+async function fetchPortfolioPicks(item, id, entry) {
   const account = accountVersion;
   const cache = portfolioPicksCache;
-  const entry = {status:"loading"};
-  cache.set(id, entry);
   const base = `${API}/league/${encodeURIComponent(id)}`;
   try {
     const [traded, drafts, users] = await Promise.all([
@@ -3628,6 +3636,162 @@ async function loadPortfolioPicks(item) {
     .querySelector(`[data-portfolio-picks="${CSS.escape(id)}"]`);
   if (host) renderPortfolioPicks(host, item);
 }
+
+function portfolioPickRows(item, entry) {
+  return globalThis.SCCPortfolioPicks.pickRows({
+    league:item.league,
+    rosters:item.rosters,
+    winners:item.playoff?.winners,
+    traded:entry.traded,
+    drafts:entry.drafts,
+    myRosterId:item.myRoster?.roster_id,
+    usernames:portfolioUsernames(item, entry.users)
+  });
+}
+
+// ----------------------------------
+// ALL DYNASTY PICKS (PORTFOLIO.4)
+// ----------------------------------
+
+
+function allPicksLeagues() {
+  return selectedLeagues().filter(item => item?.myRoster && !item.failed && portfolioHasPicks(item));
+}
+
+async function loadAllPicks() {
+  if (!$("portfolioAllPicks").open) return;
+  if (allPicksState.account === accountVersion &&
+      ["loading","ready"].includes(allPicksState.status)) return;
+  const account = accountVersion;
+  const state = {status:"loading", account, openSlots:allPicksState.openSlots, done:0, total:0};
+  allPicksState = state;
+  const items = allPicksLeagues();
+  state.total = items.length;
+  renderAllPicks();
+  const queue = [...items];
+  await Promise.all(Array.from({length:4}, async () => {
+    while (queue.length && state === allPicksState && account === accountVersion) {
+      await loadPortfolioPicks(queue.shift());
+      state.done += 1;
+      renderAllPicks();
+    }
+  }));
+  if (state !== allPicksState || account !== accountVersion) return;
+  state.status = items.some(item =>
+    portfolioPicksCache.get(String(item.league.league_id))?.status === "failed") ? "partial" : "ready";
+  renderAllPicks();
+}
+
+function renderAllPicks() {
+  const body = $("portfolioAllPicksBody");
+  const meta = $("portfolioAllPicksMeta");
+  if (!body || !meta) return;
+  body.replaceChildren();
+  meta.textContent = "";
+  if (commissionerAccountId == null) {
+    append(body,"p","Load your leagues to see your draft picks.","status");
+    return;
+  }
+  const state = allPicksState.account === accountVersion ? allPicksState : {status:"idle", openSlots:new Set()};
+  if (state.status === "idle") {
+    append(body,"p","Open to gather the next draft's picks from every dynasty league.","status");
+    return;
+  }
+  if (state.status === "loading") {
+    append(body,"p",
+      state.total ? `Checking ${state.done} of ${state.total} dynasty leagues…` : "Finding your dynasty leagues…",
+      "status");
+  }
+  const leagues = [];
+  for (const item of allPicksLeagues()) {
+    const entry = portfolioPicksCache.get(String(item.league.league_id));
+    if (entry?.status !== "ready") continue;
+    leagues.push({
+      leagueId:String(item.league.league_id),
+      name:item.league.name || "Unnamed league",
+      teams:(item.rosters || []).length,
+      rows:portfolioPickRows(item, entry)
+    });
+  }
+  const board = globalThis.SCCPortfolioPicks.allPicksBoard(leagues);
+  if (board.season != null) meta.textContent = `${board.season} · ${board.count} ${board.count === 1 ? "pick" : "picks"}`;
+  if (!board.rounds.length && state.status !== "loading") {
+    append(body,"p","No picks in your next drafts.","status");
+  }
+  for (const round of board.rounds) {
+    const list = append(body,"ul","","portfolio-allpicks-round");
+    list.setAttribute("aria-label",`Round ${round.round}`);
+    for (const slot of round.slots) {
+      const key = slot.label;
+      const open = state.openSlots.has(key) && slot.picks.length > 0;
+      const li = append(list,"li","","portfolio-allpicks-slot");
+      const button = append(li,"button","","portfolio-allpicks-toggle");
+      button.type = "button";
+      button.disabled = !slot.picks.length;
+      button.setAttribute("aria-expanded",String(open));
+      const exact = slot.picks.filter(p => !p.range).length;
+      const ranged = slot.picks.length - exact;
+      button.setAttribute("aria-label", slot.picks.length
+        ? `${slot.label}: ${slot.picks.length} ${slot.picks.length === 1 ? "pick" : "picks"}` +
+          (ranged ? `, ${ranged} from a range estimate` : "")
+        : `${slot.label}: no picks`);
+      append(button,"span",slot.label,"portfolio-allpicks-label");
+      const dots = append(button,"span","","portfolio-allpicks-dots");
+      dots.setAttribute("aria-hidden","true");
+      if (!slot.picks.length) append(dots,"span","—","portfolio-allpicks-none");
+      for (const pick of slot.picks) {
+        append(dots,"span","",`portfolio-allpicks-dot${pick.range ? " is-range" : ""}`);
+      }
+      button.addEventListener("click", () => {
+        if (state.openSlots.has(key)) state.openSlots.delete(key);
+        else state.openSlots.add(key);
+        renderAllPicks();
+      });
+      if (open) {
+        const leaguesList = append(li,"ul","","portfolio-allpicks-leagues");
+        for (const pick of slot.picks) {
+          const row = append(leaguesList,"li","","portfolio-allpicks-league");
+          append(row,"span","",`portfolio-allpicks-dot${pick.range ? " is-range" : ""}`).setAttribute("aria-hidden","true");
+          const name = append(row,"span",pick.league,"portfolio-trophy-name");
+          if (pick.from) append(name,"span",` (${pick.from})`,"portfolio-pick-from");
+          if (pick.estimated) append(row,"span",`est. ${pick.text}`,"portfolio-allpicks-est");
+        }
+      }
+    }
+  }
+  const notes = [];
+  if (board.unslotted.length) notes.push(`${board.unslotted.length} ${board.unslotted.length === 1 ? "pick has" : "picks have"} no estimate yet.`);
+  if (board.later.length) {
+    const bySeason = new Map();
+    for (const row of board.later) {
+      if (!bySeason.has(row.season)) bySeason.set(row.season, []);
+      bySeason.get(row.season).push(`${row.count} ${globalThis.SCCPortfolioHistory.ordinal(row.round)}${row.count === 1 ? "" : "s"}`);
+    }
+    for (const [season, parts] of bySeason) notes.push(`${season}: ${parts.join(", ")}.`);
+  }
+  if (state.status === "partial") notes.push("Some leagues could not be loaded. Open again to retry.");
+  for (const note of notes) append(body,"p",note,"status");
+  if (board.rounds.length) {
+    append(body,"p",
+      "One dot per pick, by estimated slot until Sleeper sets each draft order. " +
+      "A hollow dot is a range estimate, placed at the middle of its range. Follows your league filters.",
+      "portfolio-history-legend");
+  }
+}
+
+$("portfolioAllPicks").addEventListener("toggle", () => {
+  if ($("portfolioAllPicks").open) {
+    if (allPicksState.status === "partial" && allPicksState.account === accountVersion) {
+      for (const item of allPicksLeagues()) {
+        const id = String(item.league.league_id);
+        if (portfolioPicksCache.get(id)?.status === "failed") portfolioPicksCache.delete(id);
+      }
+      allPicksState = {status:"idle", account:null, openSlots:allPicksState.openSlots};
+    }
+    renderAllPicks();
+    void loadAllPicks();
+  }
+});
 
 function portfolioUsernames(item, users) {
   const byUser = new Map(users.map(user => [String(user?.user_id), user]));
@@ -3654,15 +3818,7 @@ function renderPortfolioPicks(host, item) {
     append(host,"p","Draft picks could not be loaded.","status");
     return;
   }
-  const rows = globalThis.SCCPortfolioPicks.pickRows({
-    league:item.league,
-    rosters:item.rosters,
-    winners:item.playoff?.winners,
-    traded:entry.traded,
-    drafts:entry.drafts,
-    myRosterId:item.myRoster?.roster_id,
-    usernames:portfolioUsernames(item, entry.users)
-  });
+  const rows = portfolioPickRows(item, entry);
   count.textContent = String(rows.length);
   if (!rows.length) {
     append(host,"p","No draft picks in the next two drafts.","status");
@@ -5084,6 +5240,9 @@ function resetDashboard() {
   portfolioExpanded = new Set();
   portfolioHistoryCache = new Map();
   portfolioPicksCache = new Map();
+  allPicksState = {status:"idle", account:null, openSlots:new Set()};
+  $("portfolioAllPicks").open = false;
+  renderAllPicks();
   trophyState = newTrophyState();
   seasonStoreMemo = null;
   $("portfolioTrophyCase").open = false;
