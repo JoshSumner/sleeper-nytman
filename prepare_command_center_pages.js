@@ -23,6 +23,8 @@ function preparePages(root, destination) {
     "help/monday-night-miracles.html",
     "help/playoffs.html",
     "playoffs.css",
+    "portfolio.css",
+    "help/portfolio-summary.html",
     "nfl_injuries_combined.json",
     "nfl_injuries_staging.json",
     "nfl_team_sources.json",

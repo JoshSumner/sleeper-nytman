@@ -192,6 +192,10 @@ let weeklyPprGeneration = 0;
 let loadedUsername = "";
 let rosterMode = "current";
 let portfolioLastLoaded = null;
+// PORTFOLIO.1 — expandable league rows. Open rows survive re-renders;
+// past seasons are fetched once per league and account.
+let portfolioExpanded = new Set();
+let portfolioHistoryCache = new Map();
 
 let accountVersion = 0;
 let commissionerAccountId = null;
@@ -1715,7 +1719,13 @@ async function loadSeasonPprRanks(request) {
       const rank = Number(row.stats?.pos_rank_ppr ?? row.pos_rank_ppr);
       if (id == null || !["QB","RB","WR","TE","K"].includes(position) ||
           !Number.isInteger(rank) || rank < 1) continue;
-      next.set(String(id),{position,value:rank});
+      // PORTFOLIO.1: average PPR points per game played, from the same
+      // season row. Unknown (no games or no points) stays null, never 0.
+      const seasonPoints = Number(row.stats?.pts_ppr ?? row.pts_ppr);
+      const gamesPlayed = Number(row.stats?.gp ?? row.gp);
+      const ppg = Number.isFinite(seasonPoints) && Number.isFinite(gamesPlayed) && gamesPlayed > 0
+        ? seasonPoints / gamesPlayed : null;
+      next.set(String(id),{position,value:rank,ppg});
     }
     seasonPprRanks = next;
     seasonRanksStatus = `${next.size} PPR ranks loaded`;
@@ -3386,6 +3396,7 @@ function renderPortfolioStandings(items) {
 
       return {
         id:String(item.league.league_id),
+        item,
         name:item.league.name || "Unnamed league",
         place:ranks.standing,
         pf:ranks.pf,
@@ -3415,10 +3426,19 @@ function renderPortfolioStandings(items) {
     );
   }
 
+  header.firstChild.classList.add("portfolio-standing-header-league");
+
   for (const league of ranked) {
+    const expanded = portfolioExpanded.has(league.id);
+    const detailId = `portfolio-detail-${league.id}`;
     const row = append(
-      container,"div","","portfolio-standing-row"
+      container,"button","","portfolio-standing-row portfolio-standing-toggle"
     );
+    row.type = "button";
+    row.dataset.portfolioLeague = league.id;
+    row.setAttribute("aria-expanded",String(expanded));
+    row.setAttribute("aria-controls",detailId);
+    row.addEventListener("click", () => togglePortfolioLeague(league.id));
 
     const name = append(row,"span",league.name,"portfolio-standing-name");
     name.dataset.commissionerLeague = league.id;
@@ -3434,6 +3454,12 @@ function renderPortfolioStandings(items) {
 `portfolio-standing-place ${portfolioRankColor(rank)}`
 
       );
+    }
+
+    if (expanded) {
+      const detail = append(container,"div","","portfolio-league-detail");
+      detail.id = detailId;
+      renderPortfolioLeagueDetail(detail, league.item);
     }
   }
 
@@ -3451,6 +3477,225 @@ function renderPortfolioStandings(items) {
 $("portfolioSection").addEventListener("toggle", () => {
   if ($("portfolioSection").open) void loadPortfolioCommissioners();
 });
+
+// ----------------------------------
+// PORTFOLIO LEAGUE DETAIL (PORTFOLIO.1)
+// ----------------------------------
+
+function togglePortfolioLeague(id) {
+  if (portfolioExpanded.has(id)) portfolioExpanded.delete(id);
+  else portfolioExpanded.add(id);
+  const container = $("portfolioStandings");
+  const row = container.querySelector(`[data-portfolio-league="${CSS.escape(id)}"]`);
+  const existing = $(`portfolio-detail-${id}`);
+  if (!row) return;
+  const expanded = portfolioExpanded.has(id);
+  row.setAttribute("aria-expanded",String(expanded));
+  if (!expanded) { existing?.remove(); return; }
+  const item = leagueData.find(entry => String(entry?.league?.league_id) === id);
+  if (!item || existing) return;
+  const detail = document.createElement("div");
+  detail.className = "portfolio-league-detail";
+  detail.id = `portfolio-detail-${id}`;
+  row.after(detail);
+  renderPortfolioLeagueDetail(detail, item);
+}
+
+function renderPortfolioLeagueDetail(host, item) {
+  host.replaceChildren();
+  renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
+  const history = append(host,"section","","portfolio-history");
+  history.dataset.portfolioHistory = String(item.league.league_id);
+  renderPortfolioHistory(history, item);
+  void loadPortfolioHistory(item);
+}
+
+function portfolioRosterPlayers(item) {
+  const roster = item?.myRoster || {};
+  const reserve = new Set((roster.reserve || []).map(String));
+  const taxi = new Set((roster.taxi || []).map(String));
+  return (roster.players || []).map(String).filter(id => id && id !== "0").map(id => {
+    const info = playerInfo(id);
+    const position = String(info.position || "").toUpperCase();
+    const rank = seasonPprRanks.get(id);
+    const ranked = rank && rank.position === position;
+    // playerAge returns null when unknown; Number(null) would read as 0.
+    const age = info.age == null ? NaN : Number(info.age);
+    return {
+      id,
+      name:info.name,
+      position,
+      team:info.team,
+      age:Number.isFinite(age) ? Math.floor(age) : null,
+      rank:ranked ? rank.value : null,
+      ppg:ranked && Number.isFinite(rank.ppg) ? rank.ppg : null,
+      tag:reserve.has(id) ? "IR" : taxi.has(id) ? "Taxi" : ""
+    };
+  });
+}
+
+function renderPortfolioRoster(host, item) {
+  const players = portfolioRosterPlayers(item);
+  const heading = append(host,"div","","portfolio-detail-heading");
+  append(heading,"h3","Current roster","portfolio-detail-title");
+  append(heading,"span",`${players.length} ${players.length === 1 ? "player" : "players"}`,"portfolio-detail-meta");
+  if (!players.length) {
+    append(host,"p","No players on this roster.","status");
+    return;
+  }
+  const columns = append(host,"div","","portfolio-player-row portfolio-player-columns");
+  columns.setAttribute("aria-hidden","true");
+  for (const label of ["","Age","PPG","Rank"]) append(columns,"span",label);
+  for (const group of globalThis.SCCPortfolioHistory.rosterGroups(players)) {
+    const pos = group.position.toLowerCase();
+    const block = append(host,"div","","portfolio-position-group");
+    const label = append(block,"div","","portfolio-position-heading");
+    append(label,"span",group.label,`exposure-position pos-${pos}`);
+    append(label,"span",String(group.players.length),"portfolio-detail-meta");
+    const list = append(block,"ul","","portfolio-player-list");
+    list.setAttribute("aria-label",group.label);
+    for (const player of group.players) {
+      const row = append(list,"li","","portfolio-player-row");
+      const name = append(row,"span","","portfolio-player-name");
+      append(name,"span",player.name,"portfolio-player-text");
+      appendTeamLogo(name, player.team);
+      if (player.tag) append(name,"span",player.tag,"portfolio-player-tag");
+      const age = append(row,"span",player.age == null ? "—" : String(player.age),"portfolio-player-stat");
+      age.setAttribute("aria-label",player.age == null ? "Age unknown" : `Age ${player.age}`);
+      const ppg = append(row,"span",player.ppg == null ? "—" : player.ppg.toFixed(1),"portfolio-player-stat");
+      ppg.setAttribute("aria-label",player.ppg == null ? "Points per game unavailable" : `${player.ppg.toFixed(1)} PPR points per game`);
+      const rank = append(row,"span",player.rank == null ? "—" : `${group.position}${player.rank}`,`portfolio-player-rank pos-ink-${pos}`);
+      rank.setAttribute("aria-label",player.rank == null ? "Unranked" : `${group.position} rank ${player.rank}`);
+    }
+  }
+  if (seasonRanksStatus.startsWith("PPR ranks unavailable")) {
+    append(host,"p","Season ranks and PPG are unavailable right now.","status");
+  }
+}
+
+// The current season, from data the dashboard already loaded.
+function portfolioCurrentSeason(item) {
+  const H = globalThis.SCCPortfolioHistory;
+  const status = String(item?.league?.status || "");
+  if (!["in_season","post_season","complete"].includes(status)) return null;
+  const userId = commissionerAccountId ?? item?.myRoster?.owner_id;
+  const live = status !== "complete";
+  return H.seasonResult({
+    league:item.league,
+    rosters:item.rosters,
+    winners:item.playoff?.winners,
+    userId,
+    live,
+    livePlace:live ? leagueRanks(item).standing : null
+  });
+}
+
+async function loadPortfolioHistory(item) {
+  const H = globalThis.SCCPortfolioHistory;
+  const id = String(item?.league?.league_id ?? "");
+  if (!id || portfolioHistoryCache.has(id)) return;
+  const account = accountVersion;
+  const cache = portfolioHistoryCache;
+  const userId = commissionerAccountId ?? item?.myRoster?.owner_id;
+  const entry = {status:"loading", rows:[]};
+  cache.set(id, entry);
+  const stale = () => account !== accountVersion || cache !== portfolioHistoryCache;
+  const repaint = () => {
+    if (stale()) return;
+    const host = $("portfolioStandings")
+      .querySelector(`[data-portfolio-history="${CSS.escape(id)}"]`);
+    if (host) renderPortfolioHistory(host, item);
+  };
+  const seen = new Set([id]);
+  let previous = item.league.previous_league_id;
+  try {
+    while (previous && String(previous) !== "0" && !seen.has(String(previous)) &&
+        seen.size <= H.MAX_SEASONS) {
+      const leagueId = String(previous);
+      seen.add(leagueId);
+      const base = `${API}/league/${encodeURIComponent(leagueId)}`;
+      const [league, rosters, winners] = await Promise.all([
+        getData(base),
+        getData(`${base}/rosters`),
+        // A missing bracket leaves that season's place unknown only.
+        getData(`${base}/winners_bracket`).catch(() => null)
+      ]);
+      if (stale()) return;
+      if (!league || !Array.isArray(rosters)) throw new Error("Season unavailable");
+      const row = H.seasonResult({league, rosters, winners, userId});
+      if (row) entry.rows.push(row);
+      previous = league.previous_league_id;
+      repaint();
+    }
+    entry.status = "ready";
+  } catch (error) {
+    if (stale()) return;
+    entry.status = "partial";
+  }
+  repaint();
+}
+
+const TROPHY_PATH = "M7 4h10v3a5 5 0 0 1-10 0V4z M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10 " +
+  "M17 5h3v1.5A3.5 3.5 0 0 1 16.5 10 M12 12v4 M8.5 20h7 M9.5 16h5v4h-5z";
+
+function appendTrophy(host) {
+  const ns = "http://www.w3.org/2000/svg";
+  const badge = append(host,"span","","portfolio-history-trophy");
+  badge.setAttribute("aria-hidden","true");
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("width","14");
+  svg.setAttribute("height","14");
+  const path = document.createElementNS(ns,"path");
+  path.setAttribute("d",TROPHY_PATH);
+  svg.appendChild(path);
+  badge.appendChild(svg);
+}
+
+function renderPortfolioHistory(host, item) {
+  const H = globalThis.SCCPortfolioHistory;
+  host.replaceChildren();
+  const entry = portfolioHistoryCache.get(String(item.league.league_id)) ||
+    {status:"loading", rows:[]};
+  const current = portfolioCurrentSeason(item);
+  const rows = H.sortSeasons([...(current ? [current] : []), ...entry.rows]);
+
+  const heading = append(host,"div","","portfolio-detail-heading");
+  append(heading,"h3","Franchise history","portfolio-detail-title");
+  if (rows.length) append(heading,"span",H.summarize(rows).text,"portfolio-detail-meta");
+
+  if (rows.length) {
+    const list = append(host,"ol","","portfolio-history-list");
+    list.setAttribute("aria-label","Final place by season, newest first");
+    for (const row of rows) {
+      const li = append(list,"li","",`portfolio-history-row tier-${row.tier}`);
+      li.setAttribute("aria-label",H.seasonDescription(row));
+      append(li,"span",row.season,"portfolio-history-season").setAttribute("aria-hidden","true");
+      const bar = append(li,"span","","portfolio-history-bar");
+      bar.setAttribute("aria-hidden","true");
+      const fill = append(bar,"span","","portfolio-history-fill");
+      fill.style.width = `${row.pct}%`;
+      if (["gold","silver","bronze"].includes(row.tier)) appendTrophy(bar);
+      append(li,"span",H.seasonLabel(row),"portfolio-history-place").setAttribute("aria-hidden","true");
+      append(li,"span",row.record || "—","portfolio-history-record").setAttribute("aria-hidden","true");
+    }
+  }
+
+  if (entry.status === "loading") {
+    append(host,"p","Loading past seasons…","status portfolio-history-status");
+  } else if (entry.status === "partial") {
+    append(host,"p","Some past seasons could not be loaded.","status portfolio-history-status");
+  } else if (!rows.length) {
+    append(host,"p","No seasons to show yet.","status portfolio-history-status");
+  }
+
+  if (rows.length) {
+    append(host,"p",
+      "Longer bar = better finish. Trophy = top 3 · purple = other playoff finish · " +
+      "grey = missed the playoffs (placed by Max PF) · striped = in progress.",
+      "portfolio-history-legend");
+  }
+}
 
 // ----------------------------------
 // POSITION ELIGIBILITY
@@ -4448,6 +4693,8 @@ function buildSuggestions(item) {
 
 function resetDashboard() {
   commissionerAccountId = null;
+  portfolioExpanded = new Set();
+  portfolioHistoryCache = new Map();
   commissionerCache = new Map();
   commissionerPending = new Set();
   commissionerRunning = false;
@@ -8655,8 +8902,12 @@ function appendAlertIdentity(host, player, logo = false) {
   const pos = String(player.position || "").toUpperCase();
   if (pos && pos !== "—") append(host,"span",pos,`exposure-position pos-${pos.toLowerCase()}`);
   append(host,"span",player.name,"alert-player-name");
-  const team = normalizeTeam(player.team);
-  if (logo && NFL_TEAMS.has(team)) {
+  if (logo) appendTeamLogo(host, player.team);
+}
+// Inline transparent team logo, with the team code when it fails.
+function appendTeamLogo(host, rawTeam) {
+  const team = normalizeTeam(rawTeam);
+  if (NFL_TEAMS.has(team)) {
     const img = append(host,"img","","alert-team-logo");
     img.alt = team;
     img.loading = "lazy";
@@ -8668,7 +8919,7 @@ function appendAlertIdentity(host, player, logo = false) {
       img.replaceWith(fallback);
     }, {once:true});
     img.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
-  } else if (logo && team) append(host,"span",team,"alert-team-fallback");
+  } else if (team) append(host,"span",team,"alert-team-fallback");
 }
 function appendAlertTags(host, player, shortQuestionable = false) {
   const tags = append(host,"div","","tags");

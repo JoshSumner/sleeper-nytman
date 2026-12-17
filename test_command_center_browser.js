@@ -305,6 +305,14 @@ async function prepare(page, options = {}) {
       });
     }
 
+    if (url.hostname === "api.sleeper.app" && typeof options.sleeperRoute === "function") {
+      const routed = options.sleeperRoute(path);
+      if (routed === "FAIL") {
+        return route.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": "*" }, body: "Unavailable" });
+      }
+      if (routed !== undefined) return json(routed);
+    }
+
     if (url.hostname === "api.sleeper.app") {
       if (path === "/v1/state/nfl") {
         return json({
@@ -418,6 +426,9 @@ async function prepare(page, options = {}) {
       }
 
       if (path.startsWith("/stats/nfl/")) {
+        if (options.seasonStats && path === "/stats/nfl/2026") {
+          return json(options.seasonStats);
+        }
         if (options.exposureFixtures) {
           const week = Number(path.split("/").pop());
           const points = { 1: 10, 2: 0, 3: -2 }[week];
@@ -6474,4 +6485,192 @@ test("GameDay Other Time Slots show the day and date", async ({ page }) => {
   await expect(other.locator(".kickoff").first()).toContainText("Sat, Dec 5 · ");
   await expect(page.locator('#windows details.window[data-id="Early"] .kickoff').first()).not.toContainText("Dec");
   expect(diagnostics.errors).toEqual([]);
+});
+
+
+// PORTFOLIO.1 — expandable Portfolio Summary leagues.
+function portfolioFixture() {
+  const players = {
+    "123": player,
+    "q1": { player_id: "q1", full_name: "Starter Quarterback", position: "QB", team: "DAL", age: 31 },
+    "q2": { player_id: "q2", full_name: "Rookie Quarterback", position: "QB", team: "DET", age: 22 },
+    "r1": { player_id: "r1", full_name: "Lead Running Back", position: "RB", team: "ATL", age: 24 },
+    "r2": { player_id: "r2", full_name: "Injured Running Back With A Very Long Name", position: "RB", team: "XYZ", age: 27 },
+    "t1": { player_id: "t1", full_name: "Tight End One", position: "TE", team: "KC", age: 29 }
+  };
+  const seasonStats = [
+    { player_id: "q1", stats: { pos_rank_ppr: 7, pts_ppr: 260, gp: 13 } },
+    { player_id: "q2", stats: { pos_rank_ppr: 14, pts_ppr: 190, gp: 10 } },
+    { player_id: "r1", stats: { pos_rank_ppr: 3, pts_ppr: 250, gp: 13 } },
+    { player_id: "123", stats: { pos_rank_ppr: 20, pts_ppr: 150, gp: 12 } },
+    { player_id: "t1", stats: { pos_rank_ppr: 8, pts_ppr: 120, gp: 0 } }
+  ];
+  const me = { ...roster, players: ["123", "q2", "q1", "r1", "r2", "t1"], reserve: ["r2"], taxi: ["q2"] };
+  const others = Array.from({ length: 11 }, (_, i) => ({
+    roster_id: i + 2, owner_id: `o${i + 2}`, players: [], starters: [],
+    settings: { wins: 6, losses: 6, ties: 0, fpts: 1000, ppts: 1300 + i }
+  }));
+  const pastRosters = (mine, ppts = {}) => [
+    { roster_id: 1, owner_id: "200", settings: { wins: mine.wins, losses: mine.losses, ties: 0, ppts: ppts[1] ?? 1500 } },
+    ...Array.from({ length: 11 }, (_, i) => ({
+      roster_id: i + 2, owner_id: `o${i + 2}`,
+      settings: { wins: 7, losses: 7, ties: 0, ppts: ppts[i + 2] ?? 1400 + i * 10 }
+    }))
+  ];
+  // 6-team bracket: 1 beats 2 in the final, 3rd and 5th-place games.
+  const bracket = [
+    { r: 1, m: 1, t1: 4, t2: 5, w: 4, l: 5 },
+    { r: 1, m: 2, t1: 6, t2: 3, w: 3, l: 6 },
+    { r: 2, m: 3, t1: 1, t2: 4, w: 1, l: 4 },
+    { r: 2, m: 4, t1: 2, t2: 3, w: 2, l: 3 },
+    { r: 2, m: 5, t1: 5, t2: 6, w: 5, l: 6, p: 5 },
+    { r: 3, m: 6, t1: 1, t2: 2, w: 1, l: 2, p: 1 },
+    { r: 3, m: 7, t1: 4, t2: 3, w: 3, l: 4, p: 3 }
+  ];
+  const requests = [];
+  const sleeperRoute = path => {
+    const match = path.match(/^\/v1\/league\/(90|80|70)(\/rosters|\/winners_bracket)?$/);
+    if (!match) return undefined;
+    requests.push(path);
+    const [, id, part] = match;
+    if (id === "90") {
+      if (!part) return { league_id: "90", season: "2025", status: "complete", previous_league_id: "80" };
+      if (part === "/rosters") return pastRosters({ wins: 10, losses: 4 });
+      return bracket;
+    }
+    if (id === "80") {
+      // Owner missed the bracket; 9th = third-highest Max PF of the six outside.
+      if (!part) return { league_id: "80", season: "2024", status: "complete", previous_league_id: "70" };
+      if (part === "/rosters") {
+        return pastRosters({ wins: 5, losses: 9 }, { 1: 1450, 7: 1600, 8: 1500, 9: 1300, 10: 1200, 11: 1100, 12: 1000 })
+          .map(r => ({ ...r, roster_id: r.roster_id === 1 ? 9 : r.roster_id === 9 ? 1 : r.roster_id }));
+      }
+      return bracket;
+    }
+    return "FAIL";
+  };
+  return {
+    players, seasonStats, sleeperRoute, requests,
+    league: { ...league, season: "2026", status: "in_season", previous_league_id: "90" },
+    rosters: [me, ...others]
+  };
+}
+
+for (const width of [390, 1440]) {
+  test(`portfolio league opens to roster and franchise history at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = portfolioFixture();
+    const diagnostics = await prepare(page, fixture);
+    await loadRecommendationDashboard(page);
+    await page.locator("#portfolioSection > summary").click();
+
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#portfolio-detail-100")).toHaveCount(0);
+    expect(fixture.requests).toEqual([]);
+
+    await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    const detail = page.locator("#portfolio-detail-100");
+    await expect(detail).toBeVisible();
+
+    // Roster grouped by position in order, sorted by rank, unranked last.
+    await expect(detail.locator(".portfolio-position-heading .exposure-position"))
+      .toHaveText(["Quarterbacks", "Running Backs", "Wide Receivers", "Tight Ends"]);
+    await expect(detail.locator(".portfolio-detail-meta").first()).toHaveText("6 players");
+    const qbs = detail.locator('ul[aria-label="Quarterbacks"] > li');
+    await expect(qbs.locator(".portfolio-player-text")).toHaveText(["Starter Quarterback", "Rookie Quarterback"]);
+    await expect(qbs.first().locator(".portfolio-player-stat")).toHaveText(["31", "20.0"]);
+    await expect(qbs.first().locator(".portfolio-player-rank")).toHaveText("QB7");
+    await expect(qbs.first().locator(".portfolio-player-rank")).toHaveClass(/pos-ink-qb/);
+    await expect(qbs.first().locator("img.alert-team-logo")).toHaveAttribute("alt", "DAL");
+    await expect(qbs.nth(1).locator(".portfolio-player-tag")).toHaveText("Taxi");
+    const rbs = detail.locator('ul[aria-label="Running Backs"] > li');
+    await expect(rbs.nth(1).locator(".portfolio-player-tag")).toHaveText("IR");
+    await expect(rbs.nth(1).locator(".portfolio-player-rank")).toHaveText("—");
+    await expect(rbs.nth(1).locator(".alert-team-fallback")).toHaveText("XYZ");
+    // No birth date or age is unknown, not zero.
+    await expect(detail.locator('ul[aria-label="Wide Receivers"] > li .portfolio-player-stat').first()).toHaveText("—");
+    // Zero games played is unknown PPG, not zero.
+    await expect(detail.locator('ul[aria-label="Tight Ends"] > li .portfolio-player-stat').nth(1)).toHaveText("—");
+
+    // History: live season, then 2025 champion, 2024 9th, then the failure note.
+    const history = detail.locator(".portfolio-history-row");
+    await expect(history).toHaveCount(3);
+    await expect(history.locator(".portfolio-history-season")).toHaveText(["2026", "2025", "2024"]);
+    await expect(history.locator(".portfolio-history-place")).toHaveText(["Live", "1st", "9th"]);
+    await expect(history.locator(".portfolio-history-record")).toHaveText(["8-4", "10-4", "5-9"]);
+    await expect(history.nth(0)).toHaveClass(/tier-live/);
+    await expect(history.nth(1)).toHaveClass(/tier-gold/);
+    await expect(history.nth(1).locator(".portfolio-history-trophy")).toHaveCount(1);
+    await expect(history.nth(2)).toHaveClass(/tier-missed/);
+    await expect(history.nth(2).locator(".portfolio-history-trophy")).toHaveCount(0);
+    await expect(history.nth(1)).toHaveAttribute("aria-label", "2025: 1st of 12, record 10-4, champion");
+    await expect(detail.locator(".portfolio-history .portfolio-detail-meta")).toHaveText("1 title · 1 playoff trip");
+    await expect(detail.locator(".portfolio-history-status")).toHaveText("Some past seasons could not be loaded.");
+    const widths = await history.locator(".portfolio-history-fill").evaluateAll(els =>
+      els.map(el => Math.round(el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width * 100)));
+    expect(widths[1]).toBe(100);
+    expect(widths[2]).toBe(33);
+
+    // Fits the screen.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(overflow).toBe(false);
+    const clipped = await detail.locator(".portfolio-player-row, .portfolio-history-row").evaluateAll(rows =>
+      rows.some(row => [...row.children].some(child => child.getBoundingClientRect().right > row.getBoundingClientRect().right + 1)));
+    expect(clipped).toBe(false);
+
+    // Stays open across a re-render without refetching history.
+    const before = fixture.requests.length;
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    await expect(page.locator("#portfolio-detail-100 .portfolio-history-row")).toHaveCount(3);
+    expect(fixture.requests.length).toBe(before);
+
+    // Keyboard closes it.
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#portfolio-detail-100")).toHaveCount(0);
+
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("portfolio history leaves an unfinished bracket unplaced and resets on account reset", async ({ page }) => {
+  const fixture = portfolioFixture();
+  const route = fixture.sleeperRoute;
+  fixture.sleeperRoute = path => {
+    if (path === "/v1/league/90/winners_bracket") return "FAIL";
+    if (path === "/v1/league/90") return { league_id: "90", season: "2025", status: "complete", previous_league_id: null };
+    return route(path);
+  };
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  const history = page.locator("#portfolio-detail-100 .portfolio-history-row");
+  await expect(history.locator(".portfolio-history-place")).toHaveText(["Live", "—"]);
+  await expect(history.nth(1)).toHaveClass(/tier-unknown/);
+  await expect(page.locator("#portfolio-detail-100 .portfolio-history-status")).toHaveCount(0);
+  await page.evaluate(() => resetDashboard());
+  expect(await page.evaluate(() => [portfolioExpanded.size, portfolioHistoryCache.size])).toEqual([0, 0]);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("production package includes the Portfolio Summary guide and styles", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { preparePages } = require("./prepare_command_center_pages.js");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pages-"));
+  try {
+    const files = preparePages(__dirname, path.join(temporary, "site"));
+    for (const name of ["help/portfolio-summary.html", "portfolio.css", "portfolio_history.js"]) {
+      expect(files).toContain(name);
+    }
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
 });
