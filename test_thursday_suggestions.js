@@ -69,6 +69,8 @@ test('Thursday QB moves to fixed QB before independent Sunday upgrade',()=>{
   assert.equal(swap.laterPlayerId,'milton');
   assert.equal(points.lineupSlot,'SUPER_FLEX');
   assert.equal(points.afterThursdayFlex,true);
+  assert.ok(swap.chainKey);
+  assert.equal(points.chainKey,swap.chainKey);
   assert.ok(all.indexOf(swap)<all.indexOf(points));
   assert.equal(points.thursdayPrerequisite,undefined);
 });
@@ -84,6 +86,8 @@ test('replacement of a later Thursday QB is prerequisite to fixed slot swap',()=
   assert.equal(swap.laterPlayerId,'ward');
   assert.equal(points.thursdayPrerequisite,true);
   assert.equal(swap.thursdayDependent,true);
+  assert.ok(swap.chainKey);
+  assert.equal(points.chainKey,swap.chainKey);
   assert.ok(all.indexOf(points)<all.indexOf(swap));
 });
 

@@ -3274,20 +3274,44 @@ function leaguePriorityData(item) {
   };
 }
 
+// Lineup Suggestions only: once a league's playoffs have begun, leagues still
+// playing for a title rank above consolation, toilet bowl and finished leagues.
+// Leagues whose status is not playoff-based (regular season, unknown, Chopped,
+// unavailable) share the middle tier, so missing bracket data never demotes one.
+function playoffSortTier(row) {
+  switch (row?.status) {
+    case "championship":
+    case "bye":
+      return 0;
+    case "consolation":
+      return /toilet/i.test(row.bracketName || row.shortLabel || "") ? 3 : 2;
+    case "eliminated":
+      return 4;
+    default:
+      return 1;
+  }
+}
+
 function sortSuggestionCardsByLeaguePriority(cards) {
-  return [...cards].sort((a, b) =>
-    globalThis.NFL_PlayerExposure.compareLeaguePriority(
-      leaguePriorityData(a.item),
-      leaguePriorityData(b.item)
+  return cards
+    .map(card => ({
+      card,
+      data:leaguePriorityData(card.item),
+      tier:playoffSortTier(playoffStatus(card.item))
+    }))
+    .sort((a, b) =>
+      Number(b.data.activeChopped) - Number(a.data.activeChopped) ||
+      a.tier - b.tier ||
+      globalThis.NFL_PlayerExposure.compareLeaguePriority(a.data,b.data)
     )
-  );
+    .map(entry => entry.card);
 }
 
 function lineupSuggestionSummaryRows(counts) {
   return [
     ["Alert",counts.availability,"red","availability"],
-    ["Points",counts.points,"yellow","points"],
-    ["Flex",counts.flex,"yellow","flex"],
+    ["Points",counts.points,"green","points"],
+    ["Flex",counts.flex,"purple","flex"],
     ["Review",counts.questionable,"orange","questionable"]
   ];
 }
@@ -5034,6 +5058,16 @@ function buildSuggestions(item) {
     }
     const linked = prerequisites.length > 0;
     if (linked) prerequisites.forEach(s => { s.thursdayPrerequisite = true; });
+    // Display sorting keeps an ordered chain together (prerequisites, then the
+    // FLEX swap, then a later upgrade that waits for it) and sorts the chain
+    // as one unit against every other suggestion.
+    const chainKey = linked || prior?.afterThursdayFlex
+      ? (prerequisites.find(s => s.chainKey)?.chainKey || prior?.chainKey || `flex-chain-${flex.index}`)
+      : null;
+    if (chainKey) {
+      prerequisites.forEach(s => { s.chainKey = chainKey; });
+      if (prior?.afterThursdayFlex) prior.chainKey = chainKey;
+    }
 
     // Short names keep the swap title readable on a phone.
     const shortName = id => playerDatabase?.[String(id)]?.last_name ||
@@ -5049,6 +5083,7 @@ function buildSuggestions(item) {
       [flex.id,laterId],
       {
         thursdayDependent:linked,
+        ...(chainKey ? {chainKey} : {}),
         earlierPlayerId:String(flex.id),
         laterPlayerId:String(laterId),
         earlierFromSlot:flex.slot,
@@ -10225,9 +10260,7 @@ function sortLineupSuggestionsForDisplay(suggestions) {
     return 2;
   }
 
-  // Preserve engine execution order whenever a replacement is a prerequisite.
-  if (suggestions.some(s => s.thursdayDependent)) return [...suggestions];
-  return [...suggestions].sort((a,b) => {
+  function compare(a,b) {
     const categoryDifference =
       (priorities[a.type] ?? 99) -
       (priorities[b.type] ?? 99);
@@ -10247,8 +10280,25 @@ function sortLineupSuggestionsForDisplay(suggestions) {
     }
 
     if (a.type === "points") {
-      return (b.projectedGain ?? 0) -
+      const gainDifference =
+        (b.projectedGain ?? 0) -
         (a.projectedGain ?? 0);
+
+      if (gainDifference !== 0) return gainDifference;
+
+      // Equal gains: the move whose earlier game locks first goes first.
+      const aLock = Math.min(
+        kickoffTime(a.outgoingKickoff),
+        kickoffTime(a.incomingKickoff)
+      );
+      const bLock = Math.min(
+        kickoffTime(b.outgoingKickoff),
+        kickoffTime(b.incomingKickoff)
+      );
+
+      return aLock === bLock
+        ? 0
+        : aLock - bLock;
     }
 
     const aKickoff = kickoffTime(
@@ -10266,7 +10316,41 @@ function sortLineupSuggestionsForDisplay(suggestions) {
     return aKickoff === bKickoff
       ? 0
       : aKickoff - bKickoff;
-  });
+  }
+
+  // Suggestions that must be done in sequence (a required replacement, the
+  // FLEX swap that depends on it, and any upgrade that waits for the swap)
+  // keep their engine order as one unit. Every unit, including a single
+  // suggestion, sorts by its highest-priority member. The sort is stable.
+  const units = [];
+  const chains = new Map();
+
+  for (const suggestion of suggestions) {
+    const key = suggestion.chainKey;
+
+    if (!key) {
+      units.push([suggestion]);
+      continue;
+    }
+
+    if (!chains.has(key)) {
+      const unit = [];
+      chains.set(key,unit);
+      units.push(unit);
+    }
+
+    chains.get(key).push(suggestion);
+  }
+
+  return units
+    .map(unit => ({
+      unit,
+      lead:unit.reduce((best,suggestion) =>
+        compare(suggestion,best) < 0 ? suggestion : best
+      )
+    }))
+    .sort((a,b) => compare(a.lead,b.lead))
+    .flatMap(entry => entry.unit);
 }
 
 function getLineupSuggestionCoverage(item) {
@@ -10901,8 +10985,8 @@ cards.splice(0,cards.length,...sortedCards);
 
     for (const [count,color] of [
       [counts.availability,"red"],
-      [counts.points,"yellow"],
-      [counts.flex,"yellow"],
+      [counts.points,"green"],
+      [counts.flex,"purple"],
       [counts.questionable,"orange"]
     ]) {
       for (let i = 0; i < count; i++) {
@@ -11072,8 +11156,8 @@ cards.splice(0,cards.length,...sortedCards);
                 : ({
                     availability:["ALERT","red"],
                     questionable:["QUESTIONABLE","orange"],
-                    flex:["FLEX","yellow"],
-                    points:["POINTS","yellow"]
+                    flex:["FLEX","purple"],
+                    points:["POINTS","green"]
                   })[suggestion.type];
 
       const badges = append(

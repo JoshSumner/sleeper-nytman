@@ -179,16 +179,28 @@
 
     <p>
       Leagues with recommendations appear first.
-      Active Chopped leagues appear first, followed by
-      best standing, winning percentage, league
-      name and ID. The same competitive priority
-      is used across Lineup Alerts and Player Exposure.
+      Active Chopped leagues appear first. Once
+      playoffs have begun, leagues still playing for
+      a title (championship bracket or bye) come next,
+      then leagues still in the regular season or
+      without bracket information, then consolation,
+      toilet bowl and finished leagues. Within each
+      group leagues follow best standing, winning
+      percentage, league name and ID. Outside Lineup
+      Suggestions, Lineup Alerts and Player Exposure
+      use the same standing-based priority without the
+      playoff grouping.
     </p>
 
     <p>
-      Command Center prioritizes starting lineup
-      availability before ordinary projected-points
-      improvements.
+      Within a league, suggestions are ordered Alert,
+      Points, Flex and Review. Unavailable starters come
+      first, then Doubtful. Points are ordered by
+      projected gain, with equal gains ordered by the
+      earlier game. Flex and Review are ordered by
+      kickoff. Steps that must be done in order, such as a
+      required replacement followed by the FLEX swap that
+      depends on it, stay together in that order.
     </p>
 
     <p>
@@ -290,8 +302,9 @@
       <p>
         Starting lineup recommendations
         <span style="color:var(--red)">● ●</span>
+        <span style="color:var(--green)">● ● ●</span>
+        <span style="color:var(--purple)">●</span>
         <span style="color:var(--orange)">● ●</span>
-        <span style="color:var(--yellow)">● ● ● ●</span>
       </p>
 
       <p>
@@ -393,7 +406,7 @@
       </p>
 
       <div class="help-example-player"
-        style="color:var(--yellow)">
+        style="color:var(--purple)">
         ● Flex
       </div>
 
@@ -412,7 +425,7 @@
       </p>
 
       <div class="help-example-player"
-        style="color:var(--yellow)">
+        style="color:var(--green)">
         ● Points
       </div>
 
@@ -581,7 +594,7 @@
         inform your lineup decision.
       </p>
 
-      <h3 style="color:var(--yellow)">
+      <h3 style="color:var(--purple)">
         Flex — Preserve flexibility
       </h3>
 
@@ -605,7 +618,7 @@
         for the later games.
       </p>
 
-      <h3 style="color:var(--yellow)">
+      <h3 style="color:var(--green)">
         Points — Improve projected scoring
       </h3>
 

@@ -1850,8 +1850,9 @@ test("compact lineup cards display ordered recommendation dots", async ({ page }
   const colors = await dots.evaluateAll(elements =>
     elements.map(element =>
       element.classList.contains("red") ? 0 :
-      element.classList.contains("orange") ? 1 :
-      element.classList.contains("yellow") ? 2 : 99
+      element.classList.contains("green") ? 1 :
+      element.classList.contains("purple") ? 2 :
+      element.classList.contains("orange") ? 3 : 99
     )
   );
 
@@ -1934,6 +1935,23 @@ test("expanded lineup cards retain all four recommendation categories", async ({
   expect(
     categoryData.some(category => category.count === 0)
   ).toBe(true);
+
+  // Alert red, Points green, Flex purple, Review orange; zero rows are muted.
+  const expectedColors = ["red","green","purple","orange"];
+  const rowColors = await rows.evaluateAll(
+    (elements,colors) => elements.map(element =>
+      colors.find(color => element.classList.contains(color)) || null
+    ),
+    expectedColors
+  );
+
+  rowColors.forEach((color,index) => {
+    expect(color).toBe(
+      categoryData[index].count > 0
+        ? expectedColors[index]
+        : null
+    );
+  });
 
   for (const category of categoryData) {
     expect(category.dots).toBe(
