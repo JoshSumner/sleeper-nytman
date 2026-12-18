@@ -6998,3 +6998,77 @@ test("all dynasty picks loads on open with a dot per pick and slot details", asy
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+test('collapsed suggestion headers show one small colored dot per suggestion, hidden when open', async ({page}) => {
+  const diagnostics = await prepare(page,{
+    roster:{...roster,players:['123','124','125'],starters:['123']},
+    players:{
+      '123':{...player,full_name:'Teamless Starter',team:null,injury_status:null},
+      '124':{...player,player_id:'124',full_name:'Thursday Replacement',injury_status:null},
+      '125':{...player,player_id:'125',full_name:'Teamless Bench',team:null,injury_status:null}
+    },
+    projections:{'124':12},
+    gameDateOverrides:{'2026-13-0':'2026-12-03'}
+  });
+  await loadRecommendationDashboard(page);
+  for (const [sectionId,dotsId,summaryId] of [
+    ['thursdaySuggestionsSection','thursdaySuggestionsSectionDots','thursdaySuggestionsSectionSummary'],
+    ['suggestionsSection','suggestionsSectionDots','suggestionsSectionSummary']
+  ]) {
+    const section = page.locator('#'+sectionId);
+    if (await section.getAttribute('open') !== null) await section.locator(':scope > summary').click();
+    const dots = page.locator('#'+dotsId+' .section-suggestion-dot');
+    const summary = await page.locator('#'+summaryId).textContent();
+    const total = Number(/(\d+) suggestions?/.exec(summary)[1]);
+    expect(total).toBeGreaterThan(0);
+    await expect(dots).toHaveCount(total);
+    await expect(page.locator('#'+dotsId)).toBeVisible();
+    await expect(page.locator('#'+dotsId)).toHaveAttribute('aria-label',new RegExp('^'+total+' suggestions?: '));
+    const size = await dots.first().evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return {w:box.width,h:box.height,radius:getComputedStyle(el).borderRadius};
+    });
+    expect(size.w).toBe(5);
+    expect(size.h).toBe(5);
+    // The teamless starter's replacement is an Alert, so every dot here is red.
+    await expect(page.locator('#'+dotsId+' .section-suggestion-dot.red')).toHaveCount(total);
+    await section.locator(':scope > summary').click();
+    await expect(page.locator('#'+dotsId)).toBeHidden();
+    await section.locator(':scope > summary').click();
+    await expect(page.locator('#'+dotsId)).toBeVisible();
+  }
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+for (const width of [1440,390,320]) {
+  test(`large suggestion dot rows wrap without overflow at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width,height:900});
+    const diagnostics = await prepare(page);
+    await loadDashboard(page, base + '/?injuryPreview=1');
+    const section = page.locator('#suggestionsSection');
+    if (await section.getAttribute('open') !== null) await section.locator(':scope > summary').click();
+    await page.evaluate(() => {
+      const types = ['availability','points','flex','questionable'];
+      renderSectionSuggestionDots('suggestionsSectionDots',
+        Array.from({length:70},(_,index) => ({type:types[index % 4]})));
+    });
+    const dots = page.locator('#suggestionsSectionDots .section-suggestion-dot');
+    await expect(dots).toHaveCount(70);
+    const layout = await page.evaluate(() => {
+      const host = document.getElementById('suggestionsSectionDots');
+      const card = host.closest('summary').getBoundingClientRect();
+      const box = host.getBoundingClientRect();
+      const tops = new Set([...host.children].map(dot => Math.round(dot.getBoundingClientRect().top)));
+      return {
+        pageOverflow:document.documentElement.scrollWidth > window.innerWidth,
+        insideCard:box.left >= card.left && box.right <= card.right,
+        rows:tops.size
+      };
+    });
+    expect(layout.pageOverflow).toBe(false);
+    expect(layout.insideCard).toBe(true);
+    expect(layout.rows).toBeGreaterThan(width === 1440 ? 0 : 1);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}

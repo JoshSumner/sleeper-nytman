@@ -285,3 +285,42 @@ test('league cards rank title-contending leagues above consolation, toilet bowl 
   const regular=[card('c',{place:3},{status:'regular'}),card('a',{place:1},{status:'regular'}),card('b',{place:2},null)];
   assert.deepEqual(order(regular),['a','b','c']);
 });
+
+test('collapsed section headers get one small dot per suggestion in category order',()=>{
+  const makeHost=()=>({children:[],hidden:true,attrs:{},replaceChildren(){this.children=[];},
+    setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}});
+  const hosts={suggestionsSectionDots:makeHost(),thursdaySuggestionsSectionDots:makeHost()};
+  const ctx=vm.createContext({$:id=>hosts[id],append:(parent,tag,value,className)=>{const el={tag,className};parent.children.push(el);return el;}});
+  vm.runInContext(section('function lineupSuggestionSummaryRows(','function appendExposureLeagueName('),ctx);
+  const make=(type,n)=>Array.from({length:n},()=>({type}));
+  // Shuffled input: dots still come out Alert, Points, Flex, Review. 3 + 9 + 4 + 12 = 28.
+  ctx.renderSectionSuggestionDots('suggestionsSectionDots',[...make('questionable',12),...make('points',9),...make('availability',3),...make('flex',4)]);
+  const host=hosts.suggestionsSectionDots;
+  assert.equal(host.children.length,28);
+  assert.equal(host.hidden,false);
+  assert.ok(host.children.every(dot=>dot.tag==='span'&&dot.className.startsWith('section-suggestion-dot ')));
+  const colors=host.children.map(dot=>dot.className.split(' ')[1]);
+  assert.deepEqual([...new Set(colors)],['red','green','purple','orange']);
+  assert.deepEqual(['red','green','purple','orange'].map(c=>colors.filter(x=>x===c).length),[3,9,4,12]);
+  assert.equal(host.attrs['aria-label'],'28 suggestions: 3 alerts, 9 points, 4 flex, 12 review');
+  // Re-render replaces the dots (no accumulation), singular wording, unknown types ignored.
+  ctx.renderSectionSuggestionDots('suggestionsSectionDots',[{type:'points'},{type:'mystery'}]);
+  assert.equal(host.children.length,1);
+  assert.equal(host.attrs['aria-label'],'1 suggestion: 1 points');
+  // Empty input, or no input at all, hides the row and clears the label.
+  ctx.renderSectionSuggestionDots('suggestionsSectionDots',[]);
+  assert.equal(host.children.length,0);assert.equal(host.hidden,true);assert.equal(host.attrs['aria-label'],undefined);
+  ctx.renderSectionSuggestionDots('thursdaySuggestionsSectionDots');
+  assert.equal(hosts.thursdaySuggestionsSectionDots.hidden,true);
+  // A missing host is ignored.
+  assert.doesNotThrow(()=>ctx.renderSectionSuggestionDots('missing',make('flex',2)));
+});
+
+test('section dot markup, size and collapsed-only visibility are defined for both sections',()=>{
+  const html=fs.readFileSync(require('node:path').join(__dirname,'index.html'),'utf8');
+  assert.match(html,/id="thursdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden/);
+  assert.match(html,/id="suggestionsSectionDots"\s+class="section-suggestion-dots" role="img" hidden/);
+  assert.match(html,/\.section-suggestion-dot\{[^}]*width:5px;[^}]*height:5px/);
+  assert.match(html,/\.dashboard-section\[open\] \.section-suggestion-dots\{display:none\}/);
+  assert.match(source,/renderSectionSuggestionDots\(\s*thursday \? "thursdaySuggestionsSectionDots" : "suggestionsSectionDots"/);
+});

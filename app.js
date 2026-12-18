@@ -3316,6 +3316,38 @@ function lineupSuggestionSummaryRows(counts) {
   ];
 }
 
+// One 5px dot per suggestion in the collapsed section header, in the same
+// category colors and order as the league card dots. Hidden when there are no
+// suggestions (and by CSS while the section is open).
+function renderSectionSuggestionDots(id, suggestions = []) {
+  const host = $(id);
+  if (!host) return;
+  host.replaceChildren();
+  const counts = {availability:0,points:0,flex:0,questionable:0};
+  for (const suggestion of suggestions) {
+    if (Object.prototype.hasOwnProperty.call(counts,suggestion.type)) counts[suggestion.type]++;
+  }
+  const rows = lineupSuggestionSummaryRows(counts);
+  const total = rows.reduce((sum,row) => sum + row[1],0);
+  host.hidden = total === 0;
+  if (!total) {
+    host.removeAttribute("aria-label");
+    return;
+  }
+  const words = {availability:"alerts",points:"points",flex:"flex",questionable:"review"};
+  for (const [,count,color] of rows) {
+    for (let i = 0; i < count; i++) {
+      append(host,"span","",`section-suggestion-dot ${color}`);
+    }
+  }
+  host.setAttribute(
+    "aria-label",
+    `${total} ${total === 1 ? "suggestion" : "suggestions"}: ` +
+      rows.filter(row => row[1] > 0)
+        .map(row => `${row[1]} ${words[row[3]]}`).join(", ")
+  );
+}
+
 function appendExposureLeagueName(host, league) {
   const name = append(host,"span",league.name,"league-name-text");
   if (league.teamRecord) {
@@ -5360,6 +5392,8 @@ function resetDashboard() {
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
   );
+  renderSectionSuggestionDots("suggestionsSectionDots");
+  renderSectionSuggestionDots("thursdaySuggestionsSectionDots");
 
   text("exposureSectionSummary",
     "Load leagues to see player exposure."
@@ -10673,6 +10707,8 @@ function renderSuggestions(items) {
     text("thursdaySuggestionsSectionSummary", "Thursday lineup review incomplete");
     text("suggestionStatus", currentDataError || "Waiting for player and week data.");
     text("suggestionsSectionSummary", "Current-week suggestions unavailable");
+    renderSectionSuggestionDots("suggestionsSectionDots");
+    renderSectionSuggestionDots("thursdaySuggestionsSectionDots");
     return;
   }
   const cards = [];
@@ -10760,6 +10796,11 @@ const sortedCards = sortSuggestionCardsByLeaguePriority(cards);
 cards.splice(0,cards.length,...sortedCards);
   const total = cards.reduce(
     (sum,c) => sum+c.suggestions.length,0
+  );
+
+  renderSectionSuggestionDots(
+    thursday ? "thursdaySuggestionsSectionDots" : "suggestionsSectionDots",
+    cards.flatMap(card => card.suggestions)
   );
 
   text(thursday ? "thursdaySuggestionsSectionSummary" : "suggestionsSectionSummary",
