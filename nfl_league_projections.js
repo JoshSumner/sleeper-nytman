@@ -6,8 +6,8 @@
  *   complete    - every scoring rule that can apply to an offensive skill
  *                 player was scored from projected components. Rules that
  *                 cannot apply (kicker misses, special-teams unit events) and
- *                 receiver rushing that Sleeper does not project are reported
- *                 in ignoredEvents; they do not make a score an estimate. This
+ *                 receiver rushing and kick/punt return yardage that Sleeper
+ *                 does not project are reported in ignoredEvents; they do not make a score an estimate. This
  *                 matches the projection Sleeper itself displays.
  *   baseline    - scored from projected components, but a material event that
  *                 Sleeper does not project was left out (for example 40+ yard
@@ -42,7 +42,16 @@
 
   // Rules that do not apply to a QB/RB/WR/TE projection: kicker misses and
   // special-teams unit events. Sleeper projects none of them for skill players.
-  const NOT_APPLICABLE_RULES = ["fgmiss", "st_td", "st_fum_rec", "st_ff"];
+  // Team-defense return yardage (def_kr_yd, def_pr_yd) is a DEF rule.
+  const NOT_APPLICABLE_RULES = ["fgmiss", "st_td", "st_fum_rec", "st_ff", "def_kr_yd", "def_pr_yd"];
+
+  // Individual kick and punt return yardage. Sleeper does not project it for
+  // skill players and its displayed projection leaves it out, so an
+  // unprojected value is reported in ignoredEvents, not treated as missing.
+  // A projected value is scored. (Hotfix: these rules made every projection
+  // in leagues that score return yards incomplete, which silenced points and
+  // Thursday lineup suggestions there.)
+  const RETURN_YARDAGE_RULES = ["kr_yd", "pr_yd"];
 
   function hasValue(value) {
     return value != null && value !== "" && Number.isFinite(Number(value));
@@ -106,7 +115,18 @@
       }
     }
 
-    // 5. Receivers with no projected rushing: leave those rules out and report
+    // 5. Kick and punt return yardage: score projected values, otherwise
+    //    leave the rule out as Sleeper's own projection does.
+    let returnPoints = 0;
+    for (const rule of RETURN_YARDAGE_RULES) {
+      const weight = Number(settings[rule] ?? 0);
+      if (!Number.isFinite(weight) || weight === 0) continue;
+      if (hasValue(projected[rule])) returnPoints += weight * Number(projected[rule]);
+      else ignoredEvents.push(`${rule}: unprojected`);
+      settings[rule] = 0;
+    }
+
+    // 6. Receivers with no projected rushing: leave those rules out and report
     //    them rather than treating the omission as zero or as missing. Running
     //    backs and quarterbacks without rushing projections stay incomplete.
     if (RECEIVER_POSITIONS.has(pos)) {
@@ -137,7 +157,7 @@
       }
       const retry = calculator.scorePlayer(projected, reduced, { position: pos, mode: "projection" });
       return retry && !(retry.missing || []).length && Number.isFinite(retry.points)
-        ? Number((retry.points + fumblePoints).toFixed(4))
+        ? Number((retry.points + fumblePoints + returnPoints).toFixed(4))
         : null;
     }
 
@@ -163,7 +183,7 @@
     const estimated = excludedEvents.length > 0 || adjustments.length > 0;
     return {
       status: estimated ? "baseline" : "complete",
-      points: Number((result.points + fumblePoints).toFixed(4)),
+      points: Number((result.points + fumblePoints + returnPoints).toFixed(4)),
       estimated,
       reason: estimated
         ? "Estimated from projected components; some unprojected events or first-down scoring were not included."

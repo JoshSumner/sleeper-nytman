@@ -346,10 +346,36 @@ test("a player with no projection components stays withheld in this league", () 
 test("PLAYOFF-UI.1: incomplete projections carry a best-effort partialPoints for matchup estimates only", () => {
   const result = scoreLeagueProjection(
     { rec: 5, rec_yd: 60, rec_td: 0.5 },
-    { rec: 1, rec_yd: 0.1, rec_td: 6, kr_yd: 0.04 },
+    { rec: 1, rec_yd: 0.1, rec_td: 6, bonus_rush_rec_yd_100: 3 },
     "WR"
   );
   assert.equal(result.status, "incomplete");
   assert.equal(result.points, null);
   assert.equal(result.partialPoints, 14);
+});
+
+// HOTFIX: kick and punt return yardage. Sleeper does not project it for skill
+// players, and leagues scoring it had every projection withheld.
+test("unprojected kick and punt return yardage is ignored, matching Sleeper's displayed projection", () => {
+  const settings = { ...fullPpr, kr_yd: 0.025, pr_yd: 0.025, def_kr_yd: 0.04, def_pr_yd: 0.04 };
+  const result = scoreLeagueProjection(statLine({ rec: 5, rec_yd: 80, rec_td: 1 }), settings, "WR");
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 19);
+  assert.ok(result.ignoredEvents.includes("kr_yd: unprojected"));
+  assert.ok(result.ignoredEvents.includes("pr_yd: unprojected"));
+  assert.ok(result.ignoredEvents.includes("def_pr_yd: not applicable"));
+});
+
+test("projected kick and punt return yardage is scored with the league value", () => {
+  const settings = { ...fullPpr, kr_yd: 0.025, pr_yd: 0.05 };
+  const result = scoreLeagueProjection(statLine({ rec: 5, rec_yd: 80, rec_td: 1, kr_yd: 40, pr_yd: 20 }), settings, "WR");
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 21);
+  assert.equal(JSON.stringify(settings), JSON.stringify({ ...fullPpr, kr_yd: 0.025, pr_yd: 0.05 }));
+});
+
+test("return yardage does not hide other missing core stats", () => {
+  const result = scoreLeagueProjection({ rec: 5 }, { ...fullPpr, kr_yd: 0.025 }, "WR");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.points, null);
 });

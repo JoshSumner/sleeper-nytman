@@ -1,5 +1,16 @@
 
 
+### HOTFIX.3 — Points and Thursday suggestions in return-yardage leagues (2026-12-18)
+
+- **Objective:** A Thursday bench player projected more than 2.5 points above a starter must be suggested, in both Lineup Suggestions and the Thursday view. Owner report: Fight Milk Trade Addicts, week 15, Keenan Allen (SF, Thu, 8.52) was not suggested over Jalen Nailor (LV, Sun, FLEX, Q, 2.97).
+- **Branch / baseline:** hotfix branch from supplied archive `6870785a67d2082fbc061178fded8525636f2540` (ZIP comment).
+- **Root cause:** Leagues that score kick/punt return yardage (`kr_yd`, `pr_yd`; some also `def_pr_yd`) made `scoreLeagueProjection()` return `incomplete` for every player, because the shared calculator does not support those rules and Sleeper never projects them. With no league-scored points, Points swaps (and the Thursday view built from them) were silently skipped. In the recorded week 15 snapshot this affected 10 of 29 leagues (most Fight Milk dynasty leagues and Bushleague 2.0). The suggestion logic itself was correct.
+- **Fix:** `nfl_league_projections.js` scores `kr_yd`/`pr_yd` from projected values when present and otherwise lists them in `ignoredEvents` (status stays `complete`, matching Sleeper's displayed projection: Nailor 2.973 vs Sleeper 2.97). `def_kr_yd`/`def_pr_yd` are treated as not applicable to skill players. `monday_night_scoring.js` (actual scoring) unchanged.
+- **Files:** Modified: `nfl_league_projections.js`, `test_nfl_league_projections.js`, `test_thursday_suggestions.js`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** New end-to-end regression with the real league settings and Sleeper projected components runs the real projection module and `buildSuggestions()`: Allen → FLEX for Nailor, Thursday-relevant (fails on baseline, passes now). Three projection unit tests (unprojected ignored, projected scored, other missing stats still incomplete). All non-browser Node suites 913/913. Full Playwright suite (1.51.1, local Google Chrome) 163/163.
+- **Remaining gaps (not in this hotfix):** 4th & inches and ROCK 'EM SOCK 'EM (`rec_td_50p`), The Fellowship and #SFB16 (yardage/first-down bonus rules) still return `incomplete` for every player, so they get no Points suggestions.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### PORTFOLIO.3 — Draft Picks in expanded Portfolio Summary leagues (2026-12-17)
 
 - **Objective:** Show the rookie picks a team owns for the next two drafts, with original owners for traded-in picks and an estimated slot for next year's picks, so the owner can judge draft capital when exploring a roster.

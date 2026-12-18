@@ -347,3 +347,36 @@ test('ordinary points upgrade below five projected points remains eligible',()=>
   assert.equal(result.focused[0].type,'points');
   assert.equal(result.focused[0].incomingPlayerId,'thu');
 });
+
+// HOTFIX: leagues that score kick/punt return yardage (kr_yd, pr_yd) had every
+// league-scored projection withheld, so no points or Thursday suggestions
+// appeared. Real week 15 Fight Milk Trade Addicts settings and Sleeper
+// projected components (recorded 2026-12-17) run through the real projection
+// module and recommendation builder.
+test('return-yardage league suggests Thursday bench WR over a lower projected Sunday FLEX starter',()=>{
+  globalThis.MondayNightScoring = require('./monday_night_scoring.js');
+  const projections = require('./nfl_league_projections.js');
+  const scoring = {sack:1,fgm_40_49:4,bonus_rec_te:0.75,pass_int:-3,pts_allow_0:10,pass_2pt:2,st_td:6,rec_td:6,fgm_30_39:3,xpmiss:-1,rush_td:6,rec_2pt:2,pass_int_td:-1,fgmiss:-1,ff:1,rec:1,pts_allow_14_20:1,fgm_0_19:3,int:2,def_st_fum_rec:1,fum_lost:-2,pts_allow_1_6:7,kr_yd:0.025,fgm_20_29:3,xpm:1,rush_2pt:2,fum_rec:2,def_st_td:6,fgm_50p:5,def_td:6,safe:2,pass_yd:0.04,blk_kick:2,pass_td:6,rush_yd:0.1,pr_yd:0.025,pts_allow_28_34:-1,pts_allow_35p:-4,fum_rec_td:6,rec_yd:0.1,def_st_ff:1,pts_allow_7_13:4};
+  const stats = new Map([
+    ['1479',{bonus_rec_wr:2.84,fum:0.03,fum_lost:0.01,gp:1,rec:2.84,rec_2pt:0.01,rec_fd:3.53,rec_td:0.15,rec_tgt:3.84,rec_yd:35.33}],
+    ['8180',{bonus_rec_wr:0.92,fum:0.01,fum_lost:0,gp:1,rec:0.92,rec_2pt:0.01,rec_fd:1.28,rec_td:0.1,rec_tgt:2.41,rec_yd:12.83,rush_2pt:0,rush_att:0.24,rush_fd:0.09,rush_td:0.01,rush_yd:0.9}]
+  ]);
+  const players={'1479':{name:'Keenan Allen',team:'SF',position:'WR',eligible:['WR']},'8180':{name:'Jalen Nailor',team:'LV',position:'WR',eligible:['WR']}};
+  const dates={SF:'2026-12-18T01:15:00Z',LV:'2026-12-20T21:25:00Z',LAC:'2026-12-18T01:15:00Z',DEN:'2026-12-20T21:25:00Z'};
+  const injury={'8180':'Questionable'};
+  const item={league:{league_id:'fixture',name:'Fixture',roster_positions:['FLEX','BN'],scoring_settings:scoring},myRoster:{players:['8180','1479'],starters:['8180'],reserve:[],taxi:[]}};
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,console,NFLLeagueProjections:projections,currentDataReady:true,currentProjectionStats:stats,currentProjections:new Map(),playerDatabase:players,currentNFLWeek:15,currentSchedule:new Map(),MIN_GAIN:2.5,NFL_TEAMS:new Set(Object.keys(dates)),isBestBall:()=>false,lineupSlots:()=>[{slot:'FLEX',index:0,id:'8180'}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>dates[team]?'upcoming':'unknown',getEmptyStartingSlots:()=>[],hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:n=>Number(n).toFixed(2)});
+  for(const [start,end] of [['function injuryPriority(','function injuryClass('],['function playerReasons(','// ----------------------------------\n// NFL SCHEDULE'],['function currentTiming(','function gameInfo('],['function leagueProjectionResult(','// ----------------------------------\n// SELECTED-WEEK'],['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) {
+    vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),ctx);
+  }
+  assert.equal(ctx.projectedPoints('8180',item),2.973);
+  assert.equal(ctx.projectedPoints('1479',item),7.273);
+  const all=Array.from(ctx.buildSuggestions(item));
+  const swap=all.find(s=>s.type==='points');
+  assert.ok(swap,'points suggestion expected');
+  assert.equal(swap.incomingPlayerId,'1479');
+  assert.equal(swap.outgoingPlayerId,'8180');
+  assert.equal(swap.lineupSlot,'FLEX');
+  assert.ok(swap.projectedGain>2.5);
+  assert.equal(ctx.isThursdaySuggestion(swap),true);
+});
