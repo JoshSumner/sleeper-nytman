@@ -188,14 +188,18 @@ test("still withholds the score when a core projected stat is missing", () => {
   assert.ok(result.missing.includes("rec_yd"));
 });
 
-test("still withholds the score for an unrecognized scoring rule", () => {
+// HOTFIX.3 (owner decision 2026-12-18): an uncommon rule that Sleeper does not
+// project for the player is left out, as Sleeper's own projection does,
+// instead of withholding every projection in the league.
+test("an unprojected uncommon scoring rule is left out rather than withholding the score", () => {
   const result = scoreLeagueProjection(
     statLine({ rec: 5, rec_yd: 80 }),
     { ...fullPpr, rec_40p: 2 },
     "WR"
   );
-  assert.equal(result.status, "incomplete");
-  assert.equal(result.points, null);
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 13);
+  assert.ok(result.ignoredEvents.includes("rec_40p: unprojected"));
 });
 
 test("never substitutes the generic PPR headline when league scoring is incomplete", () => {
@@ -345,13 +349,13 @@ test("a player with no projection components stays withheld in this league", () 
 
 test("PLAYOFF-UI.1: incomplete projections carry a best-effort partialPoints for matchup estimates only", () => {
   const result = scoreLeagueProjection(
-    { rec: 5, rec_yd: 60, rec_td: 0.5 },
-    { rec: 1, rec_yd: 0.1, rec_td: 6, bonus_rush_rec_yd_100: 3 },
+    { rec: 5, rec_td: 0.5 },
+    { rec: 1, rec_yd: 0.1, rec_td: 6 },
     "WR"
   );
   assert.equal(result.status, "incomplete");
   assert.equal(result.points, null);
-  assert.equal(result.partialPoints, 14);
+  assert.equal(result.partialPoints, 8);
 });
 
 // HOTFIX: kick and punt return yardage. Sleeper does not project it for skill
@@ -376,6 +380,52 @@ test("projected kick and punt return yardage is scored with the league value", (
 
 test("return yardage does not hide other missing core stats", () => {
   const result = scoreLeagueProjection({ rec: 5 }, { ...fullPpr, kr_yd: 0.025 }, "WR");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.points, null);
+});
+
+// HOTFIX.3: uncommon league rules no longer withhold every projection.
+test("unprojected two-point conversions and fumbles lost are ignored, projected ones scored", () => {
+  const stats = { rec: 5, rec_yd: 80, rec_td: 1 };
+  const result = scoreLeagueProjection(stats, { rec: 1, rec_yd: 0.1, rec_td: 6, rec_2pt: 2, fum_lost: -2 }, "WR");
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 19);
+  const scored = scoreLeagueProjection({ ...stats, rec_2pt: 0.5, fum_lost: 0.5 }, { rec: 1, rec_yd: 0.1, rec_td: 6, rec_2pt: 2, fum_lost: -2 }, "WR");
+  assert.equal(scored.points, 19);
+});
+
+test("reception-length buckets and 40+ plays are scored from projected components", () => {
+  const result = scoreLeagueProjection(
+    statLine({ rec: 3, rec_yd: 40, rec_20_29: 0.5, rec_30_39: 0.25, rec_40p: 0.25, rush_40p: 0 }),
+    { rec: 0.5, rec_yd: 0.1, rec_20_29: 10, rec_30_39: 10, rec_40p: 10, rush_40p: 10 },
+    "WR"
+  );
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 15.5);
+});
+
+test("yardage bonuses: unreachable passing bonus ignored for a receiver, combined bonus scored", () => {
+  const settings = { rec: 1, rec_yd: 0.1, rush_yd: 0.1, bonus_pass_yd_300: 10, bonus_rush_rec_yd_100: 5, bonus_rush_rec_yd_200: 10 };
+  const result = scoreLeagueProjection({ rec: 6, rec_yd: 95, rush_yd: 10 }, settings, "WR");
+  assert.equal(result.status, "complete");
+  assert.equal(result.points, 21.5);
+  assert.ok(result.ignoredEvents.includes("bonus_pass_yd_300: pass_yd unprojected"));
+});
+
+test("unprojected 50+ yard touchdown bonus is a labeled estimate, not withheld", () => {
+  const result = scoreLeagueProjection(statLine({ rec: 5, rec_yd: 80, rec_td: 1 }), { ...fullPpr, rec_td_50p: 3 }, "WR");
+  assert.equal(result.status, "baseline");
+  assert.equal(result.points, 19);
+});
+
+test("position first-down bonus follows the first-down league rule", () => {
+  const result = scoreLeagueProjection(statLine({ rec: 5, rec_yd: 50, rec_fd: 3 }), { rec: 0.5, rec_yd: 0.1, rec_fd: 0.5, bonus_fd_te: 1, bonus_rec_te: 1 }, "TE");
+  assert.equal(result.status, "baseline");
+  assert.equal(result.points, 15);
+});
+
+test("a missing core receiving stat still withholds the projection", () => {
+  const result = scoreLeagueProjection({ rec: 5, rec_td: 1 }, { rec: 1, rec_yd: 0.1, rec_td: 6, rec_2pt: 2, kr_yd: 0.025 }, "WR");
   assert.equal(result.status, "incomplete");
   assert.equal(result.points, null);
 });
