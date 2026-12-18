@@ -154,9 +154,10 @@ test('lineup suggestion league cards sort by active Chopped, then place, then wi
   const E=require('./nfl_player_exposure');
   const ctx=vm.createContext({
     globalThis:{NFL_PlayerExposure:E},
-    leaguePriorityData:item=>item.priority
+    leaguePriorityData:item=>item.priority,
+    playoffStatus:()=>null
   });
-  vm.runInContext(section('function sortSuggestionCardsByLeaguePriority(cards) {','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function playoffSortTier(','function appendExposureLeagueName('),ctx);
   const cards=[
     {item:{league:{name:'Best place normal'},priority:{activeChopped:false,place:1,winPercentage:.5}}},
     {item:{league:{name:'Alive Chopped'},priority:{activeChopped:true,place:9,winPercentage:.1}}},
@@ -201,4 +202,86 @@ test('lineup suggestions put availability first, then Points, Flex, and Question
   ];
   assert.deepEqual([...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id),
     ['empty','doubtful','points-large','points-small','flex','questionable']);
+});
+
+test('summary rows, compact dots and tags use distinct Alert, Points, Flex and Review colors',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(section('function lineupSuggestionSummaryRows(','function appendExposureLeagueName('),ctx);
+  const rows=ctx.lineupSuggestionSummaryRows({availability:1,points:2,flex:3,questionable:4});
+  assert.deepEqual([...rows].map(row=>[...row]),[
+    ['Alert',1,'red','availability'],['Points',2,'green','points'],
+    ['Flex',3,'purple','flex'],['Review',4,'orange','questionable']]);
+  assert.equal(new Set(rows.map(row=>row[2])).size,4);
+  assert.ok(source.includes('[counts.points,"green"]')&&source.includes('[counts.flex,"purple"]'));
+  assert.ok(source.includes('flex:["FLEX","purple"]')&&source.includes('points:["POINTS","green"]'));
+  assert.ok(!/\[counts\.(points|flex),"yellow"\]/.test(source));
+});
+
+test('a required-replacement chain stays together and sorts by its highest-priority member',()=>{
+  const ctx=vm.createContext({Date});
+  vm.runInContext(section('function sortLineupSuggestionsForDisplay(suggestions) {','function getLineupSuggestionCoverage('),ctx);
+  const sort=rows=>[...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id);
+  const rows=[
+    {id:'points-sunday',type:'points',projectedGain:8},
+    {id:'replace',type:'availability',reason:'BYE REPLACEMENT',thursdayPrerequisite:true,chainKey:'c'},
+    {id:'swap',type:'flex',earlierKickoff:'2026-12-18T01:15:00Z',thursdayDependent:true,chainKey:'c'},
+    {id:'doubtful',type:'availability',availabilityReasons:['DOUBTFUL']}
+  ];
+  // The chain leads with an Out/Bye-level alert, so it outranks the Doubtful alert and Sunday Points.
+  assert.deepEqual(sort(rows),['replace','swap','doubtful','points-sunday']);
+  // A Doubtful alert is no longer pushed below a Sunday Points swap just because a chain exists.
+  const doubtfulChain=rows.map(row=>row.id==='replace'?{...row,reason:'AVAILABILITY REPLACEMENT',availabilityReasons:['DOUBTFUL']}:row);
+  assert.ok(sort(doubtfulChain).indexOf('doubtful')<sort(doubtfulChain).indexOf('points-sunday'));
+});
+
+test('an upgrade that waits for a FLEX swap is shown after the swap, not above it',()=>{
+  const ctx=vm.createContext({Date});
+  vm.runInContext(section('function sortLineupSuggestionsForDisplay(suggestions) {','function getLineupSuggestionCoverage('),ctx);
+  const sort=rows=>[...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id);
+  const chain=[
+    {id:'swap',type:'flex',earlierKickoff:'2026-12-18T01:15:00Z',chainKey:'k'},
+    {id:'upgrade-after',type:'points',projectedGain:6,afterThursdayFlex:true,chainKey:'k'}
+  ];
+  assert.deepEqual(sort([chain[0],chain[1],{id:'other',type:'points',projectedGain:3}]),['swap','upgrade-after','other']);
+  assert.deepEqual(sort([chain[0],chain[1],{id:'other',type:'points',projectedGain:9}]),['other','swap','upgrade-after']);
+});
+
+test('equal Points gains are ordered by the earlier lock, and input is not mutated',()=>{
+  const ctx=vm.createContext({Date});
+  vm.runInContext(section('function sortLineupSuggestionsForDisplay(suggestions) {','function getLineupSuggestionCoverage('),ctx);
+  const rows=[
+    {id:'sunday',type:'points',projectedGain:3,outgoingKickoff:'2026-12-20T18:00:00Z',incomingKickoff:'2026-12-20T21:25:00Z'},
+    {id:'thursday-incoming',type:'points',projectedGain:3,outgoingKickoff:'2026-12-20T18:00:00Z',incomingKickoff:'2026-12-18T01:15:00Z'},
+    {id:'bigger',type:'points',projectedGain:3.5,outgoingKickoff:'2026-12-20T18:00:00Z'},
+    {id:'unknown-kickoff',type:'points',projectedGain:3}
+  ];
+  const before=rows.map(row=>row.id);
+  assert.deepEqual([...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id),
+    ['bigger','thursday-incoming','sunday','unknown-kickoff']);
+  assert.deepEqual(rows.map(row=>row.id),before);
+});
+
+test('league cards rank title-contending leagues above consolation, toilet bowl and finished leagues',()=>{
+  const ctx=vm.createContext({
+    NFL_PlayerExposure:require('./nfl_player_exposure.js'),
+    leaguePriorityData:item=>item.priority,
+    playoffStatus:item=>item.playoff||null
+  });
+  vm.runInContext(section('function playoffSortTier(','function lineupSuggestionSummaryRows('),ctx);
+  const card=(name,priority,playoff)=>({item:{name,priority:{activeChopped:false,place:null,winPercentage:null,...priority},playoff}});
+  const order=cards=>[...ctx.sortSuggestionCardsByLeaguePriority(cards)].map(c=>c.item.name);
+  const cards=[
+    card('out',{place:1},{status:'eliminated'}),
+    card('toilet',{place:2},{status:'consolation',bracketName:'Toilet bowl',shortLabel:'Toilet bowl'}),
+    card('consolation',{place:3},{status:'consolation',bracketName:'Consolation',shortLabel:'Consolation'}),
+    card('unknown',{place:4},{status:'unknown'}),
+    card('no-module',{place:5},null),
+    card('title-seed9',{place:9},{status:'championship'}),
+    card('bye',{place:8},{status:'bye'}),
+    card('chopped',{place:12,activeChopped:true},{status:'not_applicable'})
+  ];
+  assert.deepEqual(order(cards),['chopped','bye','title-seed9','unknown','no-module','consolation','toilet','out']);
+  // Before playoffs everything shares one tier, so the existing place order is unchanged.
+  const regular=[card('c',{place:3},{status:'regular'}),card('a',{place:1},{status:'regular'}),card('b',{place:2},null)];
+  assert.deepEqual(order(regular),['a','b','c']);
 });
