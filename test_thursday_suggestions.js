@@ -94,11 +94,12 @@ test('replacement of a later Thursday QB is prerequisite to fixed slot swap',()=
 // Exercise the actual section controller with deterministic local dates and DOM stubs.
 test('Thursday section states distinguish empty, action, incomplete and outside window',()=>{
   const nodes = new Map();
+  const dotCalls = [];
   const $ = id => {
     if(!nodes.has(id)) nodes.set(id,{hidden:false,replaceChildren(){},classList:{active:false,toggle(name,value){if(name==="thursday-action-needed")this.active=value},remove(name){if(name==="thursday-action-needed")this.active=false}}});
     return nodes.get(id);
   };
-  const ctx=vm.createContext({Date,Intl,$,text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,currentSchedule:new Map([['MIN',{date:'2099-12-10T01:15:00Z'}]]),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],getThursdayCoverage:()=>({critical:[],limited:[]}),thursdayGame:()=>true,hasVerifiedNFLSchedule:()=>true,thursdayVisibilityWindow:()=>true,isThursdaySuggestion:()=>true,renderSuggestionCards:()=>{}});
+  const ctx=vm.createContext({Date,Intl,$,text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,currentSchedule:new Map([['MIN',{date:'2099-12-10T01:15:00Z'}]]),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],getThursdayCoverage:()=>({critical:[],limited:[]}),thursdayGame:()=>true,hasVerifiedNFLSchedule:()=>true,thursdayVisibilityWindow:()=>true,isThursdaySuggestion:()=>true,renderSuggestionCards:()=>{},renderSectionSuggestionDots:(id,list)=>dotCalls.push([id,list===undefined?0:list.length])});
   vm.runInContext(source.slice(source.indexOf('function renderSuggestions(items)'),source.indexOf('function renderSuggestionCards(')),ctx);
   const item={league:{},myRoster:{players:['a']}};
   ctx.renderSuggestions([item]);
@@ -118,7 +119,10 @@ test('Thursday section states distinguish empty, action, incomplete and outside 
   assert.equal($('thursdaySuggestionsSectionSummary').text,'Thursday lineup review incomplete');
   assert.equal(focused.length,1);
   assert.deepEqual(Array.from(focused[0].thursdayCritical),['Bench kickoff unverified']);
+  dotCalls.length=0;
   ctx.currentDataReady=false;ctx.renderSuggestions([item]);
+  // Unavailable data clears both header dot rows.
+  assert.deepEqual(dotCalls,[['suggestionsSectionDots',0],['thursdaySuggestionsSectionDots',0]]);
   assert.equal($('thursdaySuggestionsSection').hidden,false);
   assert.equal($('thursdaySuggestionsSection').classList.active,false);
   ctx.thursdayVisibilityWindow=()=>false;ctx.renderSuggestions([item]);

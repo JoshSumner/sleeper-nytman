@@ -193,6 +193,23 @@ select:focus-visible,summary:focus-visible{
   font-size:12px;
   margin-top:3px;
 }
+/* One small dot per suggestion while the section is collapsed. */
+.section-suggestion-dots{
+  display:flex;
+  flex-wrap:wrap;
+  gap:3px;
+  margin-top:8px;
+}
+.section-suggestion-dots[hidden],
+.dashboard-section[open] .section-suggestion-dots{display:none}
+.section-suggestion-dot{
+  display:block;
+  width:5px;
+  height:5px;
+  flex:0 0 5px;
+  border-radius:50%;
+  background:currentColor;
+}
 .section-chevron{
   color:var(--muted);
   font-size:21px;
@@ -4220,6 +4237,7 @@ button.nfl-week-return:focus-visible {
     <div>
       <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#thursday-night" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
       <span id="thursdaySuggestionsSectionSummary" class="section-description"></span>
+      <span id="thursdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
@@ -4248,6 +4266,8 @@ button.nfl-week-return:focus-visible {
         class="section-description">
         Load leagues to see current-week suggestions.
       </span>
+      <span id="suggestionsSectionDots"
+        class="section-suggestion-dots" role="img" hidden></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
