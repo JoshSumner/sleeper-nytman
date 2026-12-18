@@ -2374,12 +2374,39 @@ test("quarterback incompletions are derived from projected attempts and completi
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("an unrecognized scoring rule still withholds Points suggestions rather than using PPR", async ({ page }) => {
+// HOTFIX.3: an uncommon league rule is scored when Sleeper projects it and
+// otherwise left out; it no longer withholds every projection in the league.
+test("an uncommon scoring rule no longer withholds Points suggestions", async ({ page }) => {
   const diagnostics = await prepare(page, receiverRoster({
-    league:{ ...league, scoring_settings:{ ...league.scoring_settings, rec_40p:2 } },
+    league:{ ...league, scoring_settings:{ ...league.scoring_settings, rec_40p:2, kr_yd:0.025 } },
     projectionStats:{
       "123":{ rec:5, rec_yd:50, rec_td:0.3, fum_lost:0 },
-      "124":{ rec:9, rec_yd:100, rec_td:0.5, fum_lost:0 }
+      "124":{ rec:9, rec_yd:100, rec_td:0.5, fum_lost:0, rec_40p:0.5 }
+    }
+  }));
+  await loadRecommendationDashboard(page);
+  const result = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    return {
+      starter:projectedPoints("123",item),
+      bench:projectedPoints("124",item),
+      estimated:projectionIsEstimate("124",item),
+      recommendations:buildSuggestions(item).filter(suggestion => suggestion.type === "points").length
+    };
+  });
+  expect(result.starter).toBeCloseTo(11.8, 4);
+  expect(result.bench).toBeCloseTo(23, 4);
+  expect(result.estimated).toBe(false);
+  expect(result.recommendations).toBe(1);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("a missing core projected stat still withholds Points suggestions rather than using PPR", async ({ page }) => {
+  const diagnostics = await prepare(page, receiverRoster({
+    projectionStats:{
+      "123":{ rec:5, rec_td:0.3, fum_lost:0 },
+      "124":{ rec:9, rec_td:0.5, fum_lost:0 }
     }
   }));
   await loadRecommendationDashboard(page);
