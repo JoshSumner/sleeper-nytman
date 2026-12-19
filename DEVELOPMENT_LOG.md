@@ -1,3 +1,14 @@
+### SATURDAY.1 — Saturday Suggestions section (2026-12-19)
+
+- **Objective:** Week 16 has Saturday NFL games. Add a Saturday section that works exactly like Thursday Night Suggestions, with Saturday logic.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main 36" (ZIP comment `e3e280ac669ddb07c3917bae0a67cd96ae2b45bf`); branch not specified (suggested `feature/saturday-suggestions`).
+- **Owner decisions:** Match the Thursday section with Saturday games. Collapsed header shows when the first Saturday game is and a countdown timer; purple countdown; purple highlight when there are suggestions to review.
+- **Decisions (assistant, changeable):** Visible Thursday–Saturday (local), and only in weeks with a Saturday game, so it does not show "No Saturday games" all season. Title "Saturday Suggestions 🔥", placed below Thursday. Countdown moves to the next Saturday game after the first kickoff and hides after the last. FLEX priority, prerequisite chains, optional 5-point alternatives and "review before" notes now treat Saturday like Thursday (Thursday first when a week has both). A points upgrade that involves a Saturday player is no longer deferred behind a FLEX swap (same rule Thursday already had).
+- **Files:** Modified: `app.js`, `index.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_ui_improvements.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** All non-browser Node suites 939/939 (919 before: section controller test rewritten for the shared slate controller; new tests for the Saturday window, Eastern-time Saturday relevance including 8:15 PM ET games, Saturday section states, Saturday FLEX swaps and chains, Saturday alternative review and 5-point floor, Saturday coverage wording and diagnostics, countdown first/next/started). Full Playwright suite (1.66.1 runner, local Google Chrome) 180/180; the existing Saturday FLEX scenario now expects "SAT – Higgins" and checks the Saturday section (highlight, summary, countdown in theme purple, dots, swap). Dark-theme 390px screenshots inspected.
+- **Limitations:** The countdown uses the loaded schedule; flexed games are picked up on the next schedule refresh. Thursday-only field names were renamed (see ARCHITECTURE.md); nothing outside `app.js` and the tests read them.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### CHOPPED-ROWS.1 — Chopped leagues in the Portfolio Summary league list (2026-12-19)
 
 - **Objective:** Show Chopped leagues in the Portfolio Summary list: leagues still alive at the top (expandable to the roster, teams left instead of ranks), eliminated leagues at the bottom with the final place.

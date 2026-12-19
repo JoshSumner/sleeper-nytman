@@ -2602,7 +2602,7 @@ for (const scenario of [
   {
     label:"Saturday",
     date:"2026-12-05",
-    description:""
+    description:"SAT – Higgins"
   }
 ]) {
   test(`flex recommendations preserve lineup flexibility for ${scenario.label} starters`, async ({ page }) => {
@@ -2684,6 +2684,28 @@ for (const scenario of [
       await expect(thursday).toBeVisible();
       await expect(thursday).not.toHaveClass(/thursday-action-needed/);
       await expect(thursday.locator(".suggestion-name")).toHaveCount(0);
+      // SATURDAY.1: the Saturday section mirrors Thursday for a Saturday starter.
+      const saturday = page.locator("#saturdaySuggestionsSection");
+      await expect(saturday).toBeVisible();
+      await expect(saturday).toHaveClass(/saturday-action-needed/);
+      await expect(page.locator("#saturdaySuggestionsSectionSummary")).toHaveText("Week 13 · 1 league · 1 suggestion");
+      await expect(page.locator("#saturdaySuggestionsSectionCountdown")).toBeVisible();
+      await expect(page.locator("#saturdaySuggestionsSectionCountdown")).toContainText(/^First game Sat .+ · starts in /);
+      // The countdown uses the theme's purple token (owner request).
+      const purple = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.className = "purple";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      });
+      await expect(page.locator("#saturdaySuggestionsSectionCountdown .deadline-countdown-timer")).toHaveCSS("color",purple);
+      await expect(saturday.locator(":scope > summary .section-title")).toHaveCSS("color",purple);
+      await expect(page.locator("#saturdaySuggestionsSectionDots")).toBeVisible();
+      await saturday.locator(":scope > summary").click();
+      await expect(saturday.locator(".suggestion-name")).toHaveText("Swap Higgins ⇄ Godwin");
+      await saturday.locator(":scope > summary").click();
     }
 
     if (await card.getAttribute("open") === null) {
