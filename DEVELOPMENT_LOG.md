@@ -1,3 +1,15 @@
+### CHOPPED-ROWS.1 — Chopped leagues in the Portfolio Summary league list (2026-12-19)
+
+- **Objective:** Show Chopped leagues in the Portfolio Summary list: leagues still alive at the top (expandable to the roster, teams left instead of ranks), eliminated leagues at the bottom with the final place.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main (35)" (ZIP comment `87fea6b25e79049dba1bf8de9517ca598f0daac9`; COMPACT-ROWS.1 merged, files match the delivered archive).
+- **Owner decisions:** Chopped glyph on the rows; alive = dash for place (shown as "N teams left" across the rank columns, the owner's "even better"); eliminated = final place in Place, dash for PF and Max; no roster when an eliminated league is opened.
+- **Data check (recorded 2026-12-17 snapshot, owner's 6 Chopped leagues):** Sleeper sets `settings.eliminated` = week on chopped rosters (and empties their players); never-chopped rosters have none. 18-team leagues had 4 left; the 32-team Vikings league chops two a week (5 left). Owner: alive in Guys being Dudes; out week 14 of Game of Games OG (5th), week 3 of GoG 2 (16th), week 7 of GoG 3 (12th), week 9 of Vikings (T15, shared with the other team chopped that week); GoG 4 Lyfe is pre-draft (18 left).
+- **Decisions (assistant, changeable):** Teams chopped the same week share a place shown as T15 (15th–16th) rather than a guessed order. A league won outright sits with the finished leagues as 1. Eliminated leagues are listed even when "Hide empty leagues" is on (their rosters are empty), still following the type/playoff filters; Included leagues count unchanged. Summary dots leave Chopped out (unchanged). Opened eliminated league shows "Chopped in week N. You finished Xth of M."
+- **Files:** Modified: `portfolio_history.js` (`choppedStanding`), `app.js`, `index.html` (note), `portfolio.css`, `help/portfolio-summary.html`, `test_portfolio_history.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** All non-browser Node suites 930/930 (new `choppedStanding` test: alive, out, shared week, won, unknown). Full Playwright suite (1.51.1, local Google Chrome) 180/180, including two new tests (alive: teams left, roster, no history; eliminated: place chip and dashes, note, no roster, listed with Hide empty on, hidden by the Chopped tile) and two existing tests updated from "Chopped excluded" to the new rule.
+- **Limitations:** Ordering within a shared elimination week (by that week's score) is not modelled. Elimination comes from Sleeper's roster field only.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### COMPACT-ROWS.1 — One-line Portfolio Summary league rows (2026-12-19)
 
 - **Objective:** Most Portfolio Summary league rows wrapped to two lines on a 390px phone. Fit them on one line.

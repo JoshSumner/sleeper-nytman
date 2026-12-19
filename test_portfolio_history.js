@@ -175,3 +175,32 @@ test("trophy case groups top-3 finishes by season, gold first", () => {
     [["gold", "Fight Milk 2", false], ["gold", "Sabbath", true], ["silver", "Revenge", false]]);
   assert.deepEqual(H.trophyCase([]).years, []);
 });
+
+// CHOPPED-ROWS.1: shapes of the owner's real 2026 Chopped leagues (recorded
+// snapshot, 2026-12-17): 18 teams with 4 left, and a 32-team league that
+// chops two teams a week.
+test("choppedStanding: alive, eliminated, shared week and winner", () => {
+  const single = Array.from({ length: 18 }, (_, i) => ({
+    roster_id: i + 1, settings: { eliminated: i < 14 ? 14 - i : null }
+  })); // roster 1 chopped week 14, rosters 15-18 alive
+  assert.deepEqual(H.choppedStanding(single, 1),
+    { status: "out", place: 5, placeTo: 5, tied: false, teamsLeft: 4, total: 18, week: 14 });
+  assert.equal(H.choppedStanding(single, 14).place, 18);
+  assert.deepEqual(H.choppedStanding(single, "16"),
+    { status: "alive", place: null, placeTo: null, tied: false, teamsLeft: 4, total: 18, week: null });
+
+  const double = Array.from({ length: 32 }, (_, i) => ({
+    roster_id: i + 1, settings: { eliminated: i < 27 ? Math.floor(i / 2) + 1 : 0 }
+  })); // weeks 1-13 chop two, week 14 one; five alive (eliminated 0 = alive)
+  const week9 = double.find(r => r.settings.eliminated === 9).roster_id;
+  assert.deepEqual(H.choppedStanding(double, week9),
+    { status: "out", place: 15, placeTo: 16, tied: true, teamsLeft: 5, total: 32, week: 9 });
+
+  const won = single.map(r => r.roster_id === 18 ? r : { ...r, settings: { eliminated: r.settings.eliminated ?? 15 + (r.roster_id - 15) } });
+  assert.equal(H.choppedStanding(won, 18).status, "won");
+  assert.equal(H.choppedStanding(won, 18).place, 1);
+
+  assert.equal(H.choppedStanding([], 1), null);
+  assert.equal(H.choppedStanding(single, 99), null);
+  assert.equal(H.choppedStanding(null, 1), null);
+});

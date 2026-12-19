@@ -172,6 +172,41 @@
     return places;
   }
 
+  // CHOPPED-ROWS.1: the current Chopped standing of one roster.
+  // alive: never eliminated and more than one team left (no place yet).
+  // won: the last team standing (1st).
+  // out: eliminated; place = teams that outlasted it + 1. Teams chopped in
+  // the same week share the range place..placeTo (tied).
+  // Unknown rosters give null.
+  function choppedStanding(rosters, myRosterId) {
+    if (!Array.isArray(rosters) || !rosters.length) return null;
+    const id = rosterId(myRosterId);
+    const mine = id == null ? null : rosters.find(r => rosterId(r?.roster_id) === id);
+    if (!mine) return null;
+    const total = rosters.length;
+    const teamsLeft = rosters.filter(r => eliminatedWeek(r) == null).length;
+    const week = eliminatedWeek(mine);
+    if (week == null) {
+      return teamsLeft === 1
+        ? { status: "won", place: 1, placeTo: 1, tied: false, teamsLeft, total, week: null }
+        : { status: "alive", place: null, placeTo: null, tied: false, teamsLeft, total, week: null };
+    }
+    const outlasted = rosters.filter(r => {
+      const other = eliminatedWeek(r);
+      return other == null || other > week;
+    }).length;
+    const sameWeek = rosters.filter(r => eliminatedWeek(r) === week).length;
+    return {
+      status: "out",
+      place: outlasted + 1,
+      placeTo: outlasted + sameWeek,
+      tied: sameWeek > 1,
+      teamsLeft,
+      total,
+      week
+    };
+  }
+
   function isChopped(league) {
     return Number(league?.settings?.type) === 3;
   }
@@ -330,6 +365,7 @@
     bracketTeams,
     finalPlaces,
     choppedPlaces,
+    choppedStanding,
     isChopped,
     trophyCase,
     tierFor,
