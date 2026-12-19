@@ -4464,6 +4464,8 @@ test("lineup practice indicators refresh without changing recommendations", asyn
 });
 test("automatic refresh retrieves and displays a newer staging snapshot", async ({ page }) => {
   let snapshot = stagingSnapshot();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
 
   const diagnostics = await prepare(page, {
     simulatedClock: true,
@@ -5908,6 +5910,9 @@ for (const width of [320, 390, 1440]) {
     const dark = page.getByRole('button', { name: 'Dark mode', exact: true });
     await expect(root).toHaveAttribute('data-theme', 'dark');
     await expect(dark).toHaveAttribute('aria-pressed', 'true');
+    // NAV.1A: Caleb Williams on the Players tab for the Bears account.
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Caleb Williams');
+    await expect(page.locator('#playersTabIcon')).toHaveClass(/has-player-head/);
     await expect(bears.locator('img')).toHaveAttribute('src', 'https://sleepercdn.com/images/team_logos/nfl/chi.png');
     await expect(bears.locator('img')).toBeVisible();
     const bounds = await page.locator('.theme-selector').boundingBox();
@@ -6185,6 +6190,10 @@ for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','sk
     const root=page.locator('html'), vikings=page.getByRole('button',{name:'Minnesota Vikings mode'});
     await expect(root).toHaveAttribute('data-theme','dark');
     await expect(vikings.locator('img')).toHaveAttribute('src','https://sleepercdn.com/images/team_logos/nfl/min.png');
+    // NAV.1A: the Players tab shows Justin Jefferson's head for these accounts.
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Justin Jefferson');
+    await expect(page.locator('#playersTabIcon')).toHaveClass(/has-player-head/);
+    await expect(page.locator('#playersTabIcon .tab-helmet')).toBeHidden();
     await vikings.click();
     await expect(root).toHaveAttribute('data-theme','vikings');
     const overlay=page.getByRole('dialog',{name:'Griddy celebration'});
@@ -6259,6 +6268,8 @@ test('Thursday deadline review includes a healthy Thursday alternative to a late
   await expect(option.locator('.review-option-label')).toContainText(/^Thursday option · review before /);
   await expect(option.locator('.review-option-points')).toHaveText(/^\d+\.\d pts/);
   await expect(option.locator('.review-option-note')).toHaveText('Not an assigned replacement.');
+  // NAV.1A: the questionable starter's own projection sits beside it.
+  await expect(focused.locator('.suggestion-starter-projection')).toHaveText(/^Projected \d+\.\d pts/);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -7479,6 +7490,9 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     const diagnostics = await prepare(page);
     await loadDashboard(page, base);
+    // NAV.1A: other accounts get the helmet on the Players tab.
+    await expect(page.locator("#playersTabIcon")).toHaveAttribute("data-player","helmet");
+    await expect(page.locator("#playersTabIcon .tab-helmet")).toBeVisible();
     const tabs = page.locator('.tab-bar [role="tab"] .tab-label');
     await expect(tabs).toHaveText(["Today","Lineups","Live","Teams","Players"]);
     const home = { today:["weeklyFantasyDataSection"], lineups:["lineupAlertsSection","thursdaySuggestionsSection","saturdaySuggestionsSection","suggestionsSection","autoSubsSection"],
@@ -7591,7 +7605,16 @@ test("NAV.1 Today mirrors alert counts and jumps to the section", async ({ page 
   await expect(today).toBeVisible();
   await expect(today.locator(".today-stat-orange .today-stat-count")).toHaveText(await page.locator("#questionableCount").textContent());
   await expect(today.locator(".today-stat-red .today-stat-count")).toHaveText(await page.locator("#highPriorityCount").textContent());
-  await expect(today.locator(".today-shortcut").filter({ hasText: "Thursday Night Suggestions" })).toContainText("1 suggestion");
+  const thursdayRow = today.locator(".today-shortcut").filter({ hasText: "Thursday Night Suggestions" });
+  await expect(thursdayRow).toContainText("1 suggestion");
+  // NAV.1A: suggestion dots and the Portfolio rank dots are mirrored on Today.
+  await expect(thursdayRow.locator(".today-shortcut-dots .section-suggestion-dot")).toHaveCount(1);
+  const lineupRow = today.locator(".today-shortcut").filter({ hasText: "Lineup Suggestions" });
+  await expect(lineupRow.locator(".today-shortcut-dots .section-suggestion-dot")).toHaveCount(
+    await page.locator("#suggestionsSectionDots .section-suggestion-dot").count());
+  await expect(today.locator(".today-shortcut").filter({ hasText: "Portfolio Summary" }).locator(".portfolio-health-dot")).toHaveCount(1);
+  // 2026-12-03 is a Thursday: Monday Night Miracles stays off Today.
+  await expect(today.locator(".today-shortcut").filter({ hasText: "Monday Night Miracles" })).toHaveCount(0);
   const badge = page.locator("#tabBadge_lineups");
   await expect(badge).toBeVisible();
   await today.locator(".today-stat-orange").click();
@@ -7600,4 +7623,39 @@ test("NAV.1 Today mirrors alert counts and jumps to the section", async ({ page 
   await expect(page.locator("#lineupAlertsSection > summary")).toBeInViewport();
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("NAV.1A Today shows Monday Night Miracles on Mondays", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await page.clock.setFixedTime(new Date("2026-12-07T15:00:00Z"));
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await expect(page.locator("#todaySummary .today-shortcut").filter({ hasText: "Monday Night Miracles" })).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("NAV.1A Player Exposure league names drop a trailing Dynasty League and keep the record", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page, {
+    league: { ...league, name: "Fight Milk 9 Dynasty League", settings: { ...league.settings, type: 2 } }
+  });
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#exposureSection > summary").click();
+  const header = page.locator("#mobilePlayerCards .card-header").first();
+  await header.click();
+  const row = header.locator("..").locator(".league-list .league-item").first();
+  const name = row.locator(".league-name-text");
+  await expect(name).toHaveText("Fight Milk 9 (8-4)");
+  await expect(name).toHaveAttribute("title", "Fight Milk 9 Dynasty League");
+  await expect(name.locator(".league-type-icon")).toHaveCount(1);
+  await expect(name.locator(".inline-league-record")).toHaveText(" (8-4)");
+  await expect(row.locator(".portfolio-rank-chip")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
 });

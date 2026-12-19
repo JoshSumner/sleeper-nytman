@@ -188,6 +188,10 @@ test('player exposure league record is appended inline and uses shared rank colo
   ctx.portfolioRankColor=rank=>rank===2?'portfolio-rank-elite':'';
   const iconCalls=[];
   ctx.prependLeagueTypeIcon=(el,id)=>{iconCalls.push([el.text,id]);return null;};
+  // NAV.1A: Dynasty names use Portfolio Summary's short name.
+  ctx.leagueData=[{league:{league_id:'L2',settings:{type:2}}}];
+  ctx.leagueType=league=>league?.settings?.type===2?'Dynasty':'Redraft';
+  vm.runInContext(section('function portfolioShortName(','function portfolioChoppedPlace('),ctx);
   vm.runInContext(section('function appendExposureLeagueName(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   ctx.appendExposureLeagueName(host,{id:'L1',name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
   assert.deepEqual(iconCalls,[['Fight Milk','L1']]);
@@ -195,6 +199,9 @@ test('player exposure league record is appended inline and uses shared rank colo
   assert.equal(host.children[0].text,'Fight Milk');
   assert.equal(host.children[0].children[0].text,' (21-5)');
   assert.equal(host.children[0].children[0].cls,'inline-league-record portfolio-rank-elite');
+  ctx.appendExposureLeagueName(host,{id:'L2',name:'Fight Milk 4 Dynasty League',teamRecord:{record:'21-7',rank:2}});
+  assert.equal(host.children[1].text,'Fight Milk 4');
+  assert.equal(host.children[1].title,'Fight Milk 4 Dynasty League');
 });
 test('By Player and By League alert league sorting use the same league priority',()=>{
   const E=require('./nfl_player_exposure');

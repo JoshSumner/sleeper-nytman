@@ -3461,7 +3461,12 @@ function renderSectionSuggestionDots(id, suggestions = []) {
 }
 
 function appendExposureLeagueName(host, league) {
-  const name = append(host,"span",league.name,"league-name-text");
+  // NAV.1A: Portfolio Summary's short name (no trailing "Dynasty" /
+  // "Dynasty League"); the full name stays in the tooltip.
+  const item = leagueData.find(x => String(x.league?.league_id) === String(league.id));
+  const short = portfolioShortName(league.name, item ? leagueType(item.league) : null);
+  const name = append(host,"span",short,"league-name-text");
+  if (short !== league.name) name.title = league.name;
   prependLeagueTypeIcon(name,league.id);
   if (league.teamRecord) {
     append(name,"span",` (${league.teamRecord.record})`,
@@ -11777,6 +11782,18 @@ cards.splice(0,cards.length,...sortedCards);
             displayPosition(suggestion.lineupSlot),
           "suggestion-meta"
         );
+
+        // NAV.1A: the questionable starter's own league projection, so an
+        // alternative's points have something to compare with.
+        const starterPoints = projectedPoints(suggestion.practicePlayerId,item);
+        const projection = append(
+          identity,"div",
+          Number.isFinite(starterPoints)
+            ? `Projected ${formatPoints(starterPoints)} pts${estimateTag(suggestion.practicePlayerId,item)}`
+            : "No projection",
+          "suggestion-starter-projection"
+        );
+        projection.dataset.points = Number.isFinite(starterPoints) ? String(starterPoints) : "";
 
         const injuryElement = append(
           identity,"div",

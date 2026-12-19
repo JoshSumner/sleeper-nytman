@@ -186,3 +186,21 @@ body.app-shell{
 @media(prefers-reduced-motion:reduce){
   .tab-panels{scroll-behavior:auto}
 }
+
+/* NAV.1A: Players tab icon: account player head, otherwise a helmet. */
+.tab-icon-slot{position:relative;display:grid;place-items:center;width:28px;height:28px}
+.tab-player-head{display:none;width:30px;height:28px;overflow:hidden;border-radius:6px}
+.tab-player-head img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0;transform:scale(1.55);transform-origin:50% 8%}
+.tab-icon-slot.has-player-head .tab-player-head{display:block}
+.tab-icon-slot.has-player-head .tab-helmet{display:none}
+.tab-button[aria-selected="true"] .tab-player-head{box-shadow:0 0 0 2px var(--purple)}
+
+/* NAV.1A: dots mirrored on Today shortcut rows. */
+.today-shortcut-dots{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.today-shortcut-dots:empty{display:none}
+.today-shortcut-dots .section-suggestion-dot{width:6px;height:6px;flex:0 0 6px}
+.today-shortcut-health{margin-top:4px}
+.today-shortcut-health .portfolio-health-track{pointer-events:none}
+
+/* NAV.1A: the questionable starter's projection on Review cards. */
+.suggestion-starter-projection{font-size:14px;font-weight:700;color:var(--text);margin-top:2px}

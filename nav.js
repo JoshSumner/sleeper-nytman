@@ -248,14 +248,30 @@
   }
 
   const SHORTCUTS = [
-    { section: "thursdaySuggestionsSection", summary: "thursdaySuggestionsSectionSummary", tab: "lineups", tone: "accent" },
-    { section: "saturdaySuggestionsSection", summary: "saturdaySuggestionsSectionSummary", extra: "saturdaySuggestionsSectionCountdown", tab: "lineups", tone: "purple" },
+    { section: "thursdaySuggestionsSection", summary: "thursdaySuggestionsSectionSummary", dots: "thursdaySuggestionsSectionDots", tab: "lineups", tone: "accent" },
+    { section: "saturdaySuggestionsSection", summary: "saturdaySuggestionsSectionSummary", extra: "saturdaySuggestionsSectionCountdown", dots: "saturdaySuggestionsSectionDots", tab: "lineups", tone: "purple" },
+    { section: "suggestionsSection", summary: "suggestionsSectionSummary", dots: "suggestionsSectionDots", tab: "lineups", tone: "accent", needsDots: true },
     { section: "playoffStandingsSection", summary: "playoffStandingsSummary", tab: "live", tone: "yellow" },
     { section: "autoSubsSection", summary: "autoSubsSectionSummary", tab: "lineups", tone: "blue" },
-    { section: "mondayMiraclesSection", summary: "mondayMiraclesSectionSummary", tab: "live", tone: "yellow" },
-    { section: "portfolioSection", summary: "portfolioRefreshTime", tab: "teams", tone: "blue" },
+    { section: "mondayMiraclesSection", summary: "mondayMiraclesSectionSummary", tab: "live", tone: "yellow", mondayOnly: true },
+    { section: "portfolioSection", summary: "portfolioRefreshTime", health: "portfolioHealthIndicator", tab: "teams", tone: "blue" },
     { section: "exposureSection", summary: "exposureSectionSummary", tab: "players", tone: "green" }
   ];
+
+  // NAV.1A: Monday Night Miracles shows on Today only on Mondays (Central time,
+  // the NFL schedule's clock).
+  function isMondayCentral() {
+    try {
+      return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Chicago" }).format(new Date()) === "Mon";
+    } catch (error) {
+      return new Date().getDay() === 1;
+    }
+  }
+
+  function dotsShown(id) {
+    const dots = id ? byId(id) : null;
+    return !!dots && !dots.hidden && !!dots.querySelector(".section-suggestion-dot");
+  }
 
   let todayKey = "";
   const todayRefs = {};
@@ -265,7 +281,9 @@
     const review = readCount("questionableCount");
     const loaded = action != null && review != null;
     const swaps = suggestionCount();
-    const shortcuts = SHORTCUTS.filter(item => sectionShown(item.section) && textOf(item.summary))
+    const monday = isMondayCentral();
+    const shortcuts = SHORTCUTS.filter(item => sectionShown(item.section) && textOf(item.summary) &&
+        (!item.mondayOnly || monday) && (!item.needsDots || dotsShown(item.dots)))
       .map(item => ({
         ...item,
         title: sectionTitle(byId(item.section)),
@@ -325,10 +343,21 @@
           const title = el("span", "today-shortcut-title", item.title);
           const text = el("span", "today-shortcut-text", item.text);
           body.append(title, text);
+          let dots = null, health = null;
+          if (item.dots) {
+            dots = el("span", "today-shortcut-dots");
+            dots.setAttribute("role", "img");
+            body.append(dots);
+          }
+          if (item.health) {
+            health = el("span", "portfolio-health today-shortcut-health");
+            health.setAttribute("role", "img");
+            body.append(health);
+          }
           row.append(body, el("span", "today-shortcut-tab", TAB_LABELS[item.tab]));
           row.addEventListener("click", () => goToSection(item.section));
           list.append(row);
-          todayRefs.rows[item.section] = { title, text };
+          todayRefs.rows[item.section] = { title, text, dots, health };
         }
         host.append(list);
       }
@@ -346,7 +375,31 @@
       if (!refs) continue;
       if (refs.text.textContent !== item.text) refs.text.textContent = item.text;
       if (refs.title.textContent !== item.title) refs.title.textContent = item.title;
+      if (refs.dots) mirrorChildren(refs.dots, byId(item.dots));
+      if (refs.health) mirrorChildren(refs.health, byId(item.health)?.querySelector(".portfolio-health-track"), true);
     }
+  }
+
+  // Copies a section's dots (suggestion dots or the Portfolio health track)
+  // onto its Today row, with the same accessible label.
+  function mirrorChildren(target, source, wrapTrack = false) {
+    const shown = !!source && !source.hidden && !source.closest("[hidden]");
+    const markup = shown ? source.innerHTML : "";
+    if (target.dataset.mirror !== markup) {
+      target.dataset.mirror = markup;
+      target.replaceChildren();
+      if (shown) {
+        const copy = source.cloneNode(true);
+        copy.removeAttribute("id");
+        for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+        if (wrapTrack) target.append(copy);
+        else target.append(...copy.childNodes);
+      }
+    }
+    const label = shown ? (wrapTrack ? source.parentElement : source).getAttribute("aria-label") : null;
+    if (label) target.setAttribute("aria-label", label);
+    else target.removeAttribute("aria-label");
+    target.hidden = !shown;
   }
 
   function updateBadges() {
@@ -376,7 +429,7 @@
   function observe() {
     const ids = ["filterShowingStatus", "leagueTypeFilters", "playoffFilterBar", "bestBallToggle",
       "highPriorityCount", "questionableCount", "suggestionsSectionDots",
-      ...SHORTCUTS.flatMap(item => [item.section, item.summary, item.extra].filter(Boolean))];
+      ...SHORTCUTS.flatMap(item => [item.section, item.summary, item.extra, item.dots, item.health].filter(Boolean))];
     const observer = new MutationObserver(scheduleRefresh);
     for (const id of new Set(ids)) {
       const element = byId(id);
@@ -434,10 +487,56 @@
 
     initSections();
     observe();
+    initPlayersIcon();
+    setInterval(scheduleRefresh, 60 * 1000);
     const start = storedTab() || "today";
     setActive(start, { store: false });
     if (start !== "today") requestAnimationFrame(() => selectTab(start, { smooth: false }));
     scheduleRefresh();
+  }
+
+  // ---- Players tab icon (NAV.1A) ------------------------------------------
+  // Owner choice: Justin Jefferson for the Vikings accounts, Caleb Williams for
+  // the Bears account (theme.js marks both on <html>), a helmet for everyone
+  // else. Sleeper's headshot, background removed like the trading card.
+  const ACCOUNT_PLAYERS = [
+    { attribute: "data-griddy-account", id: "6794", name: "Justin Jefferson" },
+    { attribute: "data-iceman-account", id: "11560", name: "Caleb Williams" }
+  ];
+  let playersIconId;
+
+  function updatePlayersIcon() {
+    const slot = byId("playersTabIcon");
+    const image = byId("playersTabHead");
+    if (!slot || !image) return;
+    const root = document.documentElement;
+    const choice = ACCOUNT_PLAYERS.find(item => root.hasAttribute(item.attribute)) || null;
+    const id = choice ? choice.id : null;
+    if (id === playersIconId) return;
+    playersIconId = id;
+    slot.classList.remove("has-player-head");
+    slot.dataset.player = choice ? choice.name : "helmet";
+    if (!id) {
+      image.removeAttribute("src");
+      return;
+    }
+    const url = `https://sleepercdn.com/content/nfl/players/${id}.jpg`;
+    const show = src => {
+      if (playersIconId !== id) return;
+      image.onload = () => { if (playersIconId === id) slot.classList.add("has-player-head"); };
+      image.onerror = () => slot.classList.remove("has-player-head");
+      image.src = src;
+    };
+    const cutout = typeof globalThis.getExposureHeadshot === "function" ? globalThis.getExposureHeadshot(url) : null;
+    if (cutout && typeof cutout.then === "function") cutout.then(show, () => show(url));
+    else show(url);
+  }
+
+  function initPlayersIcon() {
+    updatePlayersIcon();
+    new MutationObserver(updatePlayersIcon).observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-griddy-account", "data-iceman-account"]
+    });
   }
 
   globalThis.SCCNav = { selectTab, goToSection, openFilters, closeFilters, get activeTab() { return activeTab; } };
