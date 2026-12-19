@@ -1,6 +1,10 @@
 /* Dashboard theme: original dark declarations are fallbacks. */
 :root[data-theme="light"] {
   color-scheme: light;
+  /* UI-REDESIGN.1: league type glyphs, filter tiles, Best Ball switch, alert cards */
+  --theme-ink-5fc9be:#11706a; --theme-ink-e891c4:#a32a6e; --theme-ink-b8d46a:#4c6a0c; --theme-ink-5a6272:#8a92a3;
+  --theme-surface-173230:#e3f4f2; --theme-surface-382030:#fbe8f2; --theme-surface-2a3119:#eef4dc; --theme-surface-262b34:#eceef3; --theme-surface-1d3a2e:#e2f2ea;
+  --theme-border-4a5262:#a6aab6; --theme-border-2a2f3a:#dde1e8;
   --theme-border-4b5260:#cbd0dc;
   --bg:#f5f4f9; --panel:#ffffff; --border:#cbd0dc; --text:#202332; --muted:#555e70;
   --accent:#6350c6; --green:#236b50; --blue:#245e9e; --red:#a52d39; --orange:#94500f; --yellow:#805800; --purple:#6542b6;
@@ -142,6 +146,8 @@
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-awaiting .practice-day-value{color:#f0c568}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-upcoming .practice-day-value{color:#d4d6df}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-conflict .practice-day-value{color:#ff9a9a}
+:root[data-theme="light"] .alert-mini-day-value{background:#343945}
+:root[data-theme="light"] .alert-mini-day.practice-awaiting .alert-mini-day-value{color:#f0c568}
 
 /* ICEMAN.1: scoped Chicago Bears dark variant. Preserve semantic and position colors. */
 :root[data-theme="bears"] {

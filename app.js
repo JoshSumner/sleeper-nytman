@@ -395,34 +395,76 @@ function isEmptyLeague(rosters, myRoster) {
   );
 }
 
-function selectedLeagueLoadEntries() {
-  const types = new Set(
-    [...document.querySelectorAll(
-      "#baseFilters input:checked"
-    )].map(el => el.value)
-  );
+// League type tiles and the Best Ball switch (UI-REDESIGN.1). Redraft and
+// Keeper share one tile. Saved in this browser like the playoff boxes.
+const LEAGUE_FILTER_KEY = "scc_league_filter_v1";
+const LEAGUE_TYPE_GROUPS = ["dynasty","redraft","chopped","other"];
 
+function loadLeagueFilter() {
+  const fallback = {types:{dynasty:true,redraft:true,chopped:true,other:true},bestBall:true};
+  try {
+    const saved = JSON.parse(localStorage.getItem(LEAGUE_FILTER_KEY));
+    if (!saved || typeof saved !== "object") return fallback;
+    const types = {};
+    for (const group of LEAGUE_TYPE_GROUPS) types[group] = saved.types?.[group] !== false;
+    return {types,bestBall:saved.bestBall !== false};
+  } catch {
+    return fallback;
+  }
+}
+
+let leagueFilter = loadLeagueFilter();
+
+function saveLeagueFilter() {
+  try { localStorage.setItem(LEAGUE_FILTER_KEY,JSON.stringify(leagueFilter)); } catch {}
+}
+
+function leagueTypeGroup(league) {
+  return globalThis.SCCLeagueTypeIcons
+    ? globalThis.SCCLeagueTypeIcons.typeGroup(leagueType(league))
+    : String(leagueType(league)).toLowerCase();
+}
+
+function leagueFilterIncludes(item) {
+  return leagueFilter.types[leagueTypeGroup(item.league)] !== false &&
+    (leagueFilter.bestBall || !isBestBall(item.league));
+}
+
+// Small outlined glyph before a league name, matching its League type tile.
+function leagueTypeIcon(leagueOrId) {
+  const icons = globalThis.SCCLeagueTypeIcons;
+  if (!icons) return null;
+  const league = leagueOrId && typeof leagueOrId === "object"
+    ? leagueOrId
+    : leagueData.find(x => String(x.league?.league_id) === String(leagueOrId))?.league;
+  if (!league) return null;
+  return icons.createIcon(document,leagueType(league));
+}
+
+function leagueTypeIconHtml(league) {
+  const icons = globalThis.SCCLeagueTypeIcons;
+  const item = leagueData.find(x => String(x.league?.league_id) === String(league?.id ?? league?.leagueId));
+  return icons && item ? icons.iconHtml(leagueType(item.league)) : "";
+}
+
+function prependLeagueTypeIcon(host, leagueOrId) {
+  const icon = leagueTypeIcon(leagueOrId);
+  if (icon && host) host.prepend(icon);
+  return icon;
+}
+
+function selectedLeagueLoadEntries() {
   return leagueData.filter(item =>
-    types.has(leagueType(item.league)) &&
-    (!$("excludeEmptyLeagues").checked || !item.empty) &&
-    (!$("excludeBestBall").checked ||
-      !isBestBall(item.league))
+    leagueFilterIncludes(item) &&
+    (!$("excludeEmptyLeagues").checked || !item.empty)
   );
 }
 
 function selectedLeagues() {
-  const types = new Set(
-    [...document.querySelectorAll(
-      "#baseFilters input:checked"
-    )].map(el => el.value)
-  );
-
   return leagueData.filter(item =>
     !item.failed &&
-    types.has(leagueType(item.league)) &&
+    leagueFilterIncludes(item) &&
     (!$("excludeEmptyLeagues").checked || !item.empty) &&
-    (!$("excludeBestBall").checked ||
-      !isBestBall(item.league)) &&
     playoffFilterIncludes(item)
   );
 }
@@ -633,6 +675,7 @@ function renderPlayoffStandings() {
     const name = document.createElement("span");
     name.className = "playoff-league-name";
     name.textContent = row.leagueName;
+    prependLeagueTypeIcon(name,row.item?.league);
     const detail = document.createElement("span");
     detail.className = "playoff-league-detail";
     detail.textContent = row.detail || "";
@@ -939,6 +982,7 @@ function renderPlayoffPlayers(games) {
     showBench:false,
     pprUnavailable:!stats,
     designation:p => playerDatabase?.[p.id]?.injury_status || "",
+    leagueIcon:leagueTypeIconHtml,
     leagueTag:l => l.badge
       ? ` <span class="playoff-pill playoff-mini-pill playoff-${esc(l.badge.status)}" title="${esc(l.badge.label)}">${esc(l.badge.text)}</span>`
       : "",
@@ -1018,7 +1062,11 @@ function renderPlayoffMatchups(games) {
     if (game.stale) row.classList.add("playoff-game-stale");
     const summary = append(row,"summary","","playoff-game-summary");
     const top = append(summary,"span","","playoff-game-top");
-    append(top,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · ${game.leagueName}`,"playoff-game-name");
+    const gameName = append(top,"span","","playoff-game-name");
+    append(gameName,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · `);
+    const gameLeague = leagueTypeIcon(game.leagueId);
+    if (gameLeague) gameName.append(gameLeague);
+    append(gameName,"span",game.leagueName);
     append(top,"strong",playoffSigned(value),`playoff-game-margin ${tone}`);
     append(top,"span","","playoff-more-chevron").setAttribute("aria-hidden","true");
     const sub = append(summary,"span","","playoff-game-sub");
@@ -1112,30 +1160,65 @@ function renderPlayoffMatchups(games) {
 
 // Counts are based on loaded leagues before filters.
 // They remain stable when checkboxes change.
-function updateLeagueFilterCounts() {
-  const counts = {
-    Dynasty:0,
-    Redraft:0,
-    Keeper:0,
-    Chopped:0,
-    Other:0,
-    BestBall:0
-  };
+function updateLeagueFilterCounts(shownCount = null) {
+  const counts = {dynasty:0,redraft:0,chopped:0,other:0};
+  let bestBall = 0;
+  let loaded = 0;
 
   for (const item of leagueData) {
     if (item.failed) continue;
-
-    const type = leagueType(item.league);
-    counts[type]++;
-
-    if (isBestBall(item.league)) {
-      counts.BestBall++;
-    }
+    loaded++;
+    counts[leagueTypeGroup(item.league)]++;
+    if (isBestBall(item.league)) bestBall++;
   }
 
-  for (const type of Object.keys(counts)) {
-    text(`count${type}`,`(${counts[type]})`);
+  const ready = !!loadedUsername;
+  for (const tile of document.querySelectorAll("#leagueTypeFilters [data-league-type]")) {
+    const group = tile.dataset.leagueType;
+    const label = tile.querySelector(".type-tile-label")?.textContent || group;
+    tile.setAttribute("aria-pressed",String(leagueFilter.types[group] !== false));
+    tile.setAttribute("aria-label",ready ? `${label}, ${plural(counts[group],"league")}` : label);
+    text(`countType_${group}`,ready ? String(counts[group]) : "—");
   }
+
+  const toggle = $("bestBallToggle");
+  if (toggle) {
+    toggle.setAttribute("aria-checked",String(leagueFilter.bestBall));
+    const word = toggle.querySelector(".bestball-word");
+    if (word) word.textContent = leagueFilter.bestBall ? "ON" : "OFF";
+  }
+  text("bestBallSummary",
+    ready
+      ? `${plural(bestBall,"league")} · applies to every league type`
+      : "Applies to every league type"
+  );
+
+  text("filterShowingStatus",
+    ready && shownCount != null ? `Showing ${shownCount} of ${plural(loaded,"league")}` : ""
+  );
+}
+
+function initLeagueFilterTiles() {
+  const icons = globalThis.SCCLeagueTypeIcons;
+  for (const slot of document.querySelectorAll("#leagueTypeFilters [data-icon-type]")) {
+    if (icons && !slot.firstChild) slot.replaceWith(icons.createIcon(document,slot.dataset.iconType,{decorative:true}));
+  }
+  for (const tile of document.querySelectorAll("#leagueTypeFilters [data-league-type]")) {
+    tile.addEventListener("click",() => {
+      const group = tile.dataset.leagueType;
+      leagueFilter = {...leagueFilter,types:{...leagueFilter.types,[group]:leagueFilter.types[group] === false}};
+      saveLeagueFilter();
+      updateLeagueFilterCounts();
+      renderDashboard();
+    });
+  }
+  $("bestBallToggle")?.addEventListener("click",() => {
+    leagueFilter = {...leagueFilter,bestBall:!leagueFilter.bestBall};
+    saveLeagueFilter();
+    updateLeagueFilterCounts();
+    renderDashboard();
+  });
+  updateLeagueFilterCounts();
 }
 
 // ----------------------------------
@@ -2424,12 +2507,12 @@ function renderWeeklyFantasyCoverage() {
       "weekly-data-missing-league"
     );
 
-    append(
+    prependLeagueTypeIcon(append(
       row,
       "strong",
       item.league.name || "Unnamed league",
       included ? "yellow" : ""
-    );
+    ), item.league);
 
     const reason = !item.myRoster
       ? "Current roster record unavailable."
@@ -3350,6 +3433,7 @@ function renderSectionSuggestionDots(id, suggestions = []) {
 
 function appendExposureLeagueName(host, league) {
   const name = append(host,"span",league.name,"league-name-text");
+  prependLeagueTypeIcon(name,league.id);
   if (league.teamRecord) {
     append(name,"span",` (${league.teamRecord.record})`,
       `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
@@ -3506,6 +3590,7 @@ function renderPortfolioStandings(items) {
     row.addEventListener("click", () => togglePortfolioLeague(league.id));
 
     const name = append(row,"span",league.name,"portfolio-standing-name");
+    prependLeagueTypeIcon(name,league.id);
     name.dataset.commissionerLeague = league.id;
 
     for (const rank of [
@@ -5364,12 +5449,7 @@ function resetDashboard() {
     "suggestionsList", "thursdaySuggestionsList"
   ]) $(id).replaceChildren();
 
-  for (const type of [
-    "Dynasty","Redraft","Keeper",
-    "Chopped","Other","BestBall"
-  ]) {
-    text(`count${type}`,"(—)");
-  }
+  updateLeagueFilterCounts();
   $("refreshScores").disabled = false;
 
   text("scoreStatus",
@@ -5381,8 +5461,10 @@ function resetDashboard() {
   );
 
   renderWeeklyFantasyData();
-  // A new load starts with the Questionable card closed.
-  $("questionableSection").open = false;
+  // A new load starts with Lineup Alerts closed.
+  $("lineupAlertsSection").open = false;
+  expandedAlertCards.clear();
+  for (const id of ["highPrioritySummary","questionableSummary"]) $(id)?.classList.remove("alert-summary-zero");
 
   updatePortfolioLoadedTime();
 
@@ -6043,7 +6125,7 @@ function renderMondayMiraclesPlayers(matchups) {
       host.querySelectorAll("details[open]").forEach(d => expanded.add(d.dataset.id));
     }
     const focusedId = host.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.id : null;
-    host.innerHTML = E.render(players, {order,prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,stale:matchups.filter(m=>m.stale).map(m=>String(m.leagueId)),
+    host.innerHTML = E.render(players, {leagueIcon:leagueTypeIconHtml,order,prefix:"monday-player",open:expanded,showBench:false,pprUnavailable,stale:matchups.filter(m=>m.stale).map(m=>String(m.leagueId)),
       designation:p=>E.designationText(playerInfo(p.id).injury),
       practice:p=>snapshot && globalThis.NFLStagingPracticeAdapter.buildStagingPracticeCard({player_id:p.id,name:p.name,team:p.team},snapshot,period,new Date())
     }).body;
@@ -6182,7 +6264,7 @@ function renderMondayMiraclesMatchups(matchups) {
     if(!m){card.hidden=false;card.classList.add("mnm-stale");set(q(".mnm-league-name"),"Tracked matchup · data unavailable");set(q(".mnm-challenge-text"),"Current matchup data is unavailable. Tracked position retained.");set(q(".mnm-lifecycle"),"Unavailable / stale");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup",".mnm-projection"])q(selector).hidden=true;return;}
     for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup"])q(selector).hidden=false;
     card.hidden=false;card.classList.toggle("mnm-stale",Boolean(m.stale));card.classList.toggle("mnm-decided",m.final||m.status.startsWith("Likely"));
-    set(q(".mnm-league-name"),m.leagueName||"Unknown league");
+    set(q(".mnm-league-name"),m.leagueName||"Unknown league");prependLeagueTypeIcon(q(".mnm-league-name"),m.leagueId);
     for(const [side,name,record,rank,points,part] of [["mine",m.myTeamName,m.myRecord,m.myRank,m.myPoints,m.myTonight],["opponent",m.opponentTeamName,m.opponentRecord,m.opponentRank,m.opponentPoints,m.opponentTonight]]){
       const team=q(`.mnm-team-${side}`);set(team.querySelector(".mnm-team-name"),name||"Unknown team");
       const recordEl=team.querySelector(".mnm-record");set(recordEl,`${record||"—"} · ${rankText(rank,m.leagueSize)}`);
@@ -6667,10 +6749,10 @@ function renderAutoSubs() {
       row, "div", "", "auto-sub-league-header"
     );
 
-    append(
+    prependLeagueTypeIcon(append(
       leagueHeader, "strong",
       league.leagueName
-    );
+    ), league.leagueId);
 
     if (leagueItem?.myRoster) {
       const ranks = leagueRanks(leagueItem);
@@ -8542,6 +8624,13 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
     middle.append(daysContainer, trendElement);
     right.prepend(injuryElement);
 
+  } else {
+    // UI-REDESIGN.1: By Player card. Compact header with small practice
+    // boxes; leagues and the full practice report open underneath.
+    restructureAlertPracticeCard(container, {
+      card, player, leagues, identity, matchup, injuryElement, notice,
+      daysContainer, trendElement, footer, refreshWarning, reportDetails
+    });
   }
 
   append(
@@ -9498,6 +9587,184 @@ async function refreshPracticeReports() {
     practiceRefreshInProgress = false;
   }
 }
+
+// ----------------------------------
+// LINEUP ALERT CARDS (UI-REDESIGN.1)
+// ----------------------------------
+
+// Cards stay open across re-renders, keyed by list and player or league.
+const expandedAlertCards = new Set();
+
+const ALERT_TAG_SHORT = {
+  QUESTIONABLE:"Q",
+  OUT:"O",
+  DOUBTFUL:"D",
+  IR:"IR",
+  "BYE WEEK":"BYE",
+  "EMPTY SLOT":"EMPTY",
+  "ZERO PROJECTION":"0 PTS"
+};
+
+function alertTone(container) {
+  if (container?.id === "highPriorityList") return "red";
+  if (container?.id === "questionableList") return "orange";
+  return "neutral";
+}
+
+function appendAlertCardTags(host, player) {
+  const tags = append(host,"span","","tags alert-card-tags");
+  for (const reason of player.reasons || []) {
+    const tag = append(
+      tags,"span",ALERT_TAG_SHORT[reason] || reason,
+      `tag alert-tag-short ${["QUESTIONABLE","ZERO PROJECTION"].includes(reason) ? "orange" : "red"}`
+    );
+    const label = reason.charAt(0) + reason.slice(1).toLowerCase();
+    tag.title = label;
+    tag.setAttribute("role","img");
+    tag.setAttribute("aria-label",label);
+  }
+  return tags;
+}
+
+// Header with a chevron button, main column and right-hand column; the
+// body opens below. A click anywhere on the header also toggles it.
+function alertCardShell(container, card, key, label) {
+  card.replaceChildren();
+  card.classList.add("alert-card",`alert-tone-${alertTone(container)}`);
+  const storeKey = `${container?.id || "alerts"}:${key}`;
+  const header = append(card,"div","","alert-card-header");
+  const toggle = append(header,"button","","alert-card-toggle");
+  toggle.type = "button";
+  append(toggle,"span","›","alert-card-chevron").setAttribute("aria-hidden","true");
+  const main = append(header,"div","","alert-card-main");
+  const side = append(header,"div","","alert-card-side");
+  const body = append(card,"div","","alert-card-body");
+  const setOpen = open => {
+    body.hidden = !open;
+    card.classList.toggle("is-open",open);
+    toggle.setAttribute("aria-expanded",String(open));
+    toggle.setAttribute("aria-label",`${open ? "Hide" : "Show"} details for ${label}`);
+    if (open) expandedAlertCards.add(storeKey); else expandedAlertCards.delete(storeKey);
+  };
+  setOpen(expandedAlertCards.has(storeKey));
+  toggle.addEventListener("click",event => {
+    event.stopPropagation();
+    setOpen(body.hidden);
+  });
+  header.addEventListener("click",event => {
+    if (event.target.closest("a,button,summary,input,select")) return;
+    setOpen(body.hidden);
+  });
+  return {card, header, toggle, main, side, body, setOpen};
+}
+
+function alertLeagueItem(league) {
+  return leagueData.find(x => String(x.league?.league_id) === String(league.id));
+}
+
+function alertLeagueMeta(host, league) {
+  const meta = append(host,"span","","alert-league-meta");
+  if (league.teamRecord?.record) {
+    append(meta,"span",league.teamRecord.record,`inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
+    append(meta,"span"," · ","alert-league-separator");
+  }
+  const place = append(
+    meta,"span",
+    league.isChopped ? "🪓" : league.place == null ? "—" : ordinal(league.place),
+    `practice-league-place ${league.isChopped ? "practice-league-chopped" : portfolioRankColor(league.place)}`
+  );
+  if (league.isChopped) {
+    place.title = "Chopped league — place is not applicable.";
+    place.setAttribute("role","img");
+    place.setAttribute("aria-label","Chopped league; place not applicable");
+  } else {
+    place.title = league.place == null ? "League standing unavailable." : "Estimated league standing.";
+  }
+  return meta;
+}
+
+function appendAlertCardLeagues(host, leagues) {
+  const list = append(host,"div","","alert-league-list alert-card-leagues");
+  for (const league of leagues) {
+    const line = append(list,"div","","alert-league-item");
+    const icon = leagueTypeIcon(league.id);
+    if (icon) line.append(icon);
+    const textWrap = append(line,"span","","alert-league-text");
+    append(textWrap,"span",league.name,"practice-league-name");
+    alertLeagueMeta(textWrap,league);
+    const item = alertLeagueItem(league);
+    const badge = item ? playoffInlineBadge(item) : null;
+    if (badge) line.append(badge);
+  }
+  return list;
+}
+
+// Small Wed/Thu/Fri boxes mirrored from the full practice days, so the
+// header and the report never disagree.
+const MINI_PRACTICE_CODES = {
+  "practice-dnp":"DNP",
+  "practice-lp":"LP",
+  "practice-fp":"FP",
+  "practice-upcoming":"—",
+  "practice-awaiting":"…",
+  "practice-conflict":"!"
+};
+
+function syncAlertMiniDays(mini, daysContainer) {
+  mini.replaceChildren();
+  const tiles = [...daysContainer.querySelectorAll(".practice-day")];
+  mini.hidden = !tiles.length;
+  for (const tile of tiles) {
+    const style = [...tile.classList].find(name => name.startsWith("practice-") && name !== "practice-day") || "practice-unknown";
+    const weekday = (tile.querySelector(".practice-day-label")?.textContent || "").split(" · ")[0].trim();
+    const value = (tile.querySelector(".practice-day-value")?.textContent || "").trim();
+    const day = append(mini,"span","",`alert-mini-day ${style}`);
+    append(day,"span",weekday.charAt(0),"alert-mini-day-label").setAttribute("aria-hidden","true");
+    append(day,"b",MINI_PRACTICE_CODES[style] || "?","alert-mini-day-value").setAttribute("aria-hidden","true");
+    day.setAttribute("role","img");
+    day.setAttribute("aria-label",`${weekday || "Practice"}: ${value || "Unknown"}`);
+    day.title = `${weekday}: ${value || "Unknown"}`;
+  }
+}
+
+function restructureAlertPracticeCard(container, parts) {
+  const {card, player, leagues} = parts;
+  const extras = [...card.querySelectorAll(":scope > .intel-preview")];
+  const shell = alertCardShell(container, card, String(player.id || player.name), player.name);
+  shell.main.append(parts.identity, parts.matchup);
+  const line = append(shell.main,"div","","alert-card-injury");
+  appendAlertCardTags(line, player);
+  line.append(parts.injuryElement);
+  append(shell.side,"span",plural(leagues.length,"league"),"alert-card-count");
+  const mini = append(shell.side,"div","","alert-mini-days");
+  const sync = () => syncAlertMiniDays(mini, parts.daysContainer);
+  new MutationObserver(sync).observe(parts.daysContainer,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class"]});
+  sync();
+  appendAlertCardLeagues(shell.body, leagues);
+  const report = append(shell.body,"div","","alert-card-report");
+  report.append(parts.notice, parts.daysContainer, parts.trendElement, ...extras, parts.footer, parts.refreshWarning, parts.reportDetails);
+}
+
+// Players without a practice card: bye, empty slot, zero projection, locked.
+function renderAlertSimpleCard(container, player, leagues) {
+  const card = append(container,"article","","alert-item");
+  const shell = alertCardShell(container, card, String(player.id || player.name), player.name);
+  const identity = append(shell.main,"div","","practice-player-name");
+  appendAlertIdentity(identity, player, true);
+  append(
+    shell.main,"div",
+    player.reasons.includes("EMPTY SLOT") ? `Unfilled starting position · ${player.gameTime}` : alertGameText(player),
+    "practice-player-meta practice-matchup"
+  );
+  const line = append(shell.main,"div","","alert-card-injury");
+  appendAlertCardTags(line, player);
+  const injury = String(player.injury || "").trim();
+  if (injury && !/^(—|-|none|healthy)$/i.test(injury)) append(line,"span",injury,"practice-injury");
+  append(shell.side,"span",plural(leagues.length,"league"),"alert-card-count");
+  appendAlertCardLeagues(shell.body, leagues);
+  return card;
+}
+
 // Shared renderer for red, orange, and locked alerts.
 // Each player lists every affected starting league.
 let lineupAlertView = "player";
@@ -9561,16 +9828,25 @@ function renderLeagueAlertRows(container, players) {
   container.replaceChildren();
   if (!players.length) { append(container,"p","No matching alerts.","status"); return; }
   for (const league of groupAlertsByLeague(players)) {
+    // UI-REDESIGN.1: league card with glyph, record and place, playoff badge
+    // and a player count; the affected players open underneath.
     const card = append(container,"article","","league-alert-card");
-    const heading = append(card,"div","","row between");
-    const title = append(heading,"strong",league.name);
-    appendAlertRecord(title,league);
+    const shell = alertCardShell(container, card, `league:${league.id}`, league.name);
+    const title = append(shell.main,"div","","league-alert-title");
+    const icon = leagueTypeIcon(league.id);
+    if (icon) title.append(icon);
+    append(title,"strong",league.name,"league-alert-name");
+    alertLeagueMeta(shell.main, league);
+    const item = alertLeagueItem(league);
+    const badge = item ? playoffInlineBadge(item) : null;
+    if (badge) shell.side.append(badge);
+    append(shell.side,"span",plural(league.players.length,"player"),"alert-card-count");
 
     for (const player of league.players) {
       if (player.id && !player.reasons.includes("BYE WEEK") && player.reasons.some(reason=>["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))) {
-        renderPracticeCard(card,player,[league],true,container.id === "questionableList");
+        renderPracticeCard(shell.body,player,[league],true,container.id === "questionableList");
       } else {
-        const row = append(card,"div","","league-alert-simple row between");
+        const row = append(shell.body,"div","","league-alert-simple row between");
         const identity = append(row,"div");
         appendAlertIdentity(append(identity,"div","","league-alert-simple-name"),player,true);
         append(identity,"div",alertGameText(player),"status league-alert-game");
@@ -9615,68 +9891,34 @@ function renderAlertRows(container,players) {
   for (const p of players) {
     const leagues = sortAlertLeagues(p.leagues);
 
-    // Preview the new card for Mike Evans only.
-    // Other players retain their existing alert rows.
-    
-if (
-  PRACTICE_CARD_PREVIEW &&
-  container.id === "questionableList" &&
-  !p.reasons.includes("ZERO PROJECTION")
-) {
-  renderPracticeCard(container, p, leagues);
+    // Practice cards for injury designations; simple cards for the rest.
+    if (
+      PRACTICE_CARD_PREVIEW &&
+      p.id &&
+      ["highPriorityList", "questionableList"].includes(container.id) &&
+      !p.reasons.includes("ZERO PROJECTION") &&
+      !p.reasons.includes("BYE WEEK") &&
+      p.reasons.some(reason => ["QUESTIONABLE","OUT","IR","DOUBTFUL"].includes(reason))
+    ) {
+      renderPracticeCard(container, p, leagues);
 
-  const practiceCard = container.lastElementChild;
+      const practiceCard = container.lastElementChild;
 
-  const details = practiceCard?.querySelector(
-    ".practice-source-details"
-  );
-
-  if (
-    details &&
-    expandedPracticeDetails.has(String(p.id))
-  ) {
-    details.open = true;
-  }
-
-  continue;
-}
-
-
-    const row = append(
-      container,"div","","alert-item"
-    );
-
-    const top = append(
-      row,"div","","row between"
-    );
-
-    const polishedAlert = ["highPriorityList", "questionableList"].includes(container.id);
-    appendAlertIdentity(append(top,"strong"),p,polishedAlert);
-    appendAlertTags(top,p);
-
-    append(
-      row,"div",
-      p.reasons.includes("EMPTY SLOT")
-        ? "Unfilled starting position · " + p.gameTime
-        : polishedAlert ? alertGameText(p) : `${leagues.length} starting ${leagues.length === 1 ? "lineup" : "lineups"} · ${alertGameText(p)}`,
-      "status"
-    );
-
-    const list = append(
-      row,"div","","alert-league-list"
-    );
-
-    for (const league of leagues) {
-      const line = append(
-        list,"div","","alert-league-item"
+      const details = practiceCard?.querySelector(
+        ".practice-source-details"
       );
 
-      append(
-        line,"span","•","alert-league-bullet"
-      );
+      if (
+        details &&
+        expandedPracticeDetails.has(String(p.id))
+      ) {
+        details.open = true;
+      }
 
-      appendAlertRecord(append(line,"span",league.name),league);
+      continue;
     }
+
+    renderAlertSimpleCard(container, p, leagues);
   }
 }
 
@@ -10956,6 +11198,7 @@ cards.splice(0,cards.length,...sortedCards);
 
     const leagueTitle = append(left,"div","","league-title");
     append(leagueTitle,"span",item.league.name,"league-name-text");
+    prependLeagueTypeIcon(leagueTitle,item.league);
     const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
     if (teamRecord) append(leagueTitle,"span",` (${teamRecord.record})`,
       `inline-league-record ${portfolioRankColor(teamRecord.rank)}`);
@@ -12104,7 +12347,7 @@ function renderDashboard() {
     ? {players}
     : exposureData(items,"current");
 
-  updateLeagueFilterCounts();
+  updateLeagueFilterCounts(items.length);
   updatePlayoffFilterCounts();
   renderPlayoffStandings();
 
@@ -12184,6 +12427,9 @@ function renderDashboard() {
     ready ? questionable.length : "—"
   );
 
+  for (const [id,value] of [["highPrioritySummary",count(high) + emptySlotAlerts.length],["questionableSummary",count(questionable)]]) {
+    $(id)?.classList.toggle("alert-summary-zero",ready && value === 0);
+  }
   text("highPriorityLeagues", ready ? groupAlertsByLeague([...emptySlotAlerts,...high]).length : "—");
   text("questionableLeagues", ready ? groupAlertsByLeague(questionable).length : "—");
 
@@ -12547,8 +12793,10 @@ $("sleeperUsername").addEventListener("input", () => {
   );
 });
 
+initLeagueFilterTiles();
+
 for (const input of document.querySelectorAll(
-  "#baseFilters input, #excludeBestBall, #excludeEmptyLeagues"
+  "#excludeEmptyLeagues"
 )) {
   input.addEventListener(
     "change",renderDashboard

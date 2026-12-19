@@ -35,6 +35,7 @@ function starterContent(g,open){
  return NFL_PlayerExposure.render(fantasy.exposure.players.filter(p=>[g.away_team,g.home_team].includes(p.team)),{
   prefix:`player-${g.sleeper_game_id}`,open,stale:fantasy.stale,partial:fantasy.failed||fantasy.opponentFailed,pprUnavailable:fantasy.pprUnavailable,
   designation:p=>NFL_PlayerExposure.designationText(fantasy.directory?.[p.id]?.injury_status),
+  leagueIcon:l=>{const I=globalThis.SCCLeagueTypeIcons;const e=I&&fantasy.entries?.find(x=>String(x.league?.league_id)===String(l.id));return e?I.iconHtml(I.leagueTypeName(e.league)):'';},
   practice:p=>practiceSnapshot?NFLStagingPracticeAdapter.buildStagingPracticeCard({player_id:p.id,name:p.name,team:p.team},practiceSnapshot,{season,week,season_type:'REG'},new Date()):null
  });
 }

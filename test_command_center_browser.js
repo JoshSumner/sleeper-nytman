@@ -634,7 +634,7 @@ test("Chopped practice league shows an axe instead of a place", async ({ page })
     }
   });
   await loadRecommendationDashboard(page);
-  await page.locator("#questionableSection > summary").click();
+  await openLineupAlerts(page);
   const card = page.locator("#questionableList .practice-card").first();
   await expect(card.locator(".practice-league-place")).toHaveText("🪓");
   await expect(card.locator(".practice-league-place")).toHaveAttribute("aria-label", "Chopped league; place not applicable");
@@ -642,6 +642,38 @@ test("Chopped practice league shows an axe instead of a place", async ({ page })
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
+
+// UI-REDESIGN.1 filter tiles and Best Ball switch.
+async function setLeagueTile(page, group, on) {
+  const tile = page.locator(`#leagueTypeFilters [data-league-type="${group}"]`);
+  if ((await tile.getAttribute("aria-pressed")) !== String(on)) await tile.click();
+  await expect(tile).toHaveAttribute("aria-pressed",String(on));
+}
+async function setBestBall(page, on) {
+  const toggle = page.locator("#bestBallToggle");
+  if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked",String(on));
+  await expect(toggle).toHaveText(on ? "ON" : "OFF");
+}
+
+// UI-REDESIGN.1: Lineup Alerts is one collapsible section and each player or
+// league card opens on demand. Tests open the section and every card.
+async function expandAlertCards(page) {
+  await page.evaluate(() => {
+    for (const button of document.querySelectorAll('#lineupAlertsSection .alert-card-toggle[aria-expanded="false"]')) button.click();
+  });
+}
+async function openLineupAlerts(page) {
+  const section = page.locator("#lineupAlertsSection");
+  if (!(await section.evaluate(el => el.open))) await section.locator(":scope > summary").click();
+  await expandAlertCards(page);
+}
+async function switchAlertView(page, view) {
+  const section = page.locator("#lineupAlertsSection");
+  if (!(await section.evaluate(el => el.open))) await section.locator(":scope > summary").click();
+  await page.locator(`[data-alert-view="${view}"]`).click();
+  await expandAlertCards(page);
+}
 
 async function loadDashboard(page, url) {
   await page.goto(url);
@@ -667,9 +699,7 @@ async function loadDashboard(page, url) {
     page.locator("#questionableCount")
   ).toHaveText("1");
 
-  await page.locator(
-    "#questionableSection > summary"
-  ).click();
+  await openLineupAlerts(page);
 
   const card = page.locator(
     "#questionableList .practice-card"
@@ -740,16 +770,12 @@ test("portfolio health follows existing league filters", async ({ page }) => {
       .locator(".portfolio-health-dot")
   ).toHaveCount(1);
 
-  const redraftFilter = page.locator(
-    '#baseFilters input[value="Redraft"]'
-  );
-
-  await redraftFilter.uncheck();
+  await setLeagueTile(page,"redraft",false);
 
   await expect(indicator).toBeHidden();
   await expect(dots).toHaveCount(0);
 
-  await redraftFilter.check();
+  await setLeagueTile(page,"redraft",true);
 
   await expect(indicator).toBeVisible();
   await expect(dots).toHaveCount(1);
@@ -990,15 +1016,7 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
   };
 
   const chopped = page.locator(
-    '#baseFilters input[value="Chopped"]'
-  );
-
-  const dynasty = page.locator(
-    '#baseFilters input[value="Dynasty"]'
-  );
-
-  const bestBall = page.locator(
-    "#excludeBestBall"
+    '#leagueTypeFilters [data-league-type="chopped"]'
   );
 
   const empty = page.locator(
@@ -1008,19 +1026,20 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
   await render();
   await expectCount(3);
 
-  await chopped.uncheck();
+  await setLeagueTile(page,"chopped",false);
   await render();
   await expectCount(3);
 
-  await chopped.check();
+  await setLeagueTile(page,"chopped",true);
   await render();
   await expectCount(3);
 
-  await bestBall.check();
+  // Best Ball OFF hides Best Ball leagues of any type.
+  await setBestBall(page,false);
   await render();
   await expectCount(2);
 
-  await bestBall.uncheck();
+  await setBestBall(page,true);
   await render();
   await expectCount(3);
 
@@ -1032,33 +1051,26 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
   await render();
   await expectCount(3);
 
-  await dynasty.uncheck();
+  await setLeagueTile(page,"dynasty",false);
   await render();
   await expectCount(1);
 
-  await dynasty.check();
+  await setLeagueTile(page,"dynasty",true);
   await render();
   await expectCount(3);
 
-  for (const type of [
-    "Dynasty","Redraft","Keeper","Other"
-  ]) {
-    await page.locator(
-      `#baseFilters input[value="${type}"]`
-    ).uncheck();
+  // One Redraft / Keeper tile covers both types.
+  for (const group of ["dynasty","redraft","other"]) {
+    await setLeagueTile(page,group,false);
   }
 
-  await expect(chopped).toBeChecked();
+  await expect(chopped).toHaveAttribute("aria-pressed","true");
 
   await render();
   await expectCount(0);
 
-  for (const type of [
-    "Dynasty","Redraft","Keeper","Other"
-  ]) {
-    await page.locator(
-      `#baseFilters input[value="${type}"]`
-    ).check();
+  for (const group of ["dynasty","redraft","other"]) {
+    await setLeagueTile(page,group,true);
   }
 
   await render();
@@ -3306,8 +3318,9 @@ test("empty starting slots increase affected slots but not unique players", asyn
 
   const list = page.locator("#highPriorityList");
 
+  // UI-REDESIGN.1: the injured starter is a practice card, the empty slot a simple card.
   await expect(
-    list.locator(".alert-item")
+    list.locator(".alert-card")
   ).toHaveCount(2);
 
   const emptyAlert = list.locator(".alert-item").filter({
@@ -3318,20 +3331,20 @@ test("empty starting slots increase affected slots but not unique players", asyn
 
   await expect(
     emptyAlert.locator(".tag.red")
-  ).toHaveText("EMPTY SLOT");
+  ).toHaveText("EMPTY");
 
   await expect(emptyAlert).toContainText(
     "Unfilled starting position"
   );
 
   await expect(page.locator("#highPriorityLeagues")).toHaveText("1");
-  await page.locator('[data-alert-view="league"]').click();
+  await switchAlertView(page,"league");
   await expect(page.locator('[data-alert-view="league"]')).toHaveAttribute("aria-pressed","true");
   await expect(list.locator(".league-alert-card")).toHaveCount(1);
   await expect(list).toContainText("Empty WR slot");
   await expect(page.locator("#highPriorityCount")).toHaveText("2");
-  await page.locator('[data-alert-view="player"]').click();
-  await expect(list.locator(".alert-item")).toHaveCount(2);
+  await switchAlertView(page,"player");
+  await expect(list.locator(".alert-card")).toHaveCount(2);
 
   const result = await page.evaluate(() => {
     const items = selectedLeagues();
@@ -5055,9 +5068,7 @@ test("automatic practice refresh preserves zero-projection alerts", async ({ pag
 
   await loadRecommendationDashboard(page);
 
-  await page.locator(
-    "#questionableSection > summary"
-  ).click();
+  await openLineupAlerts(page);
 
   const list = page.locator("#questionableList");
   const card = list.locator(".practice-card");
@@ -5071,20 +5082,20 @@ test("automatic practice refresh preserves zero-projection alerts", async ({ pag
     card.locator(".practice-day-value").first()
   ).toHaveText("Limited");
 
-  await page.locator('[data-alert-view="league"]').click();
+  await switchAlertView(page,"league");
   const compact = list.locator(".league-alert-practice");
   await expect(compact.locator(".practice-day-value").first()).toHaveText("LP");
   await expect(compact.locator(".practice-source-details")).toBeHidden();
   await expect(compact.locator(".practice-day-value").first()).toHaveCSS("height", "24px");
   await expect(compact.locator(".practice-header")).toHaveCSS("display", "grid");
-  await page.locator('[data-alert-view="player"]').click();
+  await switchAlertView(page,"player");
   await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
 
   await expect(zeroAlert).toBeVisible();
 
   await expect(
     zeroAlert.locator(".tag.orange")
-  ).toHaveText("ZERO PROJECTION");
+  ).toHaveText("0 PTS");
 
   await expect(
     page.locator("#questionableCount")
@@ -5121,7 +5132,7 @@ test("automatic practice refresh preserves zero-projection alerts", async ({ pag
 
   await expect(
     zeroAlert.locator(".tag.orange")
-  ).toHaveText("ZERO PROJECTION");
+  ).toHaveText("0 PTS");
 
   await expect(
     page.locator("#questionableCount")
@@ -5945,22 +5956,24 @@ for (const width of [320,390,1440]) {
     const diagnostics = await prepare(page,{alertLogoFailure:width === 320});
     const card = await loadDashboard(page, base + "/?injuryPreview=1");
     await expect(card.locator(".exposure-position")).toHaveText("WR");
-    await expect(card.locator(".tag.orange")).toHaveText("QUESTIONABLE");
+    await expect(card.locator(".tag.orange")).toHaveText("Q");
+    await expect(card.locator(".tag.orange")).toHaveAttribute("aria-label","Questionable");
     await expect(card.locator(".practice-injury")).toHaveText("Ankle");
     await expect(card.locator(".practice-day-value").first()).toHaveText("Limited");
     await expect(card.locator(".practice-player-name + .practice-player-meta")).toContainText("vs. DAL");
-    expect(await card.locator(".practice-header").evaluate(el => {
+    // UI-REDESIGN.1 header: name line, game line, then Q in front of the injury.
+    expect(await card.locator(".alert-card-main").evaluate(el => {
       const box = selector => el.querySelector(selector).getBoundingClientRect();
       const identity = box('.practice-player-name'), game = box('.practice-matchup');
       const tags = box('.tags'), injury = box('.practice-injury');
-      return identity.width >= el.clientWidth - 1 && game.top >= identity.bottom - 1 &&
+      return game.top >= identity.bottom - 1 &&
         tags.top >= game.bottom - 1 && injury.left >= tags.right - 1 &&
-        Math.abs((tags.top + tags.bottom) / 2 - (injury.top + injury.bottom) / 2) <= 1;
+        Math.abs((tags.top + tags.bottom) / 2 - (injury.top + injury.bottom) / 2) <= 2;
     })).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (width === 320) await expect(card.locator(".alert-player-name + .alert-team-fallback")).toHaveText("PHI");
     else await expect(card.locator(".alert-player-name + .alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
-    await page.locator('[data-alert-view="league"]').click();
+    await switchAlertView(page,"league");
     const compact = page.locator("#questionableList .league-alert-practice");
     await expect(compact.locator(".exposure-position")).toHaveText("WR");
     await expect(compact.locator(".tag.orange")).toHaveText("Q");
@@ -6009,11 +6022,10 @@ for (const scenario of ["commissioner","member","unavailable"]) {
     await page.locator("#portfolioSection > summary").click();
     await expect.poll(()=>page.evaluate(()=>commissionerRunning)).toBe(false);
     expect(requests).toBe(initialRequests+1);
-    const filter = page.locator('#baseFilters input[value="Redraft"]');
-    await filter.uncheck();
+    await setLeagueTile(page,"redraft",false);
     await expect(dots).toHaveCount(0);
     await expect(page.locator("#commissionerLegend")).toBeHidden();
-    await filter.check();
+    await setLeagueTile(page,"redraft",true);
     await expect(dots).toHaveCount(scenario === "commissioner" ? 1 : 0);
     expect(requests).toBe(initialRequests+1);
     expect(diagnostics.errors).toEqual([]);
@@ -6049,14 +6061,15 @@ test("UI-IMPROVE.1 potential action rows retain bye and secondary status",async 
     projections:{"123":15,"124":12}
   });
   await loadDashboard(page,base+"/?injuryPreview=1");
-  await page.locator("#highPrioritySection > summary").click();
+  await openLineupAlerts(page);
   const list=page.locator("#highPriorityList");
   const row=list.locator(".alert-item").filter({hasText:"Bye Quarterback"});
   await expect(row.locator(".exposure-position")).toHaveText("QB");
-  await expect(row.locator(".tag.red")).toHaveText("BYE WEEK");
-  await expect(row.locator(".tag.orange")).toHaveText("QUESTIONABLE");
+  await expect(row.locator(".tag.red")).toHaveText("BYE");
+  await expect(row.locator(".tag.red")).toHaveAttribute("aria-label","Bye week");
+  await expect(row.locator(".tag.orange")).toHaveText("Q");
   await expect(row).toContainText("No game this week");
-  await page.locator('[data-alert-view="league"]').click();
+  await switchAlertView(page,"league");
   const group=list.locator(".league-alert-card");
   await expect(group.locator(".exposure-position")).toHaveText("QB");
   await expect(group.locator(".tag.red")).toHaveText("BYE WEEK");
@@ -6076,13 +6089,14 @@ test("UI-IMPROVE.2 high-priority missing injury and compact trend", async ({page
     projections:{"123":15,"124":5}
   });
   await loadDashboard(page,base+"/?injuryPreview=1");
-  await page.locator("#highPrioritySection > summary").click();
+  await openLineupAlerts(page);
   const list=page.locator("#highPriorityList");
-  const row=list.locator(".alert-item");
+  // UI-REDESIGN.1: an IR starter now gets a practice card like Questionable ones.
+  const row=list.locator(".alert-card");
   await expect(row.locator(".alert-player-name + .alert-team-logo")).toHaveAttribute("src", /\/phi\.png$/);
-  await expect(row).not.toContainText("starting lineup");
+  await expect(row.locator(".alert-card-header")).not.toContainText("starting lineup");
   await expect(row).toContainText("vs. DAL");
-  await page.locator('[data-alert-view="league"]').click();
+  await switchAlertView(page,"league");
   const compact=list.locator(".league-alert-practice");
   await expect(compact.locator(".practice-injury")).toHaveText("—");
   await expect(compact.locator(".practice-injury")).toHaveAttribute("title","Injury description not reported");
@@ -6265,10 +6279,14 @@ for (const width of [320, 1440]) {
     await expect(section).toBeVisible();
     await expect(section).not.toHaveAttribute("open", "");
     await expect(section.locator(".section-title")).toContainText("🏆 Playoffs? Playoffs!!!");
-    // Tiles sit just above the section and say they apply everywhere.
+    // UI-REDESIGN.1: the tiles sit in the Filters panel, under League type,
+    // above the section; the panel note says filters apply everywhere.
     const bar = page.locator("#playoffFilterBar");
     await expect(bar).toBeVisible();
-    await expect(bar.locator(".playoff-filter-note")).toContainText("apply across Command Center");
+    await expect(page.locator("#filtersPanel #playoffFilterBar")).toHaveCount(1);
+    await expect(page.locator("#filtersPanel .filter-note")).toContainText("apply across Command Center");
+    const typeBox = await page.locator("#leagueTypeFilters").boundingBox();
+    expect(typeBox.y + typeBox.height).toBeLessThanOrEqual((await bar.boundingBox()).y);
     const barBox = await bar.boundingBox();
     const sectionBox = await section.boundingBox();
     expect(barBox.y + barBox.height).toBeLessThanOrEqual(sectionBox.y);
@@ -6361,7 +6379,7 @@ test("Playoffs? Playoffs!!! keeps consolation and eliminated leagues behind a se
   await expect(more.locator("summary")).toContainText("1 consolation / toilet bowl");
   await more.locator("summary").click();
   await expect(more.locator(".playoff-pill")).toHaveText("Consolation");
-  await page.locator('#baseFilters input[value="Redraft"]').uncheck();
+  await setLeagueTile(page,"redraft",false);
   await expect(more).toHaveAttribute("open", "");
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
@@ -7072,3 +7090,179 @@ for (const width of [1440,390,320]) {
     expect(diagnostics.errors).toEqual([]);
   });
 }
+
+// ----------------------------------
+// UI-REDESIGN.1: Filters panel, league type icons, compact Lineup Alerts
+// ----------------------------------
+
+test("UI-REDESIGN.1 filters panel: type tiles, combined Redraft / Keeper, saved Best Ball switch", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  const panel = page.locator("#filtersPanel");
+  // Panel sits above Portfolio Summary, which sits above Lineup Alerts.
+  const order = await page.evaluate(() => ["filtersPanel","portfolioSection","lineupAlertsSection"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+  const tiles = panel.locator("#leagueTypeFilters button.type-tile");
+  await expect(tiles).toHaveCount(4);
+  await expect(tiles.locator(".type-tile-label")).toHaveText(["Dynasty","Redraft / Keeper","Chopped","Other"]);
+  await expect(page.locator("#countType_redraft")).toHaveText("1");
+  await expect(page.locator('#leagueTypeFilters [data-league-type="redraft"]')).toHaveAttribute("aria-label","Redraft / Keeper, 1 league");
+  await expect(tiles.first().locator(".league-type-icon")).toHaveAttribute("aria-hidden","true");
+  const tileTops = await tiles.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tileTops).size).toBe(1);
+  await expect(page.locator("#filterShowingStatus")).toHaveText("Showing 1 of 1 league");
+  await expect(page.locator("#bestBallSummary")).toHaveText("0 leagues · applies to every league type");
+  await expect(page.locator("#bestBallToggle")).toHaveText("ON");
+
+  await setLeagueTile(page,"redraft",false);
+  await expect(page.locator("#filterShowingStatus")).toHaveText("Showing 0 of 1 league");
+  await expect(page.locator("#leagueCount")).toHaveText("0");
+  await setBestBall(page,false);
+  // Choices survive a reload.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_league_filter_v1")))).toEqual({
+    types:{dynasty:true,redraft:false,chopped:true,other:true},bestBall:false
+  });
+  await page.reload();
+  await expect(page.locator('#leagueTypeFilters [data-league-type="redraft"]')).toHaveAttribute("aria-pressed","false");
+  await expect(page.locator("#bestBallToggle")).toHaveAttribute("aria-checked","false");
+  await expect(page.locator("#bestBallToggle")).toHaveText("OFF");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UI-REDESIGN.1 keeper leagues count under Redraft / Keeper and show their own icon label", async ({ page }) => {
+  const diagnostics = await prepare(page, { league: { ...league, settings: { ...league.settings, type: 1 } } });
+  await loadDashboard(page, base);
+  await expect(page.locator("#countType_redraft")).toHaveText("1");
+  await expect(page.locator("#countType_dynasty")).toHaveText("0");
+  const icon = page.locator("#portfolioStandings .portfolio-standing-name .league-type-icon");
+  await expect(icon).toHaveAttribute("aria-label","Keeper league");
+  await expect(icon).toHaveClass(/league-type-redraft/);
+  await expect(page.locator("#questionableList .alert-league-item .league-type-icon")).toHaveAttribute("aria-label","Keeper league");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const width of [320, 390]) {
+  test(`UI-REDESIGN.1 Lineup Alerts summary boxes and player cards at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, {
+      league: { ...league, settings: { ...league.settings, type: 2 } },
+      getStagingSnapshot: () => stagingSnapshot()
+    });
+    await page.goto(base + "/?injuryPreview=1");
+    await page.locator("#sleeperUsername").fill("browser-test");
+    await page.locator("#loadButton").click();
+    await expect(page.locator("#questionableCount")).toHaveText("1");
+    const section = page.locator("#lineupAlertsSection");
+    await expect(section).not.toHaveAttribute("open","");
+    await expect(page.locator("#highPrioritySummary")).toHaveClass(/alert-summary-zero/);
+    await expect(page.locator("#questionableSummary")).not.toHaveClass(/alert-summary-zero/);
+    await expect(page.locator("#questionableSummary")).toContainText("To review");
+    await section.locator(":scope > summary").click();
+
+    const card = page.locator("#questionableList .practice-card.alert-card");
+    await expect(card).toHaveClass(/alert-tone-orange/);
+    const toggle = card.locator(".alert-card-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded","false");
+    await expect(card.locator(".alert-card-body")).toBeHidden();
+    // Header: name then team logo; Q in front of the injury; league count; small practice boxes.
+    const nameLine = card.locator(".alert-card-main .practice-player-name");
+    expect(await nameLine.evaluate(el => [...el.children].map(c => c.className.split(" ")[0]))).toEqual(["exposure-position","alert-player-name","alert-team-logo"]);
+    const injuryLine = card.locator(".alert-card-injury");
+    await expect(injuryLine.locator(".alert-tag-short")).toHaveText("Q");
+    expect(await injuryLine.evaluate(el => el.firstElementChild.classList.contains("alert-card-tags") && el.lastElementChild.classList.contains("practice-injury"))).toBe(true);
+    await expect(card.locator(".alert-card-count")).toHaveText("1 league");
+    await expect(card.locator(".alert-mini-day")).toHaveCount(3);
+    await expect(card.locator(".alert-mini-day-value").first()).toHaveText("LP");
+    await expect(card.locator(".alert-mini-day").first()).toHaveAttribute("aria-label",/Limited/);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded","true");
+    const leagueRow = card.locator(".alert-league-item");
+    await expect(leagueRow.locator(".league-type-icon")).toHaveAttribute("aria-label","Dynasty league");
+    await expect(leagueRow.locator(".practice-league-name")).toHaveText("Browser Test League");
+    await expect(leagueRow.locator(".inline-league-record")).toHaveText("8-4");
+    await expect(leagueRow.locator(".practice-league-place")).toHaveText("1st");
+    await expect(card.locator(".alert-card-report .practice-days")).toBeVisible();
+    await expect(card.locator(".alert-card-report .practice-source-details")).toBeVisible();
+
+    // Stays open across a dashboard render; the header itself also toggles.
+    await page.evaluate(() => renderDashboard());
+    await expect(page.locator("#questionableList .alert-card-toggle")).toHaveAttribute("aria-expanded","true");
+    await page.locator("#questionableList .alert-card-header").click({ position: { x: 120, y: 10 } });
+    await expect(page.locator("#questionableList .alert-card-toggle")).toHaveAttribute("aria-expanded","false");
+
+    // By League: league card with icon, record and place, player count.
+    await page.locator('[data-alert-view="league"]').click();
+    const leagueCard = page.locator("#questionableList .league-alert-card.alert-card");
+    await expect(leagueCard.locator(".league-alert-title .league-type-icon")).toHaveAttribute("aria-label","Dynasty league");
+    await expect(leagueCard.locator(".alert-card-count")).toHaveText("1 player");
+    await expect(leagueCard.locator(".alert-card-body")).toBeHidden();
+    await leagueCard.locator(".alert-card-toggle").click();
+    await expect(leagueCard.locator(".league-alert-practice")).toBeVisible();
+    await expect(page.locator("#questionableCount")).toHaveText("1");
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("UI-REDESIGN.1 red Out starter gets a practice card and simple cards keep their tags", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, {
+    league: { ...league, roster_positions: ["WR","QB","BN"] },
+    roster: { ...roster, players: ["123","124"], starters: ["123","124"] },
+    players: {
+      "123": { ...player, injury_status: "Out" },
+      "124": { ...player, player_id: "124", full_name: "Bye Quarterback", position: "QB", team: "BAL", fantasy_positions: ["QB"], injury_status: null }
+    },
+    projections: { "123": 15, "124": 12 },
+    getStagingSnapshot: () => stagingSnapshot()
+  });
+  await page.goto(base + "/?injuryPreview=1");
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#highPriorityCount")).toHaveText("2");
+  await openLineupAlerts(page);
+  const list = page.locator("#highPriorityList");
+  const out = list.locator(".practice-card.alert-card");
+  await expect(out).toHaveCount(1);
+  await expect(out).toHaveClass(/alert-tone-red/);
+  await expect(out.locator(".alert-tag-short")).toHaveText("O");
+  await expect(out.locator(".alert-tag-short")).toHaveAttribute("aria-label","Out");
+  const bye = list.locator(".alert-item.alert-card").filter({ hasText: "Bye Quarterback" });
+  await expect(bye.locator(".alert-tag-short")).toHaveText("BYE");
+  await expect(bye).toContainText("No game this week");
+  await expect(bye.locator(".alert-league-item .league-type-icon")).toHaveAttribute("aria-label","Redraft league");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the package", async ({ page }) => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { preparePages } = require("./prepare_command_center_pages.js");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pages-"));
+  try {
+    const files = preparePages(__dirname, path.join(temporary, "site"));
+    for (const name of ["filters_alerts.css","league_type_icons.js","help/filters.html"]) expect(files).toContain(name);
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+  const diagnostics = await prepare(page, { league: { ...league, settings: { ...league.settings, type: 3 } } });
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#questionableCount")).toHaveText("1");
+  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveCount(0);
+  await expect(page.locator("#countType_chopped")).toHaveText("1");
+  const suggestionIcon = page.locator("#suggestionsList .league-title .league-type-icon").first();
+  await expect(suggestionIcon).toHaveAttribute("aria-label","Chopped league");
+  await expect(suggestionIcon.locator("svg path")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
