@@ -1,3 +1,13 @@
+### UI-REDESIGN.1A — Shared league type glyph styles for GameDay (2026-12-19)
+
+- **Objective:** League type glyphs on GameDay drew at full page width (owner screenshot, Player Exposure rows). `gameday.html` loaded `league_type_icons.js` but not the glyph CSS, which lived in `filters_alerts.css` (dashboard only), so the unsized SVG filled its container.
+- **Branch / baseline:** follow-up to UI-REDESIGN.1 (merged); supplied archive `sleeper-nytman-main (33).zip` (ZIP comment `2550af7284299c3002f14a01814cd4f03572f312`).
+- **Changes:** New `league_type_icons.css` holds the glyph rules moved out of `filters_alerts.css`; loaded by `index.html` (before `filters_alerts.css`) and `gameday.html`, and added to the packaging list. `league_type_icons.js` gives every SVG `width="10" height="10"` so a page without the stylesheet still shows a small glyph.
+- **Files:** New: `league_type_icons.css`. Modified: `filters_alerts.css`, `index.html`, `gameday.html`, `league_type_icons.js`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** All non-browser Node suites 927/927. Full Playwright suite (1.51.1, local Google Chrome) 175/175 (174 before): new test "UI-REDESIGN.1 GameDay league type icons are small glyphs" (icon at most 16px in a GameDay exposure row, label present, league name visible), which fails with the old `gameday.html` and SVG markup; the packaging test now also expects `league_type_icons.css`.
+- **Limitations:** None new. Dashboard styling is unchanged (same rules, now from a separate file).
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### UI-REDESIGN.1 — Filters panel, league type icons, compact Lineup Alerts (2026-12-19)
 
 - **Objective:** Redesign the top of Command Center: one small Filters panel with League type count tiles beside the Playoff tiles, an obvious Best Ball ON/OFF switch, a league type icon before league names everywhere, and a much smaller Lineup Alerts section that opens to one card per player.
