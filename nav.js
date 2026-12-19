@@ -1,0 +1,447 @@
+"use strict";
+
+// NAV.1: five swipeable tabs (Today, Lineups, Live, Teams, Players), a filter
+// pill that opens the existing Filters panel as a sheet on every tab, and the
+// open-section rules (one open section per tab, sticky header, end cap).
+// Presentation only: every section keeps its own ids and app.js logic. Today
+// mirrors the counts and summaries the sections already render.
+(function () {
+  const TABS = ["today", "lineups", "live", "teams", "players"];
+  const TAB_LABELS = { today: "Today", lineups: "Lineups", live: "Live", teams: "Teams", players: "Players" };
+  const TAB_KEY = "scc_active_tab_v1";
+  const byId = id => document.getElementById(id);
+  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let activeTab = "today";
+  let scrollFrame = 0;
+  let programmaticTarget = null;
+
+  function storedTab() {
+    try {
+      const value = localStorage.getItem(TAB_KEY);
+      return TABS.includes(value) ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function setActive(name, { store = true } = {}) {
+    if (!TABS.includes(name)) return;
+    activeTab = name;
+    for (const button of document.querySelectorAll(".tab-button[data-tab]")) {
+      const selected = button.dataset.tab === name;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    for (const panel of document.querySelectorAll(".tab-panel[data-tab]")) {
+      panel.classList.toggle("tab-panel-active", panel.dataset.tab === name);
+    }
+    const title = byId("activeTabTitle");
+    if (title) title.textContent = TAB_LABELS[name];
+    document.body.dataset.activeTab = name;
+    if (store) {
+      try { localStorage.setItem(TAB_KEY, name); } catch (error) { /* private mode */ }
+    }
+  }
+
+  function selectTab(name, { smooth = true, focusPanel = false } = {}) {
+    const container = byId("tabPanels");
+    const panel = byId(`tab-${name}`);
+    if (!container || !panel) return;
+    if (Math.abs(container.scrollLeft - panel.offsetLeft) > 1) {
+      programmaticTarget = name;
+      clearTimeout(selectTab.timer);
+      selectTab.timer = setTimeout(() => { programmaticTarget = null; }, 900);
+    }
+    container.scrollTo({ left: panel.offsetLeft, behavior: smooth && !reduceMotion() ? "smooth" : "auto" });
+    setActive(name);
+    if (focusPanel) panel.focus({ preventScroll: true });
+  }
+
+  function onPanelsScroll() {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      const container = byId("tabPanels");
+      if (!container || !container.clientWidth) return;
+      const index = Math.round(container.scrollLeft / container.clientWidth);
+      const name = TABS[Math.max(0, Math.min(TABS.length - 1, index))];
+      if (programmaticTarget) {
+        if (name !== programmaticTarget) return;
+        programmaticTarget = null;
+      }
+      if (name !== activeTab) setActive(name);
+    });
+  }
+
+  function panelOf(element) {
+    return element && element.closest ? element.closest(".tab-panel[data-tab]") : null;
+  }
+
+  // Keep the visible tab in step with whatever has focus (keyboard, tests,
+  // links), so a section in another tab is never left half on screen.
+  function followFocus(event) {
+    const panel = panelOf(event.target);
+    if (panel && panel.dataset.tab !== activeTab) setActive(panel.dataset.tab);
+  }
+
+  function goToSection(id) {
+    const section = byId(id);
+    const panel = panelOf(section);
+    if (!section || !panel) return;
+    selectTab(panel.dataset.tab, { smooth: false });
+    if (section.tagName === "DETAILS") section.open = true;
+    requestAnimationFrame(() => {
+      const summary = section.querySelector(":scope > summary") || section;
+      panel.scrollTop += summary.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      summary.focus({ preventScroll: true });
+    });
+  }
+
+  // ---- Open-section rules -------------------------------------------------
+
+  function topSections(panel) {
+    return [...panel.querySelectorAll(":scope > .tab-panel-inner > details.dashboard-section")];
+  }
+
+  function sectionTitle(section) {
+    const title = section.querySelector(":scope > summary .section-title");
+    if (!title) return "section";
+    const copy = title.cloneNode(true);
+    for (const link of copy.querySelectorAll("a, .section-help-link")) link.remove();
+    return copy.textContent.replace(/\s+/g, " ").trim() || "section";
+  }
+
+  function addEndCap(section) {
+    if (section.querySelector(":scope > .section-endcap")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "section-endcap";
+    const name = sectionTitle(section);
+    button.setAttribute("aria-label", `Close ${name}`);
+    const label = document.createElement("span");
+    label.textContent = `End of ${name} · Close`;
+    button.append(label);
+    button.insertAdjacentHTML("beforeend",
+      '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>');
+    button.addEventListener("click", () => {
+      const summary = section.querySelector(":scope > summary");
+      section.open = false;
+      const panel = panelOf(section);
+      if (panel && summary) {
+        const offset = summary.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+        if (offset < 0) panel.scrollTop += offset;
+        summary.focus({ preventScroll: true });
+      }
+    });
+    section.append(button);
+  }
+
+  function initSections() {
+    for (const panel of document.querySelectorAll(".tab-panel[data-tab]")) {
+      for (const section of topSections(panel)) {
+        addEndCap(section);
+        section.addEventListener("toggle", () => {
+          if (!section.open) return;
+          const summary = section.querySelector(":scope > summary");
+          const before = summary ? summary.getBoundingClientRect().top : 0;
+          let closedAbove = false;
+          for (const other of topSections(panel)) {
+            if (other === section || !other.open) continue;
+            if (other.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING) closedAbove = true;
+            other.open = false;
+          }
+          // Closing a section above would pull this one up out of view; put
+          // its header back where the tap happened.
+          if (closedAbove && summary) {
+            requestAnimationFrame(() => {
+              panel.scrollTop += summary.getBoundingClientRect().top - before;
+            });
+          }
+        });
+      }
+    }
+  }
+
+  // ---- Filter sheet ---------------------------------------------------------
+
+  let lastFocus = null;
+
+  function setBackgroundInert(inert) {
+    for (const id of ["appHeader", "tabBar", "tabPanels"]) {
+      const element = byId(id);
+      if (!element) continue;
+      if (inert) element.setAttribute("inert", "");
+      else element.removeAttribute("inert");
+    }
+  }
+
+  function openFilters() {
+    const sheet = byId("filterSheet");
+    if (!sheet || !sheet.hidden) return;
+    lastFocus = document.activeElement;
+    sheet.hidden = false;
+    byId("filterPill")?.setAttribute("aria-expanded", "true");
+    setBackgroundInert(true);
+    document.body.classList.add("filter-sheet-open");
+    const first = sheet.querySelector("#leagueTypeFilters button") || byId("filterSheetDone");
+    first?.focus({ preventScroll: true });
+  }
+
+  function closeFilters() {
+    const sheet = byId("filterSheet");
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    byId("filterPill")?.setAttribute("aria-expanded", "false");
+    setBackgroundInert(false);
+    document.body.classList.remove("filter-sheet-open");
+    (lastFocus && document.contains(lastFocus) ? lastFocus : byId("filterPill"))?.focus({ preventScroll: true });
+  }
+
+  function filtersNarrowed() {
+    const tiles = [...document.querySelectorAll("#leagueTypeFilters [data-league-type]")];
+    const bar = byId("playoffFilterBar");
+    if (bar && !bar.hidden) tiles.push(...bar.querySelectorAll("[data-status]"));
+    const toggle = byId("bestBallToggle");
+    return tiles.some(tile => tile.getAttribute("aria-pressed") === "false") ||
+      (toggle && toggle.getAttribute("aria-checked") === "false");
+  }
+
+  function updateFilterPill() {
+    const pill = byId("filterPill");
+    const text = byId("filterPillText");
+    if (!pill || !text) return;
+    const status = (byId("filterShowingStatus")?.textContent || "").trim();
+    const match = status.match(/Showing\s+(\d+)\s+of\s+(\d+)/i);
+    const label = match ? `${match[1]} of ${match[2]} leagues` : "Filters";
+    if (text.textContent !== label) text.textContent = label;
+    pill.setAttribute("aria-label", match ? `Filters: showing ${match[1]} of ${match[2]} leagues` : "Filters");
+    pill.classList.toggle("filter-pill-narrowed", filtersNarrowed());
+  }
+
+  // ---- Today ----------------------------------------------------------------
+
+  function readCount(id) {
+    const value = (byId(id)?.textContent || "").trim();
+    return /^\d+$/.test(value) ? Number(value) : null;
+  }
+
+  function sectionShown(id) {
+    const section = byId(id);
+    return !!section && !section.hidden;
+  }
+
+  function textOf(id) {
+    return (byId(id)?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function suggestionCount() {
+    const dots = byId("suggestionsSectionDots");
+    if (!dots || dots.hidden) return 0;
+    return dots.querySelectorAll(".section-suggestion-dot").length;
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  const SHORTCUTS = [
+    { section: "thursdaySuggestionsSection", summary: "thursdaySuggestionsSectionSummary", tab: "lineups", tone: "accent" },
+    { section: "saturdaySuggestionsSection", summary: "saturdaySuggestionsSectionSummary", extra: "saturdaySuggestionsSectionCountdown", tab: "lineups", tone: "purple" },
+    { section: "playoffStandingsSection", summary: "playoffStandingsSummary", tab: "live", tone: "yellow" },
+    { section: "autoSubsSection", summary: "autoSubsSectionSummary", tab: "lineups", tone: "blue" },
+    { section: "mondayMiraclesSection", summary: "mondayMiraclesSectionSummary", tab: "live", tone: "yellow" },
+    { section: "portfolioSection", summary: "portfolioRefreshTime", tab: "teams", tone: "blue" },
+    { section: "exposureSection", summary: "exposureSectionSummary", tab: "players", tone: "green" }
+  ];
+
+  let todayKey = "";
+  const todayRefs = {};
+
+  function todayModel() {
+    const action = readCount("highPriorityCount");
+    const review = readCount("questionableCount");
+    const loaded = action != null && review != null;
+    const swaps = suggestionCount();
+    const shortcuts = SHORTCUTS.filter(item => sectionShown(item.section) && textOf(item.summary))
+      .map(item => ({
+        ...item,
+        title: sectionTitle(byId(item.section)),
+        text: [textOf(item.summary), item.extra && !byId(item.extra)?.hidden ? textOf(item.extra) : ""].filter(Boolean).join(" · ")
+      }));
+    return { loaded, action: action || 0, review: review || 0, swaps, shortcuts };
+  }
+
+  function statButton(kind, label, section) {
+    const button = el("button", `today-stat today-stat-${kind}`);
+    button.type = "button";
+    const count = el("strong", "today-stat-count", "0");
+    button.append(count, el("span", "today-stat-label", label));
+    button.addEventListener("click", () => goToSection(section));
+    return { button, count };
+  }
+
+  function renderToday() {
+    const host = byId("todaySummary");
+    if (!host) return;
+    const model = todayModel();
+    const clear = model.loaded && !model.action && !model.review && !model.swaps;
+    const key = [model.loaded, clear, model.shortcuts.map(item => item.section).join(",")].join("|");
+    if (key !== todayKey) {
+      todayKey = key;
+      host.replaceChildren();
+      for (const name of Object.keys(todayRefs)) delete todayRefs[name];
+      if (!model.loaded) {
+        host.hidden = true;
+        return;
+      }
+      host.hidden = false;
+      if (clear) {
+        const card = el("div", "today-clear");
+        card.insertAdjacentHTML("afterbegin",
+          '<svg aria-hidden="true" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>');
+        card.append(el("strong", "today-clear-title", "All lineups look set"), el("span", "today-clear-text", "No alerts or suggestions in your filtered leagues."));
+        host.append(card);
+      } else {
+        host.append(el("h2", "today-heading", "Needs you"));
+        const stats = el("div", "today-stats");
+        const action = statButton("red", "Action needed", "lineupAlertsSection");
+        const review = statButton("orange", "To review", "lineupAlertsSection");
+        const swaps = statButton("purple", "Suggestions", "suggestionsSection");
+        stats.append(action.button, review.button, swaps.button);
+        host.append(stats);
+        Object.assign(todayRefs, { action, review, swaps });
+      }
+      if (model.shortcuts.length) {
+        host.append(el("h2", "today-heading", "Around your leagues"));
+        const list = el("div", "today-shortcuts");
+        todayRefs.rows = {};
+        for (const item of model.shortcuts) {
+          const row = el("button", `today-shortcut today-tone-${item.tone}`);
+          row.type = "button";
+          const body = el("span", "today-shortcut-body");
+          const title = el("span", "today-shortcut-title", item.title);
+          const text = el("span", "today-shortcut-text", item.text);
+          body.append(title, text);
+          row.append(body, el("span", "today-shortcut-tab", TAB_LABELS[item.tab]));
+          row.addEventListener("click", () => goToSection(item.section));
+          list.append(row);
+          todayRefs.rows[item.section] = { title, text };
+        }
+        host.append(list);
+      }
+    }
+    if (todayRefs.action) {
+      todayRefs.action.count.textContent = String(model.action);
+      todayRefs.review.count.textContent = String(model.review);
+      todayRefs.swaps.count.textContent = String(model.swaps);
+      todayRefs.action.button.setAttribute("aria-label", `${model.action} action needed. Open Lineup Alerts`);
+      todayRefs.review.button.setAttribute("aria-label", `${model.review} to review. Open Lineup Alerts`);
+      todayRefs.swaps.button.setAttribute("aria-label", `${model.swaps} suggestions. Open Lineup Suggestions`);
+    }
+    for (const item of model.shortcuts) {
+      const refs = todayRefs.rows?.[item.section];
+      if (!refs) continue;
+      if (refs.text.textContent !== item.text) refs.text.textContent = item.text;
+      if (refs.title.textContent !== item.title) refs.title.textContent = item.title;
+    }
+  }
+
+  function updateBadges() {
+    const badge = byId("tabBadge_lineups");
+    if (!badge) return;
+    const action = readCount("highPriorityCount") || 0;
+    const review = readCount("questionableCount") || 0;
+    const count = action || review;
+    badge.hidden = !count;
+    badge.textContent = count ? String(count) : "";
+    badge.classList.toggle("tab-badge-orange", !action && !!review);
+    const button = byId("tabbtn-lineups");
+    if (button) button.setAttribute("aria-label", count ? `Lineups, ${action ? `${action} action needed` : `${review} to review`}` : "Lineups");
+  }
+
+  let refreshFrame = 0;
+  function scheduleRefresh() {
+    if (refreshFrame) return;
+    refreshFrame = requestAnimationFrame(() => {
+      refreshFrame = 0;
+      updateFilterPill();
+      renderToday();
+      updateBadges();
+    });
+  }
+
+  function observe() {
+    const ids = ["filterShowingStatus", "leagueTypeFilters", "playoffFilterBar", "bestBallToggle",
+      "highPriorityCount", "questionableCount", "suggestionsSectionDots",
+      ...SHORTCUTS.flatMap(item => [item.section, item.summary, item.extra].filter(Boolean))];
+    const observer = new MutationObserver(scheduleRefresh);
+    for (const id of new Set(ids)) {
+      const element = byId(id);
+      if (!element) continue;
+      // Sections: only their hidden state and header; summaries: their text.
+      if (element.tagName === "DETAILS") observer.observe(element, { attributes: true, attributeFilter: ["hidden"] });
+      else observer.observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
+    }
+    for (const item of SHORTCUTS) {
+      const title = byId(item.section)?.querySelector(":scope > summary .section-title");
+      if (title) observer.observe(title, { childList: true, subtree: true, characterData: true });
+    }
+  }
+
+  function init() {
+    const container = byId("tabPanels");
+    if (!container) return;
+    const tablist = document.querySelector(".tab-bar [role=tablist]");
+    for (const button of document.querySelectorAll(".tab-button[data-tab]")) {
+      button.addEventListener("click", () => {
+        const name = button.dataset.tab;
+        const panel = byId(`tab-${name}`);
+        // Tapping the tab you are on goes back to its top.
+        if (name === activeTab && panel) panel.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
+        selectTab(name);
+      });
+    }
+    tablist?.addEventListener("keydown", event => {
+      const index = TABS.indexOf(activeTab);
+      let next = null;
+      if (event.key === "ArrowRight") next = TABS[(index + 1) % TABS.length];
+      else if (event.key === "ArrowLeft") next = TABS[(index - 1 + TABS.length) % TABS.length];
+      else if (event.key === "Home") next = TABS[0];
+      else if (event.key === "End") next = TABS[TABS.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      selectTab(next);
+      byId(`tabbtn-${next}`)?.focus();
+    });
+    container.addEventListener("scroll", onPanelsScroll, { passive: true });
+    container.addEventListener("focusin", followFocus);
+    window.addEventListener("resize", () => {
+      const panel = byId(`tab-${activeTab}`);
+      if (panel) container.scrollTo({ left: panel.offsetLeft, behavior: "auto" });
+    });
+
+    byId("filterPill")?.addEventListener("click", openFilters);
+    for (const closer of document.querySelectorAll("[data-filter-close]")) closer.addEventListener("click", closeFilters);
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !byId("filterSheet")?.hidden) {
+        event.preventDefault();
+        closeFilters();
+      }
+    });
+
+    initSections();
+    observe();
+    const start = storedTab() || "today";
+    setActive(start, { store: false });
+    if (start !== "today") requestAnimationFrame(() => selectTab(start, { smooth: false }));
+    scheduleRefresh();
+  }
+
+  globalThis.SCCNav = { selectTab, goToSection, openFilters, closeFilters, get activeTab() { return activeTab; } };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

@@ -1,0 +1,188 @@
+/* NAV.1: app shell with five swipeable tabs, filter pill + sheet, open-section rules. */
+
+/* Less grey: the dark theme's secondary text is brighter (was #a0a7b5).
+   Light and team themes keep their own values (theme.css overrides). */
+:root{--theme-ink-a0a7b5:#c6ccd7}
+
+body.app-shell{
+  max-width:none;margin:0;padding:0;
+  height:100vh;height:100dvh;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+
+/* Header: title row, then the filter pill. */
+.app-header{
+  flex:0 0 auto;position:relative;z-index:20;
+  padding:calc(8px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background:var(--bg);border-bottom:1px solid var(--border);
+}
+.app-header-inner{max-width:1250px;margin:0 auto}
+.app-header h1{font-size:20px;line-height:1.2;margin:0}
+.app-header .theme-selector button{width:40px;height:40px;min-height:40px}
+.app-header-tools{display:flex;align-items:center;gap:10px;margin-top:8px}
+.filter-pill{
+  display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:6px 14px;
+  border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--border));
+  background:color-mix(in srgb,var(--panel) 84%,var(--accent));color:var(--text);font-size:14px;font-weight:700;
+}
+.filter-pill svg{color:var(--purple);flex:none}
+.filter-pill-dot{display:none;width:8px;height:8px;border-radius:50%;background:var(--orange)}
+.filter-pill.filter-pill-narrowed .filter-pill-dot{display:inline-block}
+.active-tab-title{flex:1;min-width:0;text-align:right;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+
+/* Tabs: bottom bar on phones, under the header on wide screens. */
+.tab-bar{
+  flex:0 0 auto;order:3;position:relative;z-index:20;
+  background:var(--panel);border-top:1px solid var(--border);
+  padding:4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+}
+.tab-bar-inner{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.tab-button{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:52px;padding:4px 2px;border-radius:10px;background:transparent;color:var(--muted);
+  font-size:11px;font-weight:600;
+}
+.tab-button:hover{filter:none;color:var(--text)}
+.tab-button[aria-selected="true"]{color:var(--purple);font-weight:800}
+.tab-button[aria-selected="true"] svg{stroke-width:2.3}
+.tab-badge{
+  position:absolute;top:2px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;
+  background:var(--red);color:var(--bg);font-size:11px;font-weight:800;line-height:18px;text-align:center;
+}
+.tab-badge.tab-badge-orange{background:var(--orange)}
+.app-header{order:1}
+.tab-panels{order:2}
+@media(min-width:901px){
+  .tab-bar{order:1;border-top:0;border-bottom:1px solid var(--border);padding:2px 16px}
+  .app-header{order:0}
+  .tab-button{flex-direction:row;gap:8px;min-height:44px;font-size:14px}
+  .tab-badge{position:static;margin-left:2px}
+}
+
+/* Swipe: the panels sit side by side and snap one per screen. Each scrolls on its own. */
+.tab-panels{
+  flex:1 1 auto;min-height:0;position:relative;
+  display:flex;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;
+}
+.tab-panels::-webkit-scrollbar{display:none}
+.tab-panel{
+  flex:0 0 100%;width:100%;min-width:0;
+  scroll-snap-align:start;scroll-snap-stop:always;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;
+}
+.tab-panel:focus{outline:none}
+.tab-panel-inner{max-width:1250px;margin:0 auto;padding:6px 16px 40px}
+.tab-panel-inner > .dashboard-section:first-child,
+.tab-panel-inner > .panel:first-child{margin-top:8px}
+@media(max-width:700px){
+  .tab-panel-inner{padding:4px 12px 32px}
+  /* UI-IMPROVE.1 owner decision: at least 23px above the first line on phones. */
+  .app-header{padding:calc(23px + env(safe-area-inset-top, 0px)) 12px 10px}
+}
+
+/* Filter sheet */
+.filter-sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.filter-sheet[hidden]{display:none!important}
+.filter-sheet-backdrop{position:absolute;inset:0;background:rgba(5,7,10,.6)}
+.filter-sheet-card{
+  position:relative;width:100%;max-width:640px;max-height:88vh;max-height:88dvh;overflow-y:auto;
+  background:var(--bg);border:1px solid var(--border);border-bottom:0;border-radius:20px 20px 0 0;
+  padding:8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  box-shadow:0 -10px 40px rgba(0,0,0,.45);
+}
+.filter-sheet-handle{width:40px;height:5px;border-radius:3px;background:var(--theme-border-4a5262, #4a5262);margin:2px auto 6px}
+.filter-sheet-card .filters-panel{margin:0;border:0;background:transparent;padding:6px 2px 10px}
+.filter-sheet-card .filter-note{display:none}
+.filter-sheet-done{width:100%;min-height:48px;border-radius:12px;font-size:16px;font-weight:800;background:var(--accent);color:var(--bg)}
+@media(min-width:701px){
+  .filter-sheet{align-items:center}
+  .filter-sheet-card{border-radius:18px;border-bottom:1px solid var(--border)}
+}
+
+/* Open-section rules: colored frame, sticky header, end cap. */
+.tab-panel-inner > .dashboard-section{--section-accent:var(--theme-border-62598a, #62598a)}
+#lineupAlertsSection{--section-accent:var(--red)}
+#thursdaySuggestionsSection{--section-accent:var(--accent)}
+#saturdaySuggestionsSection{--section-accent:var(--purple)}
+#suggestionsSection{--section-accent:var(--accent)}
+#autoSubsSection,#portfolioSection{--section-accent:var(--blue)}
+#playoffStandingsSection,#mondayMiraclesSection{--section-accent:var(--yellow)}
+#exposureSection{--section-accent:var(--green)}
+#weeklyFantasyDataSection{--section-accent:var(--muted)}
+.tab-panel-inner > details.dashboard-section{margin:12px 0}
+.tab-panel-inner > details.dashboard-section[open]{
+  border:2px solid var(--section-accent);border-radius:14px;
+  background:color-mix(in srgb,var(--bg) 92%,var(--section-accent));
+}
+.tab-panel-inner > details.dashboard-section[open] > summary{
+  position:sticky;top:0;z-index:6;
+  border:0;border-bottom:1px solid color-mix(in srgb,var(--border) 50%,var(--section-accent));
+  border-radius:12px 12px 0 0;
+  background:color-mix(in srgb,var(--panel) 86%,var(--section-accent));
+}
+.tab-panel-inner > details.dashboard-section[open] > .section-content{padding:12px 10px 4px}
+.section-endcap{display:none}
+.tab-panel-inner > details.dashboard-section[open] > .section-endcap{
+  display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin:0;
+  border-radius:0 0 12px 12px;border-top:1px solid color-mix(in srgb,var(--border) 50%,var(--section-accent));
+  background:color-mix(in srgb,var(--panel) 92%,var(--section-accent));color:var(--text);font-size:13px;font-weight:600;
+}
+.section-endcap:hover{filter:brightness(1.1)}
+
+/* Today */
+.today-summary{display:flex;flex-direction:column;gap:10px;margin:10px 0 4px}
+.today-summary[hidden]{display:none!important}
+.today-heading{font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:6px 0 0}
+.today-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.today-stat{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:78px;padding:8px 4px;
+  border-radius:14px;border:1px solid var(--border);background:var(--panel);color:var(--text);
+}
+.today-stat-count{font-size:28px;font-weight:800;line-height:1.1}
+.today-stat-label{font-size:12px;font-weight:700}
+.today-stat-red{border-color:color-mix(in srgb,var(--red) 55%,var(--border));background:color-mix(in srgb,var(--panel) 85%,var(--red))}
+.today-stat-red .today-stat-count{color:var(--red)}
+.today-stat-orange{border-color:color-mix(in srgb,var(--orange) 55%,var(--border));background:color-mix(in srgb,var(--panel) 87%,var(--orange))}
+.today-stat-orange .today-stat-count{color:var(--orange)}
+.today-stat-purple{border-color:color-mix(in srgb,var(--accent) 55%,var(--border));background:color-mix(in srgb,var(--panel) 87%,var(--accent))}
+.today-stat-purple .today-stat-count{color:var(--purple)}
+.today-clear{
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 14px;text-align:center;
+  border-radius:16px;border:1px solid color-mix(in srgb,var(--green) 45%,var(--border));
+  background:color-mix(in srgb,var(--panel) 86%,var(--green));color:var(--green);
+}
+.today-clear-title{font-size:18px;color:var(--text)}
+.today-clear-text{font-size:13px;color:var(--text)}
+.today-shortcuts{display:flex;flex-direction:column;gap:8px}
+.today-shortcut{
+  --tone:var(--accent);
+  display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 14px;text-align:left;
+  border-radius:12px;border:1px solid color-mix(in srgb,var(--tone) 40%,var(--border));
+  background:color-mix(in srgb,var(--panel) 92%,var(--tone));color:var(--text);font-weight:400;
+}
+.today-shortcut-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.today-shortcut-title{font-size:15px;font-weight:700}
+.today-shortcut-text{font-size:13px;color:var(--text);opacity:.9}
+.today-shortcut-tab{flex:none;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--tone)}
+.today-tone-purple{--tone:var(--purple)}
+.today-tone-yellow{--tone:var(--yellow)}
+.today-tone-blue{--tone:var(--blue)}
+.today-tone-green{--tone:var(--green)}
+
+/* Review option: the alternative player stands out from the note text. */
+.review-option{
+  display:flex;flex-direction:column;gap:3px;margin-top:8px;padding:9px 11px;border-radius:10px;
+  border:1px solid color-mix(in srgb,var(--purple) 50%,var(--border));
+  background:color-mix(in srgb,var(--panel) 84%,var(--purple));
+}
+.review-option-label{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--purple)}
+.review-option-player{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.review-option-name{font-size:16px;font-weight:800;color:var(--text)}
+.review-option-meta{font-size:13px;color:var(--text)}
+.review-option-points{margin-left:auto;font-size:14px;font-weight:800;color:var(--green);white-space:nowrap}
+.review-option-note{font-size:12px;color:var(--muted)}
+
+@media(prefers-reduced-motion:reduce){
+  .tab-panels{scroll-behavior:auto}
+}
