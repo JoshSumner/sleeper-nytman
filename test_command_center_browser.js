@@ -6010,23 +6010,25 @@ for (const scenario of ["commissioner","member","unavailable"]) {
     });
     await loadDashboard(page,base);
     const initialRequests = requests;
-    await expect(page.locator("#commissionerLegend")).toBeHidden();
     await page.locator("#portfolioSection > summary").click();
     await expect.poll(()=>requests).toBe(initialRequests+1);
     await expect.poll(()=>page.evaluate(()=>commissionerRunning)).toBe(false);
-    const dots = page.locator("#portfolioStandings .commissioner-dot");
-    await expect(dots).toHaveCount(scenario === "commissioner" ? 1 : 0);
-    if (scenario === "commissioner") await expect(page.locator("#commissionerLegend")).toBeVisible();
-    else await expect(page.locator("#commissionerLegend")).toBeHidden();
+    // COMPACT-ROWS.1: no indicator on the collapsed row; the tag shows in the open panel.
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    await expect(row.locator(".commissioner-dot, .commissioner-tag")).toHaveCount(0);
+    const tags = page.locator("#portfolio-detail-100 .commissioner-tag");
+    await row.click();
+    await expect(tags).toHaveCount(scenario === "commissioner" ? 1 : 0);
+    if (scenario === "commissioner") await expect(tags).toHaveText("Commissioner");
+    else await expect(page.locator("#portfolio-detail-100 .portfolio-league-head")).toBeHidden();
     await page.locator("#portfolioSection > summary").click();
     await page.locator("#portfolioSection > summary").click();
     await expect.poll(()=>page.evaluate(()=>commissionerRunning)).toBe(false);
     expect(requests).toBe(initialRequests+1);
     await setLeagueTile(page,"redraft",false);
-    await expect(dots).toHaveCount(0);
-    await expect(page.locator("#commissionerLegend")).toBeHidden();
+    await expect(tags).toHaveCount(0);
     await setLeagueTile(page,"redraft",true);
-    await expect(dots).toHaveCount(scenario === "commissioner" ? 1 : 0);
+    await expect(tags).toHaveCount(scenario === "commissioner" ? 1 : 0);
     expect(requests).toBe(initialRequests+1);
     expect(diagnostics.errors).toEqual([]);
   });
@@ -7287,3 +7289,50 @@ test("UI-REDESIGN.1 GameDay league type icons are small glyphs", async ({ page }
   await expect(player.locator(".exposure-league .league").first()).toContainText(/\S/);
   expect(diagnostics.errors).toEqual([]);
 });
+
+// COMPACT-ROWS.1: one-line Portfolio Summary rows (approved option C).
+for (const width of [320, 390, 1440]) {
+  test(`COMPACT-ROWS.1 portfolio league rows stay on one line at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fullName = "Bucky Brawl: Thanos Edition 2.0 With A Long Name Dynasty League";
+    const shortName = "Bucky Brawl: Thanos Edition 2.0 With A Long Name";
+    const diagnostics = await prepare(page, {
+      league: { ...league, name: fullName, settings: { ...league.settings, type: 2 } }
+    });
+    await loadRecommendationDashboard(page);
+    await page.locator("#portfolioSection > summary").click();
+
+    await expect(page.locator("#portfolioStandings .portfolio-standing-header"))
+      .toHaveText(["League", "Place*", "PF", "Max"]);
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    const name = row.locator(".portfolio-standing-name");
+    await expect(name).toHaveText(shortName);
+    await expect(name).toHaveAttribute("title", fullName);
+    await expect(row).toHaveAttribute("aria-label", new RegExp(`^${fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\. Place `));
+    // Plain numbers (no ordinal suffix) in chips, or a dash when unknown.
+    const cells = row.locator(".portfolio-standing-place");
+    await expect(cells).toHaveCount(3);
+    for (const text of await cells.allTextContents()) expect(text).toMatch(/^(\d+|—)$/);
+    await expect(row.locator(".portfolio-rank-chip").first()).toBeVisible();
+    // One line: the name never wraps; a long name is cut off with an ellipsis.
+    const metrics = await name.evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.4,
+      whiteSpace: getComputedStyle(el).whiteSpace,
+      overflow: getComputedStyle(el).textOverflow
+    }));
+    expect(metrics.whiteSpace).toBe("nowrap");
+    expect(metrics.overflow).toBe("ellipsis");
+    expect(metrics.height).toBeLessThan(metrics.lineHeight * 1.5);
+    // The chevron (4px left of the name, as approved) stays inside the card.
+    const chevronLeft = await name.evaluate(el => el.getBoundingClientRect().left - 3);
+    const cardLeft = await page.locator("#portfolioSection").evaluate(el => el.getBoundingClientRect().left + 4);
+    expect(chevronLeft).toBeGreaterThanOrEqual(cardLeft - 1);
+    // No commissioner indicator on the row; the full name shows once open.
+    await expect(row.locator(".commissioner-dot, .commissioner-tag")).toHaveCount(0);
+    await row.click();
+    await expect(page.locator("#portfolio-detail-100 .portfolio-league-fullname")).toHaveText(fullName);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}

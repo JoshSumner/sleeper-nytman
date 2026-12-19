@@ -5,24 +5,27 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'app.js'),'utf8');
 function section(a,b){const start=source.indexOf(a),end=source.indexOf(b,start);assert.ok(start>=0&&end>start);return source.slice(start,end);}
+// COMPACT-ROWS.1: lookups follow the ranked rows; the tag paints only into
+// open league panel heads (rows no longer carry the indicator).
 function fixture(ids, fetchUsers){
-  const sectionEl={open:false},legend={hidden:true};
-  const names=ids.map(id=>({dataset:{commissionerLeague:id},dot:null,querySelector(){return this.dot;}}));
-  const host={querySelectorAll:()=>names};
-  const ctx=vm.createContext({API:'https://api.sleeper.app/v1',$:id=>({portfolioSection:sectionEl,portfolioStandings:host,commissionerLegend:legend})[id],getData:fetchUsers,append:(name)=>{const dot={setAttribute(){},remove(){name.dot=null;}};name.dot=dot;return dot;}});
+  const sectionEl={open:false};
+  const rows=ids.map(id=>({dataset:{portfolioLeague:id}}));
+  const heads=ids.map(id=>({dataset:{commissionerLeague:id},tag:null,querySelector(){return this.tag;}}));
+  const host={querySelectorAll:selector=>selector.includes('portfolio-league')?rows:heads};
+  const ctx=vm.createContext({API:'https://api.sleeper.app/v1',$:id=>({portfolioSection:sectionEl,portfolioStandings:host})[id],getData:fetchUsers,append:(parent,tag,text,cls)=>{const el={setAttribute(){},remove(){parent.tag=null;}};if(cls==='commissioner-tag')parent.tag=el;return el;}});
   vm.runInContext(section('let accountVersion = 0;','let historyVersion = 0;'),ctx);
   vm.runInContext('commissionerAccountId="200";',ctx);
-  return {ctx,sectionEl,legend,names,run:()=>ctx.loadPortfolioCommissioners()};
+  return {ctx,sectionEl,rows,heads,run:()=>ctx.loadPortfolioCommissioners()};
 }
 test('commissioner lookup waits for expansion, uses exact user and caches unknowns',async()=>{
   let calls=0;
   const f=fixture(['a','b','c'],async url=>{calls++;if(url.includes('/c/'))throw Error('offline');return [{user_id:'201',is_owner:true},{user_id:'200',is_owner:url.includes('/a/')}];});
   await f.run();assert.equal(calls,0);
   f.sectionEl.open=true;await f.run();assert.equal(calls,3);
-  assert.deepEqual(f.names.map(n=>!!n.dot),[true,false,false]);assert.equal(f.legend.hidden,false);
+  assert.deepEqual(f.heads.map(n=>!!n.tag),[true,false,false]);
   assert.equal(vm.runInContext('commissionerCache.get("c")',f.ctx),null);
   await f.run();assert.equal(calls,3);
-  f.names.shift();f.ctx.paintCommissionerDots();assert.equal(f.legend.hidden,true);
+  vm.runInContext('commissionerCache.set("a",false)',f.ctx);f.ctx.paintCommissionerDots();assert.equal(f.heads[0].tag,null);
 });
 test('commissioner worker concurrency never exceeds four',async()=>{
   let active=0,peak=0,calls=0;
@@ -34,7 +37,20 @@ test('stale commissioner response cannot repaint a reset account',async()=>{
   const f=fixture(['a'],()=>new Promise(r=>resolve=r));f.sectionEl.open=true;const job=f.run();
   vm.runInContext('++accountVersion; commissionerCache=new Map(); commissionerPending=new Set(); commissionerRunning=false; commissionerAccountId="201";',f.ctx);
   resolve([{user_id:'200',is_owner:true}]);await job;
-  assert.equal(f.names[0].dot,null);assert.equal(f.legend.hidden,true);assert.equal(vm.runInContext('commissionerCache.size',f.ctx),0);
+  assert.equal(f.heads[0].tag,null);assert.equal(vm.runInContext('commissionerCache.size',f.ctx),0);
+});
+test('COMPACT-ROWS.1 short names drop a trailing Dynasty only for Dynasty leagues',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(section('function portfolioShortName(','function portfolioRankSummary('),ctx);
+  const s=ctx.portfolioShortName;
+  assert.equal(s('Fight Milk 3 Dynasty League','Dynasty'),'Fight Milk 3');
+  assert.equal(s('Fight Milk 8, The Ocho Dynasty','Dynasty'),'Fight Milk 8, The Ocho');
+  assert.equal(s('Fight Milk V dynasty league ','Dynasty'),'Fight Milk V');
+  assert.equal(s('SF Auction Draft League','Dynasty'),'SF Auction Draft League');
+  assert.equal(s('Dynasty Kings','Dynasty'),'Dynasty Kings');
+  assert.equal(s('Dynasty','Dynasty'),'Dynasty');
+  assert.equal(s('Fight Milk 3 Dynasty League','Redraft'),'Fight Milk 3 Dynasty League');
+  assert.equal(s(null,'Dynasty'),'');
 });
 test('alert game context retains unknown and bye semantics',()=>{
   const ctx=vm.createContext({currentDataReady:false,currentSchedule:new Map(),scheduleInfo:()=>({opponent:'DAL',home:true}),shortTime:()=> 'Sun 12:00 PM'});

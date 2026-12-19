@@ -1,3 +1,14 @@
+### COMPACT-ROWS.1 — One-line Portfolio Summary league rows (2026-12-19)
+
+- **Objective:** Most Portfolio Summary league rows wrapped to two lines on a 390px phone. Fit them on one line.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main 34" (ZIP comment `878fe9bd4dab46097940ee75dad247c21520c252`).
+- **Owner decisions:** Mockup option C approved (2026-12-19): ranks as plain numbers in tinted chips (2, not 2nd); "Rev Max" header shortened to "Max"; Dynasty league names drop a trailing "Dynasty" / "Dynasty League" (crown icon already says Dynasty) with the full name in the open panel; expand chevron 4px further left; commissioner indicator only once a league is opened.
+- **Implementation:** `app.js` `renderPortfolioStandings` renders chip cells and the short name (`portfolioShortName`, Dynasty leagues only, never shorter than 2 characters), sets the row's accessible label to the full name plus ordinal ranks, and the name's title to the full name. `renderPortfolioLeagueDetail` adds a panel head (full name when shortened, `data-commissioner-league`). `paintCommissionerDots` paints a "Commissioner" tag into open panel heads; `loadPortfolioCommissioners` now collects ids from the ranked rows; opening a panel repaints. The commissioner legend was removed. CSS in `portfolio.css`: columns 44/40/44px (30/28/30px at 700px and below), nowrap + ellipsis names, chevron at -3px.
+- **Files:** Modified: `app.js`, `index.html`, `portfolio.css`, `help/portfolio-summary.html`, `test_ui_improvements.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** All non-browser Node suites 929/929 (unit commissioner fixtures updated to panel heads; new short-name test). Full Playwright suite (1.51.1, local Google Chrome) 178/178, including three new tests (one-line rows at 320/390/1440px: headers, plain-number chips, short name with full title and label, nowrap/ellipsis, chevron inside the card, no row indicator, full name when open, no overflow) and the three UI-IMPROVE.1 commissioner scenarios rewritten for the open-panel tag.
+- **Limitations:** Names are cut off with "…" when still too long; the full name is in the open panel (and the tooltip on desktop). Other league lists (alerts, GameDay) are unchanged.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### UI-REDESIGN.1A — Shared league type glyph styles for GameDay (2026-12-19)
 
 - **Objective:** League type glyphs on GameDay drew at full page width (owner screenshot, Player Exposure rows). `gameday.html` loaded `league_type_icons.js` but not the glyph CSS, which lived in `filters_alerts.css` (dashboard only), so the unsized SVG filled its container.

@@ -25,7 +25,7 @@
 }
 
 .portfolio-standings { gap:2px; }
-.portfolio-standing-header-league { padding-left:15px; }
+.portfolio-standing-header-league { padding-left:11px; }
 
 .portfolio-standing-toggle {
   appearance:none;
@@ -46,12 +46,12 @@
 }
 .portfolio-standing-toggle .portfolio-standing-name {
   position:relative;
-  padding-left:15px;
+  padding-left:11px;
 }
 .portfolio-standing-toggle .portfolio-standing-name::before {
   content:"";
   position:absolute;
-  left:1px;
+  left:-3px;
   top:.42em;
   width:5px;
   height:5px;
@@ -473,3 +473,69 @@
   color:var(--theme-ink-c2cad6, #c2cad6);
 }
 .portfolio-allpicks-est { margin-left:auto; flex:none; color:var(--muted); font-size:11px; white-space:nowrap; }
+
+/* COMPACT-ROWS.1 — one-line league rows (approved option C, 2026-12-19):
+   numbers in tinted chips, shorter rank columns, names cut off with an
+   ellipsis, chevron 4px further left; commissioner tag in the open panel. */
+.portfolio-standing-row {
+  grid-template-columns:minmax(0,1fr) 44px 40px 44px;
+  column-gap:6px;
+}
+.portfolio-standing-header { text-align:center; }
+.portfolio-standing-header:first-child { text-align:left; }
+.portfolio-standing-name {
+  display:block;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  overflow-wrap:normal;
+}
+.portfolio-standing-place { display:flex; justify-content:center; }
+.portfolio-rank-chip {
+  display:inline-grid;
+  place-items:center;
+  box-sizing:border-box;
+  min-width:24px;
+  height:22px;
+  padding:0 4px;
+  border-radius:6px;
+  background:color-mix(in srgb, currentColor 16%, transparent);
+  font-size:12px;
+  font-weight:700;
+  line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+.portfolio-rank-empty { color:var(--muted); font-weight:500; }
+@media (max-width:700px) {
+  .portfolio-standing-row {
+    grid-template-columns:minmax(0,1fr) 30px 28px 30px;
+    column-gap:4px;
+  }
+}
+
+.portfolio-league-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 8px;
+  margin-bottom:10px;
+}
+.portfolio-league-head:empty { display:none; }
+.portfolio-league-fullname {
+  color:var(--text);
+  font-size:13px;
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.commissioner-tag {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 8px;
+  border:1px solid color-mix(in srgb, var(--purple,#b9a1f7) 45%, transparent);
+  border-radius:999px;
+  color:var(--purple,#b9a1f7);
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
+}
