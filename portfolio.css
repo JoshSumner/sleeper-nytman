@@ -539,3 +539,21 @@
   font-weight:600;
   white-space:nowrap;
 }
+
+/* CHOPPED-ROWS.1 — Chopped leagues in the ranked list: alive at the top with
+   "N teams left" across the rank columns, finished at the bottom with their
+   final place and dashes for PF and Max. */
+.portfolio-chopped-left {
+  grid-column:2 / -1;
+  justify-self:end;
+  padding-right:2px;
+  color:var(--theme-ink-b8d46a, #b8d46a);
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.portfolio-chopped-note {
+  margin:0;
+  color:var(--muted);
+  font-size:12px;
+}

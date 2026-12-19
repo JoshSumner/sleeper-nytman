@@ -999,7 +999,8 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
     });
   };
 
-  const expectCount = async count => {
+  // CHOPPED-ROWS.1: the Chopped league (104) is listed but never a dot.
+  const expectCount = async (count, choppedRows = 1) => {
     await expect(dots).toHaveCount(count);
 
     if (count === 0) {
@@ -1012,7 +1013,7 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
       page.locator(
         "#portfolioStandings .portfolio-standing-name"
       )
-    ).toHaveCount(count);
+    ).toHaveCount(count + choppedRows);
   };
 
   const chopped = page.locator(
@@ -1028,7 +1029,7 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
 
   await setLeagueTile(page,"chopped",false);
   await render();
-  await expectCount(3);
+  await expectCount(3,0);
 
   await setLeagueTile(page,"chopped",true);
   await render();
@@ -7261,7 +7262,9 @@ test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the p
   await page.locator("#sleeperUsername").fill("browser-test");
   await page.locator("#loadButton").click();
   await expect(page.locator("#questionableCount")).toHaveText("1");
-  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveCount(0);
+  // CHOPPED-ROWS.1: Chopped leagues are listed with their cleaver glyph.
+  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveCount(1);
+  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveClass(/league-type-chopped/);
   await expect(page.locator("#countType_chopped")).toHaveText("1");
   const suggestionIcon = page.locator("#suggestionsList .league-title .league-type-icon").first();
   await expect(suggestionIcon).toHaveAttribute("aria-label","Chopped league");
@@ -7332,6 +7335,66 @@ for (const width of [320, 390, 1440]) {
     await expect(row.locator(".commissioner-dot, .commissioner-tag")).toHaveCount(0);
     await row.click();
     await expect(page.locator("#portfolio-detail-100 .portfolio-league-fullname")).toHaveText(fullName);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+// CHOPPED-ROWS.1: Chopped leagues in the Portfolio Summary league list.
+function choppedRosters(myEliminated) {
+  const others = Array.from({ length: 5 }, (_, i) => ({
+    roster_id: i + 2, owner_id: `o${i + 2}`, players: [], starters: [],
+    settings: { wins: 0, losses: 0, ties: 0, fpts: 900, ppts: 1000, eliminated: i < 2 ? i + 1 : null }
+  })); // rosters 2 and 3 chopped in weeks 1 and 2
+  const mine = { ...roster, players: myEliminated ? [] : roster.players, starters: myEliminated ? [] : roster.starters,
+    settings: { ...roster.settings, eliminated: myEliminated ?? null } };
+  return [mine, ...others];
+}
+
+for (const scenario of ["alive", "eliminated"]) {
+  test(`CHOPPED-ROWS.1 ${scenario} Chopped league in the portfolio list at 390px`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const choppedLeague = { ...league, name: "Sleeper Vikings Chaos Chopped League", total_rosters: 6, settings: { ...league.settings, type: 3 } };
+    const diagnostics = await prepare(page, {
+      league: choppedLeague,
+      rosters: choppedRosters(scenario === "eliminated" ? 3 : undefined)
+    });
+    await page.goto(base + "/?injuryPreview=1");
+    await page.locator("#sleeperUsername").fill("browser-test");
+    await page.locator("#loadButton").click();
+    await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+    await page.locator("#portfolioSection > summary").click();
+
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    await expect(row.locator(".portfolio-standing-name .league-type-icon")).toHaveClass(/league-type-chopped/);
+    await expect(row.locator(".portfolio-standing-name")).toHaveText("Sleeper Vikings Chaos Chopped League");
+    // Chopped leagues stay out of the summary dots.
+    await expect(page.locator("#portfolioHealthIndicator")).toBeHidden();
+    if (scenario === "alive") {
+      await expect(row.locator(".portfolio-chopped-left")).toHaveText("4 teams left");
+      await expect(row.locator(".portfolio-standing-place")).toHaveCount(0);
+      await expect(row).toHaveAttribute("aria-label", /still alive, 4 teams left$/);
+      await row.click();
+      const detail = page.locator("#portfolio-detail-100");
+      await expect(detail.locator(".portfolio-roster")).toBeVisible();
+      await expect(detail.locator(".portfolio-history")).toHaveCount(0);
+    } else {
+      await expect(row.locator(".portfolio-chopped-left")).toHaveCount(0);
+      await expect(row.locator(".portfolio-standing-place")).toHaveText(["4", "—", "—"]);
+      await expect(row.locator(".portfolio-rank-chip")).toHaveText("4");
+      await expect(row).toHaveAttribute("aria-label", /chopped in week 3, finished 4th$/);
+      await row.click();
+      const detail = page.locator("#portfolio-detail-100");
+      await expect(detail.locator(".portfolio-chopped-note")).toHaveText("Chopped in week 3. You finished 4th of 6.");
+      await expect(detail.locator(".portfolio-roster, .portfolio-history")).toHaveCount(0);
+      // Listed although "Hide empty leagues" is on (no players left), but the
+      // Chopped tile still hides it.
+      await expect(page.locator("#excludeEmptyLeagues")).toBeChecked();
+      await setLeagueTile(page, "chopped", false);
+      await expect(row).toHaveCount(0);
+      await setLeagueTile(page, "chopped", true);
+      await expect(row).toHaveCount(1);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(diagnostics.errors).toEqual([]);
   });
