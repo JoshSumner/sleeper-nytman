@@ -66,6 +66,8 @@
     const ns = "http://www.w3.org/2000/svg";
     const svg = doc.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("width", "10");
+    svg.setAttribute("height", "10");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
     svg.setAttribute("fill", "none");
@@ -86,7 +88,7 @@
     const label = `${typeLabel(type)} league`;
     const glyph = GLYPHS[group];
     const inner = glyph
-      ? `<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8"${glyph.join ? ` stroke-linejoin="${glyph.join}"` : ""}${glyph.cap ? ` stroke-linecap="${glyph.cap}"` : ""}><path d="${glyph.d}"></path></svg>`
+      ? `<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8"${glyph.join ? ` stroke-linejoin="${glyph.join}"` : ""}${glyph.cap ? ` stroke-linecap="${glyph.cap}"` : ""}><path d="${glyph.d}"></path></svg>`
       : "?";
     return `<span class="league-type-icon league-type-${group}" role="img" aria-label="${label}" title="${label}">${inner}</span>`;
   }

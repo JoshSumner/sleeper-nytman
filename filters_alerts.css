@@ -1,14 +1,6 @@
 /* UI-REDESIGN.1: Filters panel, league type glyphs and compact Lineup Alerts. */
 
-/* League type glyphs: outlined square, never filled, before a league name. */
-.league-type-dynasty{--league-type-ink:var(--theme-ink-5fc9be, #5fc9be);--league-type-surface:var(--theme-surface-173230, #173230)}
-.league-type-redraft{--league-type-ink:var(--theme-ink-e891c4, #e891c4);--league-type-surface:var(--theme-surface-382030, #382030)}
-.league-type-chopped{--league-type-ink:var(--theme-ink-b8d46a, #b8d46a);--league-type-surface:var(--theme-surface-2a3119, #2a3119)}
-.league-type-other{--league-type-ink:var(--theme-ink-aab4c2, #aab4c2);--league-type-surface:var(--theme-surface-262b34, #262b34)}
-.league-type-icon{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:16px;height:16px;margin-right:6px;border:1.5px solid currentColor;border-radius:4px;color:var(--league-type-ink);font-size:9px;font-weight:800;line-height:1;vertical-align:-3px;font-style:normal}
-.league-type-icon svg{width:10px;height:10px;display:block}
-.league-type-icon-large{width:22px;height:22px;border-radius:6px}
-.league-type-icon-large svg{width:13px;height:13px}
+/* League type glyph base styles live in league_type_icons.css (shared with GameDay). */
 
 /* Filters panel */
 .filters-panel{display:flex;flex-direction:column;gap:12px}

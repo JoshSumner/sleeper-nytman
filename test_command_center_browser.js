@@ -7250,7 +7250,7 @@ test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the p
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pages-"));
   try {
     const files = preparePages(__dirname, path.join(temporary, "site"));
-    for (const name of ["filters_alerts.css","league_type_icons.js","help/filters.html"]) expect(files).toContain(name);
+    for (const name of ["filters_alerts.css","league_type_icons.css","league_type_icons.js","help/filters.html"]) expect(files).toContain(name);
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -7264,5 +7264,26 @@ test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the p
   const suggestionIcon = page.locator("#suggestionsList .league-title .league-type-icon").first();
   await expect(suggestionIcon).toHaveAttribute("aria-label","Chopped league");
   await expect(suggestionIcon.locator("svg path")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+// UI-REDESIGN.1 — GameDay loads the shared glyph styles, so league icons stay 16px.
+test("UI-REDESIGN.1 GameDay league type icons are small glyphs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, { exposureFixtures: true });
+  await page.goto(base + "/gameday.html");
+  await expect(page.locator(".week")).toContainText("Week 13");
+  await page.locator("#username").fill("browser-test");
+  await page.locator("#loadAccount").click();
+  const player = page.locator("details.exposure-player").first();
+  await expect(player).toHaveCount(1);
+  await player.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
+  const icon = player.locator(".exposure-league .league-type-icon").first();
+  await expect(icon).toBeVisible();
+  const box = await icon.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(17);
+  expect(box.height).toBeLessThanOrEqual(17);
+  await expect(icon).toHaveAttribute("aria-label", /league$/);
+  await expect(player.locator(".exposure-league .league").first()).toContainText(/\S/);
   expect(diagnostics.errors).toEqual([]);
 });
