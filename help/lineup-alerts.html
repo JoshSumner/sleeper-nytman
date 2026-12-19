@@ -62,7 +62,7 @@
 
   <section class="help-card">
     <h2>⚡ Quick Start</h2>
-    <p>Choose By Player (default) to review portfolio-wide exposure, or By League to group affected starting slots by league. Counts and alert categories stay the same. League records use the portfolio color scale when available. Both views use the same position badges, team logos (team abbreviation if unavailable), outlined alert statuses and game timing (beneath identity in By Player, beside identity in By League). The overall section counts remain; the affected leagues list identifies where each player is starting. By League places matchup and kickoff to the right of the player name, with practice boxes and trend below and injury/status at right. On narrow screens the trend may wrap below the boxes. Q is the compact outlined Questionable designation in By League. A dash means the injury description was not reported; it does not mean the player is healthy. Conflicting and unavailable reporting details remain explicit. Beta reports remain informational; automated verification is incomplete. Switch to By Player for full report explanations and source evidence. Wait means awaiting report; Soon means upcoming; N/A means unavailable; ? means unknown or unverified; ! means conflicting reports. No lineup changes are made automatically.</p>
+    <p>Lineup Alerts starts collapsed with two boxes: <strong>Action needed</strong> (red) and <strong>To review</strong> (orange). The numbers count affected starting slots. Open the section to see a card for each player, sorted by how many of your lineups they affect. A card shows the position badge, the player's name and team logo, the opponent and kickoff, the designation (Q, O, D, IR) in front of the injury, a count of leagues, and small Wed / Thu / Fri practice boxes (DNP, LP, FP). Tap a card to see each league with its type icon, record, estimated place and playoff badge, followed by the full practice report and its source evidence. Use the <strong>Player | League</strong> switch to group the same alerts by league instead: each league card shows its type icon, record and place, playoff badge and number of affected players, and opens to compact player rows. Counts and alert categories are the same in both views. A dash means the injury description was not reported; it does not mean the player is healthy. Wait means awaiting report; Soon means upcoming; N/A means unavailable; ? means unknown or unverified; ! means conflicting reports. Beta reports remain informational; automated verification is incomplete. No lineup changes are made automatically.</p>
 
     <ol>
       <li>
@@ -117,7 +117,7 @@
       <div class="help-slot">
         <div class="help-example-player"
           style="color:var(--red)">
-          🔴 Potential Action Needed
+          🔴 Action needed
         </div>
 
         <p>
@@ -138,7 +138,7 @@
 
       <div class="help-slot">
         <div class="help-example-player help-yellow">
-          🟠 Questionable · Review
+          🟠 To review
         </div>
 
         <p>
@@ -444,26 +444,29 @@
   <section class="help-card">
     <h2>🎛️ Understanding the Controls</h2>
 
-    <h3>Expandable alert categories</h3>
+    <h3>Section, player and league cards</h3>
 
     <p>
-      Select the arrow beside an alert category
-      to expand or collapse its details.
-
-      Potential Action Needed and
-      Questionable / Review allow you to scan
-      the alert totals before reviewing
-      individual concerns.
-
+      Select Lineup Alerts to open or close the section.
+      Select a card (or its arrow) to show its leagues and,
+      for injury designations, the full practice report.
+      Open cards stay open while the dashboard refreshes.
       Expand Locked / Completed or Unverified
       when additional information is needed.
     </p>
 
-    <h3>League filters</h3>
+    <h3>Player | League</h3>
 
     <p>
-      Determine which leagues are included
-      in your alert analysis.
+      Groups the same alerts by player (default) or by league.
+    </p>
+
+    <h3>Filters</h3>
+
+    <p>
+      The Filters panel at the top of the page decides which
+      leagues are included. See the
+      <a href="filters.html">Filters guide</a>.
     </p>
 
     <h3>Load My Leagues</h3>

@@ -170,8 +170,11 @@ test('lineup suggestion league cards sort by active Chopped, then place, then wi
 test('player exposure league record is appended inline and uses shared rank color',()=>{
   const {ctx,host}=presentationFixture();
   ctx.portfolioRankColor=rank=>rank===2?'portfolio-rank-elite':'';
+  const iconCalls=[];
+  ctx.prependLeagueTypeIcon=(el,id)=>{iconCalls.push([el.text,id]);return null;};
   vm.runInContext(section('function appendExposureLeagueName(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
-  ctx.appendExposureLeagueName(host,{name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
+  ctx.appendExposureLeagueName(host,{id:'L1',name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
+  assert.deepEqual(iconCalls,[['Fight Milk','L1']]);
   assert.equal(host.children.length,1);
   assert.equal(host.children[0].text,'Fight Milk');
   assert.equal(host.children[0].children[0].text,' (21-5)');

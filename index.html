@@ -3899,6 +3899,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="monday_matchup.css">
 <link rel="stylesheet" href="playoffs.css">
 <link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="filters_alerts.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
 <link rel="stylesheet" href="griddy.css">
@@ -3943,12 +3944,40 @@ button.nfl-week-return:focus-visible {
 
 
 
-<!-- Playoff status tiles (PLAYOFF-UI.1): moved from League filters -->
-<div id="playoffFilterBar" class="playoff-filter-bar" hidden>
-  <div class="playoff-filter-head">
-    <span class="playoff-filter-heading">Show leagues where I'm…</span>
-    <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
+<!-- Filters (UI-REDESIGN.1): league type, playoff status and Best Ball in one panel -->
+<section id="filtersPanel" class="panel filters-panel" aria-labelledby="filtersHeading">
+  <div class="filters-head">
+    <h2 id="filtersHeading">Filters <a class="section-help-link" href="help/filters.html" target="_blank" rel="noopener noreferrer" aria-label="Filters feature guide (opens in a new tab)" title="How filters and league type icons work">?</a></h2>
+    <span id="filterShowingStatus" class="filters-showing" role="status"></span>
   </div>
+
+  <div class="filter-row">
+    <span class="filter-heading" id="leagueTypeHeading">League type</span>
+    <div id="leagueTypeFilters" class="type-tiles" role="group" aria-labelledby="leagueTypeHeading">
+    <button type="button" class="type-tile league-type-dynasty" data-league-type="dynasty" aria-pressed="true" title="Dynasty leagues">
+      <span class="type-tile-top"><span class="type-tile-icon" data-icon-type="Dynasty"></span><strong id="countType_dynasty" class="type-tile-count">—</strong></span>
+      <span class="type-tile-label">Dynasty</span>
+    </button>
+    <button type="button" class="type-tile league-type-redraft" data-league-type="redraft" aria-pressed="true" title="Redraft and Keeper leagues">
+      <span class="type-tile-top"><span class="type-tile-icon" data-icon-type="Redraft"></span><strong id="countType_redraft" class="type-tile-count">—</strong></span>
+      <span class="type-tile-label">Redraft / Keeper</span>
+    </button>
+    <button type="button" class="type-tile league-type-chopped" data-league-type="chopped" aria-pressed="true" title="Chopped leagues">
+      <span class="type-tile-top"><span class="type-tile-icon" data-icon-type="Chopped"></span><strong id="countType_chopped" class="type-tile-count">—</strong></span>
+      <span class="type-tile-label">Chopped</span>
+    </button>
+    <button type="button" class="type-tile league-type-other" data-league-type="other" aria-pressed="true" title="Other league types">
+      <span class="type-tile-top"><span class="type-tile-icon" data-icon-type="Other"></span><strong id="countType_other" class="type-tile-count">—</strong></span>
+      <span class="type-tile-label">Other</span>
+    </button>
+    </div>
+  </div>
+
+  <div id="playoffFilterBar" class="filter-row playoff-filter-bar" hidden>
+    <div class="playoff-filter-head">
+      <span class="filter-heading playoff-filter-heading">Playoffs</span>
+      <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
+    </div>
   <div id="playoffFilters" class="playoff-tiles" role="group" aria-label="Playoff status filter">
     <button type="button" class="playoff-tile playoff-championship" data-status="championship" aria-pressed="true" title="Championship bracket">
       <strong id="countPlayoff_championship" class="playoff-tile-count">—</strong>
@@ -3967,56 +3996,25 @@ button.nfl-week-return:focus-visible {
       <span class="playoff-tile-label"><span class="playoff-tile-short">Out</span><span class="playoff-tile-long">Eliminated</span></span>
     </button>
   </div>
-  <p class="playoff-filter-note">Selected statuses apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay.</p>
-  <p id="playoffFilterStatus" class="status" role="status"></p>
-</div>
-
-<!-- Playoffs? Playoffs!!! (PLAYOFF.1) -->
-<details id="playoffStandingsSection" class="dashboard-section playoff-section" hidden>
-  <summary class="section-toggle">
-    <div>
-      <span class="section-title">🏆 Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
-      <span id="playoffStandingsSummary" class="section-description"></span>
-    </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
-  </summary>
-  <div class="section-content">
-    <div id="playoffTabs" class="playoff-tabs" role="tablist" aria-label="Playoff views">
-      <button type="button" id="playoffTab_standings" class="playoff-tab" role="tab" aria-selected="true" aria-controls="playoffPanel_standings">My Teams</button>
-      <button type="button" id="playoffTab_players" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_players" tabindex="-1">Players</button>
-      <button type="button" id="playoffTab_matchups" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_matchups" tabindex="-1">Matchups</button>
-    </div>
-    <div id="playoffPanel_standings" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_standings">
-    <div class="playoff-standings-header" aria-hidden="true">
-      <span>Seed</span><span>League · this week</span><span>Status</span>
-    </div>
-    <div id="playoffStandingsList" class="playoff-standings"></div>
-    <details id="playoffOtherLeagues" class="playoff-more" hidden>
-      <summary>
-        <span id="playoffOtherSummary">Consolation, toilet bowl and eliminated</span>
-        <span class="playoff-more-chevron" aria-hidden="true"></span>
-      </summary>
-      <div id="playoffOtherList" class="playoff-standings"></div>
-    </details>
-    <p class="status">Seeds come from Sleeper's bracket, so they match the Sleeper app. Dimmed rows are hidden by your playoff status boxes.</p>
-    </div>
-    <div id="playoffPanel_players" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_players" hidden>
-      <div class="playoff-panel-bar">
-        <p id="playoffPlayersStatus" class="status" role="status"></p>
-        <button type="button" id="refreshPlayoffPlayers" class="playoff-refresh">Refresh scores</button>
-      </div>
-      <div id="playoffPlayersList" class="playoff-players"></div>
-    </div>
-    <div id="playoffPanel_matchups" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_matchups" hidden>
-      <div class="playoff-panel-bar">
-        <p id="playoffMatchupsStatus" class="status" role="status"></p>
-        <button type="button" id="refreshPlayoffMatchups" class="playoff-refresh">Refresh scores</button>
-      </div>
-      <div id="playoffMatchupsOverview" class="playoff-overview"></div>
-      <div id="playoffMatchupsList" class="playoff-matchups"></div>
-    </div>
+    <p id="playoffFilterStatus" class="status" role="status"></p>
   </div>
-</details>
+
+  <div class="bestball-row">
+    <div class="bestball-text">
+      <span id="bestBallLabel" class="bestball-title">Best Ball leagues</span>
+      <span id="bestBallSummary" class="bestball-summary">Applies to every league type</span>
+    </div>
+    <button id="bestBallToggle" type="button" class="bestball-switch" role="switch" aria-checked="true" aria-labelledby="bestBallLabel" aria-describedby="bestBallSummary">
+      <span class="bestball-word">ON</span><span class="bestball-knob" aria-hidden="true"></span>
+    </button>
+  </div>
+
+  <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay (playoff boxes).</p>
+  <div class="filter-empty-row">
+    <label class="filter-empty-label"><input id="excludeEmptyLeagues" type="checkbox" checked> Hide empty leagues</label>
+    <span id="emptyLeagueStatus" class="status"></span>
+  </div>
+</section>
 
 <!-- Portfolio Summary -->
 <details id="portfolioSection" class="dashboard-section">
@@ -4079,134 +4077,80 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
-<!-- Clean league filters -->
-<section class="panel league-filter-panel">
-  <h2>League filters</h2>
-
-  <div class="filters filter-list">
-    <label>
-      <input id="excludeEmptyLeagues"
-        type="checkbox" checked>
-      Exclude empty leagues
-    </label>
-  </div>
-
-  <div class="filter-title">League structure</div>
-
-  <div id="baseFilters" class="filters filter-list">
-    <label>
-      <input type="checkbox" value="Dynasty" checked>
-      <span>Dynasty
-        <span id="countDynasty" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="Redraft" checked>
-      <span>Redraft
-        <span id="countRedraft" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="Keeper" checked>
-      <span>Keeper
-        <span id="countKeeper" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="Chopped" checked>
-      <span>Chopped
-        <span id="countChopped" class="filter-count">(—)</span>
-      </span>
-    </label>
-    <label>
-      <input type="checkbox" value="Other" checked>
-      <span>Other
-        <span id="countOther" class="filter-count">(—)</span>
-      </span>
-    </label>
-  </div>
-
-  <div class="filter-title">Additional format</div>
-
-  <div class="filters filter-list">
-    <label>
-      <input id="excludeBestBall" type="checkbox">
-      <span>Exclude Best Ball
-        <span id="countBestBall" class="filter-count">(—)</span>
-      </span>
-    </label>
-  </div>
-  <p id="emptyLeagueStatus" class="status"></p>
-</section>
-
-<!-- Lineup Alerts -->
-<section class="panel">
-    <h2>
-    Lineup Alerts
-    <a
-      class="section-help-link"
-      href="help/lineup-alerts.html"
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Lineup Alerts feature guide (opens in a new tab)"
-      title="How Lineup Alerts work"
-    >?</a>
-  </h2>
-  <p class="status">
-    Red: Bye, Out, IR, Doubtful or empty starting slot.
-    Orange: Questionable or zero projected points.
-    Injury designations reflect current data.
-  </p>
-
-  <div class="alert-view-toggle" role="group" aria-label="Group lineup alerts">
-    <button type="button" data-alert-view="player" aria-pressed="true">By Player</button>
-    <button type="button" data-alert-view="league" aria-pressed="false">By League</button>
-  </div>
-  <p id="leagueAlertDisclosure" class="status">Practice reports are informational. See Report details in By Player for source evidence.</p>
-  <details id="highPrioritySection" class="alert-box">
-    <summary>
-      <div class="question-heading">
-        <strong class="red">
-          POTENTIAL ACTION NEEDED
-        </strong>
-        <span class="question-chevron"
-          aria-hidden="true">⌄</span>
+<!-- Playoffs? Playoffs!!! (PLAYOFF.1) -->
+<details id="playoffStandingsSection" class="dashboard-section playoff-section" hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">🏆 Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span id="playoffStandingsSummary" class="section-description"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div id="playoffTabs" class="playoff-tabs" role="tablist" aria-label="Playoff views">
+      <button type="button" id="playoffTab_standings" class="playoff-tab" role="tab" aria-selected="true" aria-controls="playoffPanel_standings">My Teams</button>
+      <button type="button" id="playoffTab_players" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_players" tabindex="-1">Players</button>
+      <button type="button" id="playoffTab_matchups" class="playoff-tab" role="tab" aria-selected="false" aria-controls="playoffPanel_matchups" tabindex="-1">Matchups</button>
+    </div>
+    <div id="playoffPanel_standings" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_standings">
+    <div class="playoff-standings-header" aria-hidden="true">
+      <span>Seed</span><span>League · this week</span><span>Status</span>
+    </div>
+    <div id="playoffStandingsList" class="playoff-standings"></div>
+    <details id="playoffOtherLeagues" class="playoff-more" hidden>
+      <summary>
+        <span id="playoffOtherSummary">Consolation, toilet bowl and eliminated</span>
+        <span class="playoff-more-chevron" aria-hidden="true"></span>
+      </summary>
+      <div id="playoffOtherList" class="playoff-standings"></div>
+    </details>
+    <p class="status">Seeds come from Sleeper's bracket, so they match the Sleeper app. Dimmed rows are hidden by your playoff status boxes.</p>
+    </div>
+    <div id="playoffPanel_players" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_players" hidden>
+      <div class="playoff-panel-bar">
+        <p id="playoffPlayersStatus" class="status" role="status"></p>
+        <button type="button" id="refreshPlayoffPlayers" class="playoff-refresh">Refresh scores</button>
       </div>
-      <div class="row">
-        <span id="highPriorityCount"
-          class="big-number red">--</span>
-        <small>
-          affected slots ·
-          <strong id="highPriorityPlayers">--</strong>
-          unique players · <strong id="highPriorityLeagues">--</strong> affected leagues
-        </small>
+      <div id="playoffPlayersList" class="playoff-players"></div>
+    </div>
+    <div id="playoffPanel_matchups" class="playoff-panel" role="tabpanel" aria-labelledby="playoffTab_matchups" hidden>
+      <div class="playoff-panel-bar">
+        <p id="playoffMatchupsStatus" class="status" role="status"></p>
+        <button type="button" id="refreshPlayoffMatchups" class="playoff-refresh">Refresh scores</button>
       </div>
-    </summary>
-    <div id="highPriorityList" class="alert-details"></div>
-  </details>
+      <div id="playoffMatchupsOverview" class="playoff-overview"></div>
+      <div id="playoffMatchupsList" class="playoff-matchups"></div>
+    </div>
+  </div>
+</details>
 
-  <!-- Questionable starts collapsed -->
-  <details id="questionableSection" class="question-box">
-    <summary>
-      <div class="question-heading">
-        <strong class="orange">
-          QUESTIONABLE · REVIEW
-        </strong>
-        <span class="question-chevron"
-          aria-hidden="true">⌄</span>
+<!-- Lineup Alerts (UI-REDESIGN.1): two summary boxes, expandable player or league cards -->
+<details id="lineupAlertsSection" class="dashboard-section lineup-alerts-section">
+  <summary class="section-toggle">
+    <div class="lineup-alerts-summary">
+      <span class="section-title">Lineup Alerts <a class="section-help-link" href="help/lineup-alerts.html" target="_blank" rel="noopener noreferrer" aria-label="Lineup Alerts feature guide (opens in a new tab)" title="How Lineup Alerts work" onclick="event.stopPropagation()">?</a></span>
+      <span class="alert-summary-boxes">
+        <span id="highPrioritySummary" class="alert-summary-box alert-summary-red"><strong id="highPriorityCount" class="alert-summary-count">--</strong><span class="alert-summary-label">Action needed</span></span>
+        <span id="questionableSummary" class="alert-summary-box alert-summary-orange"><strong id="questionableCount" class="alert-summary-count">--</strong><span class="alert-summary-label">To review</span></span>
+      </span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content lineup-alerts-content">
+    <div class="alert-section-tools">
+      <p class="status alert-legend">Counts are starting slots. Red: Bye, Out, IR, Doubtful or empty slot. Orange: Questionable or zero projected points.</p>
+      <div class="alert-view-toggle" role="group" aria-label="Group lineup alerts">
+        <button type="button" data-alert-view="player" aria-pressed="true">Player</button>
+        <button type="button" data-alert-view="league" aria-pressed="false">League</button>
       </div>
-      <div class="row">
-        <span id="questionableCount"
-          class="big-number orange">--</span>
-        <small>
-          lineups ·
-          <strong id="questionablePlayers">--</strong>
-          unique players · <strong id="questionableLeagues">--</strong> affected leagues
-        </small>
-      </div>
-    </summary>
-    <div id="questionableList" class="question-details"></div>
-  </details>
+    </div>
+    <p id="leagueAlertDisclosure" class="status">Practice reports are informational. See Report details in By Player for source evidence.</p>
+
+    <h3 class="alert-group-label alert-group-red">Action needed <small><strong id="highPriorityPlayers">--</strong> players · <strong id="highPriorityLeagues">--</strong> leagues</small></h3>
+    <div id="highPriorityList" class="alert-group-list"></div>
+
+    <h3 class="alert-group-label alert-group-orange">To review <small><strong id="questionablePlayers">--</strong> players · <strong id="questionableLeagues">--</strong> leagues</small></h3>
+    <div id="questionableList" class="alert-group-list"></div>
 
   <details class="neutral-details">
     <summary id="lockedSummary">
@@ -4225,11 +4169,9 @@ button.nfl-week-return:focus-visible {
     </p>
     <div id="unverifiedList"></div>
   </details>
-  <p id="alertStatus" class="status"></p>
-</section>
-
-
-
+    <p id="alertStatus" class="status"></p>
+  </div>
+</details>
 
 <!-- Thursday Night Suggestions -->
 <details id="thursdaySuggestionsSection" class="dashboard-section" hidden>
@@ -4878,7 +4820,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script>
 
 </body>
 </html>
