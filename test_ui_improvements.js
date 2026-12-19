@@ -243,7 +243,7 @@ test('a required-replacement chain stays together and sorts by its highest-prior
   const rows=[
     {id:'points-sunday',type:'points',projectedGain:8},
     {id:'replace',type:'availability',reason:'BYE REPLACEMENT',thursdayPrerequisite:true,chainKey:'c'},
-    {id:'swap',type:'flex',earlierKickoff:'2026-12-18T01:15:00Z',thursdayDependent:true,chainKey:'c'},
+    {id:'swap',type:'flex',earlierKickoff:'2026-12-18T01:15:00Z',deadlineDependent:true,chainKey:'c'},
     {id:'doubtful',type:'availability',availabilityReasons:['DOUBTFUL']}
   ];
   // The chain leads with an Out/Bye-level alert, so it outranks the Doubtful alert and Sunday Points.
@@ -259,7 +259,7 @@ test('an upgrade that waits for a FLEX swap is shown after the swap, not above i
   const sort=rows=>[...ctx.sortLineupSuggestionsForDisplay(rows)].map(row=>row.id);
   const chain=[
     {id:'swap',type:'flex',earlierKickoff:'2026-12-18T01:15:00Z',chainKey:'k'},
-    {id:'upgrade-after',type:'points',projectedGain:6,afterThursdayFlex:true,chainKey:'k'}
+    {id:'upgrade-after',type:'points',projectedGain:6,afterDeadlineFlex:true,chainKey:'k'}
   ];
   assert.deepEqual(sort([chain[0],chain[1],{id:'other',type:'points',projectedGain:3}]),['swap','upgrade-after','other']);
   assert.deepEqual(sort([chain[0],chain[1],{id:'other',type:'points',projectedGain:9}]),['other','swap','upgrade-after']);
@@ -341,5 +341,6 @@ test('section dot markup, size and collapsed-only visibility are defined for bot
   assert.match(html,/id="suggestionsSectionDots"\s+class="section-suggestion-dots" role="img" hidden/);
   assert.match(html,/\.section-suggestion-dot\{[^}]*width:5px;[^}]*height:5px/);
   assert.match(html,/\.dashboard-section\[open\] \.section-suggestion-dots\{display:none\}/);
-  assert.match(source,/renderSectionSuggestionDots\(\s*thursday \? "thursdaySuggestionsSectionDots" : "suggestionsSectionDots"/);
+  assert.match(html,/id="saturdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden/);
+  assert.match(source,/renderSectionSuggestionDots\(\s*focus \? `\$\{focus\.key\}SuggestionsSectionDots` : "suggestionsSectionDots"/);
 });
