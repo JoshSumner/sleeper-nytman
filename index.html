@@ -3790,8 +3790,7 @@ button.nfl-week-return:focus-visible {
 .practice-card.league-alert-practice .practice-trend-heading{font-size:16px}
 .practice-card.league-alert-practice .compact-game-info{font-size:11px;margin:6px 0 0}
 .practice-card .practice-header .tags{justify-content:flex-end}
-.commissioner-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--purple,#b9a1f7);margin-left:4px;vertical-align:middle}
-#commissionerLegend[hidden]{display:none}
+.commissioner-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--purple,#b9a1f7);vertical-align:middle}
 @media(max-width:600px){
   .practice-card.league-alert-practice .practice-header{grid-template-columns:minmax(0,1fr) minmax(84px,100px) max-content;gap:4px}
   .practice-card.league-alert-practice .tag{padding:2px 4px}
@@ -4051,7 +4050,6 @@ button.nfl-week-return:focus-visible {
       </div>
       <div id="portfolioStandings"
         class="portfolio-standings"></div>
-      <p id="commissionerLegend" class="status" hidden><span class="commissioner-dot" aria-hidden="true"></span> League commissioner</p>
       <details id="portfolioAllPicks" class="portfolio-trophy-case portfolio-allpicks">
         <summary class="portfolio-trophy-summary">
           <span class="portfolio-trophy-title">All Dynasty Picks</span>
@@ -4071,8 +4069,8 @@ button.nfl-week-return:focus-visible {
         Chopped leagues are excluded from the ranked list only.
         *Place is estimated from record and PF.
         PF ranks points scored, highest first.
-        Reverse Max PF is shown for Dynasty leagues only
-        and ranks lowest Max PF first.
+        Max is Reverse Max PF, shown for Dynasty leagues only;
+        it ranks lowest Max PF first.
       </p>
     </div>
   </div>

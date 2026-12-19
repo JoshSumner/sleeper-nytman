@@ -212,24 +212,23 @@ let commissionerCache = new Map();
 let commissionerPending = new Set();
 let commissionerRunning = false;
 
+// COMPACT-ROWS.1: the commissioner tag shows only inside an open league
+// panel (its head carries data-commissioner-league), not on the row.
 function paintCommissionerDots() {
   const host = $("portfolioStandings");
-  let any = false;
-  for (const name of host.querySelectorAll("[data-commissioner-league]")) {
-    const existing = name.querySelector(".commissioner-dot");
-    if (commissionerCache.get(name.dataset.commissionerLeague) !== true) {
+  for (const head of host.querySelectorAll("[data-commissioner-league]")) {
+    const existing = head.querySelector(".commissioner-tag");
+    if (commissionerCache.get(head.dataset.commissionerLeague) !== true) {
       existing?.remove();
       continue;
     }
     if (!existing) {
-      const dot = append(name, "span", "", "commissioner-dot");
-      dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", "League commissioner");
-      dot.title = "League commissioner";
+      const tag = append(head, "span", "", "commissioner-tag");
+      append(tag, "span", "", "commissioner-dot").setAttribute("aria-hidden", "true");
+      append(tag, "span", "Commissioner");
+      tag.title = "You are this league's commissioner";
     }
-    any = true;
   }
-  $("commissionerLegend").hidden = !any;
 }
 
 async function loadPortfolioCommissioners() {
@@ -238,8 +237,8 @@ async function loadPortfolioCommissioners() {
   const cache = commissionerCache;
   const pending = commissionerPending;
   pending.clear();
-  for (const name of $("portfolioStandings").querySelectorAll("[data-commissioner-league]")) {
-    const id = name.dataset.commissionerLeague;
+  for (const row of $("portfolioStandings").querySelectorAll("[data-portfolio-league]")) {
+    const id = row.dataset.portfolioLeague;
     if (!cache.has(id)) pending.add(id);
   }
   if (commissionerRunning) return;
@@ -3566,13 +3565,17 @@ function renderPortfolioStandings(items) {
     container,"div","","portfolio-standing-row"
   );
 
-  for (const label of [
-    "League","Place*","PF","Rev Max"
+  for (const [label,title] of [
+    ["League",""],
+    ["Place*","Estimated place"],
+    ["PF","Points for rank"],
+    ["Max","Reverse Max PF rank (Dynasty leagues)"]
   ]) {
-    append(
+    const cell = append(
       header,"span",label,
       "portfolio-standing-header"
     );
+    if (title) cell.title = title;
   }
 
   header.firstChild.classList.add("portfolio-standing-header-league");
@@ -3589,20 +3592,24 @@ function renderPortfolioStandings(items) {
     row.setAttribute("aria-controls",detailId);
     row.addEventListener("click", () => togglePortfolioLeague(league.id));
 
-    const name = append(row,"span",league.name,"portfolio-standing-name");
+    const shortName = portfolioShortName(league.name,leagueType(league.item.league));
+    const name = append(row,"span",shortName,"portfolio-standing-name");
     prependLeagueTypeIcon(name,league.id);
-    name.dataset.commissionerLeague = league.id;
+    if (shortName !== league.name) name.title = league.name;
+    row.setAttribute("aria-label",`${league.name}. ${portfolioRankSummary(league)}`);
 
     for (const rank of [
       league.place,
       league.pf,
       league.maxPf
     ]) {
+      const cell = append(
+        row,"span","",
+        `portfolio-standing-place ${portfolioRankColor(rank)}`
+      );
       append(
-        row,"span",ordinal(rank),
-        
-`portfolio-standing-place ${portfolioRankColor(rank)}`
-
+        cell,"span",Number.isInteger(rank) && rank > 0 ? String(rank) : "—",
+        Number.isInteger(rank) && rank > 0 ? "portfolio-rank-chip" : "portfolio-rank-empty"
       );
     }
 
@@ -3624,6 +3631,22 @@ function renderPortfolioStandings(items) {
       "status"
     );
   }
+}
+
+// COMPACT-ROWS.1: the crown icon already says Dynasty, so a trailing
+// "Dynasty" or "Dynasty League" is dropped from Dynasty league names in the
+// ranked list. The full name shows in the open panel and the row's label.
+function portfolioShortName(name, type) {
+  const full = String(name ?? "");
+  if (type !== "Dynasty") return full;
+  const short = full.replace(/\s+dynasty(?:\s+league)?\s*$/i,"").trim();
+  return short.length >= 2 ? short : full;
+}
+
+function portfolioRankSummary(league) {
+  const parts = [`Place ${ordinal(league.place)}`, `PF ${ordinal(league.pf)}`];
+  if (league.maxPf != null) parts.push(`Reverse Max PF ${ordinal(league.maxPf)}`);
+  return parts.join(", ");
 }
 
 $("portfolioSection").addEventListener("toggle", () => {
@@ -3651,10 +3674,18 @@ function togglePortfolioLeague(id) {
   detail.id = `portfolio-detail-${id}`;
   row.after(detail);
   renderPortfolioLeagueDetail(detail, item);
+  paintCommissionerDots();
 }
 
 function renderPortfolioLeagueDetail(host, item) {
   host.replaceChildren();
+  const id = String(item.league.league_id);
+  const head = append(host,"div","","portfolio-league-head");
+  const fullName = item.league.name || "Unnamed league";
+  if (portfolioShortName(fullName,leagueType(item.league)) !== fullName) {
+    append(head,"span",fullName,"portfolio-league-fullname");
+  }
+  head.dataset.commissionerLeague = id;
   renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
   const history = append(host,"section","","portfolio-history");
   history.dataset.portfolioHistory = String(item.league.league_id);
@@ -5402,7 +5433,6 @@ function resetDashboard() {
   commissionerCache = new Map();
   commissionerPending = new Set();
   commissionerRunning = false;
-  $("commissionerLegend").hidden = true;
   window.SCCTheme?.setLoadedAccount(null);
   alertViewRows.clear();
   ++mondayMiraclesRequest;
