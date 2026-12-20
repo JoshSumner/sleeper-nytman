@@ -2197,6 +2197,36 @@ function projectionIsEstimate(id, item) {
 }
 
 // Visible marker appended to league points that are baseline estimates.
+// NAV.1: a deadline review alternative gets its own highlighted box, so the
+// player's name is not lost in the note text. The note text is unchanged.
+function appendSuggestionNote(parent,suggestion,boxParent=parent) {
+  const meta = String(suggestion.meta || "");
+  const marker = " · Review before ";
+  const at = meta.indexOf(marker);
+  const id = suggestion.deadlineReviewPlayerId;
+  const review = at >= 0 ? meta.slice(at + 3) : "";
+  const match = review.match(/^Review before (.+?): .+? is an? (eligible|possible) (\w+) (?:alternative|option)\b/);
+  if (!id || !match) {
+    append(parent,"div",meta,"suggestion-note");
+    return;
+  }
+  if (at > 0) append(parent,"div",meta.slice(0,at),"suggestion-note");
+  const player = playerInfo(id);
+  const box = append(boxParent,"div","","review-option");
+  box.dataset.reviewPlayerId = String(id);
+  append(box,"div",`${match[3]} option · review before ${match[1]}`,"review-option-label");
+  const line = append(box,"div","","review-option-player");
+  append(line,"strong",player.name,"review-option-name");
+  append(line,"span",[player.position,player.team].filter(Boolean).join(" · "),"review-option-meta");
+  const points = review.match(/\(([\d.]+) league points( \(est\.\))?\)/);
+  append(line,"span",points ? `${points[1]} pts${points[2] ? " (est.)" : ""}` : "No projection","review-option-points");
+  append(box,"div",
+    match[2] === "eligible"
+      ? "Not an assigned replacement."
+      : "Projection unavailable. Verify in Sleeper; not an assigned replacement.",
+    "review-option-note");
+}
+
 function estimateTag(...ids) {
   const item = ids[ids.length - 1];
   return ids.slice(0, -1).some(id => projectionIsEstimate(id, item))
@@ -3431,7 +3461,12 @@ function renderSectionSuggestionDots(id, suggestions = []) {
 }
 
 function appendExposureLeagueName(host, league) {
-  const name = append(host,"span",league.name,"league-name-text");
+  // NAV.1A: Portfolio Summary's short name (no trailing "Dynasty" /
+  // "Dynasty League"); the full name stays in the tooltip.
+  const item = leagueData.find(x => String(x.league?.league_id) === String(league.id));
+  const short = portfolioShortName(league.name, item ? leagueType(item.league) : null);
+  const name = append(host,"span",short,"league-name-text");
+  if (short !== league.name) name.title = league.name;
   prependLeagueTypeIcon(name,league.id);
   if (league.teamRecord) {
     append(name,"span",` (${league.teamRecord.record})`,
@@ -11748,6 +11783,18 @@ cards.splice(0,cards.length,...sortedCards);
           "suggestion-meta"
         );
 
+        // NAV.1A: the questionable starter's own league projection, so an
+        // alternative's points have something to compare with.
+        const starterPoints = projectedPoints(suggestion.practicePlayerId,item);
+        const projection = append(
+          identity,"div",
+          Number.isFinite(starterPoints)
+            ? `Projected ${formatPoints(starterPoints)} pts${estimateTag(suggestion.practicePlayerId,item)}`
+            : "No projection",
+          "suggestion-starter-projection"
+        );
+        projection.dataset.points = Number.isFinite(starterPoints) ? String(starterPoints) : "";
+
         const injuryElement = append(
           identity,"div",
           "Injury not reported",
@@ -11769,11 +11816,7 @@ cards.splice(0,cards.length,...sortedCards);
           );
         }
 
-        append(
-          identity,"div",
-          suggestion.meta,
-          "suggestion-note"
-        );
+        appendSuggestionNote(identity,suggestion,row);
       } else if (
         suggestion.type === "flex" &&
         suggestion.earlierPlayerId &&
@@ -11915,11 +11958,7 @@ cards.splice(0,cards.length,...sortedCards);
           "suggestion-meta"
         );
 
-        append(
-          row,"div",
-          suggestion.meta,
-          "suggestion-note"
-        );
+        appendSuggestionNote(row,suggestion);
       }
 
       if (

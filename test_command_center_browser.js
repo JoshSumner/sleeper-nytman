@@ -14,6 +14,8 @@ test("production package includes Monday Night Miracles help", () => {
     const destination = path.join(temporary, "site");
     const files = preparePages(__dirname, destination);
     expect(files).toContain("help/monday-night-miracles.html");
+    // NAV.1 tab shell assets.
+    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","help/navigation.html"]));
     expect(fs.readFileSync(path.join(destination, "help/monday-night-miracles.html"), "utf8"))
       .toBe(fs.readFileSync(path.join(__dirname, "help/monday-night-miracles.html"), "utf8"));
   } finally {
@@ -643,17 +645,31 @@ test("Chopped practice league shows an axe instead of a place", async ({ page })
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
+// NAV.1: the Filters panel lives in a sheet opened from the header pill.
+async function openFilterSheet(page) {
+  if (await page.locator("#filterSheet").isHidden()) await page.locator("#filterPill").click();
+  await expect(page.locator("#filterSheet")).toBeVisible();
+}
+async function closeFilterSheet(page) {
+  if (await page.locator("#filterSheet").isVisible()) await page.locator("#filterSheetDone").click();
+  await expect(page.locator("#filterSheet")).toBeHidden();
+}
+
 // UI-REDESIGN.1 filter tiles and Best Ball switch.
 async function setLeagueTile(page, group, on) {
   const tile = page.locator(`#leagueTypeFilters [data-league-type="${group}"]`);
+  await openFilterSheet(page);
   if ((await tile.getAttribute("aria-pressed")) !== String(on)) await tile.click();
   await expect(tile).toHaveAttribute("aria-pressed",String(on));
+  await closeFilterSheet(page);
 }
 async function setBestBall(page, on) {
   const toggle = page.locator("#bestBallToggle");
+  await openFilterSheet(page);
   if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked",String(on));
   await expect(toggle).toHaveText(on ? "ON" : "OFF");
+  await closeFilterSheet(page);
 }
 
 // UI-REDESIGN.1: Lineup Alerts is one collapsible section and each player or
@@ -1044,11 +1060,15 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
   await render();
   await expectCount(3);
 
+  await openFilterSheet(page);
   await empty.uncheck();
+  await closeFilterSheet(page);
   await render();
   await expectCount(4);
 
+  await openFilterSheet(page);
   await empty.check();
+  await closeFilterSheet(page);
   await render();
   await expectCount(3);
 
@@ -2110,16 +2130,19 @@ test("questionable player details align beneath the player name", async ({ page 
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("data controls appear below player exposure and account status stays synchronized", async ({ page }) => {
+test("data controls appear below the account panel in Today and account status stays synchronized", async ({ page }) => {
   const diagnostics = await prepare(page);
 
   await loadDashboard(
     page,base + "/?injuryPreview=1"
   );
 
+  // NAV.1: Data Controls moved from the end of the page to the Today tab,
+  // under the username panel.
+  await expect(page.locator("#tab-today #weeklyFantasyDataSection")).toHaveCount(1);
   const correctOrder = await page.evaluate(() => {
     const exposure = document.getElementById(
-      "exposureSection"
+      "sleeperUsername"
     );
 
     const controls = document.getElementById(
@@ -2706,6 +2729,9 @@ for (const scenario of [
       await saturday.locator(":scope > summary").click();
       await expect(saturday.locator(".suggestion-name")).toHaveText("Swap Higgins ⇄ Godwin");
       await saturday.locator(":scope > summary").click();
+      // NAV.1: opening Saturday closed Lineup Suggestions (one open section per tab).
+      await expect(section).not.toHaveAttribute("open", "");
+      await section.locator(":scope > summary").click();
     }
 
     if (await card.getAttribute("open") === null) {
@@ -4438,6 +4464,8 @@ test("lineup practice indicators refresh without changing recommendations", asyn
 });
 test("automatic refresh retrieves and displays a newer staging snapshot", async ({ page }) => {
   let snapshot = stagingSnapshot();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
 
   const diagnostics = await prepare(page, {
     simulatedClock: true,
@@ -5882,6 +5910,9 @@ for (const width of [320, 390, 1440]) {
     const dark = page.getByRole('button', { name: 'Dark mode', exact: true });
     await expect(root).toHaveAttribute('data-theme', 'dark');
     await expect(dark).toHaveAttribute('aria-pressed', 'true');
+    // NAV.1A: Caleb Williams on the Players tab for the Bears account.
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Caleb Williams');
+    await expect(page.locator('#playersTabIcon')).toHaveClass(/has-player-head/);
     await expect(bears.locator('img')).toHaveAttribute('src', 'https://sleepercdn.com/images/team_logos/nfl/chi.png');
     await expect(bears.locator('img')).toBeVisible();
     const bounds = await page.locator('.theme-selector').boundingBox();
@@ -5895,7 +5926,7 @@ for (const width of [320, 390, 1440]) {
     await expect(overlay.locator('img')).toHaveAttribute('src', 'iceman-player.webp');
     await expect.poll(() => overlay.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(overlay.locator('canvas')).toHaveCount(2);
-    await expect(page.locator('.theme-header-row')).toHaveJSProperty('inert', true);
+    await expect(page.locator('#appHeader')).toHaveJSProperty('inert', true);
     await page.evaluate(() => window.SCCIceman.play(document.querySelector('[data-theme-choice="light"]')));
     await expect(overlay).toHaveCount(1);
     if (width === 1440) {
@@ -5906,8 +5937,11 @@ for (const width of [320, 390, 1440]) {
     }
     await expect(bears).toBeFocused();
     await expect(bears).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.theme-header-row')).toHaveJSProperty('inert', false);
-    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
+    await expect(page.locator('#appHeader')).toHaveJSProperty('inert', false);
+    // NAV.1: the page itself never scrolls (each tab does), so check that the
+    // celebration put back the body's own overflow style.
+    await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
+    await expect(page.locator('#tab-today')).toHaveCSS('overflow-y', 'auto');
     await bears.click();
     await expect(overlay).toHaveCount(0);
     await dark.click();
@@ -6068,7 +6102,8 @@ test("UI-IMPROVE.1 GameDay and dashboard mobile top spacing",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await prepare(page);
   await page.goto(base);
-  expect(await page.locator("body").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(23);
+  // NAV.1: the app header carries the top spacing.
+  expect(await page.locator("#appHeader").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(23);
   await page.goto(base+"/gameday.html");
   const back = page.locator('main > a[href="index.html"]');
   expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -6155,6 +6190,10 @@ for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','sk
     const root=page.locator('html'), vikings=page.getByRole('button',{name:'Minnesota Vikings mode'});
     await expect(root).toHaveAttribute('data-theme','dark');
     await expect(vikings.locator('img')).toHaveAttribute('src','https://sleepercdn.com/images/team_logos/nfl/min.png');
+    // NAV.1A: the Players tab shows Justin Jefferson's head for these accounts.
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Justin Jefferson');
+    await expect(page.locator('#playersTabIcon')).toHaveClass(/has-player-head/);
+    await expect(page.locator('#playersTabIcon .tab-helmet')).toBeHidden();
     await vikings.click();
     await expect(root).toHaveAttribute('data-theme','vikings');
     const overlay=page.getByRole('dialog',{name:'Griddy celebration'});
@@ -6219,6 +6258,18 @@ test('Thursday deadline review includes a healthy Thursday alternative to a late
   await expect(focused.locator('.suggestion-name')).toHaveText('Later Questionable');
   await expect(focused).toContainText('Thursday Alternative');
   await expect(focused).toContainText('Not an assigned replacement');
+  // NAV.1: the alternative's name sits in its own highlighted box.
+  await focused.locator(':scope > summary').click();
+  const leagueCard=focused.locator('.league-card').first();
+  if (await leagueCard.getAttribute('open')===null) await leagueCard.locator(':scope > summary').click();
+  const option=focused.locator('.review-option');
+  await expect(option).toBeVisible();
+  await expect(option.locator('.review-option-name')).toHaveText('Thursday Alternative');
+  await expect(option.locator('.review-option-label')).toContainText(/^Thursday option · review before /);
+  await expect(option.locator('.review-option-points')).toHaveText(/^\d+\.\d pts/);
+  await expect(option.locator('.review-option-note')).toHaveText('Not an assigned replacement.');
+  // NAV.1A: the questionable starter's own projection sits beside it.
+  await expect(focused.locator('.suggestion-starter-projection')).toHaveText(/^Projected \d+\.\d pts/);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -6304,20 +6355,21 @@ for (const width of [320, 1440]) {
     await expect(section).toBeVisible();
     await expect(section).not.toHaveAttribute("open", "");
     await expect(section.locator(".section-title")).toContainText("🏆 Playoffs? Playoffs!!!");
-    // UI-REDESIGN.1: the tiles sit in the Filters panel, under League type,
-    // above the section; the panel note says filters apply everywhere.
+    // UI-REDESIGN.1: the tiles sit in the Filters panel, under League type;
+    // the panel note says filters apply everywhere. NAV.1: the panel opens as
+    // a sheet from the header pill and the section lives in the Live tab.
     const bar = page.locator("#playoffFilterBar");
+    await expect(page.locator("#tab-live #playoffStandingsSection")).toHaveCount(1);
+    await openFilterSheet(page);
     await expect(bar).toBeVisible();
     await expect(page.locator("#filtersPanel #playoffFilterBar")).toHaveCount(1);
     await expect(page.locator("#filtersPanel .filter-note")).toContainText("apply across Command Center");
     const typeBox = await page.locator("#leagueTypeFilters").boundingBox();
     expect(typeBox.y + typeBox.height).toBeLessThanOrEqual((await bar.boundingBox()).y);
-    const barBox = await bar.boundingBox();
-    const sectionBox = await section.boundingBox();
-    expect(barBox.y + barBox.height).toBeLessThanOrEqual(sectionBox.y);
     await expect(bar.locator("button.playoff-tile")).toHaveCount(4);
     const tileTops = await bar.locator("button.playoff-tile").evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(tileTops).size).toBe(1);
+    await closeFilterSheet(page);
     await section.locator(":scope > summary").click();
     await expect(page.locator("#playoffOtherLeagues")).toBeHidden();
     const row = page.locator("#playoffStandingsList .playoff-row");
@@ -6332,8 +6384,11 @@ for (const width of [320, 1440]) {
     const box = page.locator('#playoffFilters [data-status="championship"]');
     await expect(box).toHaveAttribute("aria-pressed", "true");
     await expect(box).toHaveAttribute("aria-label", "Championship bracket, 1 league");
+    await openFilterSheet(page);
     await box.click();
     await expect(box).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#filterPill")).toHaveClass(/filter-pill-narrowed/);
+    await closeFilterSheet(page);
     await expect(page.locator("#leagueCount")).toHaveText("0");
     await expect(row).toHaveClass(/playoff-row-filtered/);
     await expect(page.locator("#playoffFilterStatus")).toContainText("1 league hidden");
@@ -6346,7 +6401,9 @@ for (const width of [320, 1440]) {
     await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
     await expect(page.locator("#leagueCount")).toHaveText("0");
     await expect(page.locator('#playoffFilters [data-status="championship"]')).toHaveAttribute("aria-pressed", "false");
+    await openFilterSheet(page);
     await page.locator('#playoffFilters [data-status="championship"]').click();
+    await closeFilterSheet(page);
     await expect(page.locator("#leagueCount")).toHaveText("1");
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -6526,9 +6583,11 @@ for (const width of [320, 1440]) {
     await expect(page.locator("#playoffMatchupsOverview")).toContainText("title-bracket games ahead");
 
     // Playoff tiles filter the tabs without refetching; open rows stay open.
+    await openFilterSheet(page);
     await page.locator('#playoffFilters [data-status="championship"]').click();
     await expect(page.locator("#playoffMatchupsList")).toContainText("No playoff games match your filters.");
     await page.locator('#playoffFilters [data-status="championship"]').click();
+    await closeFilterSheet(page);
     await expect(game).toHaveCount(1);
     await expect(game).toHaveAttribute("open", "");
 
@@ -7125,10 +7184,10 @@ test("UI-REDESIGN.1 filters panel: type tiles, combined Redraft / Keeper, saved 
   const diagnostics = await prepare(page);
   await loadDashboard(page, base);
   const panel = page.locator("#filtersPanel");
-  // Panel sits above Portfolio Summary, which sits above Lineup Alerts.
-  const order = await page.evaluate(() => ["filtersPanel","portfolioSection","lineupAlertsSection"].map(id => document.getElementById(id).getBoundingClientRect().top));
-  expect(order[0]).toBeLessThan(order[1]);
-  expect(order[1]).toBeLessThan(order[2]);
+  // NAV.1: the panel lives in the filter sheet, opened from the header pill.
+  await expect(page.locator("#filterSheet #filtersPanel")).toHaveCount(1);
+  await expect(page.locator("#filterPillText")).toHaveText("1 of 1 leagues");
+  await openFilterSheet(page);
   const tiles = panel.locator("#leagueTypeFilters button.type-tile");
   await expect(tiles).toHaveCount(4);
   await expect(tiles.locator(".type-tile-label")).toHaveText(["Dynasty","Redraft / Keeper","Chopped","Other"]);
@@ -7421,3 +7480,182 @@ for (const scenario of ["alive", "eliminated"]) {
     expect(diagnostics.errors).toEqual([]);
   });
 }
+
+// ----------------------------------
+// NAV.1: five swipeable tabs, filter sheet, open-section rules, Today
+// ----------------------------------
+
+for (const width of [390, 1440]) {
+  test(`NAV.1 tabs hold the sections and follow taps, swipes and arrow keys at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const diagnostics = await prepare(page);
+    await loadDashboard(page, base);
+    // NAV.1A: other accounts get the helmet on the Players tab.
+    await expect(page.locator("#playersTabIcon")).toHaveAttribute("data-player","helmet");
+    await expect(page.locator("#playersTabIcon .tab-helmet")).toBeVisible();
+    const tabs = page.locator('.tab-bar [role="tab"] .tab-label');
+    await expect(tabs).toHaveText(["Today","Lineups","Live","Teams","Players"]);
+    const home = { today:["weeklyFantasyDataSection"], lineups:["lineupAlertsSection","thursdaySuggestionsSection","saturdaySuggestionsSection","suggestionsSection","autoSubsSection"],
+      live:["playoffStandingsSection","mondayMiraclesSection"], teams:["portfolioSection"], players:["exposureSection"] };
+    for (const [tab, ids] of Object.entries(home)) {
+      for (const id of ids) await expect(page.locator(`#tab-${tab} #${id}`)).toHaveCount(1);
+    }
+    // loadDashboard opened Lineup Alerts, so its tab came into view.
+    await expect(page.locator("#tabbtn-lineups")).toHaveAttribute("aria-selected","true");
+    await page.locator("#tabbtn-today").click();
+    await expect(page.locator("#tabbtn-today")).toHaveAttribute("aria-selected","true");
+    await expect(page.locator("#sleeperUsername")).toBeInViewport();
+    await page.locator("#tabbtn-teams").click();
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected","true");
+    await expect.poll(() => page.evaluate(() => {
+      const c = document.getElementById("tabPanels"), p = document.getElementById("tab-teams");
+      return Math.abs(c.scrollLeft - p.offsetLeft) < 2;
+    })).toBe(true);
+    await expect(page.locator("#portfolioSection > summary")).toBeInViewport();
+    // A swipe is a horizontal scroll of the panels; the tab bar follows.
+    await page.evaluate(() => {
+      const c = document.getElementById("tabPanels");
+      c.scrollTo({ left: c.clientWidth * 4, behavior: "auto" });
+    });
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected","true");
+    await page.locator("#tabbtn-players").press("ArrowLeft");
+    await expect(page.locator("#tabbtn-teams")).toBeFocused();
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected","true");
+    // The open tab survives a reload.
+    await page.reload();
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected","true");
+    await expect(page.locator("#portfolioSection > summary")).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("NAV.1 filter pill opens the Filters sheet on any tab and closes with Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  const pill = page.locator("#filterPill");
+  await expect(pill).toHaveText("1 of 1 leagues");
+  await expect(pill).toHaveAttribute("aria-expanded","false");
+  await page.locator("#tabbtn-lineups").click();
+  await pill.click();
+  await expect(page.getByRole("dialog", { name: /Filters/ })).toBeVisible();
+  await expect(pill).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator("#tabPanels")).toHaveJSProperty("inert", true);
+  await page.locator('#leagueTypeFilters [data-league-type="redraft"]').click();
+  await expect(page.locator("#filterShowingStatus")).toHaveText("Showing 0 of 1 league");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#filterSheet")).toBeHidden();
+  await expect(pill).toBeFocused();
+  await expect(pill).toHaveText("0 of 1 leagues");
+  await expect(pill).toHaveClass(/filter-pill-narrowed/);
+  await expect(page.locator("#tabPanels")).toHaveJSProperty("inert", false);
+  // The tab stayed where it was.
+  await expect(page.locator("#tabbtn-lineups")).toHaveAttribute("aria-selected","true");
+  await pill.click();
+  await page.locator(".filter-sheet-backdrop").click({ position: { x: 20, y: 20 } });
+  await expect(page.locator("#filterSheet")).toBeHidden();
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("NAV.1 one section open per tab, framed, with a sticky header and an end cap that closes it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  await expect(page.locator("#highPriorityCount")).toHaveText(/^\d+$/);
+  await page.locator("#tabbtn-lineups").click();
+  const alerts = page.locator("#lineupAlertsSection");
+  const suggestions = page.locator("#suggestionsSection");
+  // loadDashboard leaves Lineup Alerts open.
+  await expect(alerts).toHaveAttribute("open","");
+  await expect(alerts).toHaveCSS("border-top-width","2px");
+  await expect(alerts.locator(":scope > summary")).toHaveCSS("position","sticky");
+  await suggestions.locator(":scope > summary").click();
+  await expect(suggestions).toHaveAttribute("open","");
+  await expect(alerts).not.toHaveAttribute("open","");
+  const cap = suggestions.locator(":scope > .section-endcap");
+  await expect(cap).toHaveText("End of Lineup Suggestions · Close");
+  await cap.click();
+  await expect(suggestions).not.toHaveAttribute("open","");
+  await expect(suggestions.locator(":scope > summary")).toBeFocused();
+  await expect(cap).toBeHidden();
+  // Sections in other tabs are independent.
+  await alerts.locator(":scope > summary").click();
+  await page.locator("#tabbtn-teams").click();
+  await page.locator("#portfolioSection > summary").click();
+  await expect(page.locator("#portfolioSection")).toHaveAttribute("open","");
+  await expect(alerts).toHaveAttribute("open","");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("NAV.1 Today mirrors alert counts and jumps to the section", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const later = seasonSchedule().find(game => game.week === 13 && game.game_id !== "2026-13-0");
+  const diagnostics = await prepare(page, {
+    roster: { ...roster, players: ["123","124"], starters: ["123"] },
+    players: {
+      "123": { ...player, full_name: "Later Questionable", team: later.home, injury_status: "Questionable" },
+      "124": { ...player, player_id: "124", full_name: "Thursday Alternative", injury_status: null }
+    },
+    projections: { "123": 20, "124": 10 },
+    gameDateOverrides: { "2026-13-0": "2026-12-03" }
+  });
+  await loadRecommendationDashboard(page);
+  const today = page.locator("#todaySummary");
+  await expect(today).toBeVisible();
+  await expect(today.locator(".today-stat-orange .today-stat-count")).toHaveText(await page.locator("#questionableCount").textContent());
+  await expect(today.locator(".today-stat-red .today-stat-count")).toHaveText(await page.locator("#highPriorityCount").textContent());
+  const thursdayRow = today.locator(".today-shortcut").filter({ hasText: "Thursday Night Suggestions" });
+  await expect(thursdayRow).toContainText("1 suggestion");
+  // NAV.1A: suggestion dots and the Portfolio rank dots are mirrored on Today.
+  await expect(thursdayRow.locator(".today-shortcut-dots .section-suggestion-dot")).toHaveCount(1);
+  const lineupRow = today.locator(".today-shortcut").filter({ hasText: "Lineup Suggestions" });
+  await expect(lineupRow.locator(".today-shortcut-dots .section-suggestion-dot")).toHaveCount(
+    await page.locator("#suggestionsSectionDots .section-suggestion-dot").count());
+  await expect(today.locator(".today-shortcut").filter({ hasText: "Portfolio Summary" }).locator(".portfolio-health-dot")).toHaveCount(1);
+  // 2026-12-03 is a Thursday: Monday Night Miracles stays off Today.
+  await expect(today.locator(".today-shortcut").filter({ hasText: "Monday Night Miracles" })).toHaveCount(0);
+  const badge = page.locator("#tabBadge_lineups");
+  await expect(badge).toBeVisible();
+  await today.locator(".today-stat-orange").click();
+  await expect(page.locator("#tabbtn-lineups")).toHaveAttribute("aria-selected","true");
+  await expect(page.locator("#lineupAlertsSection")).toHaveAttribute("open","");
+  await expect(page.locator("#lineupAlertsSection > summary")).toBeInViewport();
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("NAV.1A Today shows Monday Night Miracles on Mondays", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await page.clock.setFixedTime(new Date("2026-12-07T15:00:00Z"));
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await expect(page.locator("#todaySummary .today-shortcut").filter({ hasText: "Monday Night Miracles" })).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("NAV.1A Player Exposure league names drop a trailing Dynasty League and keep the record", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page, {
+    league: { ...league, name: "Fight Milk 9 Dynasty League", settings: { ...league.settings, type: 2 } }
+  });
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#exposureSection > summary").click();
+  const header = page.locator("#mobilePlayerCards .card-header").first();
+  await header.click();
+  const row = header.locator("..").locator(".league-list .league-item").first();
+  const name = row.locator(".league-name-text");
+  await expect(name).toHaveText("Fight Milk 9 (8-4)");
+  await expect(name).toHaveAttribute("title", "Fight Milk 9 Dynasty League");
+  await expect(name.locator(".league-type-icon")).toHaveCount(1);
+  await expect(name.locator(".inline-league-record")).toHaveText(" (8-4)");
+  await expect(row.locator(".portfolio-rank-chip")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});

@@ -27,6 +27,8 @@ function preparePages(root, destination) {
     "portfolio.css",
     "filters_alerts.css",
     "league_type_icons.css",
+    "nav.css",
+    "help/navigation.html",
     "help/portfolio-summary.html",
     "nfl_injuries_combined.json",
     "nfl_injuries_staging.json",
