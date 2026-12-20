@@ -447,22 +447,75 @@ jobs:
 
           runs = api(endpoint)["workflow_runs"]
 
-          previous = next(
-              (
-                  run for run in runs
-                  if run["id"] != current_run
-                  and run["head_branch"] == branch
-                  and run["conclusion"] == "success"
-                  and run["head_repository"]["full_name"]
-                      == repository
-              ),
-              None
+          # HOTFIX.4: a successful run is not always a run that produced a
+          # snapshot (a scheduled run whose job was skipped also reports
+          # success and has no artifacts). Use the newest successful run
+          # that holds exactly one eligible, unexpired snapshot.
+          preferred_name = (
+              "nfl-injury-publishable-snapshot"
           )
+
+          legacy_name = (
+              "nfl-injury-staging-snapshot"
+          )
+
+          candidates = [
+              run for run in runs
+              if run["id"] != current_run
+              and run["head_branch"] == branch
+              and run["conclusion"] == "success"
+              and run["head_repository"]["full_name"]
+                  == repository
+          ]
+
+          previous = None
+          matches = []
+          skipped = []
+
+          for run in candidates[:30]:
+              artifacts = api(
+                  f"repos/{repository}/actions/runs/"
+                  f"{run['id']}/artifacts?per_page=100"
+              )["artifacts"]
+
+              found = [
+                  artifact for artifact in artifacts
+                  if artifact["name"] == preferred_name
+              ]
+
+              if not found:
+                  found = [
+                      artifact for artifact in artifacts
+                      if artifact["name"] == legacy_name
+                  ]
+
+              if len(found) == 1 and not found[0]["expired"]:
+                  previous = run
+                  matches = found
+                  break
+
+              reason = (
+                  "snapshot expired" if len(found) == 1
+                  else f"{len(found)} eligible snapshots"
+              )
+              skipped.append(
+                  f"{run['id']} ({run['event']}, {reason})"
+              )
+
+          for line in skipped:
+              print(
+                  f"Skipped successful run without a usable "
+                  f"snapshot: {line}",
+                  flush=True
+              )
 
           if previous is None:
               if branch == "main":
                   raise RuntimeError(
                       "Previous production staging history is unavailable"
+                      if not candidates
+                      else "No recent successful run holds exactly one "
+                      "unexpired eligible staging artifact"
                   )
 
               print(
@@ -472,40 +525,11 @@ jobs:
 
           run_id = previous["id"]
 
-          artifacts = api(
-              f"repos/{repository}/actions/runs/"
-              f"{run_id}/artifacts?per_page=100"
-          )["artifacts"]
-
-          preferred_name = (
-              "nfl-injury-publishable-snapshot"
+          print(
+              f"Using staging snapshot from run {run_id} "
+              f"({previous['event']}, {previous['created_at']})",
+              flush=True
           )
-
-          legacy_name = (
-              "nfl-injury-staging-snapshot"
-          )
-
-          matches = [
-              artifact for artifact in artifacts
-              if artifact["name"] == preferred_name
-          ]
-
-          if not matches:
-              matches = [
-                  artifact for artifact in artifacts
-                  if artifact["name"] == legacy_name
-              ]
-
-          if len(matches) != 1:
-              raise RuntimeError(
-                  "Previous successful run does not contain "
-                  "exactly one eligible staging artifact"
-              )
-
-          if matches[0]["expired"]:
-              raise RuntimeError(
-                  "Previous staging artifact has expired"
-              )
 
           artifact_name = matches[0]["name"]
 
