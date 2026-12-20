@@ -3912,6 +3912,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="filters_alerts.css">
 <link rel="stylesheet" href="nav.css">
 <link rel="stylesheet" href="ux_improvements.css">
+<link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
 <link rel="stylesheet" href="griddy.css">
@@ -3921,13 +3922,13 @@ button.nfl-week-return:focus-visible {
 <!-- NAV.1: app header with the filter pill; sections live in five swipeable tabs -->
 <header id="appHeader" class="app-header">
 <div class="app-header-inner">
-<div class="theme-header-row"><div class="eyebrow">FANTASY PORTFOLIO</div>
+<div class="theme-header-row"><div class="eyebrow"><span class="eyebrow-home">FANTASY PORTFOLIO</span><span class="eyebrow-app">SLEEPER COMMAND CENTER</span></div>
   <div class="theme-selector" role="group" aria-label="Color theme">
     <button type="button" data-theme-choice="light" aria-label="Light mode" aria-pressed="false" title="Light mode"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span class="bears-theme-icon" aria-hidden="true"><span>CHI</span><img alt="" width="32" height="32"></span></button>
     <button type="button" data-theme-choice="dark" aria-label="Dark mode" aria-pressed="true" title="Dark mode"><img src="nightman.JPG" alt="" width="24" height="24"></button>
   </div>
 </div>
-<h1>Sleeper Command Center</h1>
+<h1 class="app-title">Sleeper Command Center</h1>
 <div class="app-header-tools">
   <button type="button" id="filterPill" class="filter-pill" aria-haspopup="dialog" aria-controls="filterSheet" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="filterPillText">Filters</span><span class="filter-pill-dot" aria-hidden="true"></span></button>
   <span id="activeTabTitle" class="active-tab-title" aria-hidden="true">Today</span>
@@ -4325,6 +4326,16 @@ button.nfl-week-return:focus-visible {
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
+    <!-- POLISH.1: one legend for the league cards' dots, scrolls away -->
+    <div id="suggestionsLegend" class="suggestions-legend" hidden>
+      <span class="suggestions-legend-title">Starting lineup suggestions</span>
+      <span class="suggestions-legend-items">
+        <span><span class="league-action-dot red" aria-hidden="true"></span>Alert</span>
+        <span><span class="league-action-dot green" aria-hidden="true"></span>Points</span>
+        <span><span class="league-action-dot purple" aria-hidden="true"></span>Flex</span>
+        <span><span class="league-action-dot orange" aria-hidden="true"></span>Review</span>
+      </span>
+    </div>
     <p id="currentWeekStatus" class="status" hidden></p>
     <p id="projectionStatus" class="status" hidden></p>
     <p id="suggestionStatus" class="status" hidden></p>
@@ -4587,7 +4598,7 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
-<!-- UX.1: Trophy Case and All Dynasty Picks, moved out of Portfolio Summary -->
+<!-- UX.1: Trophy Case and Dynasty Draft Picks (was All Dynasty Picks), moved out of Portfolio Summary -->
 <details id="portfolioTrophyCase" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
     <div>
@@ -4604,7 +4615,7 @@ button.nfl-week-return:focus-visible {
 <details id="portfolioAllPicks" class="dashboard-section portfolio-own-section portfolio-allpicks">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">All Dynasty Picks <a class="section-help-link" href="help/portfolio-summary.html#all-dynasty-picks" target="_blank" rel="noopener noreferrer" aria-label="All Dynasty Picks feature guide (opens in a new tab)" title="How All Dynasty Picks works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Dynasty Draft Picks <a class="section-help-link" href="help/portfolio-summary.html#all-dynasty-picks" target="_blank" rel="noopener noreferrer" aria-label="Dynasty Draft Picks feature guide (opens in a new tab)" title="How Dynasty Draft Picks works" onclick="event.stopPropagation()">?</a></span>
       <span id="portfolioAllPicksMeta" class="section-description portfolio-trophy-totals"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4784,6 +4795,14 @@ button.nfl-week-return:focus-visible {
       Starters Only follows the selected roster source.
     </p>
 
+    <div id="exposureSort" class="playoff-sort exposure-sort" role="group" aria-label="Sort players">
+      <span class="playoff-sort-label" aria-hidden="true">Sort</span>
+      <button type="button" class="playoff-sort-button" data-exposure-sort="count" title="Total count (most rostered)" aria-pressed="true">Total</button>
+      <button type="button" class="playoff-sort-button" data-exposure-sort="starters" title="Number of starters" aria-pressed="false">Starters</button>
+      <button type="button" class="playoff-sort-button" data-exposure-sort="last" title="Last name" aria-pressed="false">Last name</button>
+      <button type="button" class="playoff-sort-button" data-exposure-sort="points" title="This week's points" aria-pressed="false">Week pts</button>
+      <button type="button" class="playoff-sort-button" data-exposure-sort="rank" title="Position rank (season, full PPR)" aria-pressed="false">Pos rank</button>
+    </div>
     <p id="playerStatus" class="status"></p>
     <div class="table-wrap">
       <table>
@@ -4897,6 +4916,11 @@ button.nfl-week-return:focus-visible {
     <label class="filter-empty-label"><input id="excludeEmptyLeagues" type="checkbox" checked> Hide empty leagues</label>
     <span id="emptyLeagueStatus" class="status"></span>
   </div>
+  <!-- POLISH.1: names of the empty leagues, collapsed each time Filters opens -->
+  <details id="emptyLeagueList" class="filter-empty-list" hidden>
+    <summary><span id="emptyLeagueListTitle">Empty leagues</span><span class="filter-empty-chevron" aria-hidden="true"></span></summary>
+    <ul id="emptyLeagueItems" class="filter-empty-items"></ul>
+  </details>
 </section>
 <button type="button" id="filterSheetDone" class="filter-sheet-done" data-filter-close>Done</button>
 </div>
@@ -4929,7 +4953,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
 
 </body>
 </html>

@@ -72,7 +72,8 @@ jobs:
       - name: Run Thursday optimization and UI regression tests
         run: |
           node --check players_icon.js
-          node --test test_thursday_suggestions.js test_ui_improvements.js test_ux_improvements.js
+          node --check exposure_sort.js
+          node --test test_thursday_suggestions.js test_ui_improvements.js test_ux_improvements.js test_ui_polish.js
 
       - name: Install Playwright test package
         timeout-minutes: 3
