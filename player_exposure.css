@@ -10,6 +10,11 @@
 .exposure-detail{padding:4px 8px 10px;background:var(--theme-surface-151a22, #151a22);border-radius:8px}
 .exposure-league{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;font-size:12px}
 .exposure-league .league{overflow-wrap:anywhere;color:var(--muted)}
+/* UX.1: league name on one line ("…"), record and tags kept beside it. */
+.exposure-league .league{min-width:0}
+.exposure-league .league-line{display:flex;align-items:center;gap:4px;min-width:0}
+.exposure-league .league-line>*{flex:none}
+.exposure-league .league-line>.league-name-clip{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .exposure-label{font-size:10px;color:var(--muted);font-weight:700;margin-top:8px}
 .exposure-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--muted);padding:5px 0}
 .exposure-legend  .legend-own{color:var(--theme-ink-5dd6a0, #5dd6a0)}.exposure-legend  .legend-bench{color:var(--theme-ink-91ad9f, #91ad9f)}.exposure-legend  .legend-against{color:var(--theme-ink-f08080, #f08080)}.exposure-legend span:last-child{margin-left:auto}

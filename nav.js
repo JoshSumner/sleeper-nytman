@@ -142,6 +142,10 @@
         addEndCap(section);
         section.addEventListener("toggle", () => {
           if (!section.open) return;
+          // UX.1: locked Thursday/Saturday sections move tabs, so look the
+          // panel up when the section opens.
+          const panel = panelOf(section);
+          if (!panel) return;
           const summary = section.querySelector(":scope > summary");
           const before = summary ? summary.getBoundingClientRect().top : 0;
           let closedAbove = false;
@@ -276,6 +280,44 @@
   let todayKey = "";
   const todayRefs = {};
 
+  // ---- Locked Thursday / Saturday (UX.1) -----------------------------------
+  // Once every game of the slate has kicked off, app.js marks the section
+  // data-slate-locked: it moves to the Live tab (read-only) and Today shows a
+  // one-line pointer instead of the shortcut. It moves back when unlocked.
+  const SLATE_SECTIONS = ["thursdaySuggestionsSection", "saturdaySuggestionsSection"];
+  const slateHomes = new Map();
+
+  function slateLocked(id) {
+    const section = byId(id);
+    return !!section && section.hasAttribute("data-slate-locked");
+  }
+
+  function placeSlateSections() {
+    const live = byId("tab-live")?.querySelector(":scope > .tab-panel-inner");
+    if (!live) return;
+    for (const id of SLATE_SECTIONS) {
+      const section = byId(id);
+      if (!section) continue;
+      if (!slateHomes.has(id)) {
+        const marker = document.createComment(`${id} home`);
+        section.before(marker);
+        slateHomes.set(id, marker);
+      }
+      const locked = slateLocked(id);
+      const inLive = section.parentElement === live;
+      if (locked && !inLive) {
+        section.open = false;
+        // After Playoffs (or GameDay), before Monday Night Miracles.
+        const anchor = byId("mondayMiraclesSection");
+        if (anchor && anchor.parentElement === live) anchor.before(section);
+        else live.append(section);
+      } else if (!locked && inLive) {
+        section.open = false;
+        slateHomes.get(id).after(section);
+      }
+    }
+  }
+
   function todayModel() {
     const action = readCount("highPriorityCount");
     const review = readCount("questionableCount");
@@ -284,11 +326,19 @@
     const monday = isMondayCentral();
     const shortcuts = SHORTCUTS.filter(item => sectionShown(item.section) && textOf(item.summary) &&
         (!item.mondayOnly || monday) && (!item.needsDots || dotsShown(item.dots)))
-      .map(item => ({
-        ...item,
-        title: sectionTitle(byId(item.section)),
-        text: [textOf(item.summary), item.extra && !byId(item.extra)?.hidden ? textOf(item.extra) : ""].filter(Boolean).join(" · ")
-      }));
+      .map(item => {
+        const locked = slateLocked(item.section);
+        return {
+          ...item,
+          tab: locked ? "live" : item.tab,
+          tone: locked ? "muted" : item.tone,
+          locked,
+          title: sectionTitle(byId(item.section)),
+          text: locked
+            ? "Locked · see them on Live"
+            : [textOf(item.summary), item.extra && !byId(item.extra)?.hidden ? textOf(item.extra) : ""].filter(Boolean).join(" · ")
+        };
+      });
     return { loaded, action: action || 0, review: review || 0, swaps, shortcuts };
   }
 
@@ -306,7 +356,7 @@
     if (!host) return;
     const model = todayModel();
     const clear = model.loaded && !model.action && !model.review && !model.swaps;
-    const key = [model.loaded, clear, model.shortcuts.map(item => item.section).join(",")].join("|");
+    const key = [model.loaded, clear, model.shortcuts.map(item => item.section + (item.locked ? ":locked" : "")).join(",")].join("|");
     if (key !== todayKey) {
       todayKey = key;
       host.replaceChildren();
@@ -337,7 +387,7 @@
         const list = el("div", "today-shortcuts");
         todayRefs.rows = {};
         for (const item of model.shortcuts) {
-          const row = el("button", `today-shortcut today-tone-${item.tone}`);
+          const row = el("button", `today-shortcut today-tone-${item.tone}${item.locked ? " today-shortcut-locked" : ""}`);
           row.type = "button";
           const body = el("span", "today-shortcut-body");
           const title = el("span", "today-shortcut-title", item.title);
@@ -420,6 +470,7 @@
     if (refreshFrame) return;
     refreshFrame = requestAnimationFrame(() => {
       refreshFrame = 0;
+      placeSlateSections();
       updateFilterPill();
       renderToday();
       updateBadges();
@@ -435,7 +486,7 @@
       const element = byId(id);
       if (!element) continue;
       // Sections: only their hidden state and header; summaries: their text.
-      if (element.tagName === "DETAILS") observer.observe(element, { attributes: true, attributeFilter: ["hidden"] });
+      if (element.tagName === "DETAILS") observer.observe(element, { attributes: true, attributeFilter: ["hidden", "data-slate-locked"] });
       else observer.observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
     }
     for (const item of SHORTCUTS) {
@@ -485,7 +536,11 @@
       }
     });
 
+    for (const button of document.querySelectorAll("[data-goto-section]")) {
+      button.addEventListener("click", () => goToSection(button.dataset.gotoSection));
+    }
     initSections();
+    placeSlateSections();
     observe();
     initPlayersIcon();
     setInterval(scheduleRefresh, 60 * 1000);
@@ -505,12 +560,20 @@
   ];
   let playersIconId;
 
+  // UX.1: everyone else gets the head of their best, most-owned player
+  // (app.js picks it with players_icon.js and marks it on <html>); the
+  // helmet stays only when no player qualifies.
+  function computedPlayer(root) {
+    const id = root.getAttribute("data-players-icon-id");
+    return id ? { id, name: root.getAttribute("data-players-icon-name") || "Player" } : null;
+  }
+
   function updatePlayersIcon() {
     const slot = byId("playersTabIcon");
     const image = byId("playersTabHead");
     if (!slot || !image) return;
     const root = document.documentElement;
-    const choice = ACCOUNT_PLAYERS.find(item => root.hasAttribute(item.attribute)) || null;
+    const choice = ACCOUNT_PLAYERS.find(item => root.hasAttribute(item.attribute)) || computedPlayer(root);
     const id = choice ? choice.id : null;
     if (id === playersIconId) return;
     playersIconId = id;
@@ -535,7 +598,7 @@
   function initPlayersIcon() {
     updatePlayersIcon();
     new MutationObserver(updatePlayersIcon).observe(document.documentElement, {
-      attributes: true, attributeFilter: ["data-griddy-account", "data-iceman-account"]
+      attributes: true, attributeFilter: ["data-griddy-account", "data-iceman-account", "data-players-icon-id"]
     });
   }
 

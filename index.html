@@ -3911,6 +3911,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="league_type_icons.css">
 <link rel="stylesheet" href="filters_alerts.css">
 <link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="ux_improvements.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
 <link rel="stylesheet" href="griddy.css">
@@ -4210,6 +4211,12 @@ button.nfl-week-return:focus-visible {
 
   </div>
 </details>
+
+<!-- UX.1: coming-soon call-out; the section itself lives on the Teams tab -->
+<button type="button" id="todayTradeInbox" class="placeholder-section placeholder-link" data-goto-section="tradeInboxPlaceholder" aria-label="Trades in your Inbox, coming soon. Opens the placeholder on the Teams tab">
+  <span><span class="placeholder-title">Trades in your Inbox</span><span class="placeholder-text">Opens the section on Teams ›</span></span>
+  <span class="placeholder-tag">Coming soon</span>
+</button>
 </div>
 </section>
 <section id="tab-lineups" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-lineups" data-tab="lineups" tabindex="-1">
@@ -4567,20 +4574,6 @@ button.nfl-week-return:focus-visible {
       </div>
       <div id="portfolioStandings"
         class="portfolio-standings"></div>
-      <details id="portfolioAllPicks" class="portfolio-trophy-case portfolio-allpicks">
-        <summary class="portfolio-trophy-summary">
-          <span class="portfolio-trophy-title">All Dynasty Picks</span>
-          <span id="portfolioAllPicksMeta" class="portfolio-trophy-totals"></span>
-        </summary>
-        <div id="portfolioAllPicksBody" class="portfolio-trophy-body"></div>
-      </details>
-      <details id="portfolioTrophyCase" class="portfolio-trophy-case">
-        <summary class="portfolio-trophy-summary">
-          <span class="portfolio-trophy-title">Trophy case</span>
-          <span id="portfolioTrophyTotals" class="portfolio-trophy-totals"></span>
-        </summary>
-        <div id="portfolioTrophyBody" class="portfolio-trophy-body"></div>
-      </details>
       <p class="status">
         Tap a league to see your roster and franchise history.
         Chopped leagues you are still alive in are listed first, with the teams left;
@@ -4593,6 +4586,47 @@ button.nfl-week-return:focus-visible {
     </div>
   </div>
 </details>
+
+<!-- UX.1: Trophy Case and All Dynasty Picks, moved out of Portfolio Summary -->
+<details id="portfolioTrophyCase" class="dashboard-section portfolio-own-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Trophy Case <a class="section-help-link" href="help/portfolio-summary.html#trophy-case" target="_blank" rel="noopener noreferrer" aria-label="Trophy Case feature guide (opens in a new tab)" title="How the Trophy Case works" onclick="event.stopPropagation()">?</a></span>
+      <span id="portfolioTrophyTotals" class="section-description portfolio-trophy-totals"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div id="portfolioTrophyBody" class="portfolio-trophy-body"></div>
+  </div>
+</details>
+
+<details id="portfolioAllPicks" class="dashboard-section portfolio-own-section portfolio-allpicks">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">All Dynasty Picks <a class="section-help-link" href="help/portfolio-summary.html#all-dynasty-picks" target="_blank" rel="noopener noreferrer" aria-label="All Dynasty Picks feature guide (opens in a new tab)" title="How All Dynasty Picks works" onclick="event.stopPropagation()">?</a></span>
+      <span id="portfolioAllPicksMeta" class="section-description portfolio-trophy-totals"></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div id="portfolioAllPicksBody" class="portfolio-trophy-body"></div>
+  </div>
+</details>
+
+<!-- UX.1: coming-soon placeholders stay at the bottom of the tab -->
+<section id="tradeInboxPlaceholder" class="placeholder-section" tabindex="-1" aria-labelledby="tradeInboxPlaceholderTitle">
+  <div><h2 id="tradeInboxPlaceholderTitle" class="placeholder-title">Trades in your Inbox</h2><p class="placeholder-text">Pending trade offers across your leagues.</p></div>
+  <span class="placeholder-tag">Coming soon</span>
+</section>
+<section class="placeholder-section" aria-labelledby="tradeSuggestionsPlaceholderTitle">
+  <div><h2 id="tradeSuggestionsPlaceholderTitle" class="placeholder-title">Trade Suggestions</h2><p class="placeholder-text">Dynasty trade ideas for your teams.</p></div>
+  <span class="placeholder-tag">Coming soon</span>
+</section>
+<section class="placeholder-section" aria-labelledby="teamHealthPlaceholderTitle">
+  <div><h2 id="teamHealthPlaceholderTitle" class="placeholder-title">Team Health Score</h2><p class="placeholder-text">One score per team: depth, age and injuries.</p></div>
+  <span class="placeholder-tag">Coming soon</span>
+</section>
 </div>
 </section>
 <section id="tab-players" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-players" data-tab="players" tabindex="-1">
@@ -4774,6 +4808,16 @@ button.nfl-week-return:focus-visible {
     <div id="mobilePlayerCards"></div>
   </div>
 </details>
+
+<!-- UX.1: coming-soon placeholders stay at the bottom of the tab -->
+<section class="placeholder-section" aria-labelledby="playerRankingsPlaceholderTitle">
+  <div><h2 id="playerRankingsPlaceholderTitle" class="placeholder-title">Player Rankings</h2><p class="placeholder-text">Your players ranked by position.</p></div>
+  <span class="placeholder-tag">Coming soon</span>
+</section>
+<section class="placeholder-section" aria-labelledby="waiverSuggestionsPlaceholderTitle">
+  <div><h2 id="waiverSuggestionsPlaceholderTitle" class="placeholder-title">Waiver Suggestions</h2><p class="placeholder-text">Pickups worth a claim in your leagues.</p></div>
+  <span class="placeholder-tag">Coming soon</span>
+</section>
 </div>
 </section>
 </main>
@@ -4885,7 +4929,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
 
 </body>
 </html>

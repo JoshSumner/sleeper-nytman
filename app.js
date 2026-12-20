@@ -672,8 +672,8 @@ function renderPlayoffStandings() {
     const body = document.createElement("span");
     body.className = "playoff-league";
     const name = document.createElement("span");
-    name.className = "playoff-league-name";
-    name.textContent = row.leagueName;
+    name.className = "playoff-league-name league-name-row";
+    appendLeagueNameLabel(name,row.leagueName);
     prependLeagueTypeIcon(name,row.item?.league);
     const detail = document.createElement("span");
     detail.className = "playoff-league-detail";
@@ -954,13 +954,56 @@ function playoffGameLine(team) {
   return `${when} ${game.home ? "vs" : "@"} ${game.opponent}${state}`;
 }
 
+const PLAYOFF_SORT_KEY = "scc_playoff_players_sort_v1";
+const PLAYOFF_SORTS = [["impact","Impact"],["first","First name"],["last","Last name"],["points","Points"]];
+
+function playoffPlayersSort() {
+  try {
+    const value = localStorage.getItem(PLAYOFF_SORT_KEY);
+    return PLAYOFF_SORTS.some(([id]) => id === value) ? value : "impact";
+  } catch (_) {
+    return "impact";
+  }
+}
+
+function renderPlayoffPlayersSort(current) {
+  const list = $("playoffPlayersList");
+  if (!list) return;
+  let bar = $("playoffPlayersSort");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "playoffPlayersSort";
+    bar.className = "playoff-sort";
+    bar.setAttribute("role","group");
+    bar.setAttribute("aria-label","Sort players");
+    append(bar,"span","Sort","playoff-sort-label").setAttribute("aria-hidden","true");
+    for (const [id,label] of PLAYOFF_SORTS) {
+      const button = append(bar,"button",label,"playoff-sort-button");
+      button.type = "button";
+      button.dataset.sort = id;
+      button.addEventListener("click", () => {
+        try { localStorage.setItem(PLAYOFF_SORT_KEY,id); } catch (_) { /* private mode */ }
+        renderPlayoffPlayers(playoffHubLastGames);
+      });
+    }
+    list.before(bar);
+  }
+  for (const button of bar.querySelectorAll("button[data-sort]")) {
+    button.setAttribute("aria-pressed",String(button.dataset.sort === current));
+  }
+}
+
+let playoffHubLastGames = null;
+
 function renderPlayoffPlayers(games) {
+  playoffHubLastGames = games;
   const hub = globalThis.SCCPlayoffHub;
   const E = globalThis.NFL_PlayerExposure;
   const list = $("playoffPlayersList");
   if (!hub || !E || !list) return;
   if (!games) {
     list.replaceChildren();
+    $("playoffPlayersSort")?.remove();
     return;
   }
   const stats = playoffHubData?.stats;
@@ -971,11 +1014,17 @@ function renderPlayoffPlayers(games) {
   );
   if (!players.length) {
     list.replaceChildren();
+    $("playoffPlayersSort")?.remove();
     append(list,"p",games.length ? "No starters found in these games." : "No playoff games match your filters.","status");
     return;
   }
   const esc = E.esc;
+  // UX.1: Impact (most starts, Sleeper order) or a saved alternative sort.
+  const sort = playoffPlayersSort();
+  renderPlayoffPlayersSort(sort);
+  const order = sort === "impact" ? null : hub.sortPlayers(players, sort).map(p => p.id);
   const view = E.render(players,{
+    order,
     prefix:"playoff-player",
     open:playoffHubOpenPlayers,
     showBench:false,
@@ -999,7 +1048,8 @@ function renderPlayoffPlayers(games) {
       else playoffHubOpenPlayers.delete(details.dataset.id);
     });
   }
-  append(list,"p","Most starts first: each playoff game your playoff boxes allow counts once. The right column is full-PPR points this week; each league row shows that league's own scoring. — means not available yet.","status");
+  const sortNote = {impact:"Most starts first", first:"By first name", last:"By last name", points:"Most points first (not started yet last)"}[sort] || "Most starts first";
+  append(list,"p",`${sortNote}: each playoff game your playoff boxes allow counts once. The right column is full-PPR points this week; each league row shows that league's own scoring. — means not available yet.`,"status");
 }
 
 const playoffOpenGames = new Set();
@@ -1065,7 +1115,7 @@ function renderPlayoffMatchups(games) {
     append(gameName,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · `);
     const gameLeague = leagueTypeIcon(game.leagueId);
     if (gameLeague) gameName.append(gameLeague);
-    append(gameName,"span",game.leagueName);
+    appendLeagueNameLabel(gameName,game.leagueName);
     append(top,"strong",playoffSigned(value),`playoff-game-margin ${tone}`);
     append(top,"span","","playoff-more-chevron").setAttribute("aria-hidden","true");
     const sub = append(summary,"span","","playoff-game-sub");
@@ -1135,7 +1185,12 @@ function renderPlayoffMatchups(games) {
           const el = append(line,"strong",playoffScore(player.projection),"playoff-projected");
           el.title = "Projected · yet to play";
         } else {
-          append(line,"strong",playoffScore(player.points));
+          // UX.1: live and final points in the side's color (mine green,
+          // opponent red); bye / no game / unknown stay plain.
+          const counted = (player.state === "live" || player.state === "final") &&
+            Number.isFinite(Number(player.points)) && player.points !== null;
+          append(line,"strong",playoffScore(player.points),
+            counted ? `playoff-live-score ${player === r.mine ? "playoff-live-mine" : "playoff-live-opponent"}` : "");
         }
       };
       name(r.mine);
@@ -1820,6 +1875,7 @@ async function loadSeasonPprRanks(request) {
     }
     seasonPprRanks = next;
     seasonRanksStatus = `${next.size} PPR ranks loaded`;
+    updatePlayersTabPick();
   } catch (error) {
     if (request !== accountVersion) return;
     seasonRanksStatus = `PPR ranks unavailable: ${error.message}`;
@@ -3464,9 +3520,8 @@ function appendExposureLeagueName(host, league) {
   // NAV.1A: Portfolio Summary's short name (no trailing "Dynasty" /
   // "Dynasty League"); the full name stays in the tooltip.
   const item = leagueData.find(x => String(x.league?.league_id) === String(league.id));
-  const short = portfolioShortName(league.name, item ? leagueType(item.league) : null);
-  const name = append(host,"span",short,"league-name-text");
-  if (short !== league.name) name.title = league.name;
+  const name = append(host,"span","","league-name-text league-name-row");
+  appendLeagueNameLabel(name,league.name);
   prependLeagueTypeIcon(name,league.id);
   if (league.teamRecord) {
     append(name,"span",` (${league.teamRecord.record})`,
@@ -3699,14 +3754,28 @@ function renderPortfolioStandings(items) {
   }
 }
 
-// COMPACT-ROWS.1: the crown icon already says Dynasty, so a trailing
-// "Dynasty" or "Dynasty League" is dropped from Dynasty league names in the
-// ranked list. The full name shows in the open panel and the row's label.
+// COMPACT-ROWS.1 / UX.1: the league type glyph already says the type, so
+// "Dynasty League", "Dynasty" and "Best Ball" are dropped from league names
+// in every list, for every league type (type is kept for older callers).
+// The full name shows in the open panel, the row's label and the tooltip.
 function portfolioShortName(name, type) {
+  return shortLeagueName(name);
+}
+
+function shortLeagueName(name) {
   const full = String(name ?? "");
-  if (type !== "Dynasty") return full;
-  const short = full.replace(/\s+dynasty(?:\s+league)?\s*$/i,"").trim();
-  return short.length >= 2 ? short : full;
+  const icons = globalThis.SCCLeagueTypeIcons;
+  return icons?.shortLeagueName ? icons.shortLeagueName(full) : full;
+}
+
+// UX.1: a league name on one line, cut with "…" when it does not fit; the
+// full name is the tooltip.
+function appendLeagueNameLabel(host, fullName, tag = "span", className = "") {
+  const full = String(fullName ?? "");
+  const short = shortLeagueName(full);
+  const label = append(host,tag,short,`league-name-clip${className ? " " + className : ""}`);
+  label.title = full;
+  return label;
 }
 
 function portfolioChoppedPlace(chop) {
@@ -4034,7 +4103,8 @@ function renderAllPicks() {
         for (const pick of slot.picks) {
           const row = append(leaguesList,"li","","portfolio-allpicks-league");
           append(row,"span","",`portfolio-allpicks-dot${pick.range ? " is-range" : ""}`).setAttribute("aria-hidden","true");
-          const name = append(row,"span",pick.league,"portfolio-trophy-name");
+          const name = append(row,"span","","portfolio-trophy-name league-name-row");
+          appendLeagueNameLabel(name,pick.league);
           if (pick.from) append(name,"span",` (${pick.from})`,"portfolio-pick-from");
           if (pick.estimated) append(row,"span",`est. ${pick.text}`,"portfolio-allpicks-est");
         }
@@ -4285,6 +4355,17 @@ async function loadTrophyCase() {
       if (league?.status === "complete" && league.league_id != null) leagues.push(league);
     }
   }
+  // UX.1: seasons saved before the Trophy case showed league glyphs have no
+  // league type; the league list just fetched has it, so no extra requests.
+  let patched = false;
+  for (const league of leagues) {
+    const saved = savedSeason(userId, league.league_id);
+    if (saved?.row && !saved.row.leagueType) {
+      saved.row.leagueType = H.leagueTypeOf(league);
+      patched = true;
+    }
+  }
+  if (patched) saveSeasonStore(userId);
   const pending = leagues.filter(league => !savedSeason(userId, league.league_id));
   state.total = leagues.length;
   state.done = leagues.length - pending.length;
@@ -4428,8 +4509,13 @@ function renderTrophyCase() {
           const row = append(leagues,"li","",`portfolio-trophy-league tier-${trophy.tier}`);
           appendTrophyIcon(row, trophy.tier, 14);
           append(row,"span",H.ordinal(trophy.place),"portfolio-trophy-place");
-          append(row,"span",trophy.name,"portfolio-trophy-name");
-          if (trophy.chopped) append(row,"span","Chopped","portfolio-player-tag");
+          // UX.1: league type glyph before the name (it replaces the old
+          // "Chopped" tag) and the short, one-line name.
+          const name = append(row,"span","","portfolio-trophy-name league-name-row");
+          appendLeagueNameLabel(name,trophy.name);
+          const type = trophy.leagueType || (trophy.chopped ? "Chopped" : null);
+          const icons = globalThis.SCCLeagueTypeIcons;
+          if (type && icons) name.prepend(icons.createIcon(document,type));
         }
       }
     }
@@ -5547,6 +5633,25 @@ function buildSuggestions(item) {
 // ACCOUNT LOADING
 // ----------------------------------
 
+// UX.1: the Players tab picture for this account (players_icon.js). Every
+// loaded league counts, whatever the filters, so the picture stays put while
+// filters change. nav.js shows it unless a team theme picks the player.
+function updatePlayersTabPick() {
+  const root = document.documentElement;
+  const chooser = globalThis.SCCPlayersIcon;
+  const rosters = leagueData.filter(item => !item.failed && Array.isArray(item.myRoster?.players))
+    .map(item => item.myRoster.players);
+  const pick = chooser && rosters.length ? chooser.choose(rosters, seasonPprRanks) : null;
+  if (!pick) {
+    root.removeAttribute("data-players-icon-id");
+    root.removeAttribute("data-players-icon-name");
+    return null;
+  }
+  root.setAttribute("data-players-icon-name", playerInfo(pick.id)?.name || `Player ${pick.id}`);
+  root.setAttribute("data-players-icon-id", pick.id);
+  return pick;
+}
+
 function resetDashboard() {
   commissionerAccountId = null;
   portfolioExpanded = new Set();
@@ -5578,6 +5683,7 @@ function resetDashboard() {
   renderPortfolioHealth([]);
 
   leagueData = [];
+  updatePlayersTabPick();
   playoffStatusCache = new WeakMap();
   resetPlayoffHub();
   // Current-week NFL schedule and projection data are account-independent.
@@ -6428,7 +6534,7 @@ function renderMondayMiraclesMatchups(matchups) {
     if(!m){card.hidden=false;card.classList.add("mnm-stale");set(q(".mnm-league-name"),"Tracked matchup · data unavailable");set(q(".mnm-challenge-text"),"Current matchup data is unavailable. Tracked position retained.");set(q(".mnm-lifecycle"),"Unavailable / stale");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup",".mnm-projection"])q(selector).hidden=true;return;}
     for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup"])q(selector).hidden=false;
     card.hidden=false;card.classList.toggle("mnm-stale",Boolean(m.stale));card.classList.toggle("mnm-decided",m.final||m.status.startsWith("Likely"));
-    set(q(".mnm-league-name"),m.leagueName||"Unknown league");prependLeagueTypeIcon(q(".mnm-league-name"),m.leagueId);
+    set(q(".mnm-league-name"),shortLeagueName(m.leagueName||"Unknown league"));q(".mnm-league-name").title=m.leagueName||"";prependLeagueTypeIcon(q(".mnm-league-name"),m.leagueId);
     for(const [side,name,record,rank,points,part] of [["mine",m.myTeamName,m.myRecord,m.myRank,m.myPoints,m.myTonight],["opponent",m.opponentTeamName,m.opponentRecord,m.opponentRank,m.opponentPoints,m.opponentTonight]]){
       const team=q(`.mnm-team-${side}`);set(team.querySelector(".mnm-team-name"),name||"Unknown team");
       const recordEl=team.querySelector(".mnm-record");set(recordEl,`${record||"—"} · ${rankText(rank,m.leagueSize)}`);
@@ -9854,7 +9960,7 @@ function appendAlertCardLeagues(host, leagues) {
     const icon = leagueTypeIcon(league.id);
     if (icon) line.append(icon);
     const textWrap = append(line,"span","","alert-league-text");
-    append(textWrap,"span",league.name,"practice-league-name");
+    appendLeagueNameLabel(textWrap,league.name,"span","practice-league-name");
     alertLeagueMeta(textWrap,league);
     const item = alertLeagueItem(league);
     const badge = item ? playoffInlineBadge(item) : null;
@@ -9999,7 +10105,7 @@ function renderLeagueAlertRows(container, players) {
     const title = append(shell.main,"div","","league-alert-title");
     const icon = leagueTypeIcon(league.id);
     if (icon) title.append(icon);
-    append(title,"strong",league.name,"league-alert-name");
+    appendLeagueNameLabel(title,league.name,"strong","league-alert-name");
     alertLeagueMeta(shell.main, league);
     const item = alertLeagueItem(league);
     const badge = item ? playoffInlineBadge(item) : null;
@@ -11247,7 +11353,84 @@ function renderDeadlineSection(key, cards) {
     text(`${key}SuggestionsSectionSummary`, summary);
     section.classList.toggle(`${key}-review-clear`, summary === clear);
   }
+  // UX.1: before the last kickoff the section keeps a copy of what it shows;
+  // once every game on the slate is underway it is locked (read-only, moved
+  // to the Live tab by nav.js) and shows that copy.
+  const locked = inWindow && verified && games.length > 0 && !upcoming;
+  if (inWindow && verified && upcoming) saveSlateSnapshot(key, count, leagueCount);
+  renderLockedSlate(key, locked);
   renderDeadlineCountdown(key, inWindow);
+}
+
+const SLATE_SNAPSHOT_PREFIX = "scc_slate_snapshot_v1:";
+
+function slateSnapshotKey(key) {
+  const account = commissionerAccountId ?? loadedUsername;
+  return account ? `${SLATE_SNAPSHOT_PREFIX}${account}:${SEASON}:${currentNFLWeek}:${key}` : null;
+}
+
+function saveSlateSnapshot(key, count, leagueCount) {
+  const storageKey = slateSnapshotKey(key);
+  const list = $(`${key}SuggestionsList`);
+  if (!storageKey || !list) return;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({
+      v:1, count, leagueCount, savedAt:new Date().toISOString(), html:list.innerHTML
+    }));
+  } catch (_) { /* Storage full or blocked: the locked view says so. */ }
+}
+
+function savedSlateSnapshot(key) {
+  const storageKey = slateSnapshotKey(key);
+  if (!storageKey) return null;
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey));
+    return data && data.v === 1 && typeof data.html === "string" ? data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function renderLockedSlate(key, locked) {
+  const section = $(`${key}SuggestionsSection`);
+  const list = $(`${key}SuggestionsList`);
+  if (!section || !list) return;
+  section.classList.toggle("slate-locked", locked);
+  list.classList.toggle("slate-locked-list", locked);
+  if (!locked) {
+    section.removeAttribute("data-slate-locked");
+    return;
+  }
+  section.setAttribute("data-slate-locked", "");
+  section.classList.remove(`${key}-action-needed`);
+  const label = deadlineSlate(key).label;
+  const snapshot = savedSlateSnapshot(key);
+  if (snapshot) {
+    // Our own markup from before kickoff (same page, same device); scripts
+    // never run from innerHTML and the controls are inert while locked.
+    list.innerHTML = snapshot.html;
+    for (const control of list.querySelectorAll("button, a, input, select")) {
+      control.setAttribute("tabindex","-1");
+      control.setAttribute("aria-disabled","true");
+    }
+  } else {
+    list.replaceChildren();
+  }
+  const when = snapshot?.savedAt
+    ? new Intl.DateTimeFormat(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"}).format(new Date(snapshot.savedAt))
+    : "";
+  const note = document.createElement("p");
+  note.className = "slate-locked-note";
+  note.textContent = !snapshot
+    ? `Locked. No ${label} suggestions were saved on this device before kickoff.`
+    : snapshot.count
+      ? `Locked. What was suggested before kickoff (as of ${when}). Lineups can no longer change.`
+      : `Locked. No ${label} changes were suggested before kickoff.`;
+  list.prepend(note);
+  const count = snapshot?.count || 0;
+  text(`${key}SuggestionsSectionSummary`,
+    `Locked · all ${label} games underway` +
+      (count ? ` · ${count} ${count === 1 ? "suggestion" : "suggestions"}` : ""));
 }
 
 // Collapsed-header kickoff line with a live countdown to the next game on
@@ -11491,7 +11674,7 @@ cards.splice(0,cards.length,...sortedCards);
     const left = append(heading,"div","");
 
     const leagueTitle = append(left,"div","","league-title");
-    append(leagueTitle,"span",item.league.name,"league-name-text");
+    appendLeagueNameLabel(leagueTitle,item.league.name,"span","league-name-text");
     prependLeagueTypeIcon(leagueTitle,item.league);
     const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
     if (teamRecord) append(leagueTitle,"span",` (${teamRecord.record})`,

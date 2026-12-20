@@ -1,0 +1,68 @@
+/* UX.1: placeholders, one-line league names, Players card status column,
+   Playoffs player sort, live matchup colors, locked Thursday/Saturday. */
+
+/* Coming-soon placeholders: light gray dotted outline, bottom of each tab. */
+.placeholder-section{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  box-sizing:border-box;width:100%;margin:12px 0;padding:14px 16px;
+  border:2px dotted var(--theme-border-6b7280, #6b7280);border-radius:12px;
+  background:transparent;color:var(--muted);text-align:left;font:inherit;
+}
+.placeholder-section > :first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+.placeholder-title{margin:0;font-size:17px;font-weight:700;color:var(--muted)}
+.placeholder-text{margin:0;font-size:12px;color:var(--muted)}
+.placeholder-tag{
+  flex:none;padding:3px 9px;border:1px solid var(--theme-border-4a5160, #4a5160);border-radius:999px;
+  font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;
+}
+.placeholder-link{cursor:pointer;min-height:44px}
+.placeholder-link:hover{border-color:var(--theme-border-8b93a3, #8b93a3)}
+.placeholder-link:focus-visible,.placeholder-section:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* One-line league names: cut with "…", full name in the tooltip. */
+.league-name-clip{display:inline-block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.league-name-row{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.league-name-row > .league-name-clip{flex:0 1 auto}
+.league-name-row > :not(.league-name-clip){flex:none}
+.league-name-row > .league-type-icon{margin-right:2px}
+.league-title,.league-alert-title,.alert-league-text,.playoff-game-name{min-width:0}
+.league-title > .league-name-clip,.alert-league-text > .league-name-clip{flex:0 1 auto}
+.mnm-league-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Player card league rows: status sits right beside the points. */
+.league-item{grid-template-columns:minmax(0,1fr) auto 44px;column-gap:10px}
+.league-item > [class^="status-"],.league-item > [class*=" status-"]{text-align:right;white-space:nowrap}
+.league-item span:first-child{overflow-wrap:normal}
+@media (max-width:700px){.league-item{grid-template-columns:minmax(0,1fr) auto 40px;column-gap:8px}}
+
+/* Trophy Case and All Dynasty Picks as their own Teams sections. */
+#portfolioTrophyCase,#portfolioAllPicks{--section-accent:var(--blue)}
+.portfolio-own-section .portfolio-trophy-totals{margin:3px 0 0;display:flex;gap:8px;flex-wrap:wrap}
+.portfolio-trophy-league .portfolio-trophy-name{flex:1 1 auto}
+.portfolio-allpicks-league .portfolio-trophy-name{flex:0 1 auto}
+
+/* Playoffs > Players sort buttons. */
+.playoff-sort{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 10px}
+.playoff-sort-label{font-size:12px;color:var(--muted);margin-right:2px}
+.playoff-sort-button{
+  min-height:34px;padding:0 9px;border-radius:999px;border:1.5px solid var(--theme-border-3a4050, #3a4050);
+  background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer;
+}
+.playoff-sort-button[aria-pressed="true"]{border-color:var(--theme-ink-b2a2f9, #b2a2f9);background:color-mix(in srgb,var(--panel) 80%,var(--accent));color:var(--text)}
+.playoff-sort-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Matchups: live and final points in the side colors; projections stay gray. */
+.playoff-lineup .playoff-live-mine{color:var(--theme-ink-58d6ad, #58d6ad)}
+.playoff-lineup .playoff-live-opponent{color:var(--theme-ink-ff8585, #ff8585)}
+
+/* Locked Thursday / Saturday sections on the Live tab. */
+.slate-locked .section-title::before{
+  content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-1px;
+  background:currentColor;opacity:.8;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.slate-locked .slate-locked-list button,.slate-locked .slate-locked-list a{pointer-events:none;opacity:.6}
+.slate-locked-note{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.today-tone-muted{--tone:var(--muted)}
+.today-shortcut-locked .today-shortcut-text{color:var(--muted)}

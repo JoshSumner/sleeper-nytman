@@ -39,17 +39,22 @@ test('stale commissioner response cannot repaint a reset account',async()=>{
   resolve([{user_id:'200',is_owner:true}]);await job;
   assert.equal(f.heads[0].tag,null);assert.equal(vm.runInContext('commissionerCache.size',f.ctx),0);
 });
-test('COMPACT-ROWS.1 short names drop a trailing Dynasty only for Dynasty leagues',()=>{
-  const ctx=vm.createContext({});
+test('UX.1 short names drop Dynasty League, Dynasty and Best Ball for every league type',()=>{
+  const icons=require('./league_type_icons.js');
+  const ctx=vm.createContext({globalThis:{SCCLeagueTypeIcons:icons}});
   vm.runInContext(section('function portfolioShortName(','function portfolioRankSummary('),ctx);
   const s=ctx.portfolioShortName;
   assert.equal(s('Fight Milk 3 Dynasty League','Dynasty'),'Fight Milk 3');
   assert.equal(s('Fight Milk 8, The Ocho Dynasty','Dynasty'),'Fight Milk 8, The Ocho');
   assert.equal(s('Fight Milk V dynasty league ','Dynasty'),'Fight Milk V');
   assert.equal(s('SF Auction Draft League','Dynasty'),'SF Auction Draft League');
-  assert.equal(s('Dynasty Kings','Dynasty'),'Dynasty Kings');
+  assert.equal(s('Dynasty Kings','Dynasty'),'Kings');
   assert.equal(s('Dynasty','Dynasty'),'Dynasty');
-  assert.equal(s('Fight Milk 3 Dynasty League','Redraft'),'Fight Milk 3 Dynasty League');
+  assert.equal(s('Fight Milk 3 Dynasty League','Redraft'),'Fight Milk 3');
+  assert.equal(s('Milk Steak 🥛🥩 Dynasty Bestball','Dynasty'),'Milk Steak 🥛🥩');
+  assert.equal(s('Dynasty Bestball Degeneration X','Dynasty'),'Degeneration X');
+  assert.equal(s('Summer Best Ball - Round 2','Redraft'),'Summer - Round 2');
+  assert.equal(s('Dynasty Best Ball','Dynasty'),'Dynasty Best Ball');
   assert.equal(s(null,'Dynasty'),'');
 });
 test('alert game context retains unknown and bye semantics',()=>{
@@ -186,22 +191,24 @@ test('lineup suggestion league cards sort by active Chopped, then place, then wi
 test('player exposure league record is appended inline and uses shared rank color',()=>{
   const {ctx,host}=presentationFixture();
   ctx.portfolioRankColor=rank=>rank===2?'portfolio-rank-elite':'';
+  ctx.globalThis={SCCLeagueTypeIcons:require('./league_type_icons.js')};
   const iconCalls=[];
-  ctx.prependLeagueTypeIcon=(el,id)=>{iconCalls.push([el.text,id]);return null;};
-  // NAV.1A: Dynasty names use Portfolio Summary's short name.
+  ctx.prependLeagueTypeIcon=(el,id)=>{iconCalls.push([el.cls,id]);return null;};
+  // UX.1: one-line name label (short name, full name as tooltip), then the record.
   ctx.leagueData=[{league:{league_id:'L2',settings:{type:2}}}];
   ctx.leagueType=league=>league?.settings?.type===2?'Dynasty':'Redraft';
   vm.runInContext(section('function portfolioShortName(','function portfolioChoppedPlace('),ctx);
   vm.runInContext(section('function appendExposureLeagueName(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   ctx.appendExposureLeagueName(host,{id:'L1',name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
-  assert.deepEqual(iconCalls,[['Fight Milk','L1']]);
+  assert.deepEqual(iconCalls,[['league-name-text league-name-row','L1']]);
   assert.equal(host.children.length,1);
-  assert.equal(host.children[0].text,'Fight Milk');
-  assert.equal(host.children[0].children[0].text,' (21-5)');
-  assert.equal(host.children[0].children[0].cls,'inline-league-record portfolio-rank-elite');
+  assert.equal(host.children[0].children[0].text,'Fight Milk');
+  assert.equal(host.children[0].children[0].cls,'league-name-clip');
+  assert.equal(host.children[0].children[1].text,' (21-5)');
+  assert.equal(host.children[0].children[1].cls,'inline-league-record portfolio-rank-elite');
   ctx.appendExposureLeagueName(host,{id:'L2',name:'Fight Milk 4 Dynasty League',teamRecord:{record:'21-7',rank:2}});
-  assert.equal(host.children[1].text,'Fight Milk 4');
-  assert.equal(host.children[1].title,'Fight Milk 4 Dynasty League');
+  assert.equal(host.children[1].children[0].text,'Fight Milk 4');
+  assert.equal(host.children[1].children[0].title,'Fight Milk 4 Dynasty League');
 });
 test('By Player and By League alert league sorting use the same league priority',()=>{
   const E=require('./nfl_player_exposure');

@@ -134,7 +134,7 @@ test('UI-POLISH.1 position precedes name and injury indicator',()=>{
 test('UI-POLISH.1 records use standings, ties, chopped exclusion and missing data',()=>{
  const E=require('./nfl_player_exposure');const mine={roster_id:1,settings:{wins:5,losses:4,ties:1,fpts:100}};const rival={roster_id:2,settings:{wins:5,losses:4,ties:1,fpts:101}};
  const r=E.teamRecord({},mine,[mine,rival]);assert.deepEqual(r,{record:'5-4-1',rank:2});assert.equal(E.teamRecord({settings:{type:3}},mine,[mine]),null);assert.equal(E.teamRecord({}, {settings:{}},[]),null);assert.equal(E.rankColor(11),'portfolio-rank-bottom');
- const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[{name:'League',teamRecord:r,points:0}],opponents:[],bench:[]};assert.match(E.render([p]).body,/League <span class="exposure-record portfolio-rank-elite">\(5-4-1\)/);
+ const p={id:'1',name:'Example',position:'WR',team:'MIN',mine:[{name:'League',teamRecord:r,points:0}],opponents:[],bench:[]};assert.match(E.render([p]).body,/<span class="league-name-clip" title="League">League<\/span> <span class="exposure-record portfolio-rank-elite">\(5-4-1\)/);
 });
 
 
