@@ -15,7 +15,18 @@
   let scrollFrame = 0;
   let programmaticTarget = null;
 
+  // POLISH.1: signed out (no saved Sleeper username) always opens on Today,
+  // where the username box is.
+  function signedIn() {
+    try {
+      return Boolean(String(localStorage.getItem("sleeper_command_center_username") || "").trim());
+    } catch (error) {
+      return false;
+    }
+  }
+
   function storedTab() {
+    if (!signedIn()) return null;
     try {
       const value = localStorage.getItem(TAB_KEY);
       return TABS.includes(value) ? value : null;
@@ -38,9 +49,30 @@
     const title = byId("activeTabTitle");
     if (title) title.textContent = TAB_LABELS[name];
     document.body.dataset.activeTab = name;
+    applyHeaderTab();
     if (store) {
       try { localStorage.setItem(TAB_KEY, name); } catch (error) { /* private mode */ }
     }
+  }
+
+  // POLISH.1: the header is compact on every tab but Today. Its height
+  // changes with the tab, so while a finger or mouse button is down (a swipe,
+  // or a press that moves focus into another tab) the change waits for the
+  // release: content never jumps under a press or mid-swipe.
+  let pointerDown = false;
+  function applyHeaderTab() {
+    if (pointerDown) return;
+    if (document.body.dataset.headerTab !== activeTab) document.body.dataset.headerTab = activeTab;
+  }
+  function trackPointer() {
+    document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+    const release = () => {
+      pointerDown = false;
+      // After the click that this release produces.
+      setTimeout(applyHeaderTab, 0);
+    };
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
   }
 
   function selectTab(name, { smooth = true, focusPanel = false } = {}) {
@@ -183,6 +215,9 @@
     const sheet = byId("filterSheet");
     if (!sheet || !sheet.hidden) return;
     lastFocus = document.activeElement;
+    // POLISH.1: the empty-league list starts collapsed every time.
+    const emptyList = byId("emptyLeagueList");
+    if (emptyList) emptyList.open = false;
     sheet.hidden = false;
     byId("filterPill")?.setAttribute("aria-expanded", "true");
     setBackgroundInert(true);
@@ -376,7 +411,7 @@
         host.append(el("h2", "today-heading", "Needs you"));
         const stats = el("div", "today-stats");
         const action = statButton("red", "Action needed", "lineupAlertsSection");
-        const review = statButton("orange", "To review", "lineupAlertsSection");
+        const review = statButton("orange", "Review", "lineupAlertsSection");
         const swaps = statButton("purple", "Suggestions", "suggestionsSection");
         stats.append(action.button, review.button, swaps.button);
         host.append(stats);
@@ -498,6 +533,7 @@
   function init() {
     const container = byId("tabPanels");
     if (!container) return;
+    trackPointer();
     const tablist = document.querySelector(".tab-bar [role=tablist]");
     for (const button of document.querySelectorAll(".tab-button[data-tab]")) {
       button.addEventListener("click", () => {

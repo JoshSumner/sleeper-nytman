@@ -1,0 +1,67 @@
+/* POLISH.1: header on inner tabs, Players tab picture, Playoffs Matchups rows,
+   Lineup Suggestions legend, empty leagues in Filters, Player Exposure sort. */
+
+/* Header: Today keeps the big title and the Light / Dark toggle. Other tabs
+   show the app name as the small purple eyebrow only. nav.js sets
+   data-header-tab (it follows the active tab, held while a press is down). */
+.eyebrow-app{display:none}
+body[data-header-tab]:not([data-header-tab="today"]) .eyebrow-home{display:none}
+body[data-header-tab]:not([data-header-tab="today"]) .eyebrow-app{display:inline}
+body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-title,
+body[data-header-tab]:not([data-header-tab="today"]) .app-header .theme-selector{display:none}
+body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-tools{margin-top:6px}
+
+/* Players tab: a bigger head. Negative margins keep the label in line with
+   the other tabs. */
+.tab-icon-slot.has-player-head{width:38px;height:36px;margin:-8px 0 -4px}
+.tab-icon-slot.has-player-head .tab-player-head{width:38px;height:36px;border-radius:8px}
+
+/* Playoffs > Matchups rows. */
+.playoff-game-name.league-name-row{display:flex;align-items:center;gap:5px;overflow:hidden;white-space:nowrap}
+.playoff-game-name > .playoff-game-seeds{flex:none}
+.playoff-game-name > .league-name-clip{flex:0 1 auto;min-width:0}
+.playoff-bracket-symbol{display:inline-grid;place-items:center;flex:none;color:var(--playoff-ink, var(--muted))}
+.playoff-bracket-symbol svg{display:block}
+.playoff-game-sub{display:block}
+.playoff-game-dots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;width:100%}
+.playoff-game-dots > .playoff-dots-mine{justify-content:flex-end;justify-self:end}
+.playoff-game-dots > .playoff-dots-opponent{justify-content:flex-start;justify-self:start}
+.playoff-game-dots > .playoff-dots-vs{text-align:center}
+.playoff-bracket-legend{column-gap:10px}
+.playoff-bracket-legend .playoff-bracket-symbol{margin-right:-1px}
+.playoff-bracket-legend > .playoff-bracket-key{color:var(--playoff-ink, var(--muted));gap:4px}
+.playoff-bracket-legend > span:not(.playoff-bracket-key) + .playoff-bracket-key{padding-left:10px;border-left:1px solid var(--border)}
+.playoff-game .mnm-games .playoff-game-round{font-weight:700}
+
+/* Lineup Suggestions: one legend under the header (scrolls away). */
+.suggestions-legend{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;
+  margin:0 0 10px;padding:8px 10px;border-radius:10px;
+  background:var(--theme-surface-20242e, #20242e);font-size:12px;
+}
+.suggestions-legend[hidden]{display:none}
+.suggestions-legend-title{font-weight:700;color:var(--text)}
+.suggestions-legend-items{display:inline-flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted)}
+.suggestions-legend-items > span{display:inline-flex;align-items:center;gap:5px}
+
+/* Filters: the empty leagues, listed on demand. */
+.filter-empty-list{margin:6px 0 0;border:1px solid var(--border);border-radius:10px}
+.filter-empty-list > summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:40px;padding:0 12px;font-size:13px;font-weight:700;color:var(--text);
+}
+.filter-empty-list > summary::-webkit-details-marker{display:none}
+.filter-empty-list > summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+.filter-empty-chevron{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-4px;flex:none}
+.filter-empty-list[open] .filter-empty-chevron{transform:rotate(225deg);margin-top:3px}
+.filter-empty-items{list-style:none;margin:0;padding:0 12px 10px;display:grid;gap:6px}
+.filter-empty-item{font-size:13px;color:var(--text)}
+.filter-empty-item > .league-name-clip{flex:0 1 auto}
+.filter-empty-reason{margin-left:auto;padding-left:8px;font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* Player Exposure sort buttons reuse the Playoffs sort look. */
+.exposure-sort{margin:10px 0 4px;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.exposure-sort::-webkit-scrollbar{display:none}
+.exposure-sort .playoff-sort-label{display:none}
+.exposure-sort .playoff-sort-button{flex:none;padding:0 7px;font-size:11.5px}
+@media (max-width:370px){.exposure-sort .playoff-sort-button{padding:0 5px;font-size:11px}}

@@ -452,6 +452,41 @@ function prependLeagueTypeIcon(host, leagueOrId) {
   return icon;
 }
 
+// POLISH.1: the Filters sheet names its empty leagues (type glyph + name,
+// with why when Sleeper says: chopped, not drafted yet). nav.js closes the
+// list each time Filters opens.
+function emptyLeagueReason(item) {
+  const eliminated = Number(item.myRoster?.settings?.eliminated);
+  if (Number.isFinite(eliminated) && eliminated > 0) return `Chopped wk ${eliminated}`;
+  const status = String(item.league?.status || "");
+  if (status === "pre_draft" || status === "drafting") return "Not drafted yet";
+  if (!item.myRoster) return "No roster";
+  return "";
+}
+
+function renderEmptyLeagueList() {
+  const details = $("emptyLeagueList");
+  const host = $("emptyLeagueItems");
+  if (!details || !host) return;
+  const groupOrder = {dynasty:0,redraft:1,chopped:2,other:3};
+  const icons = globalThis.SCCLeagueTypeIcons;
+  const group = item => icons?.typeGroup ? icons.typeGroup(leagueType(item.league)) : "other";
+  const empty = leagueData.filter(item => item.empty).sort((a,b) =>
+    (groupOrder[group(a)] ?? 9) - (groupOrder[group(b)] ?? 9) ||
+    String(a.league?.name || "").localeCompare(String(b.league?.name || "")));
+  host.replaceChildren();
+  details.hidden = !empty.length;
+  text("emptyLeagueListTitle",
+    `${empty.length === 1 ? "Show the empty league" : `Show the ${empty.length} empty leagues`}`);
+  for (const item of empty) {
+    const li = append(host,"li","","filter-empty-item league-name-row");
+    prependLeagueTypeIcon(li,item.league);
+    appendLeagueNameLabel(li,item.league?.name || "Unnamed league");
+    const reason = emptyLeagueReason(item);
+    if (reason) append(li,"span",reason,"filter-empty-reason");
+  }
+}
+
 function selectedLeagueLoadEntries() {
   return leagueData.filter(item =>
     leagueFilterIncludes(item) &&
@@ -1054,6 +1089,24 @@ function renderPlayoffPlayers(games) {
 
 const playoffOpenGames = new Set();
 
+// POLISH.1: bracket symbols for the Matchups rows and legend. Colored by the
+// row's bracket (gold title, blue consolation) through currentColor.
+const PLAYOFF_BRACKET_LABELS = {championship:"Title bracket", consolation:"Consolation"};
+const PLAYOFF_BRACKET_PATHS = {
+  // Trophy cup.
+  championship:'<path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.8 3.6M17 6h2.5a2.5 2.5 0 0 1-2.8 3.6"/><path d="M12 13v3M8.5 20h7l-.8-4h-5.4z"/>',
+  // Ribbon medal.
+  consolation:'<path d="M8.5 3l2.5 6M15.5 3L13 9"/><circle cx="12" cy="14.5" r="5"/><path d="M12 12.3v4.4"/>'
+};
+
+function playoffBracketSymbol(status) {
+  const span = document.createElement("span");
+  span.className = `playoff-bracket-symbol playoff-bracket-${status === "championship" ? "championship" : "consolation"}`;
+  span.setAttribute("aria-hidden","true");
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PLAYOFF_BRACKET_PATHS[status] || PLAYOFF_BRACKET_PATHS.consolation}</svg>`;
+  return span;
+}
+
 function playoffDots(parent,progress,side) {
   const wrap = append(parent,"span","",`playoff-dots playoff-dots-${side}`);
   const parts = [];
@@ -1097,6 +1150,15 @@ function renderPlayoffMatchups(games) {
     append(item,"span","",`playoff-dot playoff-dot-${state}`).setAttribute("aria-hidden","true");
     append(item,"span",label);
   }
+  // POLISH.1: the bracket symbol in front of each game, in its bracket
+  // color, explained on the same legend line.
+  legend.classList.add("playoff-bracket-legend");
+  for (const status of ["championship","consolation"]) {
+    if (!games.some(game => game.status === status)) continue;
+    const item = append(legend,"span","",`playoff-bracket-key playoff-${status}`);
+    item.append(playoffBracketSymbol(status));
+    append(item,"span",PLAYOFF_BRACKET_LABELS[status]);
+  }
 
   for (const game of games) {
     const value = game.final ? game.margin : game.projectedMargin;
@@ -1111,15 +1173,25 @@ function renderPlayoffMatchups(games) {
     if (game.stale) row.classList.add("playoff-game-stale");
     const summary = append(row,"summary","","playoff-game-summary");
     const top = append(summary,"span","","playoff-game-top");
-    const gameName = append(top,"span","","playoff-game-name");
-    append(gameName,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} · `);
+    // POLISH.1: a flex row, so the league name keeps every character that
+    // fits and only then ends in "…" (a clipped inline-block vanished).
+    const gameName = append(top,"span","","playoff-game-name league-name-row");
+    gameName.append(playoffBracketSymbol(game.status));
+    append(gameName,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} ·`,"playoff-game-seeds");
     const gameLeague = leagueTypeIcon(game.leagueId);
     if (gameLeague) gameName.append(gameLeague);
     appendLeagueNameLabel(gameName,game.leagueName);
     append(top,"strong",playoffSigned(value),`playoff-game-margin ${tone}`);
     append(top,"span","","playoff-more-chevron").setAttribute("aria-hidden","true");
+    // POLISH.1: the round line is gone (the symbol and color say which
+    // bracket; the open card names the round). Dots centered on the "v".
+    summary.setAttribute("aria-label",[
+      `${PLAYOFF_BRACKET_LABELS[game.status] || "Playoff"}: ${game.roundName || "Playoff game"}`,
+      `${game.mySeed ? "#" + game.mySeed : "unseeded"} versus ${game.opponentSeed ? "#" + game.opponentSeed : "unseeded"}`,
+      game.leagueName,
+      value == null ? "projection unavailable" : `${game.final ? "final" : "projected"} ${playoffSigned(value)}`
+    ].join(", "));
     const sub = append(summary,"span","","playoff-game-sub");
-    append(sub,"span",`${game.roundName || "Playoff game"}${game.final ? " · Final" : game.pregame ? " · Projected" : " · Live + projected"}`,"playoff-game-round");
     const dots = append(sub,"span","","playoff-game-dots");
     playoffDots(dots,game.myProgress,"mine");
     append(dots,"span","v","playoff-dots-vs");
@@ -1136,6 +1208,7 @@ function renderPlayoffMatchups(games) {
     };
     side("mnm-team-mine",game.mySeed,game.myTeamName,null,game.myRecord,game.myPoints,game.myProjected);
     const middle = append(teams,"div","","mnm-games");
+    append(middle,"div",game.roundName || "Playoff game","playoff-game-round");
     append(middle,"div",game.final ? "Final" : game.pregame ? "Not started" : "In progress");
     side("mnm-team-opponent",game.opponentSeed,game.opponentTeamName,game.opponentUsername,game.opponentRecord,game.opponentPoints,game.opponentProjected);
     const margin = append(body,"div","","mnm-margin");
@@ -5740,6 +5813,7 @@ function resetDashboard() {
     section.open = false;
   }
   renderDeadlineCountdown("saturday", false);
+  if ($("suggestionsLegend")) $("suggestionsLegend").hidden = true;
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
   );
@@ -11263,6 +11337,7 @@ function renderSuggestions(items) {
   $("suggestionStatus").hidden = ready;
   if (!ready) {
     $("suggestionsList").replaceChildren();
+    if ($("suggestionsLegend")) $("suggestionsLegend").hidden = true;
     text("suggestionStatus", currentDataError || "Waiting for player and week data.");
     text("suggestionsSectionSummary", "Current-week suggestions unavailable");
     renderSectionSuggestionDots("suggestionsSectionDots");
@@ -11532,6 +11607,9 @@ cards.splice(0,cards.length,...sortedCards);
     card => card.suggestions.length > 0
   ).length;
 
+  // POLISH.1: one dot legend at the top replaces the per-league label.
+  if (!focus && $("suggestionsLegend")) $("suggestionsLegend").hidden = total === 0;
+
   if (!focus) text("suggestionStatus",
     `${cards.length} eligible leagues · ` +
       `${leaguesWithSuggestions} with suggestions · ` +
@@ -11697,7 +11775,10 @@ cards.splice(0,cards.length,...sortedCards);
       coverageIssues.length > 0 &&
       criticalCoverageIssues.length === 0;
 
-    append(
+    // POLISH.1: Lineup Suggestions explains the dots once in its legend, so
+    // a league with suggestions shows only its dots; Thursday / Saturday keep
+    // the label.
+    if (!suggestions.length || focus) append(
       compactSummary,"span",
       suggestions.length
         ? "Starting lineup recommendations"
@@ -12470,6 +12551,40 @@ function renderExposurePractice(host, player) {
   });
 }
 
+// POLISH.1: Player Exposure sort. Total = the original order (most rostered,
+// then position, then season rank); Week pts = the selected week's average
+// league points shown in the table; Pos rank = season full-PPR position rank.
+const EXPOSURE_SORT_KEY = "scc_exposure_sort_v1";
+
+function exposureSortMode() {
+  const sorter = globalThis.SCCExposureSort;
+  try {
+    const value = localStorage.getItem(EXPOSURE_SORT_KEY);
+    return sorter?.isSort(value) ? value : "count";
+  } catch (_) {
+    return "count";
+  }
+}
+
+function paintExposureSortButtons(mode) {
+  for (const button of document.querySelectorAll("[data-exposure-sort]")) {
+    button.setAttribute("aria-pressed",String(button.dataset.exposureSort === mode));
+  }
+}
+
+function exposureRankValue(p) {
+  const rank = seasonPprRanks.get(String(p.id));
+  return rank && rank.position === String(p.position || "").toUpperCase() ? rank.value : null;
+}
+
+function sortedExposurePlayers(players) {
+  const sorter = globalThis.SCCExposureSort;
+  const mode = exposureSortMode();
+  paintExposureSortButtons(mode);
+  if (!sorter) return players;
+  return sorter.sortExposurePlayers(players,mode,{points:averagePoints,rank:exposureRankValue});
+}
+
 function renderPlayerList(players) {
   const tbody = $("playerTableBody");
   const cards = $("mobilePlayerCards");
@@ -12847,6 +12962,7 @@ function renderDashboard() {
     `${leagueData.filter(x => x.empty).length} empty leagues. ` +
       `${totals.missing} selected rosters unavailable.`
   );
+  renderEmptyLeagueList();
 
   const groups = collectLineupAlerts(items);
 
@@ -12982,7 +13098,7 @@ const selectedPositions = new Set(
   )].map(input => input.value)
 );
 
-const filtered = players.filter(p =>
+const unsorted = players.filter(p =>
   selectedPositions.has(
     String(p.position || "").toUpperCase()
   ) &&
@@ -12995,17 +13111,19 @@ const filtered = players.filter(p =>
 
   text(
     "playerStatus",
-    `Showing ${filtered.length} of ${players.length} ` +
+    `Showing ${unsorted.length} of ${players.length} ` +
       `unique players across ${totals.included} rosters.`
   );
 
   text(
     "exposureSectionSummary",
-    `${filtered.length} of ${players.length} players · ` +
+    `${unsorted.length} of ${players.length} players · ` +
       `${totals.included} leagues`
   );
 
  
+// POLISH.1: sort buttons (Total is the original order).
+const filtered = sortedExposurePlayers(unsorted);
 renderPlayerList(filtered);
 
 // Load Monday matchups separately from dashboard rendering.
@@ -13376,6 +13494,15 @@ $("clearPlayerSearch")?.addEventListener(
     search.focus();
   }
 );
+// POLISH.1 — Player Exposure sort buttons (saved per browser)
+for (const button of document.querySelectorAll("[data-exposure-sort]")) {
+  button.addEventListener("click", () => {
+    try { localStorage.setItem(EXPOSURE_SORT_KEY,button.dataset.exposureSort); } catch (_) { /* private mode */ }
+    renderDashboard();
+  });
+}
+paintExposureSortButtons(exposureSortMode());
+
 // v7.7.6 — Refresh exposure when positions change
 for (const checkbox of document.querySelectorAll(
   ".position-filter"
