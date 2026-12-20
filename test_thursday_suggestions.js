@@ -115,11 +115,15 @@ function sectionController(){
   const dotCalls = [];
   const countdowns = [];
   const $ = id => {
-    if(!nodes.has(id)) nodes.set(id,{hidden:false,replaceChildren(){},classList:{names:new Set(),get active(){return [...this.names].some(n=>n.endsWith('-action-needed'))},toggle(name,value){value?this.names.add(name):this.names.delete(name)},remove(...names){names.forEach(n=>this.names.delete(n))}}});
+    if(!nodes.has(id)) nodes.set(id,{hidden:false,attrs:new Map(),children:[],innerHTML:'',replaceChildren(...c){this.children=c;this.innerHTML='';},setAttribute(k,v){this.attrs.set(k,v)},removeAttribute(k){this.attrs.delete(k)},hasAttribute(k){return this.attrs.has(k)},prepend(c){this.children.unshift(c)},querySelectorAll(){return []},classList:{names:new Set(),get active(){return [...this.names].some(n=>n.endsWith('-action-needed'))},toggle(name,value){value?this.names.add(name):this.names.delete(name)},remove(...names){names.forEach(n=>this.names.delete(n))}}});
     return nodes.get(id);
   };
   const state={window:{thursday:true,saturday:true},coverage:{thursday:{critical:[],limited:[]},saturday:{critical:[],limited:[]}},relevant:{thursday:()=>true,saturday:()=>false}};
-  const ctx=vm.createContext({Date,Intl,$,text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,
+  const storage=new Map();
+  const ctx=vm.createContext({Date,Intl,$,JSON,commissionerAccountId:null,loadedUsername:'',SEASON:'2026',
+    localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v))},
+    document:{createElement:tag=>({tag,className:'',textContent:''})},
+    text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,
     currentSchedule:new Map([['MIN',{date:'2099-12-11T01:15:00Z'}],['DEN',{date:'2099-12-19T21:30:00Z'}]]),
     isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],
     getSlateCoverage:key=>state.coverage[key],hasVerifiedNFLSchedule:()=>true,slateVisibilityWindow:key=>state.window[key],
@@ -127,7 +131,7 @@ function sectionController(){
     renderSectionSuggestionDots:(id,list)=>dotCalls.push([id,list===undefined?0:list.length])});
   vm.runInContext(source.slice(source.indexOf('function deadlineSlate('),source.indexOf('function thursdayGame(')),ctx);
   vm.runInContext(source.slice(source.indexOf('function renderSuggestions(items)'),source.indexOf('function deadlineCountdownParts(')),ctx);
-  return {ctx,$,dotCalls,countdowns,state};
+  return {ctx,$,dotCalls,countdowns,state,storage};
 }
 test('Thursday section states distinguish empty, action, incomplete and outside window',()=>{
   const {ctx,$,dotCalls,state}=sectionController();
@@ -508,4 +512,34 @@ test('Saturday countdown names the first game, then the next one, then hides',()
   assert.equal(between.countdown,'3h 15m 00s');
   assert.equal(ctx.deadlineCountdownParts('saturday',Date.parse('2026-12-20T02:00:00Z')).started,true);
   assert.equal(ctx.deadlineCountdownParts('saturday',Date.parse('2026-12-17T21:30:00Z')).countdown,'2d 0h 00m');
+});
+
+test('UX.1 Thursday section locks after the last kickoff and shows the copy saved before kickoff',()=>{
+  const {ctx,$,state,storage}=sectionController();
+  const item={league:{},myRoster:{players:['a']}};
+  ctx.loadedUsername='nytman';
+  ctx.buildSuggestions=()=>[{type:'flex'},{type:'points'}];
+  // Before kickoff: the rendered list is saved for this account, week and slate.
+  $('thursdaySuggestionsList').innerHTML='<details class="league-card">Start A over B</details>';
+  ctx.renderSuggestions([item]);
+  const key='scc_slate_snapshot_v1:nytman:2026:14:thursday';
+  assert.ok(storage.has(key));
+  assert.equal(JSON.parse(storage.get(key)).count,2);
+  assert.equal($('thursdaySuggestionsSection').hasAttribute('data-slate-locked'),false);
+  // Every Thursday game underway: locked, read-only copy, Locked summary.
+  ctx.currentSchedule=new Map([['MIN',{date:'2020-12-11T01:15:00Z',state:'Live'}]]);
+  ctx.buildSuggestions=()=>[];
+  ctx.renderSuggestions([item]);
+  const section=$('thursdaySuggestionsSection');
+  assert.equal(section.hasAttribute('data-slate-locked'),true);
+  assert.equal(section.classList.names.has('slate-locked'),true);
+  assert.equal(section.classList.names.has('thursday-action-needed'),false);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'Locked · all Thursday games underway · 2 suggestions');
+  assert.match($('thursdaySuggestionsList').innerHTML,/Start A over B/);
+  assert.match($('thursdaySuggestionsList').children[0].textContent,/^Locked\. What was suggested before kickoff/);
+  // Nothing saved on this device: still locked, with a plain note.
+  storage.clear();
+  ctx.renderSuggestions([item]);
+  assert.equal($('thursdaySuggestionsSectionSummary').text,'Locked · all Thursday games underway');
+  assert.match($('thursdaySuggestionsList').children[0].textContent,/No Thursday suggestions were saved/);
 });

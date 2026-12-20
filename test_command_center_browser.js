@@ -16,6 +16,8 @@ test("production package includes Monday Night Miracles help", () => {
     expect(files).toContain("help/monday-night-miracles.html");
     // NAV.1 tab shell assets.
     expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","help/navigation.html"]));
+    // UX.1 assets.
+    expect(files).toEqual(expect.arrayContaining(["ux_improvements.css","players_icon.js"]));
     expect(fs.readFileSync(path.join(destination, "help/monday-night-miracles.html"), "utf8"))
       .toBe(fs.readFileSync(path.join(__dirname, "help/monday-night-miracles.html"), "utf8"));
   } finally {
@@ -290,7 +292,8 @@ async function prepare(page, options = {}) {
     if (options.alertLogoFailure && url.hostname === "sleepercdn.com" && path === "/images/team_logos/nfl/phi.png") {
       return route.fulfill({status:404, body:"Logo unavailable"});
     }
-    if (url.hostname === "sleepercdn.com" && (options.exposureFixtures || options.icemanAccount || path.startsWith("/images/team_logos/nfl/"))) {
+    // UX.1: the Players tab picture loads the chosen player's headshot.
+    if (url.hostname === "sleepercdn.com" && (options.exposureFixtures || options.icemanAccount || path.startsWith("/images/team_logos/nfl/") || path.startsWith("/content/nfl/players/"))) {
       return route.fulfill({
         status: 200,
         contentType: "image/png",
@@ -6888,16 +6891,12 @@ test("trophy case loads on open, lists years newest first and is saved", async (
   await expect(trophyCase).toBeVisible();
   await expect(page.locator("#portfolioTrophyTotals .portfolio-trophy-total")).toHaveCount(0);
   expect(fixture.requests).toEqual([]);
-  // Sits between the league table and the "Tap a league" note.
+  // UX.1: its own Teams section, right after Portfolio Summary.
   const order = await page.evaluate(() => {
     const box = document.querySelector("#portfolioTrophyCase");
-    const note = [...document.querySelectorAll("#portfolioSection p.status")].find(p => p.textContent.includes("Tap a league"));
-    return [
-      !!(document.querySelector("#portfolioStandings").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING),
-      !!(box.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING)
-    ];
+    return [box.classList.contains("dashboard-section"), box.previousElementSibling?.id, !!box.closest("#portfolioSection"), box.closest(".tab-panel")?.id];
   });
-  expect(order).toEqual([true, true]);
+  expect(order).toEqual([true, "portfolioSection", false, "tab-teams"]);
 
   await trophyCase.locator("summary").click();
   const years = trophyCase.locator(".portfolio-trophy-year-toggle");
@@ -6916,8 +6915,12 @@ test("trophy case loads on open, lists years newest first and is saved", async (
   const leagues = trophyCase.locator(".portfolio-trophy-league");
   await expect(leagues.locator(".portfolio-trophy-name")).toHaveText(["Axe League", "Title League", "Runner League"]);
   await expect(leagues.locator(".portfolio-trophy-place")).toHaveText(["1st", "1st", "2nd"]);
-  await expect(leagues.nth(0).locator(".portfolio-player-tag")).toHaveText("Chopped");
-  await expect(leagues.nth(1).locator(".portfolio-player-tag")).toHaveCount(0);
+  // UX.1: the league type glyph replaces the Chopped tag.
+  await expect(leagues.locator(".portfolio-player-tag")).toHaveCount(0);
+  await expect(leagues.nth(0).locator(".league-type-icon.league-type-chopped")).toHaveCount(1);
+  await expect(leagues.nth(1).locator(".league-type-icon")).toHaveCount(1);
+  await expect(leagues.nth(1).locator(".league-type-chopped")).toHaveCount(0);
+  await expect(leagues.nth(1).locator(".league-name-clip")).toHaveAttribute("title", "Title League");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
@@ -7072,10 +7075,12 @@ test("all dynasty picks loads on open with a dot per pick and slot details", asy
   await loadRecommendationDashboard(page);
   await page.locator("#portfolioSection > summary").click();
   const box = page.locator("#portfolioAllPicks");
-  // Sits just above the Trophy case.
-  expect(await page.evaluate(() => document.querySelector("#portfolioAllPicks").nextElementSibling?.id)).toBe("portfolioTrophyCase");
+  // UX.1: its own Teams section, right after the Trophy Case.
+  expect(await page.evaluate(() => [document.querySelector("#portfolioAllPicks").previousElementSibling?.id,
+    !!document.querySelector("#portfolioAllPicks").closest("#portfolioSection")])).toEqual(["portfolioTrophyCase", false]);
   expect(pickRequests).toBe(0);
-  await box.locator("summary").click();
+  // UX.1: tap the header's left edge (its centre is the "?" guide link).
+  await box.locator("summary").click({ position: { x: 12, y: 18 } });
   await expect(page.locator("#portfolioAllPicksMeta")).toHaveText("2027 · 2 picks");
   const rounds = box.locator(".portfolio-allpicks-round");
   await expect(rounds).toHaveCount(1);
@@ -7094,6 +7099,8 @@ test("all dynasty picks loads on open with a dot per pick and slot details", asy
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
   // The league panel reuses the same data.
+  // UX.1: All Dynasty Picks is its own section, so Portfolio Summary closed.
+  if (!(await page.locator("#portfolioSection").evaluate(el => el.open))) await page.locator("#portfolioSection > summary").click({ position: { x: 12, y: 18 } });
   await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
   await expect(page.locator('#portfolio-detail-100 ul[aria-label="Draft Picks"] > li')).toHaveCount(4);
   expect(pickRequests).toBe(1);
@@ -7653,9 +7660,149 @@ test("NAV.1A Player Exposure league names drop a trailing Dynasty League and kee
   const row = header.locator("..").locator(".league-list .league-item").first();
   const name = row.locator(".league-name-text");
   await expect(name).toHaveText("Fight Milk 9 (8-4)");
-  await expect(name).toHaveAttribute("title", "Fight Milk 9 Dynasty League");
+  await expect(name.locator(".league-name-clip")).toHaveAttribute("title", "Fight Milk 9 Dynasty League");
   await expect(name.locator(".league-type-icon")).toHaveCount(1);
   await expect(name.locator(".inline-league-record")).toHaveText(" (8-4)");
   await expect(row.locator(".portfolio-rank-chip")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+// ----------------------------------
+// UX.1: placeholders, Trophy/Picks sections, sort, live colors, locked slates
+// ----------------------------------
+
+test("UX.1 coming-soon placeholders sit at the bottom of Teams, Players and Today", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
+    .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
+  expect(await tail("teams")).toEqual(["tradeInboxPlaceholder", "Trade Suggestions", "Team Health Score"]);
+  expect((await tail("players")).slice(-2)).toEqual(["Player Rankings", "Waiver Suggestions"]);
+  expect((await tail("today")).slice(-1)).toEqual(["todayTradeInbox"]);
+  // Teams order: Portfolio Summary, Trophy Case, All Dynasty Picks, then placeholders.
+  expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
+    .toEqual(["portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
+  const box = page.locator("#tradeInboxPlaceholder");
+  expect(await box.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("dotted");
+  await expect(box.locator(".placeholder-tag")).toHaveText("Coming soon");
+  // The Today call-out jumps to the Teams placeholder.
+  await page.locator("#tabbtn-today").click();
+  await page.locator("#todayTradeInbox").click();
+  await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+  await expect(box).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UX.1 Playoffs Players sort buttons reorder and are remembered; live points are colored", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, playoffHubOptions);
+  await loadDashboard(page, base);
+  await page.locator("#playoffStandingsSection > summary").click();
+  await page.locator("#playoffTab_players").click();
+  const players = page.locator("#playoffPlayersList .playoff-player strong");
+  await expect(players).toHaveText(["Bracket Runner", "Example Player"]);
+  const buttons = page.locator("#playoffPlayersSort .playoff-sort-button");
+  await expect(buttons).toHaveText(["Impact", "First name", "Last name", "Points"]);
+  await expect(buttons.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await buttons.nth(2).click();
+  await expect(players).toHaveText(["Example Player", "Bracket Runner"]);
+  await expect(buttons.nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(buttons.nth(0)).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => localStorage.getItem("scc_playoff_players_sort_v1"))).toBe("last");
+  await buttons.nth(1).click();
+  await expect(players).toHaveText(["Bracket Runner", "Example Player"]);
+  // Remembered after a reload.
+  await buttons.nth(2).click();
+  await loadDashboard(page, base);
+  if (!(await page.locator("#playoffStandingsSection").evaluate(el => el.open))) await page.locator("#playoffStandingsSection > summary").click();
+  await page.locator("#playoffTab_players").click();
+  await expect(page.locator("#playoffPlayersSort .playoff-sort-button").nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(players).toHaveText(["Example Player", "Bracket Runner"]);
+
+  await page.locator("#playoffTab_matchups").click();
+  const game = page.locator("#playoffMatchupsList .playoff-game");
+  await game.locator("summary").click();
+  const scores = await game.locator(".mnm-lineup-row strong").evaluateAll(nodes => nodes.map(n => ({
+    cls: n.className, color: getComputedStyle(n).color })));
+  for (const score of scores) {
+    if (score.cls.includes("playoff-live-mine")) expect(score.color).toBe("rgb(88, 214, 173)");
+    else if (score.cls.includes("playoff-live-opponent")) expect(score.color).toBe("rgb(255, 133, 133)");
+  }
+  expect(scores.some(s => /playoff-live-(mine|opponent)|playoff-projected/.test(s.cls))).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UX.1 a locked Saturday section moves to Live and Today points there", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  // nav.js placement only: app.js sets the flag once every slate game is underway.
+  await page.evaluate(() => {
+    const section = document.getElementById("saturdaySuggestionsSection");
+    section.hidden = false;
+    document.getElementById("saturdaySuggestionsSectionSummary").textContent = "Locked · all Saturday games underway · 2 suggestions";
+    section.classList.add("slate-locked");
+    section.setAttribute("data-slate-locked", "");
+  });
+  await expect(page.locator("#tab-live #saturdaySuggestionsSection")).toHaveCount(1);
+  expect(await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").nextElementSibling?.id)).toBe("mondayMiraclesSection");
+  const row = page.locator("#todaySummary .today-shortcut", { hasText: "Saturday Suggestions" });
+  await expect(row).toHaveClass(/today-shortcut-locked/);
+  await expect(row.locator(".today-shortcut-text")).toHaveText("Locked · see them on Live");
+  await expect(row.locator(".today-shortcut-tab")).toHaveText("Live");
+  // It opens where it now sits, and Today's row takes you there.
+  await row.click();
+  await expect(page.locator("#tabbtn-live")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#saturdaySuggestionsSection")).toHaveAttribute("open", "");
+  // Unlocked: back to Lineups, right after Thursday.
+  await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").removeAttribute("data-slate-locked"));
+  await expect(page.locator("#tab-lineups #saturdaySuggestionsSection")).toHaveCount(1);
+  expect(await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").previousElementSibling?.id)).toBe("thursdaySuggestionsSection");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UX.1 Players tab shows the head of the best, most-owned player", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = portfolioFixture();
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  const id = await page.evaluate(() => document.documentElement.getAttribute("data-players-icon-id"));
+  expect(id).toBeTruthy();
+  const name = await page.evaluate(() => document.documentElement.getAttribute("data-players-icon-name"));
+  await expect(page.locator("#playersTabIcon")).toHaveAttribute("data-player", name);
+  await expect(page.locator("#playersTabHead")).toHaveAttribute("src", new RegExp(`/players/${id}\\.jpg|^blob:|^data:`));
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("UX.1 player card status sits beside the points and long league names stay on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const longName = "Bucky Brawl: Thanos Edition 2.0 With A Very Long Name Dynasty Bestball";
+  const diagnostics = await prepare(page, { league: { ...league, name: longName, settings: { ...league.settings, type: 2 } } });
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#exposureSection > summary").click();
+  const header = page.locator("#mobilePlayerCards .card-header").first();
+  await header.click();
+  const row = header.locator("..").locator(".league-list .league-item").first();
+  const label = row.locator(".league-name-clip");
+  await expect(label).toHaveText("Bucky Brawl: Thanos Edition 2.0 With A Very Long Name");
+  await expect(label).toHaveAttribute("title", longName);
+  const metrics = await row.evaluate(el => {
+    const [name, status, points] = el.children;
+    const clip = name.querySelector(".league-name-clip");
+    const r = s => s.getBoundingClientRect();
+    return { oneLine: r(clip).height < 24, clipped: clip.scrollWidth > clip.clientWidth,
+      gap: r(points).left - r(status).right, statusAlign: getComputedStyle(status).textAlign };
+  });
+  expect(metrics.oneLine).toBe(true);
+  expect(metrics.clipped).toBe(true);
+  expect(metrics.gap).toBeLessThanOrEqual(12);
+  expect(metrics.statusAlign).toBe("right");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(diagnostics.errors).toEqual([]);
 });

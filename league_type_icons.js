@@ -93,7 +93,24 @@
     return `<span class="league-type-icon league-type-${group}" role="img" aria-label="${label}" title="${label}">${inner}</span>`;
   }
 
-  const api = { GROUPS, GROUP_LABELS, GLYPHS, typeGroup, typeLabel, leagueTypeName, createIcon, iconHtml };
+  // UX.1: the glyph already says the league type, so "Dynasty League",
+  // "Dynasty" and "Best Ball" / "Bestball" are dropped from league names
+  // wherever a list shows them (any league type). The full name stays in the
+  // tooltip and in the league's open panel. A name that would be left with
+  // fewer than two characters is shown whole.
+  const NAME_NOISE = /\b(?:dynasty\s+league|dynasty|best[\s-]*ball)\b/gi;
+  const EDGE_PUNCTUATION = /^[\s,:;|·\-\u2013\u2014]+|[\s,:;|·\-\u2013\u2014]+$/g;
+  function shortLeagueName(name) {
+    const full = String(name ?? "").trim();
+    const short = full.replace(NAME_NOISE, " ")
+      .replace(/\s{2,}/g, " ")
+      .replace(/\s+([,:;])/g, "$1")
+      .replace(EDGE_PUNCTUATION, "")
+      .trim();
+    return short.length >= 2 ? short : full;
+  }
+
+  const api = { GROUPS, GROUP_LABELS, GLYPHS, typeGroup, typeLabel, leagueTypeName, createIcon, iconHtml, shortLeagueName };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCLeagueTypeIcons = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -223,6 +223,16 @@
    * One finished (or in-progress) season for the user.
    * Returns null when the user had no team that season.
    */
+  // UX.1: Sleeper settings.type (0 Redraft, 1 Keeper, 2 Dynasty, 3 Chopped)
+  // for the Trophy case glyph. A league this module counts as Chopped is
+  // Chopped whatever its type number says.
+  function leagueTypeOf(league, chopped = isChopped(league)) {
+    if (chopped) return "Chopped";
+    const type = league?.settings?.type;
+    if (type == null) return "Other";
+    return ({ 0: "Redraft", 1: "Keeper", 2: "Dynasty", 3: "Chopped" })[Number(type)] || "Other";
+  }
+
   function seasonResult({ league, rosters, winners, userId, live = false, livePlace = null }) {
     const mine = findUserRoster(rosters, userId);
     if (!mine) return null;
@@ -245,6 +255,7 @@
       season: String(league?.season ?? ""),
       name: String(league?.name ?? ""),
       chopped,
+      leagueType: leagueTypeOf(league, chopped),
       teams,
       place,
       inBracket,
@@ -341,6 +352,7 @@
         tier: key[row.place],
         name: row.name || "Unnamed league",
         chopped: !!row.chopped,
+        leagueType: row.leagueType || (row.chopped ? "Chopped" : null),
         leagueId: row.leagueId
       });
     }
@@ -368,6 +380,7 @@
     choppedStanding,
     isChopped,
     trophyCase,
+    leagueTypeOf,
     tierFor,
     seasonResult,
     seasonLabel,

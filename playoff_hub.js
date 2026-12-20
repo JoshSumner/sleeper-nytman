@@ -295,7 +295,47 @@
     return [...players.values()];
   }
 
+  /*
+   * UX.1: alternative orders for the Players list. "first" and "last" sort
+   * by name (a trailing Jr./Sr./II-V is not a last name); "points" puts the
+   * highest full-PPR score first and players without points yet last.
+   * Ties fall back to the full name, then the id, so the order is stable.
+   */
+  const NAME_SUFFIX = /^(?:jr|sr|ii|iii|iv|v)\.?$/i;
+  function nameParts(name) {
+    const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+    while (words.length > 2 && NAME_SUFFIX.test(words[words.length - 1])) words.pop();
+    if (words.length > 1 && NAME_SUFFIX.test(words[words.length - 1])) words.pop();
+    return { first: words[0] || "", last: words.length > 1 ? words.slice(1).join(" ") : (words[0] || "") };
+  }
+
+  function sortPlayers(players, mode) {
+    const list = [...(players || [])];
+    const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || "")) ||
+      String(a.id).localeCompare(String(b.id));
+    if (mode === "first") return list.sort(byName);
+    if (mode === "last") {
+      return list.sort((a, b) => {
+        const x = nameParts(a.name), y = nameParts(b.name);
+        return x.last.localeCompare(y.last) || x.first.localeCompare(y.first) || byName(a, b);
+      });
+    }
+    if (mode === "points") {
+      const points = p => finite(p.ppr);
+      return list.sort((a, b) => {
+        const x = points(a), y = points(b);
+        if (x == null && y == null) return byName(a, b);
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return y - x || byName(a, b);
+      });
+    }
+    return list;
+  }
+
   const api = {
+    sortPlayers,
+    nameParts,
     GAME_STATUSES,
     hasGame,
     rowFor,
