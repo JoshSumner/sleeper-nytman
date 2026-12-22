@@ -7953,7 +7953,8 @@ for (const width of [320, 390]) {
     // Saturday 12:00 AM Central: gone, back in its place on Lineups.
     await at("2026-12-05T06:00:00Z");
     await expect(friday).toBeHidden();
-    expect(await page.evaluate(() => document.getElementById("fridaySuggestionsSection").parentElement.closest(".tab-panel").id)).toBe("tab-lineups");
+    // nav.js moves it a frame after it unlocks, so wait for the move.
+    await expect(page.locator("#tab-lineups #fridaySuggestionsSection")).toHaveCount(1);
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
