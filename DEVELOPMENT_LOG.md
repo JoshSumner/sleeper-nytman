@@ -1,3 +1,14 @@
+### RANKINGS.1 — Player Rankings: every player by position rank (2026-12-22)
+
+- **Objective (owner request):** list players by position rank, including those the owner has no shares of; position buttons; sort by rank, first or last name; this season plus the last three; the Player Exposure card on tap; other managers' username, record and league; an indicator of whether each league can still trade.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main 42" (ZIP comment `6771dccac64bec2997c38e16f4b4363d93dc2bc1`, includes PLAYOFF-FILTER.1); suggested branch `feature/player-rankings`, created from `main`.
+- **Owner decisions:** option A (rank grid) from three mockups; global league filters apply.
+- **Decisions (assistant, changeable):** opens on All and then remembers the last buttons; kickers and defenses left out; 50 players at a time; Other managers puts leagues that can still trade first, then teams lowest in the standings; Filters change shares and managers, not the list of players; the trade indicator is only in Player Rankings, not Player Exposure.
+- **Files:** New: `player_rankings.js`, `player_rankings.css`, `test_player_rankings.js`. Modified: `app.js`, `index.html`, `prepare_command_center_pages.js`, `help/navigation.html`, `help/filters.html`, `.github/workflows/test-command-center-browser.yml`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 977/977. Playwright 1.51.1 with local Google Chrome 216/216 (6 new, at 320, 390 and 1280px). Replay of the owner's leagues recorded 2026-12-17 with current season stats: 637 players listed. Deadline rule compared with every completed trade in those leagues: none was made after its league's deadline week.
+- **Limitations:** ranks are full PPR, not league-scored. Opening the first card requests usernames for each league that rosters the player.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### PLAYOFF-FILTER.1 — 5th place filter box, results before Sleeper posts them (2026-12-22)
 
 - **Objective (owner request):** once no league has a bye, add a separate filter option for leagues still in the championship bracket that can no longer finish 1st or 3rd (round-one losers playing for 5th).

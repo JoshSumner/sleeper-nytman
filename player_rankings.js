@@ -1,0 +1,142 @@
+"use strict";
+
+// RANKINGS.1: Player Rankings. Every ranked QB, RB, WR and TE, whether or not
+// the account has the player. Pure functions so Node tests can run them;
+// app.js passes the filtered leagues, the directory and the season ranks.
+(function (root) {
+  const POSITIONS = ["QB", "RB", "WR", "TE"];
+  const SORTS = ["rank", "first", "last"];
+  // Sleeper gives players without a game a filler rank (999 and multiples).
+  const FILLER_RANK = 999;
+  const NO_DEADLINE = 99;
+  const NAME_SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+
+  const isPosition = value => value === "All" || POSITIONS.includes(value);
+  const isSort = value => SORTS.includes(value);
+
+  function realRank(rank, games) {
+    const value = Number(rank);
+    return Number.isInteger(value) && value >= 1 && value < FILLER_RANK && Number(games) > 0 ? value : null;
+  }
+
+  // One season of Sleeper stats, {player id: row}, kept as {id: [rank, ppg]}.
+  function compactSeason(data, positionOf) {
+    const result = {};
+    for (const [id, row] of Object.entries(data && typeof data === "object" ? data : {})) {
+      if (!row || typeof row !== "object" || !POSITIONS.includes(positionOf(id))) continue;
+      const rank = realRank(row.pos_rank_ppr, row.gp);
+      if (rank === null) continue;
+      const points = Number(row.pts_ppr);
+      result[id] = [rank, row.pts_ppr != null && Number.isFinite(points) ? Math.round(points / Number(row.gp) * 10) / 10 : null];
+    }
+    return result;
+  }
+
+  function validSeason(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const rows = Object.values(value);
+    return rows.length > 0 && rows.every(row => Array.isArray(row) && Number.isInteger(row[0]) && row[0] >= 1);
+  }
+
+  function splitName(player) {
+    const words = String(player?.name || "").trim().split(/\s+/).filter(Boolean);
+    const first = String(player?.first || "").trim() || (words.length > 1 ? words[0] : "");
+    const last = String(player?.last || "").trim() || (words.length > 1 ? words.slice(1).join(" ") : words[0] || "");
+    return { first, last };
+  }
+
+  function sortLast(last) {
+    const words = String(last).split(/\s+/).filter(Boolean);
+    if (words.length > 1 && NAME_SUFFIX.test(words[words.length - 1])) words.pop();
+    return words.join(" ");
+  }
+
+  // ranks: Map id -> {position, value, ppg}; ppg is null without a game.
+  // rosteredIds: everyone on a roster in the loaded leagues, so a player who
+  // missed the season is still listed (after the ranked players).
+  function listPlayers({ ranks, rosteredIds, info }) {
+    const result = [], seen = new Set();
+    const add = (id, rank) => {
+      const key = String(id);
+      if (seen.has(key)) return;
+      const player = info(key);
+      const position = String(player?.position || "").toUpperCase();
+      if (!player || !POSITIONS.includes(position)) return;
+      seen.add(key);
+      result.push({ ...player, id: key, position, ...splitName(player), rank });
+    };
+    for (const [id, row] of ranks || []) {
+      if (!POSITIONS.includes(row?.position)) continue;
+      const rank = realRank(row.value, row.ppg == null ? 0 : 1);
+      if (rank !== null) add(id, rank);
+    }
+    for (const id of rosteredIds || []) add(id, null);
+    return result;
+  }
+
+  function sortPlayers(players, mode) {
+    const text = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
+    const byLast = (a, b) => text(sortLast(a.last), sortLast(b.last)) || text(a.first, b.first) || a.id.localeCompare(b.id);
+    const byFirst = (a, b) => text(a.first, b.first) || byLast(a, b);
+    const byRank = (a, b) => (a.rank ?? Infinity) === (b.rank ?? Infinity)
+      ? POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || byLast(a, b)
+      : (a.rank ?? Infinity) - (b.rank ?? Infinity);
+    return [...players].sort(mode === "first" ? byFirst : mode === "last" ? byLast : byRank);
+  }
+
+  // Can this league still trade? settings.trade_deadline is the last NFL week
+  // with trades (inclusive); 99 means no deadline; disable_trades turns trades
+  // off. Anything else missing or odd is unknown, never "open".
+  function tradeStatus(league, week) {
+    const settings = league?.settings || {};
+    if (Number(settings.disable_trades) === 1) return { state: "closed", label: "Trades are off in this league" };
+    const deadline = settings.trade_deadline == null || settings.trade_deadline === "" ? NaN : Number(settings.trade_deadline);
+    if (!Number.isInteger(deadline) || deadline < 1) return { state: "unknown", label: "Trade deadline unknown" };
+    if (deadline >= NO_DEADLINE) return { state: "open", label: "Trades open, no deadline" };
+    if (!Number.isInteger(week)) return { state: "unknown", label: "Trade deadline unknown" };
+    return week > deadline
+      ? { state: "closed", label: `Trade deadline passed (week ${deadline})` }
+      : { state: "open", label: `Trades open through week ${deadline}` };
+  }
+
+  // Leagues where another manager has the player: leagues that can still trade
+  // first, then lowest in the standings; leagues without a record (Chopped)
+  // last. freeAgent counts drafted leagues where nobody has him.
+  function otherManagers(items, id, teamRecord, week = null) {
+    const key = String(id), managers = [];
+    let freeAgent = 0;
+    for (const item of items || []) {
+      if (!item?.myRoster || !Array.isArray(item.rosters)) continue;
+      const has = roster => (roster?.players || []).some(value => String(value) === key);
+      if (has(item.myRoster)) continue;
+      const roster = item.rosters.find(has);
+      if (!roster) {
+        const drafted = !["pre_draft", "drafting"].includes(String(item.league?.status || "")) &&
+          item.rosters.some(value => value?.players?.length);
+        if (drafted) freeAgent++;
+        continue;
+      }
+      const record = teamRecord(item.league, roster, item.rosters);
+      managers.push({
+        leagueId: String(item.league.league_id),
+        leagueName: item.league.name || "Unnamed league",
+        ownerId: roster.owner_id == null ? null : String(roster.owner_id),
+        record: record?.record ?? null,
+        rank: record?.rank ?? null,
+        trade: tradeStatus(item.league, week)
+      });
+    }
+    const open = manager => Number(manager.trade.state === "open");
+    managers.sort((a, b) => open(b) - open(a) || Number(a.record === null) - Number(b.record === null) ||
+      (b.rank ?? 0) - (a.rank ?? 0) || a.leagueName.localeCompare(b.leagueName));
+    return { managers, freeAgent, tradable: managers.filter(open).length };
+  }
+
+  function tier(rank) {
+    return rank == null ? "none" : rank <= 12 ? "top" : rank <= 24 ? "second" : rank <= 36 ? "third" : "deep";
+  }
+
+  const api = { POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, tier };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.SCCPlayerRankings = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

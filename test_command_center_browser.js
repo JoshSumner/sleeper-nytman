@@ -20,6 +20,8 @@ test("production package includes Monday Night Miracles help", () => {
     expect(files).toEqual(expect.arrayContaining(["ux_improvements.css","players_icon.js"]));
     // POLISH.1 assets.
     expect(files).toEqual(expect.arrayContaining(["ui_polish.css","exposure_sort.js"]));
+    // RANKINGS.1 assets.
+    expect(files).toEqual(expect.arrayContaining(["player_rankings.css","player_rankings.js"]));
     expect(fs.readFileSync(path.join(destination, "help/monday-night-miracles.html"), "utf8"))
       .toBe(fs.readFileSync(path.join(__dirname, "help/monday-night-miracles.html"), "utf8"));
   } finally {
@@ -7841,7 +7843,7 @@ test("UX.1 coming-soon placeholders sit at the bottom of Teams, Players and Toda
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
   expect(await tail("teams")).toEqual(["tradeInboxPlaceholder", "Trade Suggestions", "Team Health Score"]);
-  expect((await tail("players")).slice(-2)).toEqual(["Player Rankings", "Waiver Suggestions"]);
+  expect((await tail("players")).slice(-2)).toEqual(["rankingsSection", "Waiver Suggestions"]);
   expect((await tail("today")).slice(-1)).toEqual(["todayTradeInbox"]);
   // Teams order: Portfolio Summary, Trophy Case, Dynasty Draft Picks, then placeholders.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
@@ -8232,4 +8234,183 @@ test("POLISH.1 Players tab picture is bigger without moving the tab label", asyn
   ]);
   expect(Math.abs(players.y - today.y)).toBeLessThan(3);
   expect(diagnostics.errors).toEqual([]);
+});
+
+// ---- RANKINGS.1: Player Rankings -------------------------------------------
+
+function rankingsFixture() {
+  const make = (id, first, last, position, team) => ({
+    player_id: id, first_name: first, last_name: last, full_name: `${first} ${last}`,
+    position, team, fantasy_positions: [position], number: 7
+  });
+  const players = {
+    "123": { ...player, first_name: "Example", last_name: "Player" },
+    "9": make("9", "Bucky", "Irving", "RB", "TB"),
+    "7": make("7", "C.J.", "Stroud", "QB", "HOU"),
+    "8": make("8", "Aaron", "Zed", "RB", null),
+    "5": make("5", "Kick", "Er", "K", "DAL")
+  };
+  const row = (id, rank, points, gp = 10) => ({ player_id: id, player: { position: players[id].position }, stats: { pos_rank_ppr: rank, pts_ppr: points, gp } });
+  const team = (id, wins, ids) => ({ roster_id: id, owner_id: String(199 + id), players: ids, starters: ids.slice(0, 1), reserve: [], taxi: [], settings: { wins, losses: 12 - wins, ties: 0, fpts: 100 * wins } });
+  const leagues = [
+    { league_id: "100", name: "Open Dynasty", settings: { type: 2, trade_deadline: 99 } },
+    { league_id: "300", name: "Closed Dynasty League", settings: { type: 2, trade_deadline: 11 } },
+    { league_id: "400", name: "Redraft Friends", settings: { type: 0, trade_deadline: 13 } }
+  ].map(item => ({ ...league, ...item, season: "2026", status: "in_season", settings: { ...league.settings, ...item.settings } }));
+  const rosters = {
+    "100": [team(1, 8, ["123"]), team(2, 3, ["9"])],
+    "300": [team(1, 6, ["123"]), team(2, 7, ["9"])],
+    "400": [team(1, 5, ["123", "9"]), team(2, 7, ["7"])]
+  };
+  const requests = [];
+  const failing = new Set();
+  const sleeperRoute = path => {
+    requests.push(path);
+    if (path === "/v1/user/200/leagues/nfl/2026") return leagues;
+    let match = path.match(/^\/v1\/league\/(\d+)\/rosters$/);
+    if (match) return rosters[match[1]];
+    match = path.match(/^\/v1\/league\/(\d+)\/users$/);
+    if (match) return [{ user_id: "200", display_name: "browser-test" }, { user_id: "201", display_name: `rival${match[1]}` }];
+    if (/^\/v1\/league\/\d+\/matchups\/\d+$/.test(path)) return [{ roster_id: 1, matchup_id: 1, players: ["123"], starters: ["123"], players_points: { "123": 4 }, points: 4 }];
+    if (/^\/v1\/league\/\d+\/(winners|losers)_bracket$/.test(path)) return [];
+    match = path.match(/^\/v1\/stats\/nfl\/regular\/(\d+)$/);
+    if (match) {
+      if (failing.has(match[1])) return "FAIL";
+      return match[1] === "2025" ? { "9": { pos_rank_ppr: 34, gp: 10, pts_ppr: 138.5 }, "7": { pos_rank_ppr: 21, gp: 14, pts_ppr: 216 } }
+        : { "7": { pos_rank_ppr: 18, gp: 17, pts_ppr: 232 }, "9": { pos_rank_ppr: 999 } };
+    }
+  };
+  return {
+    requests, failing,
+    options: {
+      exposureFixtures: true, players, sleeperRoute,
+      seasonStats: [row("9", 9, 183), row("7", 7, 190), row("123", 3, 200), row("5", 1, 120), row("8", 999, null, 0)]
+    }
+  };
+}
+
+async function openRankings(page, fixture) {
+  const diagnostics = await prepare(page, fixture.options);
+  await page.goto(base + "/?injuryPreview=1");
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#rankingsSection > summary").click({ position: { x: 12, y: 20 } });
+  return diagnostics;
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`RANKINGS.1 lists players with and without shares and opens the card at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = rankingsFixture();
+    const diagnostics = await openRankings(page, fixture);
+    const rows = page.locator("#rankingsList .rankings-row");
+    // Kickers and players nobody has without a rank are left out.
+    await expect(rows.locator(".rankings-last")).toHaveText(["Player", "Stroud", "Irving"]);
+    const irving = page.locator('.rankings-row[data-player-id="9"]');
+    await expect(irving.locator(".rankings-rank")).toHaveText("RB9");
+    await expect(irving.locator(".rankings-past")).toHaveText(["34", "–", "–"]);
+    await expect(irving.locator(".rankings-shares")).toHaveText("1");
+    await expect(page.locator('.rankings-row[data-player-id="7"] .rankings-shares')).toHaveText("0");
+
+    await irving.click();
+    const card = page.locator("#rankingsCard");
+    await expect(irving).toHaveAttribute("aria-expanded", "true");
+    await expect(card.locator(".exposure-profile-number")).toHaveText("7");
+    await expect(card.locator(".rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
+    await expect(card.locator(".league-item")).toHaveCount(1);
+    await expect(card.locator(".league-item .trade-indicator")).toHaveAttribute("aria-label", "Trades open through week 13");
+    await expect(card.locator(".rankings-managers-heading span")).toHaveText("2 leagues, 1 open to trade");
+    await expect(card.locator(".rankings-manager-text > strong")).toHaveText(["rival100", "rival300"]);
+    await expect(card.locator(".rankings-manager-record")).toHaveText(["3-9", "7-5"]);
+    await expect(card.locator(".rankings-manager .trade-indicator").nth(0)).toHaveAttribute("aria-label", "Trades open, no deadline");
+    await expect(card.locator(".rankings-manager .trade-indicator").nth(1)).toHaveAttribute("aria-label", "Trade deadline passed (week 11)");
+    await expect(card.locator(".ppr-chart")).toHaveCount(1);
+    expect(await page.evaluate(() => {
+      const list = document.querySelector("#rankingsList");
+      return [document.documentElement.scrollWidth <= innerWidth, list.scrollWidth <= list.clientWidth];
+    })).toEqual([true, true]);
+    await irving.click();
+    await expect(card).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("RANKINGS.1 league filters change shares and managers, never who is listed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRankings(page, rankingsFixture());
+  const irving = page.locator('.rankings-row[data-player-id="9"]');
+  await irving.click();
+  await expect(page.locator(".rankings-manager")).toHaveCount(2);
+  const redraft = page.locator('[data-league-type="redraft"]');
+  const dynasty = page.locator('[data-league-type="dynasty"]');
+  // Dynasty only: the redraft share goes away.
+  await redraft.evaluate(button => button.click());
+  await expect(irving.locator(".rankings-shares")).toHaveText("0");
+  await expect(page.locator("#rankingsCard .rankings-none")).toHaveText("Not on any of your rosters in the 2 leagues shown.");
+  await expect(page.locator(".rankings-manager")).toHaveCount(2);
+  await expect(page.locator(".rankings-row")).toHaveCount(3);
+  // Redraft only: my share is back, no other managers.
+  await redraft.evaluate(button => button.click());
+  await dynasty.evaluate(button => button.click());
+  await expect(irving.locator(".rankings-shares")).toHaveText("1");
+  await expect(page.locator(".rankings-manager")).toHaveCount(0);
+  await expect(page.locator(".rankings-row")).toHaveCount(3);
+});
+
+test("RANKINGS.1 position and sort buttons are remembered; past seasons load once per browser", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = rankingsFixture();
+  await prepare(page, fixture.options);
+  await page.goto(base + "/?injuryPreview=1");
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  const seasons = () => fixture.requests.filter(path => path.startsWith("/v1/stats/")).length;
+  expect(seasons()).toBe(0);
+  const open = async () => {
+    await page.locator("#tabbtn-players").click();
+    await page.locator("#rankingsSection > summary").click({ position: { x: 12, y: 20 } });
+  };
+  await open();
+  const names = page.locator("#rankingsList .rankings-first");
+  await page.locator('[data-rankings-sort="first"]').click();
+  await expect(names).toHaveText(["Bucky", "C.J.", "Example"]);
+  await page.locator('[data-rankings-sort="last"]').click();
+  await expect(names).toHaveText(["Bucky", "Example", "C.J."]);
+  await page.locator('[data-rankings-position="RB"]').click();
+  await expect(names).toHaveText(["Bucky"]);
+  await expect(page.locator(".rankings-past").first()).toHaveText("34");
+  expect(seasons()).toBe(3);
+  await page.reload();
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await open();
+  await expect(names).toHaveText(["Bucky"]);
+  await expect(page.locator('[data-rankings-sort="last"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".rankings-past").first()).toHaveText("34");
+  expect(seasons()).toBe(3);
+});
+
+test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchanged repaint keeps the card", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = rankingsFixture();
+  fixture.failing.add("2025");
+  await openRankings(page, fixture);
+  await expect(page.locator("#rankingsStatus")).toHaveText("Ranks for 2025 did not load (shown as ?).");
+  const past = page.locator('.rankings-row[data-player-id="9"] .rankings-past').first();
+  await expect(past).toHaveText("?");
+  fixture.failing.clear();
+  await page.locator("#rankingsRetry").click();
+  await expect(past).toHaveText("34");
+  await expect(page.locator("#rankingsRetry")).toBeHidden();
+  await page.locator('.rankings-row[data-player-id="9"]').click();
+  await expect(page.locator(".rankings-manager-text > strong").first()).toHaveText("rival100");
+  await page.locator("#rankingsCard").evaluate(card => { card.dataset.kept = "yes"; });
+  await page.evaluate(() => renderDashboard());
+  await expect(page.locator("#rankingsCard")).toHaveAttribute("data-kept", "yes");
 });
