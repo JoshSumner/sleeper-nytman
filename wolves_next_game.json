@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-21T19:51:47.496Z",
+  "generatedAt": "2026-12-22T17:36:17.879Z",
   "team": "MIN",
   "seasonYear": "2026-27",
   "sleeperSeason": 2026,
@@ -10,52 +10,6 @@
   },
   "games": [
     {
-      "gameId": "401910164",
-      "tipoff": "2026-12-22T01:00:00.000Z",
-      "timeKnown": true,
-      "status": "STATUS_SCHEDULED",
-      "away": {
-        "code": "PHX",
-        "name": "Suns",
-        "record": null,
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/phx.png"
-      },
-      "home": {
-        "code": "MIN",
-        "name": "Timberwolves",
-        "record": "20-9",
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
-      },
-      "arena": {
-        "name": "Target Center",
-        "city": "Minneapolis",
-        "state": "MN"
-      },
-      "broadcasts": {
-        "national": [],
-        "away": [
-          {
-            "label": "Suns Live",
-            "kind": "streaming"
-          },
-          {
-            "label": "Arizona's Family CBS5",
-            "kind": "tv"
-          }
-        ],
-        "home": [
-          {
-            "label": "KPHE",
-            "kind": "tv"
-          },
-          {
-            "label": "KPHO",
-            "kind": "tv"
-          }
-        ]
-      }
-    },
-    {
       "gameId": "401910181",
       "tipoff": "2026-12-24T01:00:00.000Z",
       "timeKnown": true,
@@ -63,7 +17,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-9",
+        "record": "20-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -111,7 +65,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-9",
+        "record": "20-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -142,7 +96,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-9",
+        "record": "20-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -175,7 +129,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-9",
+        "record": "20-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -202,6 +156,39 @@
             "kind": "streaming"
           }
         ],
+        "home": []
+      }
+    },
+    {
+      "gameId": "401910230",
+      "tipoff": "2026-12-31T21:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "DEN",
+        "name": "Nuggets",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/den.png"
+      },
+      "home": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "20-10",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "arena": {
+        "name": "Target Center",
+        "city": "Minneapolis",
+        "state": "MN"
+      },
+      "broadcasts": {
+        "national": [
+          {
+            "label": "Prime Video",
+            "kind": "streaming"
+          }
+        ],
+        "away": [],
         "home": []
       }
     }
