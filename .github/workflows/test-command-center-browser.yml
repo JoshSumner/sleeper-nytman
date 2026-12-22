@@ -65,9 +65,10 @@ jobs:
         run: |
           node --check playoff_status.js
           node --check playoff_hub.js
+          node --check best_ball.js
           node --check portfolio_history.js
           node --check portfolio_picks.js
-          node --test test_playoff_status.js test_playoff_hub.js test_portfolio_history.js test_portfolio_picks.js
+          node --test test_best_ball.js test_playoff_status.js test_playoff_hub.js test_portfolio_history.js test_portfolio_picks.js
 
       - name: Run Thursday optimization and UI regression tests
         run: |
