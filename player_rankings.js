@@ -1,6 +1,7 @@
 "use strict";
 
-// RANKINGS.1: Player Rankings. Every ranked QB, RB, WR and TE, whether or not
+// Player Performance (built as RANKINGS.1, "Player Rankings"; ids and file
+// names keep the old word). Every ranked QB, RB, WR and TE, whether or not
 // the account has the player. Pure functions so Node tests can run them;
 // app.js passes the filtered leagues, the directory and the season ranks.
 (function (root) {
@@ -102,7 +103,8 @@
   // Leagues where another manager has the player: leagues that can still trade
   // first, then lowest in the standings; leagues without a record (Chopped)
   // last. freeAgent counts drafted leagues where nobody has him.
-  function otherManagers(items, id, teamRecord, week = null) {
+  // isAlive(item, roster): can that team still win the league title?
+  function otherManagers(items, id, teamRecord, week = null, isAlive = () => false) {
     const key = String(id), managers = [];
     let freeAgent = 0;
     for (const item of items || []) {
@@ -117,12 +119,15 @@
         continue;
       }
       const record = teamRecord(item.league, roster, item.rosters);
+      const mine = teamRecord(item.league, item.myRoster, item.rosters);
       managers.push({
         leagueId: String(item.league.league_id),
         leagueName: item.league.name || "Unnamed league",
         ownerId: roster.owner_id == null ? null : String(roster.owner_id),
         record: record?.record ?? null,
         rank: record?.rank ?? null,
+        alive: isAlive(item, roster) === true,
+        mine: { record: mine?.record ?? null, rank: mine?.rank ?? null, alive: isAlive(item, item.myRoster) === true },
         trade: tradeStatus(item.league, week)
       });
     }
@@ -132,11 +137,17 @@
     return { managers, freeAgent, tradable: managers.filter(open).length };
   }
 
+  // Same rule as the Player Exposure search: name, position or NFL team.
+  function matches(player, query) {
+    const text = String(query || "").trim().toLowerCase();
+    return !text || `${player.name} ${player.position} ${player.team}`.toLowerCase().includes(text);
+  }
+
   function tier(rank) {
     return rank == null ? "none" : rank <= 12 ? "top" : rank <= 24 ? "second" : rank <= 36 ? "third" : "deep";
   }
 
-  const api = { POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, tier };
+  const api = { POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerRankings = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

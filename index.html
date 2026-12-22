@@ -4850,16 +4850,24 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
-<!-- RANKINGS.1: every player by position rank -->
+<!-- RANKINGS.1 / PERFORMANCE.1: every player by position rank -->
 <details id="rankingsSection" class="dashboard-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Player Rankings</span>
-      <span id="rankingsSectionSummary" class="section-description">Load leagues to see every player by position rank.</span>
+      <span class="section-title">Player Performance</span>
+      <span id="rankingsSectionSummary" class="section-description">Load leagues to see every player's season by position rank.</span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content">
+    <div class="exposure-search-input-row rankings-search">
+      <input id="rankingsSearch" class="search" type="search" placeholder="Name, position or team" aria-label="Find a player by name, position or NFL team" autocomplete="off" spellcheck="false">
+      <button id="rankingsSearchClear" class="exposure-search-clear" type="button">Clear</button>
+    </div>
+    <div class="rankings-trades">
+      <span><strong id="rankingsTradesLabel">Trades open only</strong><small id="rankingsTradesHelp">Hide leagues past their trade deadline</small></span>
+      <button id="rankingsTradesToggle" type="button" class="bestball-switch" role="switch" aria-checked="false" aria-labelledby="rankingsTradesLabel" aria-describedby="rankingsTradesHelp"><span class="bestball-word" aria-hidden="true">OFF</span><span class="bestball-knob" aria-hidden="true"></span></button>
+    </div>
     <div class="rankings-positions" role="group" aria-label="Position">
       <button type="button" data-rankings-position="All" aria-pressed="true">All</button>
       <button type="button" class="pos-qb" data-rankings-position="QB" aria-pressed="false">QB</button>
