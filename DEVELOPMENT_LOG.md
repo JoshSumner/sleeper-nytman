@@ -1,3 +1,15 @@
+### PLAYOFF-FILTER.1 — 5th place filter box, results before Sleeper posts them (2026-12-22)
+
+- **Objective (owner request):** once no league has a bye, add a separate filter option for leagues still in the championship bracket that can no longer finish 1st or 3rd (round-one losers playing for 5th).
+- **Branch / baseline:** supplied archive "sleeper-nytman-feature-friday-suggestions" (ZIP comment `a7984520ea1cbe8fd42745cb455e36dd2b4d8678`, includes FRIDAY.1); suggested branch `feature/fifth-place-filter`.
+- **Finding:** on Tuesday of week 16 Sleeper's winners brackets had no round-one winners in any of the owner's leagues, so all 13 bracket leagues read "Semifinal · opponent pending". The box alone would have shown 0.
+- **Decisions (assistant, changeable):** new filter key `placement` ("5th place", also 7th in larger brackets); 3rd-place games stay in Title. The box takes Bye's slot once no league has a bye and one is past round one; both show if both have leagues. The league keeps its championship status and 🏆 elsewhere. The section summary counts these separately from title races. Finished rounds are filled in from final weekly scores until Sleeper posts winners; ties and missing scores wait for Sleeper. An existing choice of Title off carries over to 5th place.
+- **Files:** `playoff_status.js`, `app.js`, `gameday.js`, `index.html`, `nav.js`, `playoffs.css`, `theme.css`, `help/playoffs.html`, `help/filters.html`, `test_playoff_status.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 971/971 (5 new). Playwright 1.51.1 with local Google Chrome 210/210 (4 new). Score-based results checked against 42 finished 2024 and 2025 owner leagues: every winner and every next-round pairing matched Sleeper, except one two-week-final league's 3rd-place game, which is deliberately left to Sleeper. Owner's current leagues: 10 Title, 3 5th place, 5 Consolation, 4 Out.
+- **Open question:** the owner counted 4 leagues out of the title and 3rd; final week 15 scores show 3.
+- **Limitations:** consolation and toilet bowl results still wait for Sleeper. No owner league has an 8-team bracket, so that shape is untested.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### FRIDAY.1 — Friday Suggestions section (2026-12-22)
 
 - **Objective (owner request):** Week 16 has NFL games on Friday, December 25. Add Friday Suggestions that work just like Thursday and Saturday Suggestions, shown from midnight Friday morning until the game begins.

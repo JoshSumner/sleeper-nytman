@@ -239,7 +239,7 @@
   function filtersNarrowed() {
     const tiles = [...document.querySelectorAll("#leagueTypeFilters [data-league-type]")];
     const bar = byId("playoffFilterBar");
-    if (bar && !bar.hidden) tiles.push(...bar.querySelectorAll("[data-status]"));
+    if (bar && !bar.hidden) tiles.push(...bar.querySelectorAll("[data-status]:not([hidden])"));
     const toggle = byId("bestBallToggle");
     return tiles.some(tile => tile.getAttribute("aria-pressed") === "false") ||
       (toggle && toggle.getAttribute("aria-checked") === "false");

@@ -196,6 +196,10 @@ Owner request (2026-12-19): a Saturday section that matches Thursday Night Sugge
 
 Owner request (2026-12-22): works like Thursday and Saturday Suggestions, visible from midnight Friday (local) until the games begin. Friday Suggestions 🔥 sits between Thursday Night and Saturday Suggestions in Lineups, with a shortcut on Today, and uses the Saturday treatment unchanged: `--purple` highlight and title when suggestions exist, green summary when no changes are needed, first/next game line with the purple countdown, dots. With several Friday kickoffs it stays until the last one, then locks and moves to Live. Flex summary label "FRI – Name". No new tokens.
 
+### PLAYOFF-FILTER.1 — 5th place box
+
+Owner request (2026-12-22): hide leagues that can no longer finish 1st or 3rd. A "5th place" tile in bronze (`#d2a27c` on `#2b221c`, light-theme tokens added) takes the Bye tile's slot once no league has a bye, keeping four tiles on one row. If both have leagues, five tiles share the row. My Teams rows use the same bronze with a "5th place" pill, listed after title leagues.
+
 ### NAV.1 — Tabs, filter sheet and open-section rules
 
 Owner direction (2026-12-19, Option A of the phone reorganization canvas): five bottom tabs grouped by job — Today, Lineups, Live, Teams, Players — that the user can swipe between; on wide screens the tab bar sits under the header. Filters open as a bottom sheet from the header pill ("X of Y leagues", orange dot when any box is off) on every tab. Open-section rules apply to every top-level section in a tab: one open section per tab, a 2px frame in the section's accent color with a lightly tinted body, a sticky header inside the tab's scroll, and an "End of … · Close" bar. Today mirrors section counts and summaries only (no new logic). Dark-theme secondary text is brighter (`#c6ccd7`, was `#a0a7b5`) to reduce grey text; light and team themes keep their values. A deadline review alternative appears in its own purple box (label, bold name, position · team, points) instead of inside the note sentence. Tab icons are stroke SVG; touch targets stay at least 44px.

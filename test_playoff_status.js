@@ -232,6 +232,84 @@ test("counts and standings order", () => {
   assert.equal(c.unknown, 0);
 });
 
+// PLAYOFF-FILTER.1: 5th-place box and results filled in from final scores.
+const scored = (l, week) => ({ ...l, settings: { ...l.settings, last_scored_leg: week } });
+const rows = points => Object.entries(points).map(([id, p]) => ({ roster_id: Number(id), points: p }));
+
+test("5th-place leagues have their own box; 3rd-place and semifinal leagues stay with Title", () => {
+  const b = weekTwoFixed();
+  const semifinal = run(9, 16, b), fifth = run(8, 16, b);
+  assert.equal(P.filterKey(semifinal), "championship");
+  assert.equal(P.filterKey(fifth), "placement");
+  assert.equal(fifth.place, 5);
+  Object.assign(b[3], { w: 3, l: 9 });
+  const third = run(9, 17, b);
+  assert.equal(third.place, 3);
+  assert.equal(P.filterKey(third), "championship");
+  const off = { ...P.defaultFilter(), placement: false };
+  assert.equal(P.matchesFilter(fifth, off), false);
+  assert.equal(P.matchesFilter(semifinal, off), true);
+  assert.equal(P.matchesFilter(third, off), true);
+  assert.equal(P.matchesFilter(fifth, { ...P.defaultFilter(), championship: false, placement: true }), true);
+  const counts = P.countByFilter([semifinal, fifth]);
+  assert.deepEqual([counts.championship, counts.placement], [1, 1]);
+  // Saved before the box existed: Title off keeps hiding them.
+  assert.equal(P.normalizeFilter({ championship: false }).placement, false);
+  assert.equal(P.normalizeFilter({ championship: true }).placement, true);
+});
+
+test("the 5th-place box replaces Bye once no league has a bye", () => {
+  const roundOne = [run(12, 15, sixTeamFixed()), run(9, 15, sixTeamFixed())];
+  assert.deepEqual(P.visibleTiles(roundOne), { placement: false, bye: true });
+  const b = weekTwoFixed();
+  assert.deepEqual(P.visibleTiles([run(9, 16, b)]), { placement: true, bye: false });
+  // A league on a later calendar still has a bye: both show.
+  assert.deepEqual(P.visibleTiles([run(8, 16, b), roundOne[1]]), { placement: true, bye: true });
+  assert.deepEqual(P.visibleTiles([]), { placement: false, bye: true });
+});
+
+test("finished rounds are filled in from final scores until Sleeper posts them", () => {
+  const b = sixTeamFixed();
+  assert.deepEqual(P.weeksToScore(scored(league, 15), b, 16), [15]);
+  assert.deepEqual(P.weeksToScore(scored(league, 15), b, 15), []);
+  assert.deepEqual(P.weeksToScore(scored(league, 14), b, 16), [], "week 15 is not final yet");
+  assert.deepEqual(P.weeksToScore(league, b, 16), [], "final week unknown");
+  assert.deepEqual(P.weeksToScore(scored(league, 15), weekTwoFixed(), 16), [], "Sleeper already posted");
+  const records = { 15: rows({ 12: 120.5, 11: 99, 3: 130, 8: 129.98 }) };
+  const filled = P.fillBracket(scored(league, 15), b, records, 16);
+  assert.equal(b[0].w, null, "input is not changed");
+  assert.equal(run(9, 16, filled).opponentRosterId, "3");
+  assert.equal(P.filterKey(run(8, 16, filled)), "placement");
+  assert.equal(run(8, 16, filled).opponentRosterId, "11");
+  // Commissioner override wins; Sleeper's posted result is never replaced.
+  const custom = { 15: records[15].map(r => r.roster_id === 8 ? { ...r, custom_points: 140 } : r) };
+  assert.equal(P.fillBracket(scored(league, 15), b, custom, 16)[1].w, 8);
+  assert.equal(P.fillBracket(scored(league, 15), weekTwoFixed(), custom, 16)[1].w, 3);
+});
+
+test("re-seeded brackets pair seed 1 with the lowest seed left", () => {
+  const filled = P.fillBracket(scored(league, 15), sixTeamReseed, { 15: rows({ 7: 90, 12: 100, 6: 80, 1: 100 }) }, 16);
+  // Slots: 7=#4, 12=#5, 6=#6, 1=#3. Seeds 5 and 3 advance: #1 v #5, #2 v #3.
+  assert.deepEqual([filled[2].t2, filled[3].t2], [12, 1]);
+  assert.deepEqual([filled[4].t1, filled[4].t2], [7, 6]);
+  assert.equal(P.filterKey(run(6, 16, filled)), "placement");
+});
+
+test("ties and missing scores stay undecided", async () => {
+  const lg = scored(league, 15);
+  const tie = P.fillBracket(lg, sixTeamFixed(), { 15: rows({ 12: 100, 11: 100, 3: 90, 8: 80 }) }, 16);
+  assert.equal(tie[0].w, null);
+  assert.equal(tie[1].w, 3);
+  assert.equal(run(11, 16, tie).status, "championship");
+  // No feeds: one undecided game leaves the whole re-seeded round to Sleeper.
+  assert.deepEqual(P.fillBracket(lg, sixTeamReseed, { 15: rows({ 7: 90, 12: 90, 6: 80, 1: 100 }) }, 16), sixTeamReseed);
+  const failed = await P.resolveBracket(lg, sixTeamFixed(), 16, async () => { throw new Error("offline"); });
+  assert.equal(failed[0].w, null);
+  const asked = [];
+  await P.resolveBracket(lg, sixTeamFixed(), 16, async w => { asked.push(w); return []; });
+  assert.deepEqual(asked, [15]);
+});
+
 test("GameDay filterLeagues regroups exposure for kept leagues only", () => {
   const S = require("./nfl_gameday_starters.js");
   const lA = { league_id: "A", name: "Alive" }, lB = { league_id: "B", name: "Out" };
