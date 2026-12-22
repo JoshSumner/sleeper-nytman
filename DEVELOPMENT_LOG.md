@@ -1,3 +1,14 @@
+### HOTFIX.5 — Monday Night Miracles empty cards, doubled icons, cards past the screen edge (2026-12-21)
+
+- **Failure (owner screenshots, week 15 Monday):** many "Tracked matchup · data unavailable" cards, cards wider than the phone screen, and two league type icons before a league name.
+- **Root causes:** (1) The watchlist remembers every matchup shown that week. A league later hidden by a filter had no data in the filtered render, so it was drawn as an unavailable card and counted. (2) The heading was rewritten only when its text changed; the icon has no text, so each repaint added another. (3) League names became one-line in UX.1, but the card's grid column could still grow to fit the full name.
+- **Fix:** Tracked leagues without data get a card only when their own request failed, and that card names the league. Hidden leagues keep their saved place. One tracked entry per league, so a changed playoff opponent cannot leave an old card behind. Heading rebuilt on each paint; card column and title can shrink. Scoring, sections and order rules unchanged.
+- **Branch / baseline:** `hotfix/monday-miracles`, supplied archive "sleeper-nytman-main 40" (ZIP comment `e14d012c09093275329507782504869d71c59ceb`).
+- **Files:** `app.js`, `monday_matchup_view.js`, `monday_matchup.css`, `help/monday-night-miracles.html`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`, `test_monday_matchup_view.js`, `test_command_center_browser.js`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 953/953 (2 new). Playwright with local Google Chrome 202/202 (2 new, at 320px and 390px: filtered league, returning league, failed league, single icon, no overflow). Replay of the owner's leagues recorded 2026-12-17 with the clock set to this Monday: with 11 of 29 leagues shown, the baseline drew 4 empty cards and the fix draws none.
+- **Limitations:** The recorded data predates the weekend games, so scores in the replay were not the real Monday totals.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### HOTFIX.4 — Staging snapshot lookup skips runs without a snapshot (2026-12-20)
 
 - **Failure:** After the POLISH.1 merge, Test NFL Reporting Calendar on `main` failed at "Retrieve previous NFL staging snapshot": `RuntimeError: Previous successful run does not contain exactly one eligible staging artifact`. The step failed before any test ran. It is not caused by the POLISH.1 code.

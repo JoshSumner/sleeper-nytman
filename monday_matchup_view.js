@@ -42,15 +42,25 @@
     return {...m,margin,pregame,final,projectedMargin,challenge,status,section,priority,myTonight:sum(mine),opponentTonight:sum(theirs),bar:margin===null?0:Math.min(50,Math.abs(margin)/40*50)};
   }
   const key=m=>JSON.stringify([String(m.leagueId),String(m.myRosterId),String(m.opponentRosterId),String(m.matchupId??'')]);
-  function watchlist(models,previous=[]){
-    const byId=new Map(models.map(m=>[key(m),m]));
+  function leagueOf(id){try{const v=JSON.parse(id);return Array.isArray(v)&&v[0]!=null?String(v[0]):null;}catch(_){return null;}}
+  // One tracked entry per league. A league whose opponent or matchup id changed
+  // keeps its section and place. Entries without a model stay tracked but get a
+  // card only when their league is in `unavailable` (its request failed), so
+  // filtered or no-longer-relevant leagues never show an empty card.
+  function watchlist(models,previous=[],{unavailable=[]}={}){
+    const byLeague=new Map(models.map(m=>[String(m.leagueId),m]));
+    const failed=new Set([...unavailable].map(String));
     const entries=Array.isArray(previous)?previous.filter(e=>e&&typeof e.id==='string'&&['watch','long'].includes(e.section)):[];
     const seen=new Set(); const result=[];
-    for(const e of entries) if(!seen.has(e.id)){seen.add(e.id);result.push(e);}
-    for(const m of [...models].sort((a,b)=>b.priority-a.priority||String(a.leagueName).localeCompare(String(b.leagueName))||key(a).localeCompare(key(b)))){
-      const id=key(m);if(m.section&&!seen.has(id)){seen.add(id);result.push({id,section:m.section});}
+    for(const e of entries){
+      const league=leagueOf(e.id);if(league===null||seen.has(league)) continue;
+      seen.add(league);const m=byLeague.get(league);result.push(m?{...e,id:key(m)}:e);
     }
-    return {entries:result, cards:result.map(e=>({section:e.section,model:byId.get(e.id),id:e.id}))};
+    for(const m of [...models].sort((a,b)=>b.priority-a.priority||String(a.leagueName).localeCompare(String(b.leagueName))||key(a).localeCompare(key(b)))){
+      const league=String(m.leagueId);if(m.section&&!seen.has(league)){seen.add(league);result.push({id:key(m),section:m.section});}
+    }
+    const cards=result.map(e=>{const leagueId=leagueOf(e.id);return {section:e.section,model:byLeague.get(leagueId),id:e.id,leagueId};}).filter(c=>c.model||failed.has(c.leagueId));
+    return {entries:result, cards};
   }
   function available(now,schedule){
     const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(now);

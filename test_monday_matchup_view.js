@@ -41,7 +41,19 @@ test('priority weights normalized when rank or record unavailable',()=>{
 test('watchlist retains section and order across live refresh and JSON reload',()=>{
  const a=evalM({leagueId:'a',myPoints:100,opponentPoints:100}),b=evalM({leagueId:'b',myPoints:70,opponentPoints:100});const initial=V.watchlist([b,a]);assert.deepEqual(initial.cards.map(c=>c.section),['watch','long']);
  const b2=evalM({leagueId:'b',myPoints:100,opponentPoints:100}),a2=evalM({leagueId:'a',myPoints:20,opponentPoints:100,myMonday:[player('a','Final',0)],opponentMonday:[player('b','Final',0)]});const c=evalM({leagueId:'c',myPoints:100,opponentPoints:100});
- const updated=V.watchlist([b2,c,a2],JSON.parse(JSON.stringify(initial.entries)));assert.deepEqual(updated.cards.map(e=>[e.model.leagueId,e.section]),[['a','watch'],['b','long'],['c','watch']]);assert.equal(updated.cards[0].model.status,'Lost');assert.equal(V.watchlist([b2],updated.entries).cards[0].model,undefined);
+ const updated=V.watchlist([b2,c,a2],JSON.parse(JSON.stringify(initial.entries)));assert.deepEqual(updated.cards.map(e=>[e.model.leagueId,e.section]),[['a','watch'],['b','long'],['c','watch']]);assert.equal(updated.cards[0].model.status,'Lost');
+ const filtered=V.watchlist([b2],updated.entries);assert.deepEqual(filtered.cards.map(e=>e.model.leagueId),['b']);assert.deepEqual(filtered.entries,updated.entries);
+ assert.deepEqual(V.watchlist([b2,c,a2],filtered.entries).cards.map(e=>e.model.leagueId),['a','b','c']);
+});
+test('only a failed league gets a card without data',()=>{
+ const a=evalM({leagueId:'a',myPoints:100,opponentPoints:100}),b=evalM({leagueId:'b',myPoints:100,opponentPoints:100});const {entries}=V.watchlist([a,b]);
+ const cards=V.watchlist([b],entries,{unavailable:['a','untracked']}).cards;assert.deepEqual(cards.map(e=>[e.leagueId,Boolean(e.model)]),[['a',false],['b',true]]);
+});
+test('a changed opponent keeps one entry per league, its section and its place',()=>{
+ const a=evalM({leagueId:'a',myPoints:100,opponentPoints:100}),b=evalM({leagueId:'b',myPoints:99,opponentPoints:100});const {entries}=V.watchlist([a,b]);
+ const a2=evalM({leagueId:'a',opponentRosterId:9,matchupId:7,myPoints:100,opponentPoints:160});
+ const next=V.watchlist([a2,b],[...entries,{id:V.key(evalM({leagueId:'a',opponentRosterId:5})),section:'long'},{id:'not json',section:'watch'}]);
+ assert.deepEqual(next.cards.map(e=>[e.model.leagueId,e.section]),[['a','watch'],['b','watch']]);assert.equal(next.entries.length,2);assert.equal(next.entries[0].id,V.key(a2));
 });
 test('availability covers Central Tuesday 6AM cutoff, DST and unfinished Monday games',()=>{
  const at=s=>new Date(s);assert.equal(V.available(at('2026-12-07T05:59:00Z')),false);assert.equal(V.available(at('2026-12-07T06:00:00Z')),true);assert.equal(V.available(at('2026-12-08T11:59:59Z')),true);assert.equal(V.available(at('2026-12-08T12:00:00Z')),false);assert.equal(V.available(at('2026-09-08T10:59:59Z')),true);assert.equal(V.available(at('2026-09-08T11:00:00Z')),false);

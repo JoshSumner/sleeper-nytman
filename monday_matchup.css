@@ -1,8 +1,10 @@
 /* MNM.2-3: approved compact screenshot-ready matchup cards. */
-.mnm-card{display:grid;gap:18px;background:var(--theme-surface-222631, #222631);border-color:var(--theme-border-3b4352, #3b4352);padding:16px;max-width:760px;width:100%;box-sizing:border-box;margin-inline:auto;color:var(--theme-ink-f5f6fa, #f5f6fa);overflow-wrap:anywhere}
+.mnm-card{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;background:var(--theme-surface-222631, #222631);border-color:var(--theme-border-3b4352, #3b4352);padding:16px;max-width:760px;width:100%;box-sizing:border-box;margin-inline:auto;color:var(--theme-ink-f5f6fa, #f5f6fa);overflow-wrap:anywhere}
 #mondayMiraclesLongShotsList{display:grid;gap:12px;min-width:0}
 .mnm-card [hidden],.mnm-empty[hidden]{display:none!important}
 .mnm-card-header{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--theme-border-414856, #414856);padding-bottom:16px}
+.mnm-card-titles{min-width:0;flex:1 1 auto}
+.mnm-league-name .league-type-icon{vertical-align:-1px}
 .mnm-brand{font-size:11px;color:var(--theme-ink-b2a2f9, #b2a2f9);font-weight:600;letter-spacing:.035em}
 .mnm-card h4{font-size:19px;margin:5px 0 0;line-height:1.25}
 .mnm-logo{width:32px;height:32px;object-fit:contain;border-radius:5px;flex:none}
