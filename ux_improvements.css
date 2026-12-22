@@ -1,5 +1,5 @@
 /* UX.1: placeholders, one-line league names, Players card status column,
-   Playoffs player sort, live matchup colors, locked Thursday/Saturday. */
+   Playoffs player sort, live matchup colors, locked Thursday/Friday/Saturday. */
 
 /* Coming-soon placeholders: light gray dotted outline, bottom of each tab. */
 .placeholder-section{
@@ -55,7 +55,7 @@
 .playoff-lineup .playoff-live-mine{color:var(--theme-ink-58d6ad, #58d6ad)}
 .playoff-lineup .playoff-live-opponent{color:var(--theme-ink-ff8585, #ff8585)}
 
-/* Locked Thursday / Saturday sections on the Live tab. */
+/* Locked Thursday / Friday / Saturday sections on the Live tab. */
 .slate-locked .section-title::before{
   content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-1px;
   background:currentColor;opacity:.8;

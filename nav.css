@@ -104,6 +104,7 @@ body.app-shell{
 .tab-panel-inner > .dashboard-section{--section-accent:var(--theme-border-62598a, #62598a)}
 #lineupAlertsSection{--section-accent:var(--red)}
 #thursdaySuggestionsSection{--section-accent:var(--accent)}
+#fridaySuggestionsSection{--section-accent:var(--purple)}
 #saturdaySuggestionsSection{--section-accent:var(--purple)}
 #suggestionsSection{--section-accent:var(--accent)}
 #autoSubsSection,#portfolioSection{--section-accent:var(--blue)}
