@@ -44,9 +44,9 @@
 /* Seed and status beside league names in Lineup and Thursday Suggestions */
 .playoff-inline{display:inline-flex;align-items:center;gap:5px;margin-left:6px;vertical-align:middle;white-space:nowrap}
 .playoff-inline-seed{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--playoff-ink, var(--muted))}
-.playoff-inline .playoff-pill{font-size:10px;padding:2px 7px}
-.playoff-inline.playoff-inline-count{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:5px;margin:4px 0 0}
-.playoff-inline-trophy{font-size:14px;line-height:1}
+.playoff-inline .playoff-pill{display:inline-flex;align-items:center;gap:2px;font-size:10.5px;line-height:1.2;padding:2px 4px;border:1.5px solid var(--playoff-ink, var(--muted));border-radius:7px}
+.playoff-inline.playoff-inline-count{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:3px;margin:4px 0 0}
+.playoff-inline-trophy{font-size:11px;line-height:1}
 
 /* PLAYOFF.2 / PLAYOFF-UI.1 — My Teams / Players / Matchups tabs */
 .playoff-tabs{display:flex;gap:4px;padding:4px;margin-bottom:12px;background:var(--theme-surface-181c25, #181c25);border-radius:10px;width:max-content;max-width:100%;box-sizing:border-box}

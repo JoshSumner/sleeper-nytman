@@ -334,3 +334,12 @@ test("saved filter is read from storage and detects an active filter", () => {
   store.v = "{bad";
   assert.deepEqual(P.readSavedFilter(store), P.defaultFilter());
 });
+
+test("badge words match the short labels on the filter tiles", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "index.html"), "utf8");
+  for (const [key, label] of Object.entries(P.TILE_LABELS)) {
+    const tile = html.split(`data-status="${key}"`)[1].split("</button>")[0];
+    const text = tile.match(/playoff-tile-short">([^<]+)/)?.[1] || tile.match(/playoff-tile-label">([^<]+)/)[1];
+    assert.equal(text, label, key);
+  }
+});
