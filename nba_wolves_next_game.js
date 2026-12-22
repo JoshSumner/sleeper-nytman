@@ -8,6 +8,10 @@ const FEED_URL='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/tea
 const LOGO_HOST='https://a.espncdn.com/';
 const SLEEPER_LOGO_BASE='https://sleepercdn.com/images/team_logos/nba/';
 const DAY=864e5;
+// The snapshot has no live feed, so a game counts as started for this long after its scheduled tip-off.
+const STARTED_MS=3.5*36e5;
+const STARTED_STATUSES=['STATUS_SCHEDULED','STATUS_IN_PROGRESS','STATUS_HALFTIME','STATUS_END_PERIOD','STATUS_FINAL'];
+const recentlyStarted=(g,now)=>{const age=now.getTime()-Date.parse(g.tipoff);return g.timeKnown!==false&&age>=0&&age<STARTED_MS;};
 const NAMES={ATL:'Hawks',BOS:'Celtics',BKN:'Nets',CHA:'Hornets',CHI:'Bulls',CLE:'Cavaliers',DAL:'Mavericks',DEN:'Nuggets',DET:'Pistons',GSW:'Warriors',HOU:'Rockets',IND:'Pacers',LAC:'Clippers',LAL:'Lakers',MEM:'Grizzlies',MIA:'Heat',MIL:'Bucks',MIN:'Timberwolves',NOP:'Pelicans',NYK:'Knicks',OKC:'Thunder',ORL:'Magic',PHI:'76ers',PHX:'Suns',POR:'Trail Blazers',SAC:'Kings',SAS:'Spurs',TOR:'Raptors',UTA:'Jazz',WAS:'Wizards'};
 // Teams whose abbreviation differs between providers (ESPN uses UTAH, GS, NO, NY, SA, WSH). The first
 // entry is the canonical code stored in the snapshot; all are tried for Sleeper matching and logos.
@@ -89,18 +93,21 @@ function extractUpcoming(feed,{now=new Date(),team:code=TEAM,limit=5}={}){
   const label=String(feed.season.displayName||'');
   const seasonYear=/^\d{4}-\d{2}$/.test(label)?label:`${year-1}-${String(year).slice(2)}`;
   const teamRecord=validRecord(feed.team.recordSummary);
-  let invalid=0;const games=[];
+  let invalid=0;const games=[],started=[];
   for(const e of feed.events){
     const g=normalizeEvent(e,code);
     if(!g){invalid++;continue;}
-    if(g.status==='STATUS_SCHEDULED'&&Date.parse(g.tipoff)>now.getTime()){
+    const upcoming=g.status==='STATUS_SCHEDULED'&&Date.parse(g.tipoff)>now.getTime();
+    // A refresh during a game must not drop it from the snapshot.
+    const current=STARTED_STATUSES.includes(g.status)&&recentlyStarted(g,now);
+    if(upcoming||current){
       for(const side of [g.home,g.away])if(side.code===code)side.record=teamRecord;
-      games.push(g);
+      (current?started:games).push(g);
     }
   }
   if(invalid)throw new Error(`${invalid} events in the ESPN schedule feed failed validation`);
   games.sort((a,b)=>Date.parse(a.tipoff)-Date.parse(b.tipoff)||a.gameId.localeCompare(b.gameId));
-  return {schemaVersion:2,generatedAt:now.toISOString(),team:code,seasonYear,sleeperSeason:year-1,source:{name:'ESPN schedule feed',url:FEED_URL},games:games.slice(0,limit)};
+  return {schemaVersion:2,generatedAt:now.toISOString(),team:code,seasonYear,sleeperSeason:year-1,source:{name:'ESPN schedule feed',url:FEED_URL},games:[...started,...games.slice(0,limit)]};
 }
 function validateData(data){
   const bad=reason=>({ok:false,reason});
@@ -127,6 +134,9 @@ function validateData(data){
   return {ok:true};
 }
 function pickNext(data,now=new Date()){return (data.games||[]).filter(g=>Date.parse(g.tipoff)>now.getTime()).sort((a,b)=>Date.parse(a.tipoff)-Date.parse(b.tipoff))[0]||null;}
+
+// The most recent game that has tipped off and is probably still being played, or null.
+function pickStarted(data,now=new Date()){return (data.games||[]).filter(g=>recentlyStarted(g,now)).sort((a,b)=>Date.parse(b.tipoff)-Date.parse(a.tipoff))[0]||null;}
 
 // --- Sleeper records -------------------------------------------------------------------------
 function etDate(iso){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));}
@@ -211,23 +221,26 @@ function kickoff(g,zone){
   if(!when)return 'Tip-off time unavailable';
   return g.timeKnown===false?`${when.day} · Time to be announced`:`${when.day} · ${when.time}`;
 }
-function card(state,zone,now){
-  const g=state.game,rec=state.records||{};
+function card(state,zone,now,started=false){
+  const g=started?state.started:state.game,rec=(started?state.startedRecords:state.records)||{};
   const place=[g.arena.name,g.arena.city].filter(Boolean).join(' · ');
-  return `<article class="game favorite"><div class="game-top"><div class="meta"><span class="rank">Next game</span><span class="game-state">Upcoming</span></div><div class="teams">${teamBlock(g.away,rec.away)}<div class="conditions">AT</div>${teamBlock(g.home,rec.home)}</div><div class="broadcast"><div class="kickoff">${esc(kickoff(g,zone))}</div>${place?`<span class="conditions">${esc(place)}</span>`:''}</div>${watch(g)}</div>${note(state,now)}</article>`;
+  return `<article class="game favorite"><div class="game-top"><div class="meta"><span class="rank">${started?'Current game':'Next game'}</span><span class="game-state">${started?'Started':'Upcoming'}</span></div><div class="teams">${teamBlock(g.away,rec.away)}<div class="conditions">AT</div>${teamBlock(g.home,rec.home)}</div><div class="broadcast"><div class="kickoff">${esc(kickoff(g,zone))}</div>${place?`<span class="conditions">${esc(place)}</span>`:''}</div>${watch(g)}</div>${note({generatedAt:state.generatedAt,records:rec},now)}</article>`;
 }
 // state.kind: loading | failed | pending | none | ready
 function renderSection(state,{zone='America/Chicago',now=new Date(),open=false}={}){
-  const desc={loading:'Loading…',failed:'Unavailable',pending:'Waiting for first schedule update',none:'No upcoming games scheduled',ready:state.kind==='ready'?kickoff(state.game,zone):''}[state.kind]||'';
+  const ready=state.kind==='ready';
+  const next=ready&&state.game?kickoff(state.game,zone):'';
+  const readyDesc=ready&&state.started?`Started ${kickoff(state.started,zone)}${next?` · Next: ${next}`:''}`:next;
+  const desc={loading:'Loading…',failed:'Unavailable',pending:'Waiting for first schedule update',none:'No upcoming games scheduled',ready:readyDesc}[state.kind]||'';
   const body={
     loading:'<p class="empty" role="status">Loading Timberwolves schedule…</p>',
     failed:`<p class="empty" role="status">Timberwolves schedule unavailable${state.message?` (${esc(state.message)})`:''}. Select Refresh to retry.</p>`,
     pending:'<p class="empty" role="status">The schedule file has not been published yet. It is refreshed once a day after the schedule workflow is enabled.</p>',
     none:'<p class="empty" role="status">No upcoming Timberwolves games are scheduled.</p>',
-    ready:state.kind==='ready'?card(state,zone,now):''
+    ready:ready?(state.started?card(state,zone,now,true):'')+(state.game?card(state,zone,now):''):''
   }[state.kind]||'';
-  return `<details class="window wolves" data-id="wolves" ${open?'open':''}><summary class="section-toggle"><div><span class="section-title">Timberwolves · Next Game</span><span class="section-description">${esc(desc)}</span></div><span class="chev" aria-hidden="true"></span></summary><div class="games">${body}</div></details>`;
+  return `<details class="window wolves" data-id="wolves" ${open?'open':''}><summary class="section-toggle"><div><span class="section-title">Timberwolves · ${ready&&state.started?'Games':'Next Game'}</span><span class="section-description">${esc(desc)}</span></div><span class="chev" aria-hidden="true"></span></summary><div class="games">${body}</div></details>`;
 }
-const api={TEAM,FEED_URL,NAMES,canonical,variants,sameTeam,normalizeEvent,extractUpcoming,validateData,pickNext,sleeperRecords,fallbackRecords,formatWhen,renderSection};
+const api={TEAM,FEED_URL,NAMES,canonical,variants,sameTeam,normalizeEvent,extractUpcoming,validateData,pickNext,pickStarted,sleeperRecords,fallbackRecords,formatWhen,renderSection};
 if(typeof module==='object'&&module.exports)module.exports=api;else globalThis.NBA_WolvesNextGame=api;
 })();

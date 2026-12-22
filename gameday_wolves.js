@@ -35,15 +35,19 @@ async function load(){
     const check=mod.validateData(data);
     if(!check.ok)throw new Error(check.reason);
     if(data.generatedAt===null){state={kind:'pending'};draw();return;}
-    const now=new Date(),game=mod.pickNext(data,now);
-    if(!game){state={kind:'none',generatedAt:data.generatedAt};draw();return;}
-    state={kind:'ready',game,generatedAt:data.generatedAt,records:mod.fallbackRecords(game,data.generatedAt,now)};
+    const now=new Date(),game=mod.pickNext(data,now),started=mod.pickStarted(data,now);
+    if(!game&&!started){state={kind:'none',generatedAt:data.generatedAt};draw();return;}
+    const fallback=g=>g?mod.fallbackRecords(g,data.generatedAt,now):null;
+    state={kind:'ready',game,started,generatedAt:data.generatedAt,records:fallback(game),startedRecords:fallback(started)};
     draw();
     try{
       const schedule=await sleeperSchedule(data.sleeperSeason);
       if(run!==version)return;
-      const records=mod.sleeperRecords(schedule,game);
-      if(records){state={...state,records:{...records,source:'sleeper'}};draw();}
+      for(const [key,target] of [['records',game],['startedRecords',started]]){
+        const records=target&&mod.sleeperRecords(schedule,target);
+        if(records)state={...state,[key]:{...records,source:'sleeper'}};
+      }
+      draw();
     }catch(_){/* Sleeper unavailable: keep the fallback records already shown. */}
   }catch(error){
     if(run!==version)return;

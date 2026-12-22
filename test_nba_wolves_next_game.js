@@ -13,7 +13,9 @@ const {run,fetchFeed}=require('./collect_wolves_next_game.js');
 const REAL=JSON.parse(fs.readFileSync(path.join(__dirname,'wolves_fixtures','espn_min_schedule_sample.json'),'utf8'));
 const NOW=new Date('2026-12-15T04:30:00Z');
 const flat=s=>s.replace(/\s/g,' ');
-const real=(over={})=>mod.extractUpcoming(REAL,{now:NOW,...over});
+const snapshot=(over={})=>mod.extractUpcoming(REAL,{now:NOW,...over});
+// The sample holds one game in progress at NOW; most tests look at upcoming games only.
+const real=over=>{const s=snapshot(over);return {...s,games:s.games.filter(g=>Date.parse(g.tipoff)>NOW.getTime())};};
 
 // Synthetic ESPN-shaped builders.
 const logos=c=>[{href:`https://a.espncdn.com/i/teamlogos/nba/500/${c}.png`,rel:['full','default']},{href:`https://a.espncdn.com/i/teamlogos/nba/500-dark/${c}.png`,rel:['full','dark']}];
@@ -25,12 +27,15 @@ function ev(id,date,away,home,{status='STATUS_SCHEDULED',broadcasts=[],timeValid
 const feed=(events,over={})=>({team:{abbreviation:'MIN',recordSummary:'19-7'},season:{year:2027,displayName:'2026-27'},events,...over});
 const MIN=['MIN','Timberwolves'];
 
-test('real ESPN data: next games exclude final and in-progress games and keep tip-off order',()=>{
+test('real ESPN data: upcoming games keep tip-off order and only the in-progress game is added',()=>{
   const s=real();
   assert.equal(s.schemaVersion,2);assert.equal(s.team,'MIN');assert.equal(s.seasonYear,'2026-27');assert.equal(s.sleeperSeason,2026);
   assert.equal(s.games.length,5);
   assert.deepEqual(s.games.map(g=>g.tipoff),['2026-12-17T02:30:00.000Z','2026-12-19T01:00:00.000Z','2026-12-22T01:00:00.000Z','2026-12-24T01:00:00.000Z','2026-12-28T01:30:00.000Z']);
   assert.ok(s.games.every(g=>g.status==='STATUS_SCHEDULED'&&g.timeKnown===true));
+  const all=snapshot();
+  assert.equal(all.games.length,6);
+  assert.equal(all.games[0].status,'STATUS_IN_PROGRESS');
   assert.equal(mod.validateData(s).ok,true);
   assert.equal(real({limit:10}).games.length,7);
 });
@@ -152,13 +157,38 @@ test('non-ready states are distinct and never show a game',()=>{
   for(const t of texts)assert.ok(!t.includes('<article'));
 });
 
+test('a game that has tipped off stays visible alongside the next game',async()=>{
+  const s=real(),tip=Date.parse(s.games[0].tipoff),at=minutes=>new Date(tip+minutes*6e4);
+  for(const m of [0,3,209])assert.equal(mod.pickStarted(s,at(m)).gameId,s.games[0].gameId);
+  for(const m of [-1,210])assert.equal(mod.pickStarted(s,at(m)),null);
+  assert.equal(mod.pickStarted({games:[{...s.games[0],timeKnown:false}]},at(3)),null,'unconfirmed tip-off is never treated as started');
+  const html=flat(mod.renderSection({kind:'ready',started:s.games[0],game:s.games[1],startedRecords:{},records:{}},{now:at(3)}));
+  assert.equal(html.split('<article').length-1,2);
+  assert.ok(html.indexOf('Current game')<html.indexOf('Next game')&&html.includes('Timberwolves · Games'));
+  const only=mod.renderSection({kind:'ready',started:s.games[0],game:null},{now:at(3)});
+  assert.equal(only.split('<article').length-1,1);
+});
+test('a refresh during a game keeps it in the snapshot without using an upcoming slot',()=>{
+  const live=ev('now','2026-12-15T04:27:00Z',MIN,['LAL','Lakers'],{status:'STATUS_IN_PROGRESS'});
+  const later=ev('later','2026-12-20T00:00:00Z',MIN,['LAL','Lakers']);
+  assert.deepEqual(mod.extractUpcoming(feed([live,later]),{now:NOW,limit:1}).games.map(g=>g.gameId),['now','later']);
+});
+test('browser glue shows the started game and the next one with Sleeper records',async()=>{
+  const now=Date.now(),iso=ms=>new Date(now+ms).toISOString();
+  const snap=mod.extractUpcoming(feed([ev('a',iso(-3*6e4),MIN,['LAL','Lakers'],{status:'STATUS_IN_PROGRESS'}),ev('b',iso(2*864e5),MIN,['UTAH','Jazz'])]),{now:new Date(now)});
+  const et=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+  const sleeper=[{date:et(snap.games[0].tipoff),home:{team:'LAL',record:'11-12'},away:{team:'MIN',record:'21-9'}},{date:et(snap.games[1].tipoff),home:{team:'UTA',record:'10-14'},away:{team:'MIN',record:'22-9'}}];
+  const h=await harness(url=>url.startsWith('./wolves')?ok(snap):ok(sleeper));
+  for(const text of ['Current game','Next game','11-12','21-9','10-14','22-9'])assert.ok(h.host.html.includes(text),text);
+});
+
 function tmp(){return fs.mkdtempSync(path.join(os.tmpdir(),'wolves-'));}
 test('collector writes a validated snapshot atomically from a feed file',async()=>{
   const dir=tmp();
   try{
     const output=path.join(dir,'out.json');
     const s=await run({input:path.join(__dirname,'wolves_fixtures','espn_min_schedule_sample.json'),output,now:NOW});
-    assert.equal(s.games.length,5);
+    assert.equal(s.games.length,6);
     assert.deepEqual(JSON.parse(fs.readFileSync(output,'utf8')),s);
     assert.deepEqual(fs.readdirSync(dir),['out.json']);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -183,7 +213,7 @@ test('collector reports HTTP errors with a body snippet, retries server errors, 
     assert.equal(fs.readFileSync(output,'utf8'),'KEEP');
     calls=0;
     const ok=await run({output,now:NOW,sleep,fetchImpl:async()=>{calls++;return calls<3?{ok:false,status:500,text:async()=>''}:{ok:true,status:200,json:async()=>REAL};}});
-    assert.equal(ok.games.length,5);assert.equal(calls,3);
+    assert.equal(ok.games.length,6);assert.equal(calls,3);
     assert.equal(await fetchFeed({sleep,fetchImpl:async()=>({ok:true,json:async()=>({x:1})})}).then(v=>v.x),1);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
