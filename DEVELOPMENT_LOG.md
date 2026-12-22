@@ -1,3 +1,14 @@
+### BESTBALL.1 — Best ball totals and what Monday players must beat (2026-12-21)
+
+- **Objective (owner request):** Monday Night Miracles showed a best ball matchup at 147.34 to 96.46 while Sleeper showed 209.24 to 183.37. Show best ball the way it works (players enter the lineup by passing someone), and use the same logic in Playoffs? Playoffs!!! Matchups.
+- **Root cause:** until a week is finalized, Sleeper's matchup rows for best ball leagues total a placeholder lineup. The app trusted that total and that lineup in both sections.
+- **Decisions (assistant, changeable):** cards list every rostered Monday player with "Counts above X", "X short of counting" or "Counts · adds X"; ruled-out players are marked and listed last, and left out of Players to Watch; the challenge gives the score one player alone would need. Playoffs matchups show the likely lineup using projections, and are final only when no available player is left.
+- **Branch / baseline:** `hotfix/monday-miracles`, on top of HOTFIX.5 (archive `e14d012c09093275329507782504869d71c59ceb` + HOTFIX.5 files).
+- **Files:** New: `best_ball.js`, `test_best_ball.js`. Modified: `app.js`, `index.html`, `monday_night_miracles.js`, `monday_matchup_view.js`, `monday_matchup.css`, `playoff_hub.js`, `help/monday-night-miracles.html`, `help/playoffs.html`, `.github/workflows/test-command-center-browser.yml`, `.github/workflows/test-monday-night-miracles.yml`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`, `test_command_center_browser.js`. No deletions or renames.
+- **Tests (locally run by the assistant):** Best lineup rule checked against 360 finished or recorded team-weeks (weeks 1–15, both best ball leagues): 360/360 totals match Sleeper. Current week-15 rows reproduce the owner's Sleeper screenshot (209.24 to 183.37) in both sections. Node suites 959/959 (6 new). Playwright with local Google Chrome 204/204 (2 new, 320px and 390px); after a final change to how ruled-out players are marked, the 35 Monday / Playoffs browser tests were re-run and passed.
+- **Limitations:** IR and taxi players in best ball are unverified (the owner's two best ball leagues have neither slot). GameDay still reads Sleeper's placeholder starters for best ball leagues. The Monday projected margin remains a generic PPR estimate.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### HOTFIX.5 — Monday Night Miracles empty cards, doubled icons, cards past the screen edge (2026-12-21)
 
 - **Failure (owner screenshots, week 15 Monday):** many "Tracked matchup · data unavailable" cards, cards wider than the phone screen, and two league type icons before a league name.

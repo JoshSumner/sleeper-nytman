@@ -9,6 +9,9 @@
 (function (root) {
   "use strict";
 
+  const BestBall = typeof module !== "undefined" && module.exports
+    ? require("./best_ball") : root.SCCBestBall;
+
   function finitePoints(value) {
     return (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value)) ? Number(value) : null;
   }
@@ -172,28 +175,34 @@
 
     // PLAYOFF.2: during the playoffs the caller passes the bracket opponent's
     // row, because Sleeper's matchup_id pairings can differ from the bracket.
-    const opponent = opponentRow !== undefined
+    let opponent = opponentRow !== undefined
       ? opponentRow
       : findOpponent(mine, records);
 
     if (!opponent) return null;
 
-    const myMonday = mondayStarters({
-      matchup: mine,
-      getPlayer,
-      getGame
-    });
+    // BESTBALL.1: nobody sets a lineup, so any rostered Monday player may
+    // count, and Sleeper's own total is a placeholder until the week is final.
+    const teams = BestBall?.isBestBall(league)
+      ? { mine: BestBall.roster(league, mine, getPlayer), opponent: BestBall.roster(league, opponent, getPlayer) }
+      : null;
 
-    const opponentMonday = mondayStarters({
-      matchup: opponent,
-      getPlayer,
-      getGame
-    });
+    const mondayFor = (matchup, side) => teams
+      ? bestBallMonday(mondayStarters({ matchup: { ...matchup, starters: matchup.players }, getPlayer, getGame }), teams[side])
+      : mondayStarters({ matchup, getPlayer, getGame });
+
+    const myMonday = mondayFor(mine, "mine");
+    const opponentMonday = mondayFor(opponent, "opponent");
+
+    if (teams) {
+      mine = BestBall.resolveRow(mine, teams.mine);
+      opponent = BestBall.resolveRow(opponent, teams.opponent);
+    }
 
     // Only include matchups with Monday players.
     if (
-      !myMonday.length &&
-      !opponentMonday.length
+      !myMonday.some(p => !p.out) &&
+      !opponentMonday.some(p => !p.out)
     ) {
       return null;
     }
@@ -224,8 +233,25 @@
 
       fullLineup: fullLineup(league, mine, opponent, getPlayer),
       myMonday,
-      opponentMonday
+      opponentMonday,
+      ...(teams ? { bestBall: teams } : {})
     };
+  }
+
+  // Best ball Monday players with what they must beat to count and what they
+  // add so far. Players ruled out are kept, marked, and listed last.
+  function bestBallMonday(players, team) {
+    return players.map(p => {
+      const entry = team?.players.find(x => x.id === p.id);
+      const bar = team ? BestBall.barFor(team, p.id) : null;
+      return {
+        ...p,
+        out: Boolean(entry?.out),
+        bar: bar?.bar ?? null,
+        without: bar?.without ?? null,
+        adds: bar?.adds ?? null
+      };
+    }).sort((a, b) => a.out - b.out || (b.points ?? 0) - (a.points ?? 0));
   }
 
   function playersToWatch(matchups) {
@@ -248,7 +274,7 @@
         const seen = new Set();
 
         for (const player of starters) {
-          if (player?.id == null) continue;
+          if (player?.id == null || player.out) continue;
 
           const id = String(player.id);
           if (seen.has(id)) continue;

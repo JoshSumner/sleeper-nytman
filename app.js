@@ -1279,7 +1279,9 @@ function renderPlayoffMatchups(games) {
     append(totals,"strong",playoffScore(game.myPoints));
     append(totals,"span","TOTAL");
     append(totals,"strong",playoffScore(game.opponentPoints));
-    append(content,"div","Sleeper league points · italic = projection for a player yet to play","mnm-footer");
+    append(content,"div",game.bestBall
+      ? "Best ball · likely best lineup. Italic = projection for a player yet to play. Total = best lineup so far."
+      : "Sleeper league points · italic = projection for a player yet to play","mnm-footer");
     if (game.stale) append(body,"p","This league failed to refresh. Showing the last scores loaded.","status");
   }
   append(list,"p",
@@ -6585,6 +6587,7 @@ function renderMondayMiraclesMatchups(matchups, unavailable = []) {
     const titles=append(heading,"div","","mnm-card-titles");
     append(titles,"div","MONDAY NIGHT MIRACLES","mnm-brand");
     append(titles,"h4","","mnm-league-name");
+    append(titles,"div","Best ball · best lineup so far","mnm-best-ball").hidden=true;
     const refresh=append(heading,"button","","mnm-logo-refresh");refresh.type="button";refresh.disabled=mondayMiraclesLoading||Boolean($("refreshMondayMiracles")?.disabled);refresh.title="Refresh Scores";refresh.setAttribute("aria-label","Refresh Scores");refresh.addEventListener("click",refreshMondayMiraclesManually);
     const logo=append(refresh,"img","","mnm-logo");logo.src="scc-mnm-logo.webp";logo.alt="";logo.width=32;logo.height=32;
     const teams=append(card,"div","","mnm-teams");
@@ -6614,12 +6617,24 @@ function renderMondayMiraclesMatchups(matchups, unavailable = []) {
   function leagueHeading(el,name,leagueId){
     el.textContent=shortLeagueName(name||"Unknown league");el.title=name||"";prependLeagueTypeIcon(el,leagueId);
   }
+  // Best ball: what a Monday player must beat to count, or what they add.
+  function bestBallNote(p){
+    if(p.out)return [`${playerInfo(p.id).injury} · not playing`,false];
+    const bar=V.number(p.bar);
+    if(bar===null)return ["Lineup data unavailable",false];
+    if(p.gameState==="Scheduled")return [bar>0?`Counts above ${bar.toFixed(2)}`:"Every point counts",false];
+    if(V.number(p.points)===null)return ["Score unavailable",false];
+    if(p.adds>0)return [`Counts · adds ${p.adds.toFixed(2)}`,true];
+    return [p.gameState==="Final"?"Did not count":`${(bar-p.points).toFixed(2)} short of counting`,false];
+  }
   function paint(card,m,section,leagueId){
     const q=sel=>card.querySelector(sel);
-    if(!m){card.hidden=false;card.classList.add("mnm-stale");leagueHeading(q(".mnm-league-name"),leagueData.find(x=>String(x.league?.league_id)===leagueId)?.league?.name,leagueId);set(q(".mnm-challenge-text"),"This matchup didn't load. Use Refresh Scores to try again.");set(q(".mnm-lifecycle"),"Data unavailable");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup",".mnm-projection"])q(selector).hidden=true;return;}
+    if(!m){card.hidden=false;card.classList.add("mnm-stale");leagueHeading(q(".mnm-league-name"),leagueData.find(x=>String(x.league?.league_id)===leagueId)?.league?.name,leagueId);set(q(".mnm-challenge-text"),"This matchup didn't load. Use Refresh Scores to try again.");set(q(".mnm-lifecycle"),"Data unavailable");for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup",".mnm-projection",".mnm-best-ball"])q(selector).hidden=true;return;}
     for(const selector of [".mnm-teams",".mnm-margin",".mnm-starters",".mnm-card-details",".mnm-full-lineup"])q(selector).hidden=false;
     card.hidden=false;card.classList.toggle("mnm-stale",Boolean(m.stale));card.classList.toggle("mnm-decided",m.final||m.status.startsWith("Likely"));
     leagueHeading(q(".mnm-league-name"),m.leagueName,m.leagueId);
+    q(".mnm-best-ball").hidden=!m.bestBall;
+    for(const [side,label] of [["mine",m.bestBall?"MY PLAYERS":"MY STARTERS"],["opponent",m.bestBall?"OPPONENT PLAYERS":"OPPONENT STARTERS"]])set(q(`.mnm-starters-${side} .mnm-starter-label`),label);
     for(const [side,name,record,rank,points,part] of [["mine",m.myTeamName,m.myRecord,m.myRank,m.myPoints,m.myTonight],["opponent",m.opponentTeamName,m.opponentRecord,m.opponentRank,m.opponentPoints,m.opponentTonight]]){
       const team=q(`.mnm-team-${side}`);set(team.querySelector(".mnm-team-name"),name||"Unknown team");
       const recordEl=team.querySelector(".mnm-record");set(recordEl,`${record||"—"} · ${rankText(rank,m.leagueSize)}`);
@@ -6637,14 +6652,15 @@ function renderMondayMiraclesMatchups(matchups, unavailable = []) {
     for(const [side,players] of [["mine",m.myMonday],["opponent",m.opponentMonday]]){
       const col=q(`.mnm-starters-${side} .mnm-starter-list`);col.replaceChildren();
       if(!players.length)append(col,"div","None","mnm-player-name");
-      for(const p of players){const row=append(col,"div","","mnm-player-name");append(row,"span",p.name);const badge=append(row,"span");badge.innerHTML=E.positionBadge(p.position);if(!m.pregame){append(row,"span",score(p.points),"mnm-player-score");}}
+      for(const p of players){const row=append(col,"div","","mnm-player-name");append(row,"span",p.name);const badge=append(row,"span");badge.innerHTML=E.positionBadge(p.position);if(!m.pregame&&!p.out)append(row,"span",score(p.points),"mnm-player-score");
+        if(m.bestBall){const [note,counts]=bestBallNote(p);append(col,"div",note,`mnm-player-note${counts?" mnm-player-counts":""}`);}}
     }
     set(q(".mnm-challenge-text"),m.challenge);
     const projected=q(".mnm-projection");projected.hidden=!m.pregame;
     set(projected,m.projectedMargin===null?"Projected final margin unavailable":`Projected final margin: ${V.signed(m.projectedMargin)} · PPR estimate`);projected.className=`mnm-projection ${tone(m.projectedMargin)}`;
     set(q(".mnm-lifecycle"),`${m.stale?"Stale · ":""}${section==="long"&&m.status==="Upcoming"?"Long Shot · Upcoming":m.status}`);
     const detail=q(".mnm-detail-content");detail.replaceChildren();
-    for(const [label,players] of [["My starters",m.myMonday],["Opponent starters",m.opponentMonday]]){
+    for(const [label,players] of [[m.bestBall?"My players":"My starters",m.myMonday],[m.bestBall?"Opponent players":"Opponent starters",m.opponentMonday]]){
       append(detail,"div",label,"mnm-detail-label");
       if(!players.length)append(detail,"div","None");
       for(const p of players){const line=append(detail,"div","","mnm-detail-line");append(line,"span",`${p.name} · ${gameTitle(p)} · ${gameStatus(p)}`);append(line,"strong",score(p.points));}
@@ -6652,7 +6668,7 @@ function renderMondayMiraclesMatchups(matchups, unavailable = []) {
     append(detail,"div","Sleeper league-specific points. Unknown values are not zero.","mnm-footer");
     const lineup=q(".mnm-lineup-content");lineup.replaceChildren();
     const labels=append(lineup,"div","","mnm-lineup-labels");
-    append(labels,"span","MY STARTERS");append(labels,"span","OPPONENT STARTERS");
+    append(labels,"span",m.bestBall?"MY BEST LINEUP":"MY STARTERS");append(labels,"span",m.bestBall?"OPPONENT BEST LINEUP":"OPPONENT STARTERS");
     function lineupName(row, player) {
       const el=append(row,"span","","mnm-lineup-name");
       const name=player.name;
@@ -6670,7 +6686,7 @@ function renderMondayMiraclesMatchups(matchups, unavailable = []) {
     if(!m.fullLineup?.length)append(lineup,"div","Starting lineups unavailable.","mnm-footer");
     const totals=append(lineup,"div","","mnm-lineup-labels mnm-lineup-totals");
     append(totals,"strong",score(m.myPoints));append(totals,"span","TOTAL");append(totals,"strong",score(m.opponentPoints));
-    append(lineup,"div","Actual league points · — unavailable","mnm-footer");
+    append(lineup,"div",m.bestBall?"Best lineup from points scored so far. Changes as Monday players pass someone.":"Actual league points · — unavailable","mnm-footer");
   }
   let heading=list.querySelector(":scope > h3");if(!heading)heading=append(list,"h3","Matchups to Watch");
   const expected=new Set(result.cards.map(e=>e.id));

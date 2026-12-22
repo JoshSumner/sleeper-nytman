@@ -14,6 +14,9 @@
 (function (root) {
   "use strict";
 
+  const BestBall = typeof module === "object" && module.exports
+    ? require("./best_ball") : root.SCCBestBall;
+
   // Games that count toward the Players and Matchups tabs.
   const GAME_STATUSES = ["championship", "consolation"];
 
@@ -128,6 +131,33 @@
     }));
   }
 
+  // BESTBALL.1: best ball rosters have no set lineup. Points are the best
+  // lineup so far; the lineup shown is the likely one, using projections for
+  // players yet to play. Null projections leave the projected total unknown.
+  function bestBallSide(league, row, getPlayer, timing, projection) {
+    const team = BestBall.roster(league, row, getPlayer);
+    const actual = BestBall.resolveRow(row, team);
+    if (!team) return { actual, likely: actual, projected: { points: null, estimate: false, missing: [] }, waiting: [] };
+    const waiting = [];
+    const missing = [];
+    const players = team.players.map(p => {
+      const state = timing(p.id);
+      if (!p.out && (state === "upcoming" || state === "live" || state === "locked")) waiting.push(p.id);
+      if (state !== "upcoming") return p;
+      if (p.out) return { ...p, points: 0 };
+      const projected = finite(projection(p.id));
+      if (projected == null) missing.push(p.id);
+      return { ...p, points: projected };
+    });
+    const best = BestBall.bestLineup(team.slots, players);
+    return {
+      actual,
+      likely: { ...row, points: actual.points, starters: best.ids },
+      projected: { points: missing.length ? null : best.total, estimate: best.ids.some(id => timing(id) === "upcoming"), missing },
+      waiting
+    };
+  }
+
   // Starter game states for the status dots: done, playing, yet to play.
   // Players with no NFL game this week count as done; unknown stays unknown.
   function progress(row, timing) {
@@ -163,24 +193,29 @@
    */
   function buildGame({ league, rosters, users, records, myRosterId, status, getPlayer, timing, projection }) {
     if (!hasGame(status)) return null;
-    const mine = rowFor(records, myRosterId);
-    const opponent = rowFor(records, status.opponentRosterId);
+    let mine = rowFor(records, myRosterId);
+    let opponent = rowFor(records, status.opponentRosterId);
     if (!mine) throw new Error("Your matchup row is missing.");
     if (!opponent) throw new Error("Opponent matchup row is missing.");
     const timingFn = typeof timing === "function" ? timing : () => "unknown";
     const projectionFn = typeof projection === "function" ? projection : () => null;
     const getPlayerFn = typeof getPlayer === "function" ? getPlayer : () => null;
+    const bestBall = Boolean(BestBall?.isBestBall(league));
+    const sides = bestBall
+      ? [mine, opponent].map(row => bestBallSide(league, row, getPlayerFn, timingFn, projectionFn)) : null;
+    if (sides) [mine, opponent] = sides.map(s => s.likely);
     const myPoints = finite(mine.points);
     const opponentPoints = finite(opponent.points);
-    const myProjected = projectedTotal(mine, timingFn, projectionFn);
-    const opponentProjected = projectedTotal(opponent, timingFn, projectionFn);
+    const myProjected = sides ? sides[0].projected : projectedTotal(mine, timingFn, projectionFn);
+    const opponentProjected = sides ? sides[1].projected : projectedTotal(opponent, timingFn, projectionFn);
     const rosterOf = id => (rosters || []).find(r => String(r?.roster_id) === String(id));
     const margin = myPoints != null && opponentPoints != null ? Math.round((myPoints - opponentPoints) * 100) / 100 : null;
     const projectedMargin = myProjected.points != null && opponentProjected.points != null
       ? Math.round((myProjected.points - opponentProjected.points) * 100) / 100
       : null;
     const all = [...starterIds(mine), ...starterIds(opponent)];
-    const states = all.map(id => timingFn(id));
+    // In best ball anyone still to play can change the result, not just starters.
+    const states = [...all, ...(sides ? sides.flatMap(s => s.waiting) : [])].map(id => timingFn(id));
     const pregame = all.length > 0 && states.every(s => s === "upcoming" || s === "bye" || s === "no_game");
     const final = all.length > 0 && states.every(s => s === "final" || s === "bye" || s === "no_game");
     return {
@@ -207,6 +242,7 @@
       projectionIsEstimate: myProjected.estimate || opponentProjected.estimate,
       pregame,
       final,
+      bestBall,
       myStarters: starterIds(mine),
       opponentStarters: starterIds(opponent),
       myPlayersPoints: mine.players_points || {},
