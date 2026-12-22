@@ -639,15 +639,17 @@ function updatePlayoffFilterCounts() {
   );
 }
 
-// Seed and status pill beside a league name, matching Playoffs? Playoffs!!!
+// Seed and status badge for a league in Suggestions and Lineup Alerts. It
+// uses the word and colors of the filter tile the league is counted under.
 // Shown only once the league's playoffs have begun.
 function playoffInlineBadge(item) {
+  const module = globalThis.SCCPlayoffStatus;
   const row = playoffStatus(item);
-  if (!row || !["championship","bye","consolation","eliminated"].includes(row.status)) {
-    return null;
-  }
+  const key = module?.filterKey(row);
+  const label = module?.TILE_LABELS[key];
+  if (!label) return null;
   const wrap = document.createElement("span");
-  wrap.className = `playoff-inline playoff-${row.status}`;
+  wrap.className = `playoff-inline playoff-${key}`;
   wrap.title = row.detail || row.label;
   if (row.seed) {
     const seed = document.createElement("span");
@@ -656,20 +658,16 @@ function playoffInlineBadge(item) {
     seed.setAttribute("aria-label",`Seed ${row.seed}`);
     wrap.append(seed);
   }
-  // Championship bracket shows a trophy beside the seed; other statuses keep
-  // their pill, still on the seed's line.
-  if (row.status === "championship") {
+  const pill = document.createElement("span");
+  pill.className = "playoff-pill";
+  if (key === "championship") {
     const trophy = document.createElement("span");
     trophy.className = "playoff-inline-trophy";
     trophy.textContent = "🏆";
-    trophy.setAttribute("role","img");
-    trophy.setAttribute("aria-label",row.shortLabel || "Championship");
-    wrap.append(trophy);
-    return wrap;
+    trophy.setAttribute("aria-hidden","true");
+    pill.append(trophy);
   }
-  const pill = document.createElement("span");
-  pill.className = "playoff-pill";
-  pill.textContent = row.shortLabel;
+  pill.append(label);
   wrap.append(pill);
   return wrap;
 }

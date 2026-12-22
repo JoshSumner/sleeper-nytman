@@ -1,3 +1,14 @@
+### LABELS.1 — Suggestion badges use the filter terms and colors (2026-12-22)
+
+- **Objective (owner request):** Thursday, Friday, Saturday and overall Lineup Suggestions use the same playoff terms, colors and abbreviations as the Filters tiles, keeping 🏆 for title teams.
+- **Branch / baseline:** supplied archive "sleeper-nytman-feature-player-performance-updates" (ZIP comment `0eda0072c53268766c8d0f170c57b54cae46e4d3`), identical in content to `main` at `543d98a`; suggested branch `feature/suggestion-labels`, created from `main`.
+- **Finding:** leagues playing for 5th place still showed 🏆, because the badge used the bracket status and not the filter box added in PLAYOFF-FILTER.1.
+- **Decisions (assistant, changeable):** toilet bowl reads "Consol." because that is its tile (the game is in the badge's tooltip); the seed stays; Lineup Alerts shares the badge and changes too; suggestion order, My Teams and Matchups are unchanged.
+- **Files:** `app.js`, `playoff_status.js`, `playoffs.css`, `test_playoff_status.js`, `test_command_center_browser.js`, `help/playoffs.html`, `help/lineup-suggestions.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 979/979 (1 new). Playwright 1.51.1 with local Google Chrome 227/227 (9 new, 1 replaced); after a final badge-width change in CSS, the playoff, suggestion and alert browser tests were re-run and passed. Owner's current leagues with the clock set to Thursday, December 24: badges agree with the tiles, no sideways overflow at 320 or 390px.
+- **Limitations:** at 320px more long league names end in "…" than before, because the badge is wider than the old seed and trophy.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### PERFORMANCE.1 — Player Performance: my leagues panel, title trophy, open-trades switch, search (2026-12-22)
 
 - **Objective (owner request):** make the owner's leagues stand out from Other managers in the player card; show the owner's record in each Other managers league; mark both teams that are still alive for a 1st place championship; a switch to include only leagues whose trade deadline has not expired; a search box like Player Exposure's; rename Player Rankings to Player Performance.

@@ -6634,23 +6634,79 @@ test("Playoffs? Playoffs!!! keeps consolation and eliminated leagues behind a se
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("Lineup Suggestions show playoff seed and status beside the league name", async ({ page }) => {
-  const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets });
-  await loadDashboard(page, base);
-  const section = page.locator("#suggestionsSection");
-  if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
-  const badge = page.locator("#suggestionsList .league-card .playoff-inline").first();
+// LABELS.1: league badges use the word and colors of the filter tile the
+// league is counted under, in Lineup Suggestions and the deadline sections.
+const outOfTitleBracket = playoffBrackets.winners.map(m => m.m === 2 ? { ...m, t1: 7 } : m);
+const losersGame = [{ m: 1, r: 1, t1: 1, t2: 4, w: null, l: null }];
+const badgeCases = [
+  { status: "championship", text: "🏆Title", seed: "#6", setup: { league: playoffLeague, brackets: playoffBrackets } },
+  { status: "bye", text: "Bye", seed: "#1", setup: { league: playoffLeague, brackets: { winners: playoffBrackets.winners.map(m =>
+    m.m === 2 ? { ...m, t1: 5 } : m.m === 3 ? { ...m, t1: 1 } : m), losers: [] } } },
+  { status: "placement", text: "5th place", seed: "#6", setup: lostRoundOne },
+  { status: "consolation", text: "Consol.", detail: "Consolation", setup: { league: playoffLeague, brackets: { winners: outOfTitleBracket, losers: losersGame } } },
+  { status: "consolation", text: "Consol.", detail: "Toilet bowl", setup: {
+    league: { ...playoffLeague, settings: { ...playoffLeague.settings, playoff_type: 0 } },
+    brackets: { winners: outOfTitleBracket, losers: losersGame } } },
+  { status: "eliminated", text: "Out", setup: { league: playoffLeague, brackets: { winners: outOfTitleBracket, losers: [] } } }
+];
+
+async function expectBadgeMatchesTile(page, badge, { status, text, seed, detail }) {
   await expect(badge).toBeVisible();
-  await expect(badge.locator(".playoff-inline-seed")).toHaveText("#6");
-  await expect(badge.locator(".playoff-inline-trophy")).toHaveText("🏆");
-  await expect(badge.locator(".playoff-inline-trophy")).toHaveAttribute("aria-label", "Championship");
-  await expect(badge.locator(".playoff-pill")).toHaveCount(0);
-  // Seed and trophy share one line.
-  const [seedBox, trophyBox] = await Promise.all([badge.locator(".playoff-inline-seed").boundingBox(), badge.locator(".playoff-inline-trophy").boundingBox()]);
-  expect(Math.abs((seedBox.y + seedBox.height / 2) - (trophyBox.y + trophyBox.height / 2))).toBeLessThan(6);
-  expect(diagnostics.errors).toEqual([]);
-  expect(diagnostics.unexpectedRequests).toEqual([]);
-});
+  await expect(badge.locator(".playoff-pill")).toHaveText(text);
+  await expect(badge.locator(".playoff-inline-trophy")).toHaveCount(status === "championship" ? 1 : 0);
+  if (seed) await expect(badge.locator(".playoff-inline-seed")).toHaveText(seed);
+  else await expect(badge.locator(".playoff-inline-seed")).toHaveCount(0);
+  if (detail) await expect(badge).toHaveAttribute("title", new RegExp(`^${detail}`));
+  const colors = locator => locator.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.color, style.borderTopColor, style.backgroundColor];
+  });
+  const tile = page.locator(`#playoffFilters [data-status="${status}"]`);
+  await expect(tile.locator(".playoff-tile-label")).toContainText(text.replace("🏆", ""));
+  // Buttons ease their colors in, so poll until the tile settles.
+  const pillColors = await colors(badge.locator(".playoff-pill"));
+  await expect.poll(() => colors(tile)).toEqual(pillColors);
+}
+
+for (const badgeCase of badgeCases) {
+  test(`LABELS.1 Lineup Suggestions badge matches the ${badgeCase.status} filter tile${badgeCase.detail ? ` (${badgeCase.detail})` : ""}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const diagnostics = await prepare(page, badgeCase.setup);
+    await loadDashboard(page, base);
+    const section = page.locator("#suggestionsSection");
+    if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+    await expectBadgeMatchesTile(page, page.locator("#suggestionsList .league-card .playoff-inline").first(), badgeCase);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+for (const [day, date] of [["thursday", "2026-12-03"], ["friday", "2026-12-04"], ["saturday", "2026-12-05"]]) {
+  test(`LABELS.1 ${day} suggestions use the filter tile badges`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const laterGame = seasonSchedule().find(game => game.week === 13 &&
+      !["PHI","DAL"].includes(game.home) && !["PHI","DAL"].includes(game.away));
+    const healthy = (id, first, last, team) => ({ ...player, player_id:id, full_name:`${first} ${last}`,
+      first_name:first, last_name:last, team, injury_status:null });
+    const toilet = badgeCases.find(entry => entry.detail === "Toilet bowl");
+    await prepare(page, {
+      league:{ ...toilet.setup.league, roster_positions:["WR","FLEX","BN"] },
+      brackets:toilet.setup.brackets,
+      roster:{ ...roster, players:["123","124"], starters:["124","123"] },
+      players:{ "123":healthy("123","Tee","Higgins",player.team), "124":healthy("124","Chris","Godwin",laterGame.home) },
+      projections:{ "123":15, "124":15 },
+      gameDateOverrides:{ "2026-13-0":date }
+    });
+    await page.clock.setFixedTime(new Date(`${date}T14:00:00Z`));
+    await loadRecommendationDashboard(page);
+    await page.locator("#tabbtn-lineups").click();
+    const section = page.locator(`#${day}SuggestionsSection`);
+    await expect(section).toBeVisible();
+    if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+    await expectBadgeMatchesTile(page, section.locator(".playoff-inline-count"), toilet);
+  });
+}
 
 test("regular-season Lineup Suggestions show no playoff badge", async ({ page }) => {
   await prepare(page);

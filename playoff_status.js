@@ -54,6 +54,15 @@
     not_applicable: "No playoffs"
   });
 
+  // LABELS.1: the words on the filter tiles, reused by the league badges.
+  const TILE_LABELS = Object.freeze({
+    championship: "Title",
+    bye: "Bye",
+    placement: "5th place",
+    consolation: "Consol.",
+    eliminated: "Out"
+  });
+
   function defaultFilter() {
     return Object.fromEntries(FILTER_KEYS.map(s => [s, true]));
   }
@@ -575,6 +584,7 @@
     resolveBracket,
     LABELS,
     SHORT_LABELS,
+    TILE_LABELS,
     defaultFilter,
     normalizeFilter,
     matchesFilter,
