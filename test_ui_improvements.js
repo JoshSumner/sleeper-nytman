@@ -355,6 +355,7 @@ test('section dot markup, size and collapsed-only visibility are defined for bot
   assert.match(html,/id="suggestionsSectionDots"\s+class="section-suggestion-dots" role="img" hidden/);
   assert.match(html,/\.section-suggestion-dot\{[^}]*width:5px;[^}]*height:5px/);
   assert.match(html,/\.dashboard-section\[open\] \.section-suggestion-dots\{display:none\}/);
+  assert.match(html,/id="fridaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden/);
   assert.match(html,/id="saturdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden/);
   assert.match(source,/renderSectionSuggestionDots\(\s*focus \? `\$\{focus\.key\}SuggestionsSectionDots` : "suggestionsSectionDots"/);
 });

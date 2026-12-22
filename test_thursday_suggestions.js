@@ -118,7 +118,7 @@ function sectionController(){
     if(!nodes.has(id)) nodes.set(id,{hidden:false,attrs:new Map(),children:[],innerHTML:'',replaceChildren(...c){this.children=c;this.innerHTML='';},setAttribute(k,v){this.attrs.set(k,v)},removeAttribute(k){this.attrs.delete(k)},hasAttribute(k){return this.attrs.has(k)},prepend(c){this.children.unshift(c)},querySelectorAll(){return []},classList:{names:new Set(),get active(){return [...this.names].some(n=>n.endsWith('-action-needed'))},toggle(name,value){value?this.names.add(name):this.names.delete(name)},remove(...names){names.forEach(n=>this.names.delete(n))}}});
     return nodes.get(id);
   };
-  const state={window:{thursday:true,saturday:true},coverage:{thursday:{critical:[],limited:[]},saturday:{critical:[],limited:[]}},relevant:{thursday:()=>true,saturday:()=>false}};
+  const state={window:{thursday:true,friday:true,saturday:true},coverage:{thursday:{critical:[],limited:[]},friday:{critical:[],limited:[]},saturday:{critical:[],limited:[]}},relevant:{thursday:()=>true,friday:()=>false,saturday:()=>false}};
   const storage=new Map();
   const ctx=vm.createContext({Date,Intl,$,JSON,commissionerAccountId:null,loadedUsername:'',SEASON:'2026',
     localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v))},
@@ -156,7 +156,7 @@ test('Thursday section states distinguish empty, action, incomplete and outside 
   dotCalls.length=0;
   ctx.currentDataReady=false;ctx.renderSuggestions([item]);
   // Unavailable data clears every header dot row.
-  assert.deepEqual(dotCalls,[['suggestionsSectionDots',0],['thursdaySuggestionsSectionDots',0],['saturdaySuggestionsSectionDots',0]]);
+  assert.deepEqual(dotCalls,[['suggestionsSectionDots',0],['thursdaySuggestionsSectionDots',0],['fridaySuggestionsSectionDots',0],['saturdaySuggestionsSectionDots',0]]);
   assert.equal($('thursdaySuggestionsSection').hidden,false);
   assert.equal($('thursdaySuggestionsSection').classList.active,false);
   state.window.thursday=false;ctx.renderSuggestions([item]);
@@ -165,7 +165,7 @@ test('Thursday section states distinguish empty, action, incomplete and outside 
 test('Saturday section mirrors Thursday states with Saturday wording and its own suggestions',()=>{
   const {ctx,$,countdowns,state}=sectionController();
   const item={league:{},myRoster:{players:['a']}};
-  state.relevant={thursday:()=>false,saturday:s=>s.day==='sat'};
+  state.relevant={thursday:()=>false,friday:()=>false,saturday:s=>s.day==='sat'};
   ctx.buildSuggestions=()=>[{type:'points',day:'sat'},{type:'flex',day:'sun'}];
   let focused;
   ctx.renderSuggestionCards=(cards,key)=>{if(key==='saturday') focused=cards;};
@@ -542,4 +542,77 @@ test('UX.1 Thursday section locks after the last kickoff and shows the copy save
   ctx.renderSuggestions([item]);
   assert.equal($('thursdaySuggestionsSectionSummary').text,'Locked · all Thursday games underway');
   assert.match($('thursdaySuggestionsList').children[0].textContent,/No Thursday suggestions were saved/);
+});
+
+// FRIDAY.1: Friday games (Christmas week) use the same deadline engine, on Friday only.
+const FRI='2026-12-11T21:30:00Z'; // Friday 4:30 PM ET of the fixture week (Sunday games 2026-12-13)
+test('Friday window opens at local midnight Friday and closes at the end of the day',()=>{
+  for(let d=7;d<=13;d++) assert.equal(context.fridayVisibilityWindow(new Date(2026,11,d,12,0)),d===11);
+  assert.equal(context.fridayVisibilityWindow(new Date(2026,11,24,23,59,59)),false);
+  assert.equal(context.fridayVisibilityWindow(new Date(2026,11,25,0,0,0)),true);
+  assert.equal(context.fridayVisibilityWindow(new Date(2026,11,25,23,59,59)),true);
+  assert.equal(context.fridayVisibilityWindow(new Date(2026,11,26,0,0,0)),false);
+});
+test('Friday relevance uses Eastern Friday kickoffs; slates stay separate and in kickoff order',()=>{
+  const ctx=vm.createContext({Date,Intl,currentNFLWeek:16,currentSchedule:new Map(),playerDatabase:{thu:{team:'PHI'},fri:{team:'GB'},late:{team:'SEA'},sat:{team:'DEN'},sun:{team:'DAL'}},hasVerifiedNFLSchedule:()=>true,playerInfo:id=>ctx.playerDatabase[id],currentTiming:()=> 'upcoming',
+    // SEA Fri 8:15 PM ET is 01:15Z Saturday but still Friday in Eastern time.
+    scheduleInfo:team=>({date:{PHI:'2026-12-25T01:15:00Z',GB:'2026-12-25T18:00:00Z',SEA:'2026-12-26T01:15:00Z',DEN:'2026-12-26T21:30:00Z',DAL:'2026-12-27T18:00:00Z'}[team]})});
+  vm.runInContext(source.slice(source.indexOf('function flexKickoffDifferenceEligible('),source.indexOf('function renderSuggestions(items)')),ctx);
+  for(const [id,slate] of [['thu','thursday'],['fri','friday'],['late','friday'],['sat','saturday'],['sun',null]]) {
+    assert.equal(ctx.isFridaySuggestion({incomingPlayerId:id}),slate==='friday',id);
+    assert.equal(ctx.suggestionDeadlineSlate({earlierPlayerId:id}),slate,id);
+  }
+  assert.equal(ctx.isFridaySuggestion({fridayPrerequisite:true}),true);
+  assert.equal(ctx.isSaturdaySuggestion({fridayPrerequisite:true}),false);
+  assert.equal(ctx.suggestionDeadlineSlate({earlierPlayerId:'fri',laterPlayerId:'sat'}),'friday');
+  assert.equal(ctx.suggestionDeadlineSlate({earlierPlayerId:'thu',laterPlayerId:'fri'}),'thursday');
+});
+test('Friday section states, hidden without Friday games, and lock after the last kickoff',()=>{
+  const {ctx,$,countdowns,state}=sectionController();
+  const item={league:{},myRoster:{players:['a']}};
+  const section=$('fridaySuggestionsSection');
+  // The default fixture week has no Friday game.
+  ctx.renderSuggestions([item]);
+  assert.equal(section.hidden,true);
+  const soon=new Map([['GB',{date:'2020-12-25T18:00:00Z',state:'Live'}],['SEA',{date:'2099-12-25T21:30:00Z'}]]);
+  assert.equal(new Date('2099-12-25T21:30:00Z').getUTCDay(),5);
+  ctx.currentSchedule=soon;
+  state.relevant={thursday:()=>false,friday:s=>s.day==='fri',saturday:()=>false};
+  ctx.buildSuggestions=()=>[{type:'points',day:'fri'},{type:'flex',day:'sun'}];
+  ctx.renderSuggestions([item]);
+  // First game underway, a later one still to come: section stays active.
+  assert.equal(section.hidden,false);
+  assert.equal(section.classList.names.has('friday-action-needed'),true);
+  assert.equal(section.hasAttribute('data-slate-locked'),false);
+  assert.equal($('fridaySuggestionsSectionSummary').text,'Week 14 · 1 league · 1 suggestion');
+  assert.ok(countdowns.some(([k,v])=>k==='friday'&&v===true));
+  ctx.buildSuggestions=()=>[];ctx.renderSuggestions([item]);
+  assert.equal($('fridaySuggestionsSectionSummary').text,'No Friday lineup changes needed');
+  assert.equal(section.classList.names.has('friday-review-clear'),true);
+  ctx.currentSchedule=new Map([['GB',{date:'2020-12-25T18:00:00Z',state:'Live'}]]);ctx.renderSuggestions([item]);
+  assert.equal(section.hasAttribute('data-slate-locked'),true);
+  assert.equal($('fridaySuggestionsSectionSummary').text,'Locked · all Friday games underway');
+  state.window.friday=false;ctx.renderSuggestions([item]);
+  assert.equal(section.hidden,true);
+  assert.equal(section.hasAttribute('data-slate-locked'),false);
+});
+test('Friday FLEX swaps and later upgrade are labeled Friday',()=>{
+  for(const order of [['jones','gibbs','barkley'],['gibbs','barkley','jones'],['barkley','jones','gibbs']]) {
+    const swaps=replay(order,{times:{MIN:FRI}});
+    assert.deepEqual(swaps.map(s=>[s.earlierPlayerId,s.laterPlayerId]).sort(),[['cousins','milton'],['jones','corum']]);
+    assert.ok(swaps.every(s=>s.flexDeadline==='friday'));
+  }
+  const points=replay(['jones','gibbs','barkley'],{qbUpgrade:true,all:true,times:{MIN:FRI}}).find(s=>s.incomingPlayerId==='ward');
+  assert.equal(points.afterDeadlineFlex,true);
+  assert.equal(points.flexDeadline,'friday');
+});
+test('Friday alternative review keeps the five-point floor',()=>{
+  const result=availabilityFixture({injury:{sun:'Questionable'},dateOverrides:{MIN:FRI}});
+  const review=result.all.find(s=>s.type==='questionable');
+  assert.equal(review.deadlineReviewPlayerId,'thu');
+  assert.match(review.meta,/eligible Friday alternative/);
+  assert.equal(result.ctx.isFridaySuggestion(review),true);
+  assert.equal(result.ctx.isThursdaySuggestion(review),false);
+  const low=availabilityFixture({injury:{sun:'Questionable'},points:{thu:4.9},dateOverrides:{MIN:FRI}});
+  assert.equal(low.all.find(s=>s.type==='questionable').deadlineReviewPlayerId,undefined);
 });

@@ -174,7 +174,7 @@
         addEndCap(section);
         section.addEventListener("toggle", () => {
           if (!section.open) return;
-          // UX.1: locked Thursday/Saturday sections move tabs, so look the
+          // UX.1: locked Thursday/Friday/Saturday sections move tabs, so look the
           // panel up when the section opens.
           const panel = panelOf(section);
           if (!panel) return;
@@ -288,6 +288,7 @@
 
   const SHORTCUTS = [
     { section: "thursdaySuggestionsSection", summary: "thursdaySuggestionsSectionSummary", dots: "thursdaySuggestionsSectionDots", tab: "lineups", tone: "accent" },
+    { section: "fridaySuggestionsSection", summary: "fridaySuggestionsSectionSummary", extra: "fridaySuggestionsSectionCountdown", dots: "fridaySuggestionsSectionDots", tab: "lineups", tone: "purple" },
     { section: "saturdaySuggestionsSection", summary: "saturdaySuggestionsSectionSummary", extra: "saturdaySuggestionsSectionCountdown", dots: "saturdaySuggestionsSectionDots", tab: "lineups", tone: "purple" },
     { section: "suggestionsSection", summary: "suggestionsSectionSummary", dots: "suggestionsSectionDots", tab: "lineups", tone: "accent", needsDots: true },
     { section: "playoffStandingsSection", summary: "playoffStandingsSummary", tab: "live", tone: "yellow" },
@@ -315,11 +316,11 @@
   let todayKey = "";
   const todayRefs = {};
 
-  // ---- Locked Thursday / Saturday (UX.1) -----------------------------------
+  // ---- Locked Thursday / Friday / Saturday (UX.1) --------------------------
   // Once every game of the slate has kicked off, app.js marks the section
   // data-slate-locked: it moves to the Live tab (read-only) and Today shows a
   // one-line pointer instead of the shortcut. It moves back when unlocked.
-  const SLATE_SECTIONS = ["thursdaySuggestionsSection", "saturdaySuggestionsSection"];
+  const SLATE_SECTIONS = ["thursdaySuggestionsSection", "fridaySuggestionsSection", "saturdaySuggestionsSection"];
   const slateHomes = new Map();
 
   function slateLocked(id) {

@@ -7590,7 +7590,7 @@ for (const width of [390, 1440]) {
     await expect(page.locator("#playersTabIcon .tab-helmet")).toBeVisible();
     const tabs = page.locator('.tab-bar [role="tab"] .tab-label');
     await expect(tabs).toHaveText(["Today","Lineups","Live","Teams","Players"]);
-    const home = { today:["weeklyFantasyDataSection"], lineups:["lineupAlertsSection","thursdaySuggestionsSection","saturdaySuggestionsSection","suggestionsSection","autoSubsSection"],
+    const home = { today:["weeklyFantasyDataSection"], lineups:["lineupAlertsSection","thursdaySuggestionsSection","fridaySuggestionsSection","saturdaySuggestionsSection","suggestionsSection","autoSubsSection"],
       live:["playoffStandingsSection","mondayMiraclesSection"], teams:["portfolioSection"], players:["exposureSection"] };
     for (const [tab, ids] of Object.entries(home)) {
       for (const id of ids) await expect(page.locator(`#tab-${tab} #${id}`)).toHaveCount(1);
@@ -7822,6 +7822,66 @@ test("UX.1 Playoffs Players sort buttons reorder and are remembered; live points
   expect(diagnostics.errors).toEqual([]);
 });
 
+// FRIDAY.1: the Friday section opens at local midnight on Friday, stays through
+// the last Friday kickoff, then locks and moves to Live.
+for (const width of [320, 390]) {
+  test(`FRIDAY.1 Friday Suggestions run from midnight Friday to kickoff at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const laterGame = seasonSchedule().find(game => game.week === 13 &&
+      !["PHI","DAL"].includes(game.home) && !["PHI","DAL"].includes(game.away));
+    const healthy = (id, first, last, team) => ({ ...player, player_id:id, full_name:`${first} ${last}`,
+      first_name:first, last_name:last, team, injury_status:null });
+    const diagnostics = await prepare(page, {
+      league:{ ...league, roster_positions:["WR","FLEX","BN"] },
+      roster:{ ...roster, players:["123","124"], starters:["124","123"] },
+      players:{ "123":healthy("123","Tee","Higgins",player.team), "124":healthy("124","Chris","Godwin",laterGame.home) },
+      projections:{ "123":15, "124":15 },
+      gameDateOverrides:{ "2026-13-0":"2026-12-04" }
+    });
+    const at = async time => {
+      await page.clock.setFixedTime(new Date(time));
+      await page.evaluate(() => refreshThursdaySuggestionWindow());
+    };
+    // Thursday 11:59 PM Central: not yet.
+    await page.clock.setFixedTime(new Date("2026-12-04T05:59:00Z"));
+    await loadRecommendationDashboard(page);
+    const friday = page.locator("#fridaySuggestionsSection");
+    await expect(friday).toBeHidden();
+    // Friday 12:00 AM Central: shown and highlighted, without a reload.
+    await at("2026-12-04T06:00:00Z");
+    await page.locator("#tabbtn-lineups").click();
+    await expect(friday).toBeVisible();
+    await expect(friday).toHaveClass(/friday-action-needed/);
+    await expect(page.locator("#thursdaySuggestionsSection")).toBeHidden();
+    await expect(page.locator("#saturdaySuggestionsSection")).toBeHidden();
+    await expect(page.locator("#fridaySuggestionsSectionSummary")).toHaveText("Week 13 · 1 league · 1 suggestion");
+    await expect(page.locator("#fridaySuggestionsSectionCountdown")).toHaveText(/^First game Fri 12:00\sPM · starts in 12h 00m 00s$/);
+    await expect(page.locator("#fridaySuggestionsSectionDots .section-suggestion-dot")).toHaveCount(1);
+    await friday.locator(":scope > summary").click();
+    await expect(friday.locator(".suggestion-name")).toHaveText("Swap Higgins ⇄ Godwin");
+    await expect(friday.locator('.league-action-row[data-suggestion-type="flex"] .league-action-description')).toHaveText("FRI – Higgins");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Today shows the same shortcut line.
+    const row = page.locator("#todaySummary .today-shortcut", { hasText:"Friday Suggestions" });
+    await page.locator("#tabbtn-today").click();
+    await expect(row.locator(".today-shortcut-text")).toContainText("1 suggestion");
+    // One minute before kickoff it is still active; at kickoff it locks and moves.
+    await at("2026-12-04T17:59:00Z");
+    await expect(page.locator("#tab-lineups #fridaySuggestionsSection")).toHaveCount(1);
+    await at("2026-12-04T18:00:00Z");
+    await expect(page.locator("#tab-live #fridaySuggestionsSection")).toHaveCount(1);
+    await expect(page.locator("#fridaySuggestionsSectionSummary")).toHaveText("Locked · all Friday games underway · 1 suggestion");
+    await expect(page.locator("#fridaySuggestionsSectionCountdown")).toBeHidden();
+    await expect(row.locator(".today-shortcut-text")).toHaveText("Locked · see them on Live");
+    // Saturday 12:00 AM Central: gone, back in its place on Lineups.
+    await at("2026-12-05T06:00:00Z");
+    await expect(friday).toBeHidden();
+    expect(await page.evaluate(() => document.getElementById("fridaySuggestionsSection").parentElement.closest(".tab-panel").id)).toBe("tab-lineups");
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
 test("UX.1 a locked Saturday section moves to Live and Today points there", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
@@ -7844,10 +7904,10 @@ test("UX.1 a locked Saturday section moves to Live and Today points there", asyn
   await row.click();
   await expect(page.locator("#tabbtn-live")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#saturdaySuggestionsSection")).toHaveAttribute("open", "");
-  // Unlocked: back to Lineups, right after Thursday.
+  // Unlocked: back to Lineups, right after Friday.
   await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").removeAttribute("data-slate-locked"));
   await expect(page.locator("#tab-lineups #saturdaySuggestionsSection")).toHaveCount(1);
-  expect(await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").previousElementSibling?.id)).toBe("thursdaySuggestionsSection");
+  expect(await page.evaluate(() => document.getElementById("saturdaySuggestionsSection").previousElementSibling?.id)).toBe("fridaySuggestionsSection");
   expect(diagnostics.errors).toEqual([]);
 });
 

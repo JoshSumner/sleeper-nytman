@@ -185,6 +185,13 @@ select:focus-visible,summary:focus-visible{
 }
 #thursdaySuggestionsSection.thursday-action-needed .section-title{color:var(--accent)}
 #thursdaySuggestionsSection.thursday-review-clear .section-description{color:var(--green)}
+/* FRIDAY.1: Friday games section, same treatment as Saturday. */
+#fridaySuggestionsSection.friday-action-needed > .section-toggle{
+  border-color:var(--purple);
+  background:color-mix(in srgb,var(--panel) 90%,var(--purple));
+}
+#fridaySuggestionsSection.friday-action-needed .section-title{color:var(--purple)}
+#fridaySuggestionsSection.friday-review-clear .section-description{color:var(--green)}
 /* SATURDAY.1: Saturday games section; purple highlight and countdown (owner request). */
 #saturdaySuggestionsSection.saturday-action-needed > .section-toggle{
   border-color:var(--purple);
@@ -1033,7 +1040,7 @@ summary{cursor:pointer}
   }
 }
 /* Lineup Suggestions */
-#suggestionsList,#thursdaySuggestionsList,#saturdaySuggestionsList{display:grid;gap:12px}
+#suggestionsList,#thursdaySuggestionsList,#fridaySuggestionsList,#saturdaySuggestionsList{display:grid;gap:12px}
 .league-card{
   background:var(--panel);
   border:1px solid var(--border);
@@ -3732,12 +3739,12 @@ button.nfl-week-return:focus-visible {
 .portfolio-health-label { color:var(--muted); font-size:9px; line-height:1.1; text-align:center; }
 .portfolio-health-dot { flex-basis:6px; width:6px; height:6px; }
 .portfolio-refresh-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-:is(#suggestionsList,#thursdaySuggestionsList,#saturdaySuggestionsList) .league-card .league-title { font-size:18px; }
-:is(#suggestionsList,#thursdaySuggestionsList,#saturdaySuggestionsList) .league-card .inline-league-record { font-size:12px; }
+:is(#suggestionsList,#thursdaySuggestionsList,#fridaySuggestionsList,#saturdaySuggestionsList) .league-card .league-title { font-size:18px; }
+:is(#suggestionsList,#thursdaySuggestionsList,#fridaySuggestionsList,#saturdaySuggestionsList) .league-card .inline-league-record { font-size:12px; }
 @media (max-width:480px) {
   .portfolio-health-dot { flex-basis:5px; width:5px; height:5px; }
   .portfolio-health-label { font-size:8px; }
-  :is(#suggestionsList,#thursdaySuggestionsList,#saturdaySuggestionsList) .league-card .league-title { font-size:17px; }
+  :is(#suggestionsList,#thursdaySuggestionsList,#fridaySuggestionsList,#saturdaySuggestionsList) .league-card .league-title { font-size:17px; }
 }
 
 
@@ -4282,6 +4289,20 @@ button.nfl-week-return:focus-visible {
     <span class="section-chevron" aria-hidden="true">⌄</span>
   </summary>
   <div class="section-content"><div id="thursdaySuggestionsList"></div></div>
+</details>
+
+<!-- Friday Suggestions (weeks with Friday games, Friday only) -->
+<details id="fridaySuggestionsSection" class="dashboard-section" hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Friday Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#friday-games" target="_blank" rel="noopener noreferrer" aria-label="Friday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span id="fridaySuggestionsSectionSummary" class="section-description"></span>
+      <span id="fridaySuggestionsSectionCountdown" class="section-countdown" hidden></span>
+      <span id="fridaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden></span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content"><div id="fridaySuggestionsList"></div></div>
 </details>
 
 <!-- Saturday Suggestions (late-season Saturday games) -->
@@ -4911,7 +4932,7 @@ button.nfl-week-return:focus-visible {
     </button>
   </div>
 
-  <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Saturday, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay (playoff boxes).</p>
+  <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Friday, Saturday, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay (playoff boxes).</p>
   <div class="filter-empty-row">
     <label class="filter-empty-label"><input id="excludeEmptyLeagues" type="checkbox" checked> Hide empty leagues</label>
     <span id="emptyLeagueStatus" class="status"></span>

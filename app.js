@@ -5412,7 +5412,7 @@ function buildSuggestions(item) {
 
   // 3. FLEX AND SUPER FLEX KICKOFF OPTIMIZATION
   // Enumerate before claiming slots. Matching prioritizes earlier pre-Sunday
-  // deadline (Thursday or Saturday) starters, then other earlier starters,
+  // deadline (Thursday, Friday or Saturday) starters, then other earlier starters,
   // with deterministic player-ID ties.
   const candidates = [];
   const diagnostics = new URLSearchParams(globalThis.location?.search || "")
@@ -5635,7 +5635,7 @@ function buildSuggestions(item) {
     ) {
       // Optional injury alternatives must be viable, not merely eligible.
       // Do not apply this floor to required replacements or deadline starters.
-      // Thursday options are considered before Saturday options; an option on
+      // Slates are considered in order (Thursday, Friday, Saturday); an option on
       // one slate is dominated by an equal or better later option off it.
       const MIN_DEADLINE_ALTERNATIVE = 5;
       const starterGame = scheduleInfo(info.team,currentSchedule);
@@ -5683,7 +5683,7 @@ function buildSuggestions(item) {
   }
 
   // Missing projections are never ranked. If an unresolved necessary action
-  // has a real Thursday or Saturday option on a deadline the action is not
+  // has a real Thursday, Friday or Saturday option on a deadline the action is not
   // already part of, surface the earliest such deadline as a manual review.
   if (hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) {
     const kickoffOf = id => Date.parse(scheduleInfo(playerInfo(id).team,currentSchedule).date);
@@ -5789,7 +5789,7 @@ function resetDashboard() {
     "questionableList",
     "lockedList",
     "unverifiedList",
-    "suggestionsList", "thursdaySuggestionsList", "saturdaySuggestionsList"
+    "suggestionsList", ...deadlineSlateKeys().map(key => `${key}SuggestionsList`)
   ]) $(id).replaceChildren();
 
   updateLeagueFilterCounts();
@@ -5816,15 +5816,14 @@ function resetDashboard() {
     section.hidden = true;
     section.classList.remove(`${key}-action-needed`, `${key}-review-clear`);
     section.open = false;
+    renderDeadlineCountdown(key, false);
+    renderSectionSuggestionDots(`${key}SuggestionsSectionDots`);
   }
-  renderDeadlineCountdown("saturday", false);
   if ($("suggestionsLegend")) $("suggestionsLegend").hidden = true;
   text("suggestionsSectionSummary",
     "Load leagues to see current-week suggestions."
   );
   renderSectionSuggestionDots("suggestionsSectionDots");
-  renderSectionSuggestionDots("thursdaySuggestionsSectionDots");
-  renderSectionSuggestionDots("saturdaySuggestionsSectionDots");
 
   text("exposureSectionSummary",
     "Load leagues to see player exposure."
@@ -9934,7 +9933,7 @@ async function refreshPracticeReports() {
     if (NFL_STAGING_PREVIEW) {
       const indicators = [
         ...document.querySelectorAll(
-          "#suggestionsList .suggestion-practice-indicators, #thursdaySuggestionsList .suggestion-practice-indicators, #saturdaySuggestionsList .suggestion-practice-indicators"
+          "#suggestionsList .suggestion-practice-indicators, #thursdaySuggestionsList .suggestion-practice-indicators, #fridaySuggestionsList .suggestion-practice-indicators, #saturdaySuggestionsList .suggestion-practice-indicators"
         )
       ];
 
@@ -11128,7 +11127,7 @@ function getCriticalLineupCoverageIssues(issues) {
 
 // Bipartite augmenting paths retain every previously matched earlier player
 // while finding a maximum-cardinality compatible set. Pre-Sunday deadline
-// (Thursday or Saturday) candidates are matched first; later candidates
+// (Thursday, Friday or Saturday) candidates are matched first; later candidates
 // cannot evict them from the result.
 function selectFlexSwaps(candidates) {
   const byFlex = new Map();
@@ -11166,14 +11165,18 @@ function flexKickoffDifferenceEligible(difference) {
   return Number.isFinite(difference) && difference > 60 * 60 * 1000;
 }
 
-// Each deadline section is visible on its own local-day window. Saturday
-// games only exist late in the season, so that section also needs a game.
+// Each deadline section is visible on its own local-day window. Friday
+// and Saturday games are exceptions, so those sections also need a game.
 function slateVisibilityWindow(key, now = new Date()) {
   return deadlineSlate(key).windowDays.includes(now.getDay());
 }
 
 function thursdayVisibilityWindow(now = new Date()) {
   return slateVisibilityWindow("thursday",now);
+}
+
+function fridayVisibilityWindow(now = new Date()) {
+  return slateVisibilityWindow("friday",now);
 }
 
 function saturdayVisibilityWindow(now = new Date()) {
@@ -11195,16 +11198,20 @@ function isVerifiedLineupReplacement(id) {
     currentTiming(id) === "upcoming";
 }
 
-// Pre-Sunday lineup deadlines. Thursday night and late-season Saturday games
-// share one review pipeline; game weekdays use Eastern time.
+// Pre-Sunday lineup deadlines. Thursday night, Friday (such as Christmas or
+// Black Friday) and late-season Saturday games share one review pipeline; game
+// weekdays use Eastern time. Friday shows only on Friday itself (owner request).
 function deadlineSlate(key) {
-  return key === "saturday"
-    ? {key:"saturday",label:"Saturday",weekday:"Sat",windowDays:[4,5,6],requiresGames:true}
-    : {key:"thursday",label:"Thursday",weekday:"Thu",windowDays:[2,3,4],requiresGames:false};
+  return {
+    thursday:{key:"thursday",label:"Thursday",weekday:"Thu",windowDays:[2,3,4],requiresGames:false},
+    friday:{key:"friday",label:"Friday",weekday:"Fri",windowDays:[5],requiresGames:true},
+    saturday:{key:"saturday",label:"Saturday",weekday:"Sat",windowDays:[4,5,6],requiresGames:true}
+  }[key];
 }
 
+// In kickoff order: the first match is the earliest deadline.
 function deadlineSlateKeys() {
-  return ["thursday","saturday"];
+  return ["thursday","friday","saturday"];
 }
 
 function kickoffWeekday(date) {
@@ -11222,6 +11229,10 @@ function thursdayGame(game) {
   return slateGame("thursday",game);
 }
 
+function fridayGame(game) {
+  return slateGame("friday",game);
+}
+
 function saturdayGame(game) {
   return slateGame("saturday",game);
 }
@@ -11234,6 +11245,10 @@ function deadlineGameSlate(game) {
 // Coverage for one deadline, independent of weekly league warnings.
 function getThursdayCoverage(item, suggestions, verified, upcoming, allSuggestions = suggestions) {
   return getSlateCoverage("thursday",item,suggestions,verified,upcoming,allSuggestions);
+}
+
+function getFridayCoverage(item, suggestions, verified, upcoming, allSuggestions = suggestions) {
+  return getSlateCoverage("friday",item,suggestions,verified,upcoming,allSuggestions);
 }
 
 function getSaturdayCoverage(item, suggestions, verified, upcoming, allSuggestions = suggestions) {
@@ -11339,6 +11354,10 @@ function isThursdaySuggestion(suggestion) {
   return isSlateSuggestion("thursday",suggestion);
 }
 
+function isFridaySuggestion(suggestion) {
+  return isSlateSuggestion("friday",suggestion);
+}
+
 function isSaturdaySuggestion(suggestion) {
   return isSlateSuggestion("saturday",suggestion);
 }
@@ -11431,7 +11450,7 @@ function deadlineSectionVisible(key, now = new Date()) {
   return slateVisibilityWindow(key,now) && (!slate.requiresGames || slateScheduledGames(key).length > 0);
 }
 
-// One deadline view (Thursday Night or Saturday) filtering the weekly cards.
+// One deadline view (Thursday Night, Friday or Saturday) filtering the weekly cards.
 function renderDeadlineSection(key, cards) {
   const label = deadlineSlate(key).label;
   const inWindow = deadlineSectionVisible(key);
@@ -11546,7 +11565,7 @@ function renderLockedSlate(key, locked) {
 }
 
 // Collapsed-header kickoff line with a live countdown to the next game on
-// the slate that has not started. Only Saturday shows it (owner request).
+// the slate that has not started. Friday and Saturday show it (owner request).
 function deadlineCountdownParts(key, now = Date.now()) {
   const kickoffs = slateScheduledGames(key)
     .map(game => Date.parse(game.date)).filter(Number.isFinite).sort((a,b) => a-b);
@@ -11599,7 +11618,7 @@ function renderDeadlineCountdown(key, visible) {
   }
 }
 
-// focusKey names a deadline view ("thursday" or "saturday"); false renders
+// focusKey names a deadline view ("thursday", "friday" or "saturday"); false renders
 // the weekly Lineup Suggestions view.
 function renderSuggestionCards(cards, focusKey) {
   const focus = focusKey ? deadlineSlate(focusKey) : null;

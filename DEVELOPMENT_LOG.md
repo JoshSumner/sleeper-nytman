@@ -1,3 +1,14 @@
+### FRIDAY.1 — Friday Suggestions section (2026-12-22)
+
+- **Objective (owner request):** Week 16 has NFL games on Friday, December 25. Add Friday Suggestions that work just like Thursday and Saturday Suggestions, shown from midnight Friday morning until the game begins.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main 41" (ZIP comment `eeea6a29fdd7d6c61bf8fab60b97b1a2afc0ee21`; includes HOTFIX.5 and BESTBALL.1); suggested branch `feature/friday-suggestions`.
+- **Decisions (assistant, changeable):** "Midnight" is the device's local time. With several Friday games the section stays until the last kickoff, counts down to the next one, then locks and moves to Live, as Thursday and Saturday do. Placed between Thursday and Saturday in Lineups, with a shortcut on Today. Saturday's purple highlight and countdown. Appears in any week with a Friday game (week 12 also had one).
+- **Behavior change to note:** Friday starters now count as deadline players for FLEX priority and review notes all week in Lineup Suggestions, as Thursday and Saturday starters do.
+- **Files:** `app.js`, `index.html`, `nav.js`, `nav.css`, `ux_improvements.css` (comments only), `help/lineup-suggestions.html`, `help/navigation.html`, `test_thursday_suggestions.js`, `test_ui_improvements.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 966/966 (961 before, 5 new). Playwright 1.51.1 with local Google Chrome 206/206 (2 new, 320px and 390px: hidden 11:59 PM Thursday, shown at midnight, locked at kickoff, gone Saturday). Replay of the owner's leagues recorded 2026-12-17 with the clock set to December 24–26: section opened at midnight, moved through the 12:00, 3:30 and 7:15 PM Central kickoffs, locked after the last, and was gone Saturday; no page errors or sideways scrolling.
+- **Limitations:** The replay used rosters and projections recorded 2026-12-17, so its suggestions are not this week's.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### BESTBALL.1 — Best ball totals and what Monday players must beat (2026-12-21)
 
 - **Objective (owner request):** Monday Night Miracles showed a best ball matchup at 147.34 to 96.46 while Sleeper showed 209.24 to 183.37. Show best ball the way it works (players enter the lineup by passing someone), and use the same logic in Playoffs? Playoffs!!! Matchups.
