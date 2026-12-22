@@ -27,7 +27,7 @@
     <h2>1. What is this feature?</h2>
     <p>Playoff Status has two parts:</p>
     <ul>
-      <li><strong>Playoff status tiles</strong> just above the section: Title (championship bracket), Bye, Consol. (consolation / toilet bowl) and Out (eliminated / done). Each league is in exactly one status for the current NFL week. Leagues whose playoffs have not started are always shown.</li>
+      <li><strong>Playoff status tiles</strong> just above the section: Title (championship bracket), Bye, 5th place, Consol. (consolation / toilet bowl) and Out (eliminated / done). Each league is in exactly one box for the current NFL week. Leagues whose playoffs have not started are always shown.</li>
       <li><strong>Playoffs? Playoffs!!!</strong>, a section that lists your seed, this week's playoff game and the status of every league once any league's playoffs have begun. It starts collapsed. Opening it shows your bye and championship-bracket leagues; a second arrow inside opens your consolation, toilet bowl and eliminated leagues.</li>
       <li><strong>Three tabs</strong> inside that section: <strong>My Teams</strong> (the list above, with your opponent's seed and Sleeper username), <strong>Players</strong> (every starter in this week's playoff games, laid out like GameDay's Player Exposure) and <strong>Matchups</strong> (a scoreboard of all your playoff games; tap a game to open its lineups).</li>
     </ul>
@@ -48,12 +48,14 @@
     <h2>3. How does it work?</h2>
     <p>When you load your leagues, the Command Center also reads each league's winners and losers brackets from Sleeper. Using the current NFL week and the league's playoff start week and round length, it finds this week's round and your game in it.</p>
     <ul>
-      <li><strong>Championship bracket</strong>: you have a game in Sleeper's championship (winners) bracket this week. The row names the game: First round, Quarterfinal, Semifinal, Championship, 3rd-place game or 5th-place game. A 3rd- or 5th-place game is still part of the championship bracket.</li>
+      <li><strong>Championship bracket</strong>: you have a game in Sleeper's championship (winners) bracket this week. The row names the game: First round, Quarterfinal, Semifinal, Championship, 3rd-place game or 5th-place game. A 3rd-place game counts as Title.</li>
+      <li><strong>5th place</strong>: you are still in Sleeper's championship bracket but can no longer finish 1st or 3rd, because you lost before the semifinals. Your game is for 5th place (or 7th in larger brackets). This box takes the Bye box's place once none of your leagues has a bye. If some leagues still have a bye while others are playing for 5th, both boxes show.</li>
       <li><strong>First-round bye</strong>: you are in the championship bracket and skipped round one, so you have no game this week.</li>
       <li><strong>Consolation / toilet bowl</strong>: you are in Sleeper's losers bracket. The row says which kind, read from the league's playoff setting: Consolation (the best non-playoff teams get byes and play for 7th) or Toilet bowl (the worst teams get byes).</li>
       <li><strong>Eliminated / done</strong>: you missed the playoffs and are in no bracket, have no games left, or the league's playoffs are finished.</li>
       <li><strong>Playoffs not started</strong>: the current week is before the league's playoff start week.</li>
     </ul>
+    <p><strong>Results before Sleeper posts them.</strong> Sleeper can take a day or more after a round ends to put the winners into its bracket. Until then, Command Center works out each finished game from the final weekly scores, so your next opponent and the 5th place box are right on Tuesday morning. Sleeper's own results replace these as soon as they appear. If a game is tied or a score is missing, it waits for Sleeper.</p>
     <p>Seeds come from Sleeper itself: Sleeper places each team in the bracket by its playoff seed, so the slot a team holds is the seed the Sleeper app shows. That includes division winners, most-points wild cards and commissioner edits, so your seed can differ from your place in the standings.</p>
     <p><strong>Your playoff opponent comes from the bracket.</strong> During the playoffs Sleeper's weekly matchup pairings do not always match the bracket, so Players, Matchups and Monday Night Miracles all use the bracket opponent and read each team's points from its own weekly record. Byes and eliminated teams have no game, so they do not appear in Players, Matchups or Monday Night Miracles.</p>
     <p><strong>Players tab order</strong>: by default (Impact) players in the most of your playoff games come first. The Sort buttons above the list switch to First name, Last name (a trailing Jr., Sr., II to V is skipped) or Points (highest full-PPR points this week first; players who have not scored yet go last). Your choice is remembered on this device. Each game counts once, whatever its bracket; the status tiles decide which games are included. The right-hand number is the player's full-PPR points this week. Each league row shows that league's own scoring, a badge for the game (CHAMP, 3RD or 5TH place game, CONS for consolation, TOILET for toilet bowl) and, for opponents, their Sleeper username. Opening a player also shows his NFL game, for example "Sun 12:00 PM vs CIN".</p>
@@ -84,6 +86,7 @@
     <ul>
       <li>During fantasy playoff weeks, to turn off the Out tile and focus alerts on live leagues.</li>
       <li>In round one, to turn off the Bye tile if you only want leagues with a game this week.</li>
+      <li>From round two, to turn off the 5th place tile if your leagues have no prize for 5th.</li>
       <li>Turn off the Consol. tile if those games do not matter to you.</li>
     </ul>
   </section>
@@ -101,7 +104,7 @@
     <ul>
       <li><strong>Week 15, round one:</strong> you are the #2 seed in one league (bye) and the #4 seed in another. Turn off the Bye tile, and Lineup Alerts show only the #4-seed league.</li>
       <li><strong>Week 16:</strong> the bye league now has a semifinal, so it moves to Championship bracket automatically and shows again.</li>
-      <li><strong>Lost in round one:</strong> the league stays in Championship bracket and shows "5th-place game" in week 16.</li>
+      <li><strong>Lost in round one:</strong> the league moves from Title to the 5th place box in week 16. Turn that box off and its lineup alerts and suggestions are gone, while your semifinals stay.</li>
       <li><strong>Players tab:</strong> you start a receiver in three playoff games and one opponent starts him against you. He shows three green dots and one red dot near the top of the list; open him to see each league with its badge and points.</li>
       <li><strong>Matchups tab:</strong> "2 of 3 title-bracket games ahead" means two title games project (or finished) in your favor. Tap "#6 v #3 · SF Auction Draft League" to see its lineups without scrolling to another card.</li>
       <li><strong>Seed differs from standings:</strong> you finished 9th by record but your league gives the 6th seed to the most points among the rest. Playoffs? Playoffs!!! shows #6, as Sleeper does.</li>
@@ -114,6 +117,8 @@
       <li>Sources: Sleeper league settings, rosters, and the league's winners and losers brackets.</li>
       <li>If a bracket cannot be retrieved or the current NFL week is unknown, the league's status is unknown. Unknown leagues are always shown and are never hidden by these tiles.</li>
       <li>Seeds are never guessed. The slot layout is confirmed for 5- and 6-team brackets (fixed and re-seeded). Other bracket sizes, and losers-bracket teams, show "—" for seed.</li>
+      <li>Results worked out from scores cover the championship bracket only. Consolation and toilet bowl games wait for Sleeper. A later stat correction can change a very close result; Sleeper's posted result always wins.</li>
+      <li>If Title was already off when the 5th place box was added, 5th place starts off too.</li>
       <li>Chopped leagues have no bracket and are never hidden by these tiles.</li>
       <li>Players and Matchups follow the same league filters and playoff tiles as the rest of the dashboard. Changing a tile does not reload scores.</li>
       <li>A missing score shows "—". Before projections load, margins are unknown and count as unknown in the scoreboard. Matchup projections are estimates for this section only; Lineup Alerts and Suggestions still use only complete league projections. A league whose scores fail to refresh keeps its last loaded scores and says so.</li>

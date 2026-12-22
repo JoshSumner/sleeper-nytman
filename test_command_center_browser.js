@@ -6456,8 +6456,10 @@ for (const width of [320, 1440]) {
     await expect(page.locator("#filtersPanel .filter-note")).toContainText("apply across Command Center");
     const typeBox = await page.locator("#leagueTypeFilters").boundingBox();
     expect(typeBox.y + typeBox.height).toBeLessThanOrEqual((await bar.boundingBox()).y);
-    await expect(bar.locator("button.playoff-tile")).toHaveCount(4);
-    const tileTops = await bar.locator("button.playoff-tile").evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+    // PLAYOFF-FILTER.1: round one shows Bye; the 5th-place box is not there yet.
+    await expect(bar.locator("button.playoff-tile:visible")).toHaveCount(4);
+    await expect(bar.locator('[data-status="placement"]')).toBeHidden();
+    const tileTops = await bar.locator("button.playoff-tile:visible").evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(tileTops).size).toBe(1);
     await closeFilterSheet(page);
     await section.locator(":scope > summary").click();
@@ -6532,6 +6534,79 @@ test("GameDay uses the dashboard's playoff boxes with Show all", async ({ page }
   expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
 });
 
+
+// PLAYOFF-FILTER.1: round one (week 12) is over, but Sleeper has not posted
+// winners. Final scores say roster 1 lost, so it plays for 5th in week 13.
+const lostRoundOne = {
+  league: { ...playoffLeague, settings: { ...playoffLeague.settings, playoff_week_start: 12, last_scored_leg: 12 } },
+  brackets: playoffBrackets,
+  sleeperRoute: path => path === "/v1/league/100/matchups/12"
+    ? [[1, 80], [8, 120], [12, 101], [11, 99]].map(([roster_id, points]) =>
+        ({ roster_id, points, matchup_id: 1, players: ["123"], starters: ["123"], players_points: { "123": points } }))
+    : undefined
+};
+
+for (const width of [320, 390, 1440]) {
+  test(`PLAYOFF-FILTER.1 5th place box replaces Bye and hides those leagues at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, lostRoundOne);
+    await loadDashboard(page, base);
+    await expect(page.locator("#leagueCount")).toHaveText("1");
+    await expect(page.locator("#playoffStandingsSummary")).toHaveText("Week 13 · 0 title races · 1 for 5th place · 0 consolation");
+    await openFilterSheet(page);
+    const tiles = page.locator("#playoffFilters button.playoff-tile:visible");
+    await expect(tiles).toHaveCount(4);
+    expect(await tiles.evaluateAll(els => els.map(e => e.dataset.status))).toEqual(["championship", "placement", "consolation", "eliminated"]);
+    const boxes = await tiles.evaluateAll(els => els.map(e => ({ top: Math.round(e.getBoundingClientRect().top), fits: e.scrollWidth <= e.clientWidth })));
+    expect(new Set(boxes.map(b => b.top)).size).toBe(1);
+    expect(boxes.every(b => b.fits)).toBe(true);
+    await expect(page.locator("#countPlayoff_championship")).toHaveText("0");
+    await expect(page.locator("#countPlayoff_placement")).toHaveText("1");
+    const box = page.locator('#playoffFilters [data-status="placement"]');
+    await expect(box).toHaveAttribute("aria-label", "Playing for 5th place or lower, 1 league");
+    // Title does not touch the league; the 5th place box does.
+    await page.locator('#playoffFilters [data-status="championship"]').click();
+    await expect(page.locator("#leagueCount")).toHaveText("1");
+    await page.locator('#playoffFilters [data-status="championship"]').click();
+    await expect(page.locator("#filterPill")).not.toHaveClass(/filter-pill-narrowed/);
+    await box.click();
+    await expect(box).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#leagueCount")).toHaveText("0");
+    await expect(page.locator("#filterPill")).toHaveClass(/filter-pill-narrowed/);
+    await expect(page.locator("#playoffFilterStatus")).toContainText("1 league hidden");
+    await closeFilterSheet(page);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_playoff_filter_v1")).placement)).toBe(false);
+    // My Teams still lists it, dimmed, with its game.
+    await page.locator("#playoffStandingsSection > summary").click();
+    const row = page.locator("#playoffStandingsList .playoff-row");
+    await expect(row).toHaveClass(/playoff-placement/);
+    await expect(row).toHaveClass(/playoff-row-filtered/);
+    await expect(row.locator(".playoff-pill")).toHaveText("5th place");
+    await expect(row.locator(".playoff-league-detail")).toContainText("5th-place game vs #5 seed");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("PLAYOFF-FILTER.1 GameDay hides 5th-place leagues with the same box", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, { ...lostRoundOne, exposureFixtures: true });
+  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ placement: false })));
+  await page.goto(base + "/gameday.html");
+  await expect(page.locator(".week")).toContainText("Week 13");
+  await page.locator("#username").fill("browser-test");
+  await page.locator("#loadAccount").click();
+  const note = page.locator("#playoffNote");
+  await expect(note).toContainText("Playoff filter on · 1 league hidden");
+  await note.getByRole("button", { name: "Show all" }).click();
+  await expect(note).toContainText("Showing all leagues");
+  await note.getByRole("button", { name: "Apply filter" }).click();
+  await expect(note).toContainText("1 league hidden");
+  expect(diagnostics.errors).toEqual([]);
+  // Wolves card requests are unrelated to this feature; only check brackets were served.
+  expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
+});
 
 test("Playoffs? Playoffs!!! keeps consolation and eliminated leagues behind a second disclosure", async ({ page }) => {
   const diagnostics = await prepare(page, {

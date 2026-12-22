@@ -20,7 +20,20 @@
     "regular"
   ]);
 
+  // PLAYOFF-FILTER.1: filter boxes. "placement" is the part of the championship
+  // bracket that can no longer finish 1st or 3rd (5th-place games and lower).
+  // It keeps the championship status; only the filter and counts split it out.
+  const FILTER_KEYS = Object.freeze([
+    "championship",
+    "bye",
+    "placement",
+    "consolation",
+    "eliminated",
+    "regular"
+  ]);
+
   const LABELS = Object.freeze({
+    placement: "Playing for 5th place or lower",
     championship: "Championship bracket",
     bye: "First-round bye",
     consolation: "Consolation / toilet bowl",
@@ -31,6 +44,7 @@
   });
 
   const SHORT_LABELS = Object.freeze({
+    placement: "5th place",
     championship: "Championship",
     bye: "Bye",
     consolation: "Consolation",
@@ -41,15 +55,18 @@
   });
 
   function defaultFilter() {
-    return Object.fromEntries(STATUSES.map(s => [s, true]));
+    return Object.fromEntries(FILTER_KEYS.map(s => [s, true]));
   }
 
   function normalizeFilter(value) {
     const base = defaultFilter();
     if (!value || typeof value !== "object") return base;
-    for (const key of STATUSES) {
+    for (const key of FILTER_KEYS) {
       if (typeof value[key] === "boolean") base[key] = value[key];
     }
+    // A choice saved before the 5th-place box existed covered those leagues
+    // through Title, so Title off keeps them hidden.
+    if (typeof value.placement !== "boolean") base.placement = base.championship;
     // PLAYOFF-UI.1: there is no "Playoffs not started" tile, so a saved
     // false from the old checkbox must not hide leagues with no way back.
     base.regular = true;
@@ -59,9 +76,27 @@
   // Unknown and not-applicable leagues are never hidden by playoff boxes,
   // so a failed bracket request can never silently drop lineup alerts.
   function matchesFilter(result, filter) {
-    const status = result?.status;
-    if (!STATUSES.includes(status)) return true;
-    return normalizeFilter(filter)[status] === true;
+    const key = filterKey(result);
+    if (!FILTER_KEYS.includes(key)) return true;
+    return normalizeFilter(filter)[key] === true;
+  }
+
+  // The box a league belongs to. Leagues playing for 3rd stay with Title.
+  function filterKey(result) {
+    return result?.status === "championship" && result.titleAlive === false && Number(result.place) > 3
+      ? "placement"
+      : result?.status;
+  }
+
+  // Which of the two swapping boxes to show. Bye has the slot until no league
+  // has a bye and one is past round one; then 5th place takes it. A box with
+  // leagues in it always shows, so nothing can be hidden without a way back.
+  function visibleTiles(results) {
+    const list = (results || []).filter(Boolean);
+    const count = key => list.filter(r => filterKey(r) === key).length;
+    const byes = count("bye");
+    const placement = count("placement") > 0 || (!byes && list.some(r => Number(r.round) > 1));
+    return { placement, bye: byes > 0 || !placement };
   }
 
   function isWholeNumber(value) {
@@ -221,6 +256,112 @@
     return "Losers bracket";
   }
 
+  // Sleeper can take a day or more after a round ends to write winners into
+  // the bracket. Until it does, finished rounds are filled in from final
+  // weekly scores. Sleeper's own results always win; nothing is guessed:
+  // a week must be final (last_scored_leg), and a tie or a missing score
+  // leaves the game undecided.
+  function finishedRound(league, schedule, round, week) {
+    const timing = schedule?.rounds.find(r => r.round === round);
+    const scored = league?.settings?.last_scored_leg;
+    return timing && week > timing.lastWeek && isWholeNumber(scored) &&
+      Number(scored) >= timing.lastWeek ? timing : null;
+  }
+
+  // Weeks whose scores are needed to decide games Sleeper has not posted.
+  function weeksToScore(league, winners, week) {
+    if (Number(league?.settings?.type) === 3 || !validBracket(winners) || !winners.length) return [];
+    const schedule = roundSchedule(league.settings, titleRounds(winners));
+    const weeks = new Set();
+    for (const m of winners) {
+      const timing = isPlayed(m) ? null : finishedRound(league, schedule, Number(m.r), Number(week));
+      for (let w = timing?.firstWeek; w <= timing?.lastWeek; w++) weeks.add(w);
+    }
+    return [...weeks].sort((a, b) => a - b);
+  }
+
+  // records: { [week]: Sleeper matchup rows }. Returns a filled copy.
+  function fillBracket(league, winners, records, week) {
+    if (!validBracket(winners) || !winners.length) return winners;
+    const seeds = deriveSeeds([], winners);
+    const bracket = winners.map(m => ({ ...m }));
+    const rounds = titleRounds(bracket);
+    const schedule = roundSchedule(league?.settings, rounds);
+    if (!schedule) return winners;
+    const matches = r => bracket.filter(m => Number(m.r) === r).sort((a, b) => Number(a.m) - Number(b.m));
+    const score = (id, timing) => {
+      let total = 0;
+      for (let w = timing.firstWeek; w <= timing.lastWeek; w++) {
+        const row = (records?.[w] || []).filter(x => rosterId(x?.roster_id) === id);
+        const points = row.length === 1 ? row[0].custom_points ?? row[0].points : null;
+        if (points === null || points === undefined || !Number.isFinite(Number(points))) return null;
+        total += Number(points);
+      }
+      return Math.round(total * 100) / 100;
+    };
+    const place = (m, slot, id) => {
+      if (id && !rosterId(m[slot])) m[slot] = Number(id);
+    };
+    for (let round = 1; round <= rounds; round++) {
+      for (const m of matches(round)) {
+        for (const slot of ["t1", "t2"]) {
+          const from = m[`${slot}_from`];
+          const key = from?.w !== undefined ? "w" : from?.l !== undefined ? "l" : null;
+          const source = key && bracket.find(x => Number(x.m) === Number(from[key]));
+          if (source) place(m, slot, rosterId(source[key]));
+        }
+      }
+      // Re-seeded 6-team brackets have no feeds: seed 1 meets the lowest seed
+      // left, and both round-one losers meet for 5th.
+      if (round === 2 && seeds.verified && seeds.seeds.size === 6) {
+        const first = matches(1);
+        const semis = matches(2).filter(isTitlePath);
+        const fifth = matches(2).find(m => Number(m.p) === 5);
+        if (first.every(isPlayed) && semis.every(m => !m.t2_from)) {
+          const left = first.map(m => rosterId(m.w)).sort((a, b) => seeds.seeds.get(b) - seeds.seeds.get(a));
+          semis.forEach((m, i) => place(m, "t2", left[i]));
+          if (fifth && !fifth.t1_from && !rosterId(fifth.t1) && !rosterId(fifth.t2)) {
+            place(fifth, "t1", rosterId(first[0].l));
+            place(fifth, "t2", rosterId(first[1].l));
+          }
+        }
+      }
+      const timing = finishedRound(league, schedule, round, Number(week));
+      if (!timing) continue;
+      const decided = [];
+      for (const m of matches(round)) {
+        const [a, b] = teamsOf(m);
+        if (isPlayed(m) || !a || !b) continue;
+        // Round type 1 plays only the title game over two weeks.
+        if (schedule.type === 1 && round === rounds && Number(m.p) !== 1) continue;
+        const x = score(a, timing), y = score(b, timing);
+        if (x === null || y === null || x === y) continue;
+        decided.push([m, x > y ? a : b, x > y ? b : a]);
+      }
+      // Without feeds a half-decided round cannot place its losers, so keep
+      // the bracket as Sleeper has it.
+      const reseeded = round === 1 && matches(2).some(m => isTitlePath(m) && !rosterId(m.t2) && !m.t2_from);
+      if (reseeded && matches(1).filter(isPlayed).length + decided.length < matches(1).length) return winners;
+      for (const [m, w, l] of decided) { m.w = Number(w); m.l = Number(l); }
+    }
+    return bracket;
+  }
+
+  // Fetches the scores fillBracket needs. getRows(week) returns that week's
+  // matchup rows; a failed week leaves its games undecided.
+  async function resolveBracket(league, winners, week, getRows) {
+    const weeks = weeksToScore(league, winners, week);
+    const rows = await Promise.all(weeks.map(async w => {
+      try {
+        const data = await getRows(w);
+        return [w, Array.isArray(data) ? data : null];
+      } catch(_) {
+        return [w, null];
+      }
+    }));
+    return fillBracket(league, winners, Object.fromEntries(rows), week);
+  }
+
   function currentMatch(bracket, round, me) {
     return bracket.find(m => Number(m.r) === round && teamsOf(m).includes(me)) || null;
   }
@@ -262,6 +403,8 @@
       opponentSeed: null,
       detail: "",
       hadBye: false,
+      // Final place this week's placement game is for (3, 5, 7), or null.
+      place: null,
       titleAlive: status === "championship" || status === "bye",
       ...extra
     };
@@ -349,11 +492,11 @@
     if (inWinners) {
       const match = currentMatch(winners, round, me);
       if (match && !isTitlePath(match)) {
-        return result("championship", { ...base, round, roundName: placeLabel(match.p), titleAlive: false, ...vs(match, placeLabel(match.p)) });
+        return result("championship", { ...base, round, roundName: placeLabel(match.p), place: Number(match.p), titleAlive: false, ...vs(match, placeLabel(match.p)) });
       }
       const feed = pendingFeed(winners, me);
       if (feed && !isTitlePath(feed) && Number(feed.r) >= round) {
-        return result("championship", { ...base, round, roundName: placeLabel(feed.p), titleAlive: false, detail: `${placeLabel(feed.p)} · opponent pending` });
+        return result("championship", { ...base, round, roundName: placeLabel(feed.p), place: Number(feed.p), titleAlive: false, detail: `${placeLabel(feed.p)} · opponent pending` });
       }
       return result("eliminated", { ...base, detail: "Out of the title bracket" });
     }
@@ -383,10 +526,18 @@
     return counts;
   }
 
-  const ORDER = ["bye", "championship", "consolation", "regular", "unknown", "eliminated", "not_applicable"];
+  // Counts for the filter boxes: placement leagues are not also in Title.
+  function countByFilter(results) {
+    const counts = countByStatus(results);
+    counts.placement = results.filter(r => filterKey(r) === "placement").length;
+    counts.championship -= counts.placement;
+    return counts;
+  }
+
+  const ORDER = ["bye", "championship", "placement", "consolation", "regular", "unknown", "eliminated", "not_applicable"];
 
   function compareStandings(a, b) {
-    const sa = ORDER.indexOf(a.status), sb = ORDER.indexOf(b.status);
+    const sa = ORDER.indexOf(filterKey(a)), sb = ORDER.indexOf(filterKey(b));
     if (sa !== sb) return sa - sb;
     const xa = a.seed ?? 99, xb = b.seed ?? 99;
     if (xa !== xb) return xa - xb;
@@ -407,7 +558,7 @@
 
   function isFiltering(filter) {
     const f = normalizeFilter(filter);
-    return STATUSES.some(s => f[s] === false);
+    return FILTER_KEYS.some(s => f[s] === false);
   }
 
   return {
@@ -415,6 +566,13 @@
     readSavedFilter,
     isFiltering,
     STATUSES,
+    FILTER_KEYS,
+    filterKey,
+    visibleTiles,
+    countByFilter,
+    weeksToScore,
+    fillBracket,
+    resolveBracket,
     LABELS,
     SHORT_LABELS,
     defaultFilter,

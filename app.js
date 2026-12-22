@@ -545,6 +545,30 @@ async function loadPlayoffBrackets(league) {
   };
 }
 
+// PLAYOFF-FILTER.1: until Sleeper writes a finished round's winners into the
+// bracket, fill them in from that round's final scores (playoff_status.js).
+// Each league is tried once per NFL week; item.playoff.winners stays Sleeper's.
+async function resolvePlayoffBrackets() {
+  const module = globalThis.SCCPlayoffStatus;
+  const week = currentNFLWeek;
+  if (!module || week == null) return;
+  const pending = leagueData.filter(item =>
+    !item.failed && item.playoff && !item.playoff.error && item.playoff.resolvedWeek !== week
+  );
+  let changed = false;
+  await Promise.all(pending.map(async item => {
+    item.playoff.resolvedWeek = week;
+    if (!module.weeksToScore(item.league,item.playoff.winners,week).length) return;
+    const winners = await module.resolveBracket(item.league,item.playoff.winners,week,
+      w => getData(`${API}/league/${item.league.league_id}/matchups/${w}`));
+    if (item.playoff.resolvedWeek !== week) return;
+    item.playoff.resolvedWinners = winners;
+    playoffStatusCache.delete(item);
+    changed = true;
+  }));
+  return changed;
+}
+
 function playoffStatus(item) {
   const module = globalThis.SCCPlayoffStatus;
   if (!module || !item || item.failed) return null;
@@ -554,7 +578,7 @@ function playoffStatus(item) {
     league:item.league,
     rosters:item.rosters,
     myRoster:item.myRoster,
-    winners:item.playoff?.winners,
+    winners:item.playoff?.resolvedWinners || item.playoff?.winners,
     losers:item.playoff?.losers,
     bracketError:!item.playoff || item.playoff.error,
     week:currentNFLWeek
@@ -584,8 +608,9 @@ function updatePlayoffFilterCounts() {
     .filter(item => !item.failed)
     .map(playoffStatus)
     .filter(Boolean);
-  const counts = module.countByStatus(results);
-  for (const status of module.STATUSES) {
+  const counts = module.countByFilter(results);
+  const tiles = module.visibleTiles(results);
+  for (const status of module.FILTER_KEYS) {
     text(
       `countPlayoff_${status}`,
       loadedUsername ? String(counts[status]) : "—"
@@ -593,6 +618,8 @@ function updatePlayoffFilterCounts() {
   }
   for (const tile of document.querySelectorAll("#playoffFilters [data-status]")) {
     const status = tile.dataset.status;
+    // Bye gives its place to 5th place once no league has a bye.
+    if (status in tiles) tile.hidden = !tiles[status];
     tile.setAttribute("aria-pressed",String(playoffFilter?.[status] !== false));
     tile.setAttribute(
       "aria-label",
@@ -680,19 +707,22 @@ function renderPlayoffStandings() {
     return;
   }
   rows.sort(module.compareStandings);
-  const counts = module.countByStatus(rows);
+  const counts = module.countByFilter(rows);
   text(
     "playoffStandingsSummary",
     [
       `Week ${currentNFLWeek}`,
       plural(counts.championship + counts.bye,"title race"),
-      plural(counts.bye,"bye"),
+      module.visibleTiles(rows).bye
+        ? plural(counts.bye,"bye")
+        : `${counts.placement} for 5th place`,
       `${counts.consolation} consolation`
     ].join(" · ")
   );
   const rowElement = row => {
     const el = document.createElement("div");
-    el.className = `playoff-row playoff-${row.status}`;
+    const placement = module.filterKey(row) === "placement";
+    el.className = `playoff-row playoff-${placement ? "placement" : row.status}`;
     if (!playoffFilterIncludes(row.item)) el.classList.add("playoff-row-filtered");
 
     const seed = document.createElement("span");
@@ -726,8 +756,8 @@ function renderPlayoffStandings() {
 
     const pill = document.createElement("span");
     pill.className = "playoff-pill";
-    pill.textContent = row.shortLabel;
-    pill.title = row.label;
+    pill.textContent = placement ? `${ordinal(row.place)} place` : row.shortLabel;
+    pill.title = placement ? module.LABELS.placement : row.label;
 
     el.append(seed,body,pill);
     return el;
@@ -5949,6 +5979,10 @@ async function loadLeagues() {
         "Auto-Sub detection module not loaded"
       );
     }
+
+    // Before the first render, so the playoff counts do not change afterwards.
+    await resolvePlayoffBrackets();
+    if (request !== accountVersion) return;
 
     commissionerAccountId = userId;
     loadedUsername = username;
@@ -12993,6 +13027,9 @@ function renderDashboard() {
   renderNFLWeekSelection();
 
    if (!loadedUsername) return;
+
+  // The NFL week can arrive or roll over after the leagues loaded.
+  void resolvePlayoffBrackets().then(changed => { if (changed) renderDashboard(); });
 
   const items = selectedLeagues();
   const {totals,players} = exposureData(items);
