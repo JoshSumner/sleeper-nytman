@@ -8237,7 +8237,7 @@ test("POLISH.1 Players tab picture is bigger without moving the tab label", asyn
   expect(diagnostics.errors).toEqual([]);
 });
 
-// ---- RANKINGS.1: Player Rankings -------------------------------------------
+// ---- RANKINGS.1 / PERFORMANCE.1: Player Performance -------------------------------------------
 
 function rankingsFixture() {
   const make = (id, first, last, position, team) => ({
@@ -8323,9 +8323,14 @@ for (const width of [320, 390, 1280]) {
     await expect(card.locator(".rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
     await expect(card.locator(".league-item")).toHaveCount(1);
     await expect(card.locator(".league-item .trade-indicator")).toHaveAttribute("aria-label", "Trades open through week 13");
-    await expect(card.locator(".rankings-managers-heading span")).toHaveText("2 leagues, 1 open to trade");
+    await expect(card.locator(".rankings-mine .rankings-managers-heading")).toHaveText("My leagues1 share");
+    await expect(card.locator(".rankings-mine .league-item")).toHaveCount(1);
+    await expect(card.locator(".rankings-managers .rankings-managers-heading span")).toHaveText("2 leagues, 1 open to trade");
     await expect(card.locator(".rankings-manager-text > strong")).toHaveText(["rival100", "rival300"]);
-    await expect(card.locator(".rankings-manager-record")).toHaveText(["3-9", "7-5"]);
+    await expect(card.locator(".rankings-manager-record")).toHaveText(["3-9", "8-4", "7-5", "6-6"]);
+    await expect(card.locator(".rankings-team-who")).toHaveText(["Me", "Me"]);
+    // The regular season: nobody is marked as alive yet.
+    await expect(card.locator(".rankings-alive")).toHaveCount(0);
     await expect(card.locator(".rankings-manager .trade-indicator").nth(0)).toHaveAttribute("aria-label", "Trades open, no deadline");
     await expect(card.locator(".rankings-manager .trade-indicator").nth(1)).toHaveAttribute("aria-label", "Trade deadline passed (week 11)");
     await expect(card.locator(".ppr-chart")).toHaveCount(1);
@@ -8414,4 +8419,92 @@ test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchange
   await page.locator("#rankingsCard").evaluate(card => { card.dataset.kept = "yes"; });
   await page.evaluate(() => renderDashboard());
   await expect(page.locator("#rankingsCard")).toHaveAttribute("data-kept", "yes");
+});
+
+test("PERFORMANCE.1 the trophy marks both managers' teams that can still win the title", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = rankingsFixture();
+  const route = fixture.options.sleeperRoute;
+  fixture.options.sleeperRoute = path => {
+    const value = route(path);
+    if (path === "/v1/user/200/leagues/nfl/2026") {
+      return value.map(item => ({ ...item, settings: { ...item.settings, playoff_week_start: 13, playoff_teams: 4 } }));
+    }
+    if (/^\/v1\/league\/\d+\/rosters$/.test(path)) {
+      const rest = [3, 4].map(id => ({ ...value[0], roster_id: id, owner_id: String(300 + id), players: [], starters: [] }));
+      return [...value, ...rest];
+    }
+    // 100: both alive. 300: round one is over, I lost and play for 3rd. 400: the player's team is mine.
+    if (path === "/v1/league/300/winners_bracket") return [
+      { r: 1, m: 1, t1: 1, t2: 2, w: 2, l: 1 }, { r: 1, m: 2, t1: 3, t2: 4, w: 3, l: 4 },
+      { r: 2, m: 3, t1: 2, t2: 3, t1_from: { w: 1 }, t2_from: { w: 2 }, p: 1 },
+      { r: 2, m: 4, t1: 1, t2: 4, t1_from: { l: 1 }, t2_from: { l: 2 }, p: 3 }
+    ];
+    if (path.endsWith("/winners_bracket")) return [
+      { r: 1, m: 1, t1: 1, t2: 3 }, { r: 1, m: 2, t1: 2, t2: 4 },
+      { r: 2, m: 3, t1: null, t2: null, t1_from: { w: 1 }, t2_from: { w: 2 }, p: 1 }
+    ];
+    return value;
+  };
+  await openRankings(page, fixture);
+  await page.locator('.rankings-row[data-player-id="9"]').click();
+  const card = page.locator("#rankingsCard");
+  const managers = card.locator(".rankings-manager");
+  await expect(managers.nth(0).locator(".rankings-alive")).toHaveCount(2);
+  await expect(managers.nth(1).locator(".rankings-team").first().locator(".rankings-alive")).toHaveAttribute("aria-label", "Still alive for the title");
+  await expect(managers.nth(1).locator(".rankings-team-mine .rankings-alive")).toHaveCount(0);
+  await expect(card.locator(".rankings-mine .rankings-alive")).toHaveAttribute("aria-label", "You are still alive for the title");
+  await expect(card.locator(".rankings-trade-legend")).toContainText("Alive for title");
+});
+
+test("PERFORMANCE.1 Trades open only drops closed leagues for both sides and is remembered", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRankings(page, rankingsFixture());
+  const toggle = page.locator("#rankingsTradesToggle");
+  const shares = id => page.locator(`.rankings-row[data-player-id="${id}"] .rankings-shares`);
+  await expect(page.locator("#rankingsSection .section-title")).toHaveText("Player Performance");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(shares("123")).toHaveText("3");
+  await page.locator('.rankings-row[data-player-id="9"]').click();
+  await expect(page.locator(".rankings-manager")).toHaveCount(2);
+  await toggle.click();
+  await expect(toggle).toHaveText("ON");
+  await expect(shares("123")).toHaveText("2");
+  await expect(page.locator(".rankings-manager-text > strong")).toHaveText(["rival100"]);
+  await expect(page.locator(".rankings-mine .league-item")).toHaveCount(1);
+  await expect(page.locator(".rankings-row")).toHaveCount(3);
+  await expect(page.locator("#rankingsSectionSummary")).toHaveText("3 players · shares in 2 leagues open to trade");
+  await page.reload();
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#rankingsSection > summary").click({ position: { x: 12, y: 20 } });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(shares("123")).toHaveText("2");
+  await toggle.click();
+  await expect(shares("123")).toHaveText("3");
+});
+
+test("PERFORMANCE.1 search finds players by name, position or team and keeps focus while typing", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRankings(page, rankingsFixture());
+  const search = page.locator("#rankingsSearch");
+  const names = page.locator("#rankingsList .rankings-first");
+  await search.pressSequentially("irv");
+  await expect(search).toBeFocused();
+  await expect(names).toHaveText(["Bucky"]);
+  await search.fill("HOU");
+  await expect(names).toHaveText(["C.J."]);
+  // The position button can hide the match: say so and offer it.
+  await page.locator('[data-rankings-position="RB"]').click();
+  await expect(names).toHaveCount(0);
+  await expect(page.locator("#rankingsStatus")).toHaveText("No RB matches “HOU”.");
+  await page.getByRole("button", { name: "Show 1 match in all positions" }).click();
+  await expect(names).toHaveText(["C.J."]);
+  await search.fill("nobody");
+  await expect(page.locator("#rankingsStatus")).toHaveText("No player matches “nobody”.");
+  await page.locator("#rankingsSearchClear").click();
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await expect(names).toHaveCount(3);
 });

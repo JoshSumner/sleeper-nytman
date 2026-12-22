@@ -1,4 +1,4 @@
-/* RANKINGS.1: Player Rankings (Players tab). */
+/* Player Performance on the Players tab (RANKINGS.1, PERFORMANCE.1). */
 .rankings-positions,.rankings-sorts{display:grid;gap:6px;margin:0 0 8px}
 .rankings-positions{grid-template-columns:repeat(5,minmax(0,1fr))}
 .rankings-sorts{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -59,12 +59,17 @@
 .rankings-none{margin:10px 0 0;font-size:13px;color:var(--text)}
 .rankings-managers{margin-top:8px;padding-top:12px;border-top:1px solid var(--border)}
 .rankings-managers-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-size:13px}
-.rankings-managers-heading span{font-size:11px;color:var(--muted)}
+.rankings-managers-heading strong{white-space:nowrap}
+.rankings-managers-heading span{text-align:right;font-size:11px;color:var(--muted)}
 .rankings-manager{display:flex;align-items:center;gap:10px;min-height:44px;padding:3px 0;border-top:1px solid var(--border)}
 .rankings-manager-text{flex:1;min-width:0}
 .rankings-manager-text > strong{display:block;font-size:14px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rankings-manager-text > .league-name-row{font-size:12px;line-height:16px;color:var(--muted)}
-.rankings-manager-record{flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.rankings-manager-teams{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.rankings-team{display:flex;align-items:center;gap:4px;min-height:18px;line-height:18px}
+.rankings-team-mine{font-size:12px;line-height:16px;min-height:16px}
+.rankings-team-who{margin-right:2px;font-weight:600;color:var(--muted)}
+.rankings-alive{color:var(--theme-ink-f0c568, #f0c568)}
 .rankings-more{
   width:100%;min-height:44px;margin:6px 0 4px;border:1px solid var(--border);border-radius:10px;
   background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;
@@ -74,5 +79,40 @@
 .trade-indicator{display:inline-block;flex:none;width:14px;height:14px;background:currentColor;vertical-align:-2px}
 .trade-open{color:var(--theme-ink-5dd6a0, #5dd6a0);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat}
 .trade-closed{color:var(--muted);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat}
-.rankings-trade-legend{display:flex;gap:14px;margin-top:10px;font-size:11px;color:var(--muted)}
+.rankings-trade-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:11px;color:var(--muted)}
 .rankings-trade-legend .trade-indicator{margin-right:5px}
+.rankings-trade-legend .rankings-alive{margin-right:4px;vertical-align:-3px}
+
+/* My leagues: a boxed panel with a title band in the player's position color, so it reads apart
+   from the plain Other managers list. */
+.rankings-mine{
+  margin-top:10px;padding:0 10px 2px;border:2px solid var(--chart-color);border-radius:12px;overflow:hidden;
+  background:var(--panel);
+}
+.rankings-mine .rankings-managers-heading{
+  align-items:center;min-height:36px;margin:0 -10px 2px;padding:0 10px;
+  background:color-mix(in srgb,var(--panel) 72%,var(--chart-color));
+}
+.rankings-mine .rankings-managers-heading strong{font-size:15px}
+.rankings-mine .rankings-managers-heading span{color:var(--text)}
+.rankings-mine + .rankings-managers{margin-top:14px;padding-top:0;border-top:0}
+
+.rankings-search{margin:0 0 10px}
+#rankingsSearch.search{
+  flex:1;width:100%!important;min-width:0;min-height:48px;padding:11px 10px;border:1px solid #a99bff;border-radius:9px;
+  background:var(--bg);color:var(--text);font-family:inherit;font-size:16px;
+}
+#rankingsSearch::placeholder{color:var(--muted);opacity:1;font-size:14px}
+#rankingsSearch:focus{outline:2px solid #a99bff;outline-offset:2px}
+#rankingsSearch::-webkit-search-cancel-button{-webkit-appearance:none}
+.rankings-trades{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:0 0 10px}
+.rankings-trades strong,.rankings-trades small{display:block}
+.rankings-trades strong{font-size:14px}
+.rankings-trades small{font-size:12px;color:var(--muted)}
+
+/* Very narrow phones: the league name gets its own line. */
+@media (max-width:350px){
+  .rankings-mine .league-item{grid-template-columns:minmax(0,1fr) auto}
+  .rankings-mine .league-item > :first-child{grid-column:1 / -1}
+  .rankings-mine .league-item > [class^="status-"]{text-align:left}
+}

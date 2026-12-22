@@ -75,4 +75,16 @@ test("other managers: my leagues left out, open trades first, then lowest place,
   assert.equal(result.tradable, 2);
   assert.equal(result.freeAgent, 1);
   assert.equal(result.managers[0].ownerId, "u2");
+  assert.deepEqual(result.managers.map(m => m.mine.record), ["5-5", "5-5", "9-1", null]);
+  assert.deepEqual(result.managers.map(m => [m.alive, m.mine.alive]), Array(4).fill([false, false]));
+  // Title status is asked for both teams, and only a definite yes counts.
+  const asked = R.otherManagers(items, "1", teamRecord, 16, (item, roster) =>
+    item.league.league_id === "openLast" ? roster.roster_id === 2 : roster.roster_id === 1 || undefined);
+  assert.deepEqual(asked.managers.map(m => [m.alive, m.mine.alive]), [[true, false], [false, true], [false, true], [false, true]]);
+});
+
+test("search matches name, position or team like Player Exposure", () => {
+  const irving = { name: "Bucky Irving", position: "RB", team: "TB" };
+  for (const query of ["", "  ", "irv", "BUCKY i", "rb", "tb", " Irving "]) assert.equal(R.matches(irving, query), true, query);
+  for (const query of ["cook", "qb", "kc"]) assert.equal(R.matches(irving, query), false, query);
 });

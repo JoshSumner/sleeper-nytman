@@ -3640,7 +3640,7 @@ function appendExposureLeagueName(host, league) {
 }
 
 // A player's league rows: name and record, status, selected-week points.
-// Shared by Player Exposure and Player Rankings, which adds a trade indicator.
+// Shared by Player Exposure and Player Performance, which adds trade and title symbols.
 function appendExposureLeagueRows(host, leagues, playerId, decorateName = null) {
   const list = append(host,"div","","league-list");
   for (const league of leagues) {
@@ -13012,7 +13012,7 @@ append(
 }
 
 // ----------------------------------
-// PLAYER RANKINGS (RANKINGS.1)
+// PLAYER PERFORMANCE (RANKINGS.1, renamed in PERFORMANCE.1; ids keep "rankings")
 // ----------------------------------
 
 // Every ranked QB, RB, WR and TE, with or without shares. Position ranks are
@@ -13021,12 +13021,13 @@ append(
 // Other managers follow the global Filters; the list of players does not.
 const RANKINGS_POSITION_KEY = "scc_rankings_position_v1";
 const RANKINGS_SORT_KEY = "scc_rankings_sort_v1";
+const RANKINGS_TRADES_KEY = "scc_rankings_trades_open_v1";
 const RANKINGS_SEASON_PREFIX = "scc_rankings_season_v1:";
 const RANKINGS_PAST_SEASONS = [1,2,3].map(back => Number(SEASON) - back);
 const RANKINGS_PAGE = 50;
 const RANKINGS_MANAGERS_SHOWN = 5;
 
-const rankingsState = {shown:RANKINGS_PAGE,open:null,allManagers:false};
+const rankingsState = {shown:RANKINGS_PAGE,open:null,allManagers:false,query:""};
 // season -> {status:"loading" | "ready" | "failed", rows:{id:[rank, ppg]}}
 const rankingsSeasons = new Map();
 // league id -> {status, users:Map user id -> display name}
@@ -13047,12 +13048,13 @@ function setRankingsChoice(key, value) {
 }
 
 function resetPlayerRankings() {
-  Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false});
+  Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false,query:""});
+  if ($("rankingsSearch")) $("rankingsSearch").value = "";
   rankingsUsers = new Map();
   rankingsPainted = null;
   $("rankingsList")?.replaceChildren();
   text("rankingsStatus","");
-  text("rankingsSectionSummary","Load leagues to see every player by position rank.");
+  text("rankingsSectionSummary","Load leagues to see every player's season by position rank.");
 }
 
 // Finished seasons do not change, so the few numbers used are kept in the browser.
@@ -13133,6 +13135,52 @@ function appendTradeIndicator(host, trade) {
   icon.title = trade.label;
 }
 
+// Can this team still win the league title? Bracket leagues: in the title path
+// (or on a bye) this week, so 3rd- and 5th-place games do not count. Chopped:
+// not eliminated. Before the playoffs, or when the bracket is unknown: false.
+const rankingsAliveCache = new WeakMap();
+function aliveForTitle(item, roster) {
+  if (!item || !roster) return false;
+  if (leagueType(item.league) === "Chopped") {
+    return item.league.status === "in_season" && !(Number(roster.settings?.eliminated) > 0) &&
+      Boolean(roster.players?.length);
+  }
+  if (roster === item.myRoster) return playoffStatus(item)?.titleAlive === true;
+  const winners = item.playoff?.resolvedWinners || item.playoff?.winners;
+  const cached = rankingsAliveCache.get(roster);
+  if (cached && cached.week === currentNFLWeek && cached.winners === winners) return cached.alive;
+  const alive = globalThis.SCCPlayoffStatus?.classify({
+    league:item.league,
+    rosters:item.rosters,
+    myRoster:roster,
+    winners,
+    losers:item.playoff?.losers,
+    bracketError:!item.playoff || item.playoff.error,
+    week:currentNFLWeek
+  })?.titleAlive === true;
+  rankingsAliveCache.set(roster,{week:currentNFLWeek,winners,alive});
+  return alive;
+}
+
+function appendAliveSymbol(host, label = "Still alive for the title") {
+  const symbol = playoffBracketSymbol("championship");
+  symbol.classList.add("rankings-alive");
+  symbol.removeAttribute("aria-hidden");
+  symbol.setAttribute("role","img");
+  symbol.setAttribute("aria-label",label);
+  symbol.title = label;
+  host.appendChild(symbol);
+}
+
+// One team on the right of an Other managers row: title symbol and record.
+function appendRankingsTeam(host, team, who) {
+  const line = append(host,"span","",`rankings-team${who ? " rankings-team-mine" : ""}`);
+  if (!team.record && !team.alive) return;
+  if (who) append(line,"span",who,"rankings-team-who");
+  if (team.alive) appendAliveSymbol(line,who ? "You are still alive for the title" : "Still alive for the title");
+  if (team.record) append(line,"span",team.record,`rankings-manager-record ${portfolioRankColor(team.rank)}`);
+}
+
 function renderRankingsCard(host, player, owned, items) {
   const module = globalThis.SCCPlayerRankings;
   const card = append(host,"section","",
@@ -13160,18 +13208,33 @@ function renderRankingsCard(host, player, owned, items) {
     append(entry,"span","",`trade-indicator trade-${state}`).setAttribute("aria-hidden","true");
     entry.append(label);
   }
+  if (items.some(item => (item.rosters || []).some(roster => aliveForTitle(item,roster)))) {
+    const alive = append(legend,"span");
+    alive.append(playoffBracketSymbol("championship"),"Alive for title");
+    alive.firstChild.classList.add("rankings-alive");
+  }
+
   if (owned?.leagues.length) {
-    const leagues = new Map(items.map(item => [String(item.league.league_id),item.league]));
-    appendExposureLeagueRows(card,[...owned.leagues].sort(
+    const mine = append(card,"section","","rankings-mine");
+    const heading = append(mine,"div","","rankings-managers-heading");
+    append(heading,"strong","My leagues");
+    append(heading,"span",`${owned.leagues.length} ${owned.leagues.length === 1 ? "share" : "shares"}`);
+    const byId = new Map(items.map(item => [String(item.league.league_id),item]));
+    appendExposureLeagueRows(mine,[...owned.leagues].sort(
       globalThis.NFL_PlayerExposure.compareExposureLeagues),player.id,
-    (name,league) => appendTradeIndicator(name,module.tradeStatus(leagues.get(league.id),currentNFLWeek)));
+    (name,league) => {
+      const item = byId.get(league.id);
+      if (aliveForTitle(item,item?.myRoster)) appendAliveSymbol(name,"You are still alive for the title");
+      appendTradeIndicator(name,module.tradeStatus(item?.league,currentNFLWeek));
+    });
   } else {
-    append(card,"p",items.length === 1 ? "Not on your roster in the league shown."
+    append(card,"p",!items.length ? "No leagues to show with these filters."
+      : items.length === 1 ? "Not on your roster in the league shown."
       : `Not on any of your rosters in the ${items.length} leagues shown.`,"rankings-none");
   }
 
   const {managers,freeAgent,tradable} = module.otherManagers(
-    items,player.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek);
+    items,player.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,aliveForTitle);
   if (managers.length || freeAgent) {
     const section = append(card,"section","","rankings-managers");
     const heading = append(section,"div","","rankings-managers-heading");
@@ -13189,9 +13252,10 @@ function renderRankingsCard(host, player, owned, items) {
       appendLeagueNameLabel(league,manager.leagueName);
       prependLeagueTypeIcon(league,manager.leagueId);
       appendTradeIndicator(league,manager.trade);
-      if (manager.record) {
-        append(row,"span",manager.record,`rankings-manager-record ${portfolioRankColor(manager.rank)}`);
-      }
+      // Top line: that manager's team. Second line: my team in the same league.
+      const teams = append(row,"div","","rankings-manager-teams");
+      appendRankingsTeam(teams,manager);
+      appendRankingsTeam(teams,manager.mine,"Me");
     }
     if (managers.length > RANKINGS_MANAGERS_SHOWN) {
       const more = append(section,"button",
@@ -13216,7 +13280,12 @@ function renderPlayerRankings() {
   const section = $("rankingsSection"), list = $("rankingsList");
   if (!module || !section || !list || !loadedUsername) return;
 
-  const items = selectedLeagues().filter(item => item.myRoster);
+  const tradesOnly = rankingsChoice(RANKINGS_TRADES_KEY,value => value === "on","off") === "on";
+  const toggle = $("rankingsTradesToggle");
+  toggle.setAttribute("aria-checked",String(tradesOnly));
+  toggle.querySelector(".bestball-word").textContent = tradesOnly ? "ON" : "OFF";
+  const items = selectedLeagues().filter(item => item.myRoster &&
+    (!tradesOnly || module.tradeStatus(item.league,currentNFLWeek).state === "open"));
   const position = rankingsChoice(RANKINGS_POSITION_KEY,module.isPosition,"All");
   const sort = rankingsChoice(RANKINGS_SORT_KEY,module.isSort,"rank");
   for (const button of section.querySelectorAll("[data-rankings-position]")) {
@@ -13235,13 +13304,15 @@ function renderPlayerRankings() {
       : null
   }) : [];
   text("rankingsSectionSummary",
-    `${all.length} players · shares in ${items.length} ${items.length === 1 ? "league" : "leagues"}`);
+    `${all.length} players · shares in ${items.length} ${items.length === 1 ? "league" : "leagues"}` +
+      (tradesOnly ? " open to trade" : ""));
   if (!section.open) return;
   loadRankingsHistory();
 
   const owned = new Map(exposureData(items,"current").players.map(player => [player.id,player]));
+  const found = all.filter(player => module.matches(player,rankingsState.query));
   const players = module.sortPlayers(
-    all.filter(player => position === "All" || player.position === position),sort);
+    found.filter(player => position === "All" || player.position === position),sort);
   const openIndex = players.findIndex(player => player.id === rankingsState.open);
   const visible = players.slice(0,Math.max(rankingsState.shown,openIndex + 1));
 
@@ -13250,6 +13321,8 @@ function renderPlayerRankings() {
   const status = !playerDatabase ? "Player directory unavailable."
     : ranksMissing ? `${SEASON} position ranks are unavailable right now.`
     : seasonRanksStatus === "Loading" ? `Loading ${SEASON} position ranks…`
+    : rankingsState.query && !players.length ? `No ${position === "All" ? "player" : position} matches “${rankingsState.query}”.`
+    : tradesOnly && !items.length ? "None of the leagues shown can still trade."
     : failed.length ? `Ranks for ${failed.join(", ")} did not load (shown as ?).` : "";
 
   // Scores and refreshes repaint the dashboard often; repaint this list only
@@ -13257,13 +13330,13 @@ function renderPlayerRankings() {
   const openPlayer = owned.get(rankingsState.open);
   const painted = JSON.stringify([
     visible.map(player => [player.id,player.name,player.rank,player.team,player.injury,owned.get(player.id)?.owned || 0]),
-    players.length,status,sort,position,rankingsState,
+    players.length,found.length,status,sort,position,tradesOnly,rankingsState,
     RANKINGS_PAST_SEASONS.map(season => rankingsSeasons.get(season)?.status),
     openIndex < 0 ? null : [
       weeklyPprGeneration,lastCompletedNFLWeek(),currentNFLWeek,
       openPlayer?.leagues.map(league => [league.id,league.status,league.teamRecord,scoreForPlayer(league.id,openPlayer.id)]),
-      items.map(item => String(item.league.league_id)),
-      module.otherManagers(items,rankingsState.open,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek),
+      items.map(item => [String(item.league.league_id),aliveForTitle(item,item.myRoster)]),
+      module.otherManagers(items,rankingsState.open,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,aliveForTitle),
       [...rankingsUsers].map(([id,entry]) => [id,entry.status])
     ]
   ]);
@@ -13279,6 +13352,12 @@ function renderPlayerRankings() {
     for (const label of [SEASON,"Player",
       ...RANKINGS_PAST_SEASONS.map(season => `’${String(season).slice(-2)}`),"Shares"]) append(head,"span",label);
     head.setAttribute("aria-hidden","true");
+  } else if (found.length) {
+    // The search only misses because of the position button.
+    const everywhere = append(list,"button",
+      `Show ${found.length} ${found.length === 1 ? "match" : "matches"} in all positions`,"rankings-more");
+    everywhere.type = "button";
+    everywhere.addEventListener("click",() => section.querySelector('[data-rankings-position="All"]').click());
   }
 
   for (const player of visible) {
@@ -13928,7 +14007,7 @@ for (const button of document.querySelectorAll("[data-exposure-sort]")) {
 }
 paintExposureSortButtons(exposureSortMode());
 
-// RANKINGS.1 — Player Rankings controls (saved per browser)
+// RANKINGS.1 — Player Performance controls (saved per browser)
 for (const [attribute,key] of [["rankingsPosition",RANKINGS_POSITION_KEY],["rankingsSort",RANKINGS_SORT_KEY]]) {
   for (const button of document.querySelectorAll(
     attribute === "rankingsPosition" ? "[data-rankings-position]" : "[data-rankings-sort]"
@@ -13940,6 +14019,21 @@ for (const [attribute,key] of [["rankingsPosition",RANKINGS_POSITION_KEY],["rank
     });
   }
 }
+$("rankingsTradesToggle")?.addEventListener("click",() => {
+  setRankingsChoice(RANKINGS_TRADES_KEY,
+    $("rankingsTradesToggle").getAttribute("aria-checked") === "true" ? "off" : "on");
+  renderPlayerRankings();
+});
+$("rankingsSearch")?.addEventListener("input",event => {
+  Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false,query:event.target.value.trim()});
+  renderPlayerRankings();
+});
+$("rankingsSearchClear")?.addEventListener("click",() => {
+  const search = $("rankingsSearch");
+  search.value = "";
+  search.dispatchEvent(new Event("input",{bubbles:true}));
+  search.focus();
+});
 $("rankingsSection")?.addEventListener("toggle",() => renderPlayerRankings());
 $("rankingsRetry")?.addEventListener("click",() => {
   for (const [season,entry] of rankingsSeasons) if (entry.status === "failed") rankingsSeasons.delete(season);

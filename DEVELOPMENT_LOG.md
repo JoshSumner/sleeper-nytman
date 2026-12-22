@@ -1,3 +1,13 @@
+### PERFORMANCE.1 — Player Performance: my leagues panel, title trophy, open-trades switch, search (2026-12-22)
+
+- **Objective (owner request):** make the owner's leagues stand out from Other managers in the player card; show the owner's record in each Other managers league; mark both teams that are still alive for a 1st place championship; a switch to include only leagues whose trade deadline has not expired; a search box like Player Exposure's; rename Player Rankings to Player Performance.
+- **Branch / baseline:** supplied archive "sleeper-nytman-main 7" (ZIP comment `9d3fbed19b5d167acfe35cd44844186e3d157c7f`, includes RANKINGS.1); suggested branch `feature/player-performance`, created from `main`.
+- **Decisions (assistant, changeable):** the trophy from the Playoffs section is the "alive" symbol; teams playing for 3rd or 5th do not get it; Chopped teams get it until they are eliminated; it appears only once playoffs start (Chopped: all season); the switch starts OFF, is remembered and leaves out leagues with an unknown deadline; the search is not remembered; internal ids and file names keep "rankings".
+- **Files:** Modified: `app.js`, `index.html`, `player_rankings.js`, `player_rankings.css`, `test_player_rankings.js`, `test_command_center_browser.js`, `help/navigation.html`, `help/filters.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 978/978. Playwright 1.51.1 with local Google Chrome 219/219 (3 new, 3 extended). Replay of the owner's leagues recorded 2026-12-17 at 320 and 390px, dark and light: no sideways overflow; trophies shown in bracket and Chopped leagues.
+- **Limitations:** a team without a trophy may be out, or its bracket may not have loaded.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### RANKINGS.1 — Player Rankings: every player by position rank (2026-12-22)
 
 - **Objective (owner request):** list players by position rank, including those the owner has no shares of; position buttons; sort by rank, first or last name; this season plus the last three; the Player Exposure card on tap; other managers' username, record and league; an indicator of whether each league can still trade.
