@@ -30,6 +30,7 @@ function preparePages(root, destination) {
     "nav.css",
     "ux_improvements.css",
     "ui_polish.css",
+    "player_rankings.css",
     "help/navigation.html",
     "help/portfolio-summary.html",
     "nfl_injuries_combined.json",

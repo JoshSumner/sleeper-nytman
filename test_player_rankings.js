@@ -1,0 +1,78 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const R = require("./player_rankings.js");
+const { teamRecord } = require("./nfl_player_exposure.js");
+
+const people = {
+  1: { name: "Bucky Irving", first: "Bucky", last: "Irving", position: "RB" },
+  2: { name: "James Cook III", first: "James", last: "Cook III", position: "RB" },
+  3: { name: "C.J. Stroud", first: "C.J.", last: "Stroud", position: "QB" },
+  4: { name: "Hurt Player", first: "Hurt", last: "Player", position: "WR" },
+  5: { name: "Kick Er", first: "Kick", last: "Er", position: "K" }
+};
+const info = id => people[id] ? { id, ...people[id] } : null;
+
+test("filler ranks and seasons without a game are not ranks", () => {
+  assert.equal(R.realRank(9, 13), 9);
+  for (const [rank, games] of [[999, 3], [13986, 3], [9, 0], [9, null], [0, 4], [null, 4], [2.5, 4]]) {
+    assert.equal(R.realRank(rank, games), null);
+  }
+  const rows = R.compactSeason({
+    1: { pos_rank_ppr: 34, gp: 10, pts_ppr: 138.5 }, 2: { pos_rank_ppr: 999 },
+    3: { pos_rank_ppr: 2, gp: 1 }, 5: { pos_rank_ppr: 1, gp: 17, pts_ppr: 150 }, 77: null
+  }, id => people[id]?.position);
+  assert.deepEqual(rows, { 1: [34, 13.9], 3: [2, null] });
+  assert.equal(R.validSeason(rows), true);
+  for (const bad of [null, {}, [], { 1: 4 }, { 1: ["x", 2] }]) assert.equal(R.validSeason(bad), false);
+});
+
+test("lists every ranked player, then rostered players without a rank; no kickers", () => {
+  const list = R.listPlayers({
+    ranks: new Map([["1", { position: "RB", value: 9, ppg: 18.3 }], ["2", { position: "RB", value: 5, ppg: 18 }],
+      ["3", { position: "QB", value: 7, ppg: 19 }], ["4", { position: "WR", value: 999, ppg: null }], ["5", { position: "K", value: 1, ppg: 9 }]]),
+    rosteredIds: ["4", "5", "1", "404"], info
+  });
+  assert.deepEqual(R.sortPlayers(list, "rank").map(p => [p.id, p.rank]), [["2", 5], ["3", 7], ["1", 9], ["4", null]]);
+  assert.deepEqual(R.sortPlayers(list, "first").map(p => p.id), ["1", "3", "4", "2"]);
+  assert.deepEqual(R.sortPlayers(list, "last").map(p => p.id), ["2", "1", "4", "3"]);
+});
+
+test("equal ranks in All follow QB, RB, WR, TE", () => {
+  const make = (id, position) => ({ id, position, rank: 1, first: "A", last: "A" });
+  assert.deepEqual(R.sortPlayers([make("t", "TE"), make("w", "WR"), make("q", "QB"), make("r", "RB")], "rank").map(p => p.id), ["q", "r", "w", "t"]);
+});
+
+test("trade status: deadline week counts as open, 99 is no deadline, unknown stays unknown", () => {
+  const status = (settings, week) => R.tradeStatus({ settings }, week).state;
+  assert.equal(status({ trade_deadline: 14 }, 14), "open");
+  assert.equal(status({ trade_deadline: 14 }, 15), "closed");
+  assert.equal(status({ trade_deadline: 99 }, 16), "open");
+  assert.equal(status({ trade_deadline: 99 }, null), "open");
+  assert.equal(status({ trade_deadline: 99, disable_trades: 1 }, 3), "closed");
+  for (const [settings, week] of [[{}, 3], [{ trade_deadline: null }, 3], [{ trade_deadline: 0 }, 3], [{ trade_deadline: 11 }, null]]) {
+    assert.equal(status(settings, week), "unknown");
+  }
+  assert.equal(R.tradeStatus(null, 3).state, "unknown");
+});
+
+test("other managers: my leagues left out, open trades first, then lowest place, chopped last, free agents counted", () => {
+  const roster = (id, wins, players) => ({ roster_id: id, owner_id: `u${id}`, players, settings: { wins, losses: 10 - wins, ties: 0, fpts: 1 } });
+  const item = (id, deadline, rosters, extra = {}) => ({ league: { league_id: id, name: `League ${id}`, status: "in_season", settings: { type: 2, trade_deadline: deadline, ...extra } }, rosters, myRoster: rosters[0] });
+  const items = [
+    item("mine", 99, [roster(1, 5, ["1"]), roster(2, 4, [])]),
+    item("closedLast", 11, [roster(1, 9, []), roster(2, 5, []), roster(3, 1, ["1"])]),
+    item("openFirst", 99, [roster(1, 5, []), roster(2, 9, ["1"])]),
+    item("openLast", 99, [roster(1, 5, []), roster(2, 1, ["1"])]),
+    item("chopped", 11, [roster(1, 0, []), roster(2, 0, ["1"])], { type: 3, disable_trades: 1 }),
+    item("free", 99, [roster(1, 5, ["2"]), roster(2, 4, [])]),
+    { league: { league_id: "new", status: "pre_draft", settings: {} }, rosters: [roster(1, 0, null)], myRoster: roster(1, 0, null) },
+    { league: { league_id: "none", settings: {} }, rosters: [roster(2, 5, ["1"])] }
+  ];
+  const result = R.otherManagers(items, "1", teamRecord, 16);
+  assert.deepEqual(result.managers.map(m => m.leagueId), ["openLast", "openFirst", "closedLast", "chopped"]);
+  assert.deepEqual(result.managers.map(m => m.record), ["1-9", "9-1", "1-9", null]);
+  assert.equal(result.tradable, 2);
+  assert.equal(result.freeAgent, 1);
+  assert.equal(result.managers[0].ownerId, "u2");
+});

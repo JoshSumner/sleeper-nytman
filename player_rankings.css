@@ -1,0 +1,78 @@
+/* RANKINGS.1: Player Rankings (Players tab). */
+.rankings-positions,.rankings-sorts{display:grid;gap:6px;margin:0 0 8px}
+.rankings-positions{grid-template-columns:repeat(5,minmax(0,1fr))}
+.rankings-sorts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rankings-positions button,.rankings-sorts button{
+  min-height:44px;padding:0 4px;border:1.5px solid var(--theme-border-3a4050, #3a4050);
+  background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer;
+}
+.rankings-positions button{border-radius:10px;font-size:14px;font-weight:800}
+.rankings-sorts button{border-radius:999px}
+.rankings-positions button[aria-pressed="true"],.rankings-sorts button[aria-pressed="true"]{
+  border-color:var(--theme-ink-b2a2f9, #b2a2f9);background:color-mix(in srgb,var(--panel) 80%,var(--accent));color:var(--text);
+}
+.rankings-positions button.pos-qb[aria-pressed="true"]{background:var(--theme-surface-49303f, #49303f);color:var(--theme-ink-d68fb0, #d68fb0);border-color:currentColor}
+.rankings-positions button.pos-rb[aria-pressed="true"]{background:var(--theme-surface-253e36, #253e36);color:var(--theme-ink-70bea1, #70bea1);border-color:currentColor}
+.rankings-positions button.pos-wr[aria-pressed="true"]{background:var(--theme-surface-293e50, #293e50);color:var(--theme-ink-79b7dc, #79b7dc);border-color:currentColor}
+.rankings-positions button.pos-te[aria-pressed="true"]{background:var(--theme-surface-493b2b, #493b2b);color:var(--theme-ink-d9a665, #d9a665);border-color:currentColor}
+.rankings-positions button:not([aria-pressed="true"]){background:transparent;color:var(--muted)}
+.rankings-positions button:focus-visible,.rankings-sorts button:focus-visible,.rankings-row:focus-visible,.rankings-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.rankings-head,.rankings-row{
+  display:grid;grid-template-columns:48px 28px minmax(0,1fr) repeat(3,30px) 40px;column-gap:6px;align-items:center;
+}
+.rankings-head{padding:8px 2px 6px;color:var(--muted);font-size:11px;font-weight:700;text-align:center}
+.rankings-head > :nth-child(2){grid-column:2 / 4;text-align:left;padding-left:34px}
+.rankings-head > :last-child,.rankings-shares{text-align:right}
+.rankings-row{
+  width:100%;min-height:50px;padding:5px 2px;border:0;border-top:1px solid var(--border);border-radius:0;
+  background:transparent;color:var(--text);font:inherit;text-align:center;cursor:pointer;font-variant-numeric:tabular-nums;
+}
+.rankings-rank{justify-content:center;padding:4px 0;font-size:13px;font-weight:800;border-radius:6px}
+.rankings-logo{display:grid;place-items:center;width:28px;height:28px;font-size:10px;font-weight:700;color:var(--muted)}
+.rankings-logo img{width:28px;height:28px;object-fit:contain}
+.rankings-name{min-width:0;text-align:left}
+.rankings-name > *{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rankings-first{font-size:11px;line-height:14px;color:var(--muted)}
+.rankings-last{font-size:15px;line-height:18px;font-weight:700}
+.rankings-last-long{font-size:12.5px;letter-spacing:-.2px}
+.rankings-past{font-size:13px;font-weight:700}
+.rankings-shares{font-size:18px;font-weight:800}
+.rankings-shares.rankings-zero{color:var(--muted);font-weight:600}
+.rankings-tier-top{color:var(--theme-ink-5dd6a0, #5dd6a0)}
+.rankings-tier-second{color:var(--theme-ink-f4c45e, #f4c45e)}
+.rankings-tier-third{color:var(--theme-ink-fb923c, #fb923c)}
+.rankings-tier-deep,.rankings-tier-none{color:var(--muted)}
+@media (max-width:350px){
+  .rankings-head,.rankings-row{grid-template-columns:44px 24px minmax(0,1fr) repeat(3,24px) 34px;column-gap:4px}
+  .rankings-logo,.rankings-logo img{width:24px;height:24px}
+  .rankings-head > :nth-child(2){padding-left:28px}
+  .rankings-head{font-size:10px}
+}
+
+.player-card.rankings-card{margin:2px 0 12px;padding:12px}
+.rankings-card .exposure-profile{margin-bottom:10px}
+.rankings-years{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:480px}
+.rankings-year{padding:7px 2px;border:1px solid var(--border);border-radius:8px;text-align:center;font-size:11px;color:var(--muted)}
+.rankings-year strong{display:block;font-size:16px;line-height:21px}
+.rankings-year-current{border-color:var(--chart-color)}
+.rankings-none{margin:10px 0 0;font-size:13px;color:var(--text)}
+.rankings-managers{margin-top:8px;padding-top:12px;border-top:1px solid var(--border)}
+.rankings-managers-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-size:13px}
+.rankings-managers-heading span{font-size:11px;color:var(--muted)}
+.rankings-manager{display:flex;align-items:center;gap:10px;min-height:44px;padding:3px 0;border-top:1px solid var(--border)}
+.rankings-manager-text{flex:1;min-width:0}
+.rankings-manager-text > strong{display:block;font-size:14px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rankings-manager-text > .league-name-row{font-size:12px;line-height:16px;color:var(--muted)}
+.rankings-manager-record{flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.rankings-more{
+  width:100%;min-height:44px;margin:6px 0 4px;border:1px solid var(--border);border-radius:10px;
+  background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;
+}
+
+/* Trade indicator beside a league name: arrows = open, lock = closed. */
+.trade-indicator{display:inline-block;flex:none;width:14px;height:14px;background:currentColor;vertical-align:-2px}
+.trade-open{color:var(--theme-ink-5dd6a0, #5dd6a0);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat}
+.trade-closed{color:var(--muted);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/contain no-repeat}
+.rankings-trade-legend{display:flex;gap:14px;margin-top:10px;font-size:11px;color:var(--muted)}
+.rankings-trade-legend .trade-indicator{margin-right:5px}

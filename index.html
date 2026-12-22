@@ -3920,6 +3920,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="nav.css">
 <link rel="stylesheet" href="ux_improvements.css">
 <link rel="stylesheet" href="ui_polish.css">
+<link rel="stylesheet" href="player_rankings.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
 <link rel="stylesheet" href="griddy.css">
@@ -4849,11 +4850,35 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
+<!-- RANKINGS.1: every player by position rank -->
+<details id="rankingsSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Player Rankings</span>
+      <span id="rankingsSectionSummary" class="section-description">Load leagues to see every player by position rank.</span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div class="rankings-positions" role="group" aria-label="Position">
+      <button type="button" data-rankings-position="All" aria-pressed="true">All</button>
+      <button type="button" class="pos-qb" data-rankings-position="QB" aria-pressed="false">QB</button>
+      <button type="button" class="pos-rb" data-rankings-position="RB" aria-pressed="false">RB</button>
+      <button type="button" class="pos-wr" data-rankings-position="WR" aria-pressed="false">WR</button>
+      <button type="button" class="pos-te" data-rankings-position="TE" aria-pressed="false">TE</button>
+    </div>
+    <div class="rankings-sorts" role="group" aria-label="Sort players">
+      <button type="button" data-rankings-sort="rank" title="Position rank (season, full PPR)" aria-pressed="true">Rank</button>
+      <button type="button" data-rankings-sort="first" aria-pressed="false">First name</button>
+      <button type="button" data-rankings-sort="last" aria-pressed="false">Last name</button>
+    </div>
+    <p id="rankingsStatus" class="status" role="status"></p>
+    <button type="button" id="rankingsRetry" class="rankings-more" hidden>Try again</button>
+    <div id="rankingsList"></div>
+  </div>
+</details>
+
 <!-- UX.1: coming-soon placeholders stay at the bottom of the tab -->
-<section class="placeholder-section" aria-labelledby="playerRankingsPlaceholderTitle">
-  <div><h2 id="playerRankingsPlaceholderTitle" class="placeholder-title">Player Rankings</h2><p class="placeholder-text">Your players ranked by position.</p></div>
-  <span class="placeholder-tag">Coming soon</span>
-</section>
 <section class="placeholder-section" aria-labelledby="waiverSuggestionsPlaceholderTitle">
   <div><h2 id="waiverSuggestionsPlaceholderTitle" class="placeholder-title">Waiver Suggestions</h2><p class="placeholder-text">Pickups worth a claim in your leagues.</p></div>
   <span class="placeholder-tag">Coming soon</span>
@@ -4979,7 +5004,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script>
 
 </body>
 </html>
