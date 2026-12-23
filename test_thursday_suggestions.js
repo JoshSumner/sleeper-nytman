@@ -198,19 +198,33 @@ test('Saturday section mirrors Thursday states with Saturday wording and its own
 test('bench injury renderer displays monitored players without recommendation scope errors', async () => {
   const root = {children:[]};
   const append = (parent,tag,text,cls) => {
-    const node = {tag,text,cls,children:[],isConnected:true,replaceChildren(){this.children=[];}};
+    const node = {tag,text,cls,children:[],isConnected:true,replaceChildren(){this.children=[];},setAttribute(){},addEventListener(type,fn){this[type]=fn;}};
     parent.children.push(node); return node;
   };
   const players = [{playerId:'1',name:'Questionable Receiver',position:'WR',team:'MIN',designation:'Q'},
     {playerId:'2',name:'Unavailable Receiver',position:'WR',team:'MIN',designation:'OUT'}];
   const ctx = vm.createContext({append,Date,Promise,currentSchedule:new Map(),NFL_STAGING_PREVIEW:false,
     buildBenchInjuryMonitoring:()=>players,shortTime:()=> 'Thursday',stagingSnapshotMatchesCurrentPeriod:()=>false});
-  vm.runInContext(source.slice(source.indexOf('function renderBenchInjuryMonitoring('),source.indexOf('function sortLineupSuggestionsForDisplay(')),ctx);
+  vm.runInContext(source.slice(source.indexOf('const openBenchReports = '),source.indexOf('function sortLineupSuggestionsForDisplay(')),ctx);
   ctx.renderBenchInjuryMonitoring(root,{},[]);
   await Promise.resolve();
   const flatten = n => [n,...n.children.flatMap(flatten)];
   assert.deepEqual(flatten(root).filter(n=>n.cls==='suggestion-name').map(n=>n.text),['Unavailable Receiver','Questionable Receiver']);
   assert.equal(flatten(root).filter(n=>n.text==='Practice data unavailable').length,2);
+  // Closed until the user opens it, then open again for that league on the next render only.
+  const reports=()=>flatten(root).filter(n=>n.cls==='suggestion-bench-section');
+  assert.equal(reports()[0].tag,'details');
+  assert.equal(reports()[0].open,false);
+  assert.equal(flatten(root).find(n=>n.cls==='suggestion-bench-count').textContent,'2 players');
+  const league=id=>({league:{league_id:id}});
+  ctx.renderBenchInjuryMonitoring(root,league('A'),[]);
+  reports()[1].open=true;reports()[1].toggle();
+  ctx.renderBenchInjuryMonitoring(root,league('A'),[]);
+  ctx.renderBenchInjuryMonitoring(root,league('B'),[]);
+  assert.deepEqual(reports().map(n=>n.open),[false,true,true,false]);
+  reports()[2].open=false;reports()[2].toggle();
+  ctx.renderBenchInjuryMonitoring(root,league('A'),[]);
+  assert.equal(reports()[4].open,false);
 });
 
 function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],reserve=[],taxi=[],verified=true,upcoming=true,debug=false,slot='QB',high=[],zero=[],suggestions=[]}={}) {
