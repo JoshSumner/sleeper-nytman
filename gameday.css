@@ -1,38 +1,122 @@
+/* GAMEDAY-LIVE.1: GameDay in the Live tab. Every rule is scoped, because this
+   file loads with the rest of Command Center. Purple means "up next", as in
+   Thursday Suggestions; green means on now; a light outline means top game. */
 
-:root{color-scheme:dark;--bg:#101319;--panel:#1b2029;--border:#303642;--text:#f5f6fa;--muted:#a0a7b5;--accent:#9b91f6;--green:#7fc9a4;--blue:#8ab4e8;--yellow:#f0c568}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}main{max-width:1430px;margin:auto;padding:24px 18px 50px}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,30px)}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:1.2px;font-weight:700}.intro{color:var(--muted);margin:5px 0 20px;max-width:760px}.concepts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}.concept{min-width:0}.concept-label{font-size:13px;color:var(--accent);font-weight:700;letter-spacing:.4px}.concept-desc{color:var(--muted);font-size:12px;margin:3px 0 12px;min-height:36px}.screen{border:1px solid var(--border);border-radius:16px;padding:12px;background:#101319;min-width:0}.screen-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.screen h2{font-size:22px;letter-spacing:-.5px}.week{font-size:12px;color:var(--muted);margin-top:2px}.refresh{background:#7769df;color:white;border:0;border-radius:9px;padding:9px 11px;min-height:40px;font:600 12px inherit;font-family:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}.refresh svg{vertical-align:-2px;margin-right:4px}.status{font-size:10px;color:var(--muted);margin:8px 0 13px}.window{margin:10px 0}.section-toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 13px;cursor:pointer;list-style:none}.section-toggle::-webkit-details-marker,.starters>summary::-webkit-details-marker{display:none}.section-title{font-size:17px;font-weight:700}.section-description{display:block;color:var(--muted);font-size:11px;margin-top:2px}.chev{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:solid var(--muted);border-width:0 2px 2px 0;margin:0 3px 4px 0;flex-shrink:0}details[open]>summary .chev{transform:rotate(225deg);margin-bottom:-3px}.games{display:grid;gap:9px;padding-top:9px}.game{background:var(--panel);border:1px solid var(--border);border-radius:13px;overflow:hidden}.game.favorite{border-color:#62598a}.game-top{padding:11px 12px 10px}.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px}.rank{font-weight:700}.favorite .rank{color:#b9a1f7}.live{color:var(--green);font-weight:700}.teams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,1fr);align-items:center;text-align:center;gap:5px}.team{min-width:0}.logo{position:relative;width:49px;height:49px;display:grid;place-items:center;margin:0 auto 3px;border-radius:50%;background:#141922;border:1px solid #333a47}.logo img{width:43px;height:43px;object-fit:contain;position:absolute;inset:2px}.logo b{font-size:13px;color:#d4d9e6}.team-name{font-size:13px;font-weight:700;line-height:1.2}.record{font-size:11px;color:var(--muted)}.score{font-variant-numeric:tabular-nums;font-size:29px;line-height:1.2;font-weight:750;white-space:nowrap;letter-spacing:-1px}.kickoff{font-size:12px;font-weight:650;margin-top:6px}.conditions{color:var(--muted);font-size:11px}.conditions svg{vertical-align:-2px;margin-right:3px}.channel{font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #50637d;background:#222e40;color:#d7e7fa;border-radius:7px;padding:5px 9px;white-space:nowrap;font-weight:700;font-size:21px;line-height:1.2}.channel svg{flex-shrink:0}.channel-label{color:var(--muted);font-size:10px;letter-spacing:.55px;font-weight:700}.channel-section{text-align:center;margin:9px 0 1px}.channel-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.channel-grid>div{text-align:center}.channel-team{font-size:10px;color:var(--muted);display:block;margin-bottom:4px}.starters{border-top:1px solid var(--border)}.starters>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:10px 12px;font-size:12px;color:var(--accent);font-weight:650}.starter-count{color:var(--muted);font-size:11px;font-weight:400}.starter-list{padding:0 12px 10px}.starter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;padding:8px 0;border-top:1px solid #303642;font-size:12px}.starter strong{overflow-wrap:anywhere}.starter .league{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.pts{font-size:15px;font-weight:700;color:var(--green);font-variant-numeric:tabular-nums;align-self:center;grid-column:2;grid-row:1/3}.empty{color:var(--muted);font-size:12px;padding:4px 0}.note{color:var(--muted);font-size:10px;text-align:center;margin-top:12px}.a .scoreline{text-align:center;margin:6px 0 8px}.a .teams{grid-template-columns:1fr .8fr 1fr}.a .center-meta{align-self:center}.a .vs{color:var(--muted);font-size:11px}.a .channel-section{border-top:1px solid var(--border);padding-top:8px}.b .teams{margin-top:10px}.b .broadcast{text-align:center;margin:10px 0 5px}.b .channel-grid{gap:8px;margin-top:0}.b .channel-grid>div{padding:9px 4px;background:#202b3b;border:1px solid #50637d;border-radius:9px}.b .channel{border:0;background:transparent;font-size:29px;padding:1px 3px}.b .channel-team{font-size:10px;color:#c4d2e4}.b .channel-label{display:block;color:#b7cce5}.c .game-top{padding:10px 11px}.c .scoreboard{margin-top:6px;display:grid;gap:6px}.c .team-row{display:grid;grid-template-columns:32px minmax(0,1fr) 30px auto;gap:7px;align-items:center}.c .logo{width:32px;height:32px;margin:0}.c .logo img{width:28px;height:28px;inset:1px}.c .logo b{font-size:9px}.c .team-name{font-size:13px}.c .score{font-size:23px;text-align:right;letter-spacing:0}.c .channel{font-size:17px;padding:5px 6px;gap:4px;min-width:69px}.c .scoreboard-head{display:grid;grid-template-columns:1fr 30px 69px;gap:7px;font-size:9px;color:var(--muted);text-align:right}.c .scoreboard-head span:first-child{text-align:left}.c .game-footer{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:8px;padding-top:7px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}.c .game-footer .kickoff{margin:0;font-size:11px;color:var(--text)}.demo-note{margin-top:20px;color:var(--muted);font-size:12px;max-width:850px}button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:1050px){.concepts{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){main{padding:15px 12px 30px}.concepts{grid-template-columns:1fr;gap:25px}.concept-desc{min-height:0}.screen{padding:10px}.screen h2{font-size:21px}}@media(max-width:350px){.screen{padding:8px}.section-title{font-size:15px}.screen h2{font-size:19px}.game-top{padding:9px}.c .team-row{gap:5px;grid-template-columns:29px minmax(0,1fr) 24px auto}.c .channel{font-size:15px;min-width:57px}.c .scoreboard-head{grid-template-columns:1fr 24px 57px}.team-name{font-size:12px}}
+/* Header: refresh while open, chevron while closed. */
+.gameday-section > summary > div{flex:1;min-width:0}
+button.gameday-refresh{display:none;place-items:center;flex:none;width:44px;height:40px;min-height:40px;padding:0;border-radius:10px;border:1px solid var(--theme-border-62598a, #62598a);background:transparent;color:var(--purple)}
+.gameday-section[open] > summary > button.gameday-refresh{display:grid}
+.gameday-section[open] > summary > .section-chevron{display:none}
+button.gameday-refresh:disabled{opacity:.5}
 
-main{max-width:1000px;padding:22px 12px}.screen{border:0;padding:0}.screen h1{font-size:clamp(22px,4vw,30px);letter-spacing:-.5px}.logo{width:64px;height:64px;border:0;background:transparent;border-radius:0}.logo img{width:100%;height:100%;inset:0}.games{grid-template-columns:repeat(2,minmax(0,1fr))}.username{margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}.username label{display:block;font-size:12px;color:var(--muted)}.username input{width:100%;min-height:44px;background:#121720;border:1px solid var(--border);border-radius:9px;color:var(--text);padding:10px;font-size:16px}.username p{font-size:11px;color:var(--muted);margin-top:5px}.player-group{border-top:1px solid var(--border);padding:8px 0}.player-group .starter{border:0;padding:4px 0}.player-group .pts{grid-row:1}.score{font-size:clamp(22px,6vw,29px)}.refresh{min-height:44px}.starters>summary{min-height:44px}[hidden]{display:none!important}@media(min-width:701px){.logo{width:80px;height:80px}}@media(max-width:700px){.games{grid-template-columns:1fr}}
+/* Day strip */
+.gameday-strip{display:grid;grid-template-columns:repeat(var(--gameday-days, 7),minmax(0,1fr));gap:4px}
+button.gameday-day{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;min-height:86px;padding:8px 0 7px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-weight:600;font-size:11px;line-height:1.35}
+.gameday-day strong{font-size:12px}
+.gameday-day-count{font-size:20px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums}
+.gameday-day-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;min-height:5px}
+.gameday-day-dots i{width:5px;height:5px;border-radius:50%;background:currentColor}
+button.gameday-day.is-next{border-color:var(--accent);background:color-mix(in srgb,var(--panel) 90%,var(--accent));color:var(--purple)}
+button.gameday-day.is-live{border-color:var(--green);background:color-mix(in srgb,var(--panel) 88%,var(--green));color:var(--green)}
+button.gameday-day.is-final{color:var(--muted);border-style:dashed}
+button.gameday-day[aria-pressed="true"]{border-style:solid;border-color:var(--text);background:var(--text);color:var(--bg)}
+button.gameday-day.is-next[aria-pressed="true"]{border-color:var(--accent);background:var(--accent)}
+button.gameday-day.is-live[aria-pressed="true"]{border-color:var(--green);background:var(--green)}
+button.gameday-day:focus-visible,.gameday-section summary:focus-visible,button.gameday-refresh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gameday-legend{margin:7px 2px 10px;font-size:12px;color:var(--muted)}
+.gameday-strip:empty + .gameday-legend{display:none}
 
-/* Sunday GameDay fantasy exposure */
-.mine>summary{color:var(--green)}
-.opponents>summary,.opponents .pts{color:#f08080}
-.opponent-user{display:block;overflow-wrap:anywhere;color:var(--muted)}
+/* Selected day */
+.gameday-panel{display:grid;gap:8px}
+.gameday-window{padding:4px;font-size:13px;color:var(--muted)}
+.gameday-window h3{margin:0;font-size:18px;color:var(--text)}
+.gameday-window h3 span{font-size:13px;font-weight:400;color:var(--muted)}
+.gameday-window p{margin:1px 0 0}
+.gameday-window p > strong{color:var(--text)}
+.gameday-window.is-next,.gameday-window.is-live{padding:10px 12px;border-radius:12px;border:1px solid var(--accent);background:color-mix(in srgb,var(--panel) 90%,var(--accent))}
+.gameday-window.is-next h3{color:var(--accent)}
+.gameday-window.is-next .gameday-when strong{color:var(--purple)}
+.gameday-window.is-live{border-color:var(--green);background:color-mix(in srgb,var(--panel) 90%,var(--green))}
+.gameday-window .gameday-when.is-live{color:var(--green);font-weight:700}
+.gameday-starters{color:var(--green);font-weight:700;white-space:nowrap}
 
-/* GAMEDAY.5 scoreboard refinements */
-.logo{width:min(80px,100%);height:80px}
-.kickoff{font-size:15px;font-weight:700}
-@media(min-width:701px){.logo{width:min(96px,100%);height:96px}.kickoff{font-size:16px}}
-@media(max-width:350px){.logo{height:72px}.kickoff{font-size:14px}}
-#coverage{border-top:1px solid var(--border);margin-top:8px;padding-top:8px;font-size:12px;color:var(--muted)}#coverage summary{cursor:pointer;padding:5px 0;color:var(--accent)}#coverageIssues{padding-left:18px;overflow-wrap:anywhere}#coverageIssues li{margin:4px 0}
+/* Games */
+.gameday-game{border:1px solid var(--border);border-radius:12px;background:var(--panel);min-width:0}
+.gameday-game.is-top{border-color:var(--theme-border-737b89, #737b89)}
+.gameday-game > summary{display:flex;align-items:center;gap:9px;min-height:60px;padding:9px 10px;cursor:pointer;list-style:none}
+.gameday-game > summary::-webkit-details-marker,.gameday-bench > summary::-webkit-details-marker{display:none}
+.gameday-logos{display:flex;gap:2px;flex:none}
+.gameday-logo{position:relative;display:grid;place-items:center;width:34px;height:34px}
+.gameday-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.gameday-logo b{font-size:11px;color:var(--muted)}
+.gameday-logo [hidden]{display:none}
+.gameday-game-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.gameday-teams{font-size:14px;font-weight:700}
+.gameday-record{font-size:12px;font-weight:400;color:var(--muted)}
+.gameday-score{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gameday-line{font-size:12px;color:var(--muted)}
+.gameday-line > span{white-space:nowrap}
+.network-logo{display:inline-block;color:var(--text);vertical-align:-3px;line-height:0}
+.network-logo svg{display:block}
+:root[data-theme="light"] .network-logo{--network-prime:#0f79af}
+.gameday-line .live{color:var(--green);font-weight:700}
+.gameday-game-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;font-size:12px}
+.gameday-tag{border:1px solid var(--theme-border-a6aab6, #a6aab6);border-radius:5px;padding:1px 5px;font-size:11px;font-weight:700;color:var(--text);white-space:nowrap}
+.gameday-game-body{padding:0 12px 8px}
+.gameday-channels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.gameday-channels > div{display:grid;justify-items:center;padding:7px 4px;border:1px solid color-mix(in srgb,var(--border) 60%,var(--blue));border-radius:9px;background:color-mix(in srgb,var(--panel) 90%,var(--blue))}
+.gameday-channels span{font-size:11px;color:var(--muted)}
+.gameday-channels strong{font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+.gameday-weather{margin:8px 0 12px;text-align:center;font-size:12px;color:var(--muted)}
+.gameday-exposure-title{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
+.gameday-exposure-title strong{color:var(--accent)}
+.gameday-bench{border-top:1px solid var(--border)}
+.gameday-bench > summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;list-style:none;font-size:13px;color:var(--muted)}
+.gameday-bench[open] > summary .exposure-chevron{transform:rotate(225deg)}
+.gameday-section .empty{margin:0;color:var(--muted);font-size:13px;padding:4px 0}
+#gamedayStatus{margin:12px 2px 6px;font-size:12px}
+#gamedayCoverage{padding:0 2px 6px;font-size:12px;color:var(--muted)}
+#gamedayCoverage > summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:var(--accent)}
+#gamedayCoverage ul{padding-left:18px;margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:350px){
+  .gameday-game > summary{gap:7px;padding:9px 8px}
+  .gameday-logo{width:28px;height:28px}
+  button.gameday-day{font-size:10px}
+  .gameday-day strong{font-size:11px}
+}
+@media(min-width:901px){
+  .gameday-strip{max-width:720px}
+  .gameday-panel{max-width:900px}
+}
 
-/* UI-IMPROVE.1: actual page uses main.screen, not the prototype main padding. */
-main.screen > a:first-child{display:inline-flex!important;align-items:center;min-height:44px;padding:4px 8px 4px 0}
-@media(max-width:700px){main.screen{padding-top:calc(23px + env(safe-area-inset-top, 0px))}}
-
-/* WOLVES.1 Timberwolves next game (bottom of GameDay) */
-#wolves{margin-top:10px}
-.wolves .games{grid-template-columns:1fr}
-.wolves .channel-grid.one{grid-template-columns:1fr}
-.wolves .tile-items{display:flex;flex-direction:column;align-items:center;gap:2px}
-.wolves .channel{white-space:normal;text-align:center}
-.wolves .channel.long{font-size:21px}
-.wolves .empty{padding:10px 12px}
-.wolves-note{color:var(--muted);font-size:10px;text-align:center;padding:0 12px 10px;overflow-wrap:anywhere}
-@media(max-width:420px){.wolves .channel-grid{grid-template-columns:1fr}}
-
-/* PLAYOFF.1 — shared playoff filter note */
-.username .playoff-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:12px;color:var(--theme-ink-c5cbd7, #c5cbd7);margin:6px 0 0}
-.playoff-note[hidden]{display:none}
-.playoff-note-toggle{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--theme-border-3b4352, #3b4352);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
-.playoff-note-toggle:focus-visible,.playoff-note a:focus-visible{outline:2px solid #b9a1f7;outline-offset:2px}
-.playoff-note a{color:var(--theme-ink-b9a1f7, #b9a1f7)}
+/* Timberwolves next game (WOLVES.1), at the bottom of the Live tab. */
+.wolves-host{margin:12px 0}
+.wolves-host .chev{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:solid var(--muted);border-width:0 2px 2px 0;margin:0 3px 4px 0;flex-shrink:0}
+.wolves-host details[open] > summary .chev{transform:rotate(225deg);margin-bottom:-3px}
+.wolves-host .games{display:grid;gap:9px;padding-top:9px}
+.wolves-host .game{background:var(--panel);border:1px solid var(--theme-border-62598a, #62598a);border-radius:13px;overflow:hidden}
+.wolves-host .game-top{padding:11px 12px 10px}
+.wolves-host .meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px}
+.wolves-host .rank{font-weight:700;color:var(--purple)}
+.wolves-host .teams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,1fr);align-items:center;text-align:center;gap:5px;margin-top:10px}
+.wolves-host .team{min-width:0}
+.wolves-host .logo{position:relative;width:min(80px,100%);height:80px;display:grid;place-items:center;margin:0 auto 3px}
+.wolves-host .logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.wolves-host .logo b{font-size:13px;color:var(--muted)}
+.wolves-host [hidden]{display:none!important}
+.wolves-host .record,.wolves-host .conditions{font-size:11px;color:var(--muted)}
+.wolves-host .broadcast{text-align:center;margin:10px 0 5px}
+.wolves-host .kickoff{font-size:15px;font-weight:700}
+.wolves-host .channel-section{text-align:center;margin:9px 0 1px}
+.wolves-host .channel-label{color:var(--muted);font-size:10px;letter-spacing:.55px;font-weight:700}
+.wolves-host .channel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.wolves-host .channel-grid.one{grid-template-columns:1fr}
+.wolves-host .channel-grid > div{text-align:center;padding:9px 4px;background:color-mix(in srgb,var(--panel) 90%,var(--blue));border:1px solid color-mix(in srgb,var(--border) 60%,var(--blue));border-radius:9px}
+.wolves-host .channel-team{display:block;margin-bottom:4px;font-size:10px;color:var(--muted)}
+.wolves-host .tile-items{display:flex;flex-direction:column;align-items:center;gap:2px}
+.wolves-host .channel{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:1px 3px;text-align:center;font-weight:700;font-size:26px;line-height:1.2}
+.wolves-host .channel.long{font-size:21px}
+.wolves-host .channel svg{flex-shrink:0}
+.wolves-host .empty{color:var(--muted);font-size:12px;padding:10px 12px;margin:0}
+.wolves-host .wolves-note{margin:0;padding:0 12px 10px;color:var(--muted);font-size:10px;text-align:center;overflow-wrap:anywhere}
+@media(max-width:420px){.wolves-host .channel-grid{grid-template-columns:1fr}}

@@ -1,7 +1,7 @@
 (()=>{
 'use strict';
 // WOLVES.1: loads the published Timberwolves schedule snapshot and Sleeper records for the card at the
-// bottom of GameDay. Independent of the NFL loader: a failure here never affects NFL games.
+// bottom of the Live tab, the first time the tab is opened (GAMEDAY-LIVE.1). Independent of the NFL loader: a failure here never affects NFL games.
 const mod=globalThis.NBA_WolvesNextGame;
 const host=document.getElementById('wolves');
 if(!mod||!host)return;
@@ -54,8 +54,16 @@ async function load(){
     if(state.kind!=='ready'){state={kind:'failed',message:error.message};draw();}
   }
 }
-const refresh=document.querySelector('.screen-head .refresh');
+const refresh=document.getElementById('gamedayRefresh');
 if(refresh)refresh.addEventListener('click',load);
 draw();
-load();
+function start(){
+  if(document.body.dataset.activeTab!=='live')return false;
+  load();
+  return true;
+}
+if(!start()){
+  const observer=new MutationObserver(()=>{if(start())observer.disconnect();});
+  observer.observe(document.body,{attributes:true,attributeFilter:['data-active-tab']});
+}
 })();

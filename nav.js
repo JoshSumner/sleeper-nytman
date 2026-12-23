@@ -343,7 +343,7 @@
       const inLive = section.parentElement === live;
       if (locked && !inLive) {
         section.open = false;
-        // After Playoffs (or GameDay), before Monday Night Miracles.
+        // After GameDay and Playoffs, before Monday Night Miracles.
         const anchor = byId("mondayMiraclesSection");
         if (anchor && anchor.parentElement === live) anchor.before(section);
         else live.append(section);
@@ -581,7 +581,8 @@
     observe();
     initPlayersIcon();
     setInterval(scheduleRefresh, 60 * 1000);
-    const start = storedTab() || "today";
+    // GAMEDAY-LIVE.1: old GameDay links arrive as index.html#gameday.
+    const start = location.hash === "#gameday" ? "live" : storedTab() || "today";
     setActive(start, { store: false });
     if (start !== "today") requestAnimationFrame(() => selectTab(start, { smooth: false }));
     scheduleRefresh();

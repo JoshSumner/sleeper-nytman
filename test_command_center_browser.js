@@ -290,6 +290,11 @@ async function prepare(page, options = {}) {
       body: JSON.stringify(data)
     });
 
+    // The Timberwolves card has its own suite (test_nba_wolves_next_game.js).
+    // Here its daily snapshot is empty, so results do not depend on the date.
+    if (path.endsWith("/wolves_next_game.json")) {
+      return json({ schemaVersion: 2, generatedAt: null, games: [] });
+    }
     if (options.icemanLogoFailure && url.hostname === "sleepercdn.com" && path === "/images/team_logos/nfl/chi.png") {
       return route.fulfill({ status: 404, body: "Logo unavailable" });
     }
@@ -343,6 +348,10 @@ async function prepare(page, options = {}) {
       if (path === "/v1/user/browser-test") {
         return json({ user_id: "200" });
       }
+
+      // GameDay looks up an opponent's username by owner ID.
+      const owner = options.leagueUsers?.find(u => path === `/v1/user/${u.user_id}`);
+      if (owner) return json({ user_id: owner.user_id, username: owner.display_name });
 
       if (path === "/v1/user/200/leagues/nfl/2026") {
         return json([options.league || league]);
@@ -5935,10 +5944,12 @@ test('dashboard reconciles persistent live status lag and keeps kickoff locked',
 test('GameDay loads live game after persistent season status lag',async ({page})=>{
   const diagnostics = await prepare(page,{getWeeklySchedule:liveLagWeekly,exposureFixtures:true});
   await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
-  await page.goto(base+'/gameday.html');
-  await expect(page.locator('.week')).toContainText('Week 13');
-  await expect(page.locator('.status')).toContainText('Weekly scores used for delayed season game status');
-  await expect(page.locator('.game-state.live')).toHaveText('Q1 · 09:30');
+  await page.goto(base);
+  await page.locator('#tabbtn-live').click();
+  await expect(page.locator('#gamedaySectionSummary')).toContainText('Week 13');
+  await expect(page.locator('#gamedayStatus')).toContainText('Weekly scores used for delayed season game status');
+  await expect(page.locator('#gamedayPanel .game-state.live').filter({hasText:'Q1'})).toHaveText('Q1 · 09:30');
+  await expect(page.locator('.gameday-day.is-live')).toHaveAttribute('aria-pressed','true');
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -6190,16 +6201,12 @@ test("UI-IMPROVE.1 Auto-Sub labels preserve raw setting semantics",async ({page}
   expect(labels).toEqual(["Unused sub can unlock","Unused sub can unlock","Unused sub stays locked","Unused sub stays locked","Sub lock rule unknown","Sub lock rule unknown","Sub lock rule unknown"]);
 });
 
-test("UI-IMPROVE.1 GameDay and dashboard mobile top spacing",async ({page})=>{
+test("UI-IMPROVE.1 dashboard mobile top spacing",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await prepare(page);
   await page.goto(base);
   // NAV.1: the app header carries the top spacing.
   expect(await page.locator("#appHeader").evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(23);
-  await page.goto(base+"/gameday.html");
-  const back = page.locator('main > a[href="index.html"]');
-  expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  expect((await back.boundingBox()).y).toBeGreaterThanOrEqual(23);
 });
 
 // A confirmed bye with a secondary injury status uses the same badges in both views.
@@ -6517,23 +6524,32 @@ test("failed bracket request keeps the league visible as unknown", async ({ page
   expect(diagnostics.errors).toEqual([]);
 });
 
-test("GameDay uses the dashboard's playoff boxes with Show all", async ({ page }) => {
+// GAMEDAY-LIVE.1: GameDay follows the Filters sheet like every other section.
+async function openGameDay(page) {
+  await page.locator("#tabbtn-live").click();
+  await expect(page.locator("#gamedayPanel .gameday-window .gameday-starters")).toBeVisible();
+}
+
+test("GAMEDAY-LIVE.1 GameDay follows the playoff boxes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets, exposureFixtures: true });
-  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ championship: false })));
-  await page.goto(base + "/gameday.html");
-  await expect(page.locator(".week")).toContainText("Week 13");
-  await page.locator("#username").fill("browser-test");
-  await page.locator("#loadAccount").click();
-  const note = page.locator("#playoffNote");
-  await expect(note).toContainText("Playoff filter on · 1 league hidden");
-  await note.getByRole("button", { name: "Show all" }).click();
-  await expect(note).toContainText("Showing all leagues");
-  await note.getByRole("button", { name: "Apply filter" }).click();
-  await expect(note).toContainText("1 league hidden");
+  await loadDashboard(page, base);
+  await openGameDay(page);
+  await expect(page.locator(".gameday-day")).not.toHaveCount(0);
+  const total = async () => {
+    let n = 0;
+    for (const button of await page.locator(".gameday-day").all()) {
+      await button.click();
+      n += Number((await page.locator(".gameday-window .gameday-starters").textContent()).match(/\d+/)[0]);
+    }
+    return n;
+  };
+  expect(await total()).toBe(1);
+  await openFilterSheet(page);
+  await page.locator('#playoffFilters [data-status="championship"]').click();
+  await closeFilterSheet(page);
+  expect(await total()).toBe(0);
   expect(diagnostics.errors).toEqual([]);
-  // Wolves card requests are unrelated to this feature; only check brackets were served.
-  expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
 });
 
 
@@ -6591,24 +6607,6 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-test("PLAYOFF-FILTER.1 GameDay hides 5th-place leagues with the same box", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const diagnostics = await prepare(page, { ...lostRoundOne, exposureFixtures: true });
-  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ placement: false })));
-  await page.goto(base + "/gameday.html");
-  await expect(page.locator(".week")).toContainText("Week 13");
-  await page.locator("#username").fill("browser-test");
-  await page.locator("#loadAccount").click();
-  const note = page.locator("#playoffNote");
-  await expect(note).toContainText("Playoff filter on · 1 league hidden");
-  await note.getByRole("button", { name: "Show all" }).click();
-  await expect(note).toContainText("Showing all leagues");
-  await note.getByRole("button", { name: "Apply filter" }).click();
-  await expect(note).toContainText("1 league hidden");
-  expect(diagnostics.errors).toEqual([]);
-  // Wolves card requests are unrelated to this feature; only check brackets were served.
-  expect(diagnostics.unexpectedRequests.filter(u => u.includes("_bracket"))).toEqual([]);
-});
 
 test("Playoffs? Playoffs!!! keeps consolation and eliminated leagues behind a second disclosure", async ({ page }) => {
   const diagnostics = await prepare(page, {
@@ -6742,6 +6740,24 @@ const playoffHubOptions = {
   ]
 };
 
+// GAMEDAY-LIVE.1A: opponent starts come from the bracket, as one red number.
+test("GAMEDAY-LIVE.1A GameDay shows the bracket opponent's starters", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const diagnostics = await prepare(page, { ...playoffHubOptions, exposureFixtures: true });
+  await loadDashboard(page, base);
+  await openGameDay(page);
+  const foe = page.locator("#gamedayPanel details.exposure-player").filter({ hasText: "Bracket Runner" });
+  for (const button of await page.locator(".gameday-day").all()) {
+    await button.click();
+    if (await foe.count()) break;
+  }
+  await foe.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
+  await expect(foe.locator("summary .exposure-against-count")).toHaveText("1");
+  await expect(foe.locator("summary .exposure-dot.against")).toHaveCount(0);
+  await expect(foe).toContainText("OPPONENT STARTING LINEUPS");
+  expect(diagnostics.errors).toEqual([]);
+});
+
 for (const width of [320, 1440]) {
   test(`Playoffs? Playoffs!!! My Teams, Players and Matchups use the bracket opponent at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -6845,16 +6861,62 @@ test("Playoffs tab choice persists and a bye league has no playoff game", async 
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("GameDay Other Time Slots show the day and date", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const diagnostics = await prepare(page, { gameDateOverrides: { "2026-13-2": "2026-12-05" } });
+for (const width of [320, 390, 1440]) {
+  test(`GAMEDAY-LIVE.1 one tile per day, next in purple, details on tap at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, { gameDateOverrides: { "2026-13-2": "2026-12-05" }, exposureFixtures: true });
+    await loadDashboard(page, base);
+    // Nothing is requested for GameDay until the Live tab is opened.
+    await expect(page.locator(".gameday-day")).toHaveCount(0);
+    await openGameDay(page);
+    await expect(page.locator('.gameday-day[data-window="Other"]')).toHaveCount(0);
+    await expect(page.locator(".gameday-day.is-next")).toHaveCount(1);
+    const tiles = page.locator(".gameday-day");
+    const boxes = await tiles.evaluateAll(els => els.map(e => ({ top: Math.round(e.getBoundingClientRect().top), fits: e.scrollWidth <= e.clientWidth })));
+    expect(new Set(boxes.map(b => b.top)).size).toBe(1);
+    expect(boxes.every(b => b.fits)).toBe(true);
+    // Look ahead to Saturday without leaving the page.
+    const saturday = page.locator('.gameday-day[data-window="Saturday"]');
+    await expect(saturday).toContainText("5");
+    await saturday.focus();
+    await page.keyboard.press("Enter");
+    await expect(saturday).toHaveAttribute("aria-pressed", "true");
+    await expect(saturday).toBeFocused();
+    await expect(page.locator(".gameday-window h3")).toContainText("Saturday Dec 5");
+    const game = page.locator(".gameday-game").first();
+    await game.locator(":scope > summary").click();
+    await expect(game.locator(".gameday-weather")).toBeVisible();
+    await page.locator("#gamedayRefresh").click();
+    // Refresh keeps the day, the open game and the section.
+    await expect(page.locator("#gamedayRefresh")).toBeEnabled();
+    await expect(page.locator("#gamedaySection")).toHaveAttribute("open", "");
+    await expect(saturday).toHaveAttribute("aria-pressed", "true");
+    await expect(game).toHaveAttribute("open", "");
+    // Still signed in: the leagues never left the page.
+    await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+    expect(await page.locator("#tab-live").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("GAMEDAY-LIVE.1 old GameDay links open the Live tab with the saved account", async ({ page }) => {
+  const diagnostics = await prepare(page, { exposureFixtures: true });
+  await page.addInitScript(() => localStorage.setItem("sleeper_command_center_username", "browser-test"));
   await page.goto(base + "/gameday.html");
-  await expect(page.locator(".week")).toContainText("Week 13");
-  const other = page.locator('#windows details.window[data-id="Other"]');
-  await expect(other).toHaveCount(1);
-  await other.locator(":scope > summary").click();
-  await expect(other.locator(".kickoff").first()).toContainText("Sat, Dec 5 · ");
-  await expect(page.locator('#windows details.window[data-id="Early"] .kickoff').first()).not.toContainText("Dec");
+  await expect(page.locator("body")).toHaveAttribute("data-active-tab", "live");
+  await expect(page.locator("#gamedayPanel .gameday-window .gameday-starters")).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("GAMEDAY-LIVE.1 shows games without an account and asks for leagues", async ({ page }) => {
+  const diagnostics = await prepare(page, { exposureFixtures: true });
+  await page.goto(base);
+  await page.locator("#tabbtn-live").click();
+  await expect(page.locator(".gameday-game").first()).toBeVisible();
+  await expect(page.locator("#gamedayPanel .gameday-starters")).toHaveCount(0);
+  await page.locator(".gameday-game > summary").first().click();
+  await expect(page.locator(".gameday-game").first()).toContainText("Load your leagues on the Today tab");
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -7584,14 +7646,19 @@ test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the p
 // UI-REDESIGN.1 — GameDay loads the shared glyph styles, so league icons stay 16px.
 test("UI-REDESIGN.1 GameDay league type icons are small glyphs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const diagnostics = await prepare(page, { exposureFixtures: true });
-  await page.goto(base + "/gameday.html");
-  await expect(page.locator(".week")).toContainText("Week 13");
-  await page.locator("#username").fill("browser-test");
-  await page.locator("#loadAccount").click();
-  const player = page.locator("details.exposure-player").first();
-  await expect(player).toHaveCount(1);
+  const diagnostics = await prepare(page, { league: playoffLeague, brackets: playoffBrackets, exposureFixtures: true });
+  await loadDashboard(page, base);
+  await openGameDay(page);
+  const player = page.locator("#gamedayPanel details.exposure-player").first();
+  for (const button of await page.locator(".gameday-day").all()) {
+    await button.click();
+    if (await player.count()) break;
+  }
   await player.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
+  // GAMEDAY-LIVE.1: a title league shows its glyph before the team and in the league row.
+  await expect(player.locator("summary .stake-glyph.playoff-championship")).toHaveCount(1);
+  await expect(player.locator(".exposure-league .stake-glyph")).toHaveAttribute("aria-label", "Title");
+  await expect(player.locator("summary .exposure-dot.own")).toHaveCount(0);
   const icon = player.locator(".exposure-league .league-type-icon").first();
   await expect(icon).toBeVisible();
   const box = await icon.boundingBox();

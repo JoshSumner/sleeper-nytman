@@ -5773,6 +5773,38 @@ function updatePlayersTabPick() {
   return pick;
 }
 
+// GAMEDAY-LIVE.1: what GameDay (gameday.js) may read. It never writes back.
+globalThis.SCCGameDayHost = {
+  data() {
+    return {
+      username:loadedUsername,
+      userId:commissionerAccountId,
+      account:loadedUsername ? accountVersion : null,
+      directory:playerDatabase,
+      items:leagueData.filter(item => !item.failed),
+      failed:leagueData.filter(item => item.failed).map(item => item.league?.name || "Unnamed league")
+    };
+  },
+  // Same rules as selectedLeagues().
+  included:item => leagueFilterIncludes(item) &&
+    (!$("excludeEmptyLeagues").checked || !item.empty) &&
+    playoffFilterIncludes(item),
+  // The filter tile a league is counted under, or "" outside the playoffs.
+  stake(item) {
+    const module = globalThis.SCCPlayoffStatus;
+    const key = module?.filterKey(playoffStatus(item));
+    return module?.TILE_LABELS[key] ? key : "";
+  },
+  // This week's opponent roster in the playoffs, from the bracket (null: no
+  // game or not known). undefined outside the playoffs: use the matchup rows.
+  opponent(item) {
+    const status = playoffStatus(item);
+    return !status || ["regular","not_applicable"].includes(status.status)
+      ? undefined : status.opponentRosterId ?? null;
+  },
+  icon:item => leagueTypeIconHtml({id:item.league.league_id})
+};
+
 function resetDashboard() {
   commissionerAccountId = null;
   portfolioExpanded = new Set();
@@ -5805,6 +5837,7 @@ function resetDashboard() {
   renderPortfolioHealth([]);
 
   leagueData = [];
+  globalThis.SCCGameDay?.sync();
   updatePlayersTabPick();
   playoffStatusCache = new WeakMap();
   resetPlayoffHub();
@@ -13432,6 +13465,8 @@ function renderPlayerRankings() {
 function renderDashboard() {
   
   renderNFLWeekSelection();
+
+  globalThis.SCCGameDay?.sync();
 
    if (!loadedUsername) return;
 

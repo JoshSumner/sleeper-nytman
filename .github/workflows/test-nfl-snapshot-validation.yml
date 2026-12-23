@@ -98,6 +98,7 @@ jobs:
         run: |
           node --check gameday.js
           node --check nfl_gameday_channels.js
+          node --check nfl_network_logos.js
           node --check nfl_gameday_games.js
           node --check nfl_gameday_starters.js
           node --check test_nfl_gameday.js

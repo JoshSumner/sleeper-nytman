@@ -1,5 +1,106 @@
 const test=require('node:test');const assert=require('node:assert/strict');const {windowFor}=require('./nfl_gameday_games');const {getChannel,names}=require('./nfl_gameday_channels');const {load,points}=require('./nfl_gameday_starters');
-test('All weekly windows and boundaries',()=>{for(const [date,w] of [['2026-12-04T01:00:00Z','Thursday'],['2026-12-06T15:00:00Z','International'],['2026-12-06T18:00:00Z','Early'],['2026-12-06T21:00:00Z','Late'],['2026-12-06T22:00:00Z','Late'],['2026-12-06T22:01:00Z','Other'],['2026-12-07T01:00:00Z','SundayNight'],['2026-12-08T01:00:00Z','Monday'],['2026-12-05T18:00:00Z','Other'],['2026-09-13T17:00:00Z','Early']])assert.equal(windowFor(date),w);});
+test('GAMEDAY-LIVE.1 every kickoff has a day; only Sunday is split',()=>{
+ for(const [date,w] of [
+  ['2026-11-26T17:30:00Z','Thursday'],['2026-12-04T01:00:00Z','Thursday'],['2026-12-25T18:00:00Z','Friday'],['2026-12-05T18:00:00Z','Saturday'],
+  ['2026-12-06T14:30:00Z','SundayMorning'],['2026-12-06T18:00:00Z','Early'],['2026-09-13T17:00:00Z','Early'],['2026-12-06T21:05:00Z','Late'],
+  ['2026-12-06T22:01:00Z','Late'],['2026-12-07T01:20:00Z','SundayNight'],['2026-12-08T01:00:00Z','Monday'],['2026-12-09T01:00:00Z','Tuesday'],['2026-09-10T00:20:00Z','Wednesday']
+ ])assert.equal(windowFor(date),w,date);
+ assert.throws(()=>windowFor('nope'));
+});
+function game(id,kickoff,extra={}){return {sleeper_game_id:id,kickoff,window:windowFor(kickoff),away_team:'SF',home_team:'KC',game_state:'SCHEDULED',details:{team_records:{away:'13-1-0',home:'9-5-0'},spread:{SF:-3,KC:3,updated_at:1}},...extra};}
+test('GAMEDAY-LIVE.1 top game needs two winning records and a spread of 3.5 or less',()=>{
+ const G=require('./nfl_gameday_games');
+ const make=(away,home,spread)=>G.isTopGame(game('a','2026-12-27T21:25:00Z',{details:{team_records:{away,home},spread}}));
+ assert.deepEqual(G.spreadOf(game('a','2026-12-27T21:25:00Z')),{team:'SF',points:3});
+ assert.equal(make('13-1-0','9-5-0',{SF:-3,KC:3}),true);
+ assert.equal(make('8-5-1','9-5-0',{SF:3.5,KC:-3.5}),true);
+ assert.equal(make('13-1-0','9-5-0',{SF:-4,KC:4}),false);
+ assert.equal(make('13-1-0','7-7-0',{SF:-1,KC:1}),false);
+ for(const bad of [null,undefined,{},{SF:-3},{SF:-3,KC:4},{SF:'-3',KC:'3'}])assert.equal(make('13-1-0','9-5-0',bad),false);
+ assert.equal(make(null,'9-5-0',{SF:-1,KC:1}),false);
+});
+test('GAMEDAY-LIVE.1 windows report live, next, upcoming and final, and open on the right one',()=>{
+ const G=require('./nfl_gameday_games');const final={game_state:'FINAL'};
+ const states=(games,now)=>Object.fromEntries(G.summarize(games,Date.parse(now)).map(w=>[w.key,w.status]));
+ const week=[game('t','2026-12-25T01:15:00Z'),game('f2','2026-12-25T20:30:00Z'),game('f1','2026-12-25T18:00:00Z'),game('l','2026-12-27T21:25:00Z')];
+ let list=G.summarize(week,Date.parse('2026-12-24T20:00:00Z'));
+ assert.deepEqual(list.map(w=>[w.key,w.status,w.games.length]),[['Thursday','next',1],['Friday','upcoming',2],['Late','upcoming',1]]);
+ assert.equal(G.defaultWindow(list),'Thursday');
+ assert.deepEqual(list[1].games.map(g=>g.sleeper_game_id),['f1','f2']);
+ // Kicked off but not refreshed yet still counts as on now; Friday becomes next.
+ assert.deepEqual(states(week,'2026-12-25T02:00:00Z'),{Thursday:'live',Friday:'next',Late:'upcoming'});
+ // Between two Friday games the day is next again, not finished.
+ Object.assign(week[0],final);Object.assign(week[2],final);
+ assert.deepEqual(states(week,'2026-12-25T20:00:00Z'),{Thursday:'final',Friday:'next',Late:'upcoming'});
+ week.forEach(g=>Object.assign(g,final));
+ list=G.summarize(week,Date.parse('2026-12-29T20:00:00Z'));
+ assert.ok(list.every(w=>w.status==='final'));assert.equal(G.defaultWindow(list),'Late');
+ assert.equal(G.defaultWindow(G.summarize([],0)),null);
+});
+test('GAMEDAY-LIVE.1 countdown',()=>{
+ const {countdown}=require('./nfl_gameday_games');const m=60000;
+ assert.equal(countdown(315*m,0),'5h 15m');assert.equal(countdown((2*1440+185)*m,0),'2d 3h');assert.equal(countdown(9*m,0),'9m');assert.equal(countdown(1,0),'1m');
+});
+test('GAMEDAY-LIVE.1 one glyph per start before the team; green dots outside the playoffs',()=>{
+ const E=require('./nfl_player_exposure');
+ const p={id:'1',name:'Example',position:'WR',team:'SF',mine:['none','eliminated','championship','championship'].map((id,i)=>({id,name:'L'+i,points:0})),opponents:[],bench:[{id:'b'}]};
+ const count=(html,re)=>(html.match(re)||[]).length;
+ const row=html=>html.slice(html.indexOf('<summary>'),html.indexOf('</summary>'));
+ let r=row(E.render([p],{stake:l=>l.id==='none'?'':l.id}).body);
+ assert.equal(count(r,/stake-glyph playoff-championship/g),2);assert.equal(count(r,/stake-glyph playoff-eliminated/g),1);
+ assert.equal(count(r,/exposure-dot own/g),1);assert.equal(count(r,/exposure-dot bench/g),1);
+ assert.ok(r.indexOf('playoff-championship')<r.indexOf('playoff-eliminated')&&r.indexOf('playoff-eliminated')<r.indexOf('exposure-dot own')&&r.indexOf('exposure-dot own')<r.indexOf('>SF<'));
+ assert.match(r,/aria-label="4 my starts \(2 Title, 1 Out\), 1 my bench, 0 opponent starts"/);
+ // Not in the playoffs: exactly the markup other callers get.
+ assert.equal(E.render([p],{stake:()=>''}).body,E.render([p]).body);
+ r=row(E.render([p]).body);
+ assert.equal(count(r,/exposure-dot own/g),4);assert.equal(count(r,/exposure-dot bench/g),1);assert.doesNotMatch(r,/stake-glyph/);
+ assert.ok(r.indexOf('SF</span>')<r.indexOf('exposure-dot own'));
+});
+test('GAMEDAY-LIVE.1A opponent starts show as one red number when asked',()=>{
+ const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
+ const p={id:'1',name:'Example',position:'WR',team:'SF',mine:[row],opponents:[row,row,row],bench:[]};
+ const html=E.render([p],{opponentCount:true}).body,head=html.slice(html.indexOf('<summary>'),html.indexOf('</summary>'));
+ assert.match(head,/exposure-against-count[^>]*>3</);assert.doesNotMatch(head,/exposure-dot against/);assert.match(head,/3 opponent starts"/);
+ assert.doesNotMatch(E.render([{...p,opponents:[]}],{opponentCount:true}).body,/exposure-against-count/);
+ assert.equal((E.render([p]).body.split('</summary>')[0].match(/exposure-dot against/g)||[]).length,3);
+});
+test('GAMEDAY-LIVE.1A playoff opponents come from the bracket, not matchup_id',async()=>{
+ const rows=[{roster_id:1,matchup_id:null,players:['a'],starters:['a']},{roster_id:2,matchup_id:null,players:['b'],starters:['b']},{roster_id:3,matchup_id:null,players:['c'],starters:['c']}];
+ const get=async path=>path==='/v1/user/u'?{user_id:'u'}:path.includes('/leagues/')?[{league_id:'l',name:'L'}]:path.endsWith('/rosters')?[{roster_id:1,owner_id:'u',players:['a']},{roster_id:2,owner_id:'v',players:['b']},{roster_id:3,owner_id:'w',players:['c']}]:path.endsWith('/users')?[{user_id:'w',username:'foe'}]:rows;
+ const dir=async()=>({a:{team:'SF'},b:{team:'SF'},c:{team:'KC'}});
+ const ids=r=>r.opponents.map(p=>p.id);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir)),[]);
+ const known=await load(get,'u',2026,16,dir,null,()=>'3');
+ assert.deepEqual(ids(known),['c']);assert.equal(known.opponents[0].leagues[0].opponent,'@foe');
+ rows[0].matchup_id=rows[1].matchup_id=1;
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir,null,()=>'3')),['c']);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir,null,()=>null)),[]);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir)),['b']);
+ const missing=await load(get,'u',2026,16,dir,null,()=>'9');assert.equal(missing.opponentFailed,1);assert.equal(missing.issues.length,1);
+});
+test('GAMEDAY-LIVE.1A every channel code Sleeper uses has a named logo; others stay text',()=>{
+ const {networkHtml}=require('./nfl_network_logos');
+ for(const [code,name] of Object.entries({CBS:'CBS',FOX:'FOX',ABC:'ABC',ESPN:'ESPN',Netflix:'Netflix',AMZN:'Prime Video',NFLN:'NFL Network',PEAK:'Peacock','NBC/Peacock':'NBC','CBS/Paramount+':'CBS'})){
+  assert.match(networkHtml(code),/<svg/);assert.ok(networkHtml(code).includes(`role="img" aria-label="${name}"`),code);
+ }
+ assert.equal(networkHtml('A&B'),'A&amp;B');assert.equal(networkHtml('toString'),'toString');assert.equal(networkHtml(null),'Network unavailable');
+});
+test('GAMEDAY-LIVE.1B stacked names drop the team and keep every mark',()=>{
+ const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
+ const p={id:'1',name:'Amon-Ra St. Brown',position:'WR',team:'DET',mine:[row],opponents:[row,row],bench:[row]};
+ const head=x=>x.body.split('</summary>')[0].split('<summary>')[1];
+ const html=head(E.render([p],{stackedName:true,opponentCount:true,stake:()=>'championship',designation:()=>'Questionable'}));
+ assert.match(html,/exposure-first">Amon-Ra<.*exposure-last">St\. Brown<\/strong><span class="exposure-status/);
+ assert.doesNotMatch(html,/>[^<]*DET|starter-count/);assert.match(html,/aria-label="DET, 1 my starts \(1 Title\), 1 my bench, 2 opponent starts"/);
+ assert.match(html,/playoff-championship.*exposure-dot bench.*exposure-against-count[^>]*>2</);
+ assert.match(head(E.render([{...p,name:'Mononym'}],{stackedName:true})),/exposure-name"><span class="exposure-last-line"><strong class="exposure-last">Mononym</);
+ assert.match(head(E.render([p])),/<strong>Amon-Ra St\. Brown<\/strong>.*· DET/);
+});
+test('GAMEDAY-LIVE.1 glyph words match the playoff filter tiles',()=>{
+ const E=require('./nfl_player_exposure'),P=require('./playoff_status');
+ assert.deepEqual(Object.fromEntries(Object.entries(E.STAKES).map(([k,v])=>[k,v[0]])),{...P.TILE_LABELS});
+});
 test('all channel mappings',()=>{assert.equal(Object.keys(names).length,32);for(const t of Object.keys(names))for(const n of ['ABC','CBS','NBC','FOX'])assert.ok(Number.isFinite(getChannel(t,n)));assert.equal(getChannel('JAC','CBS'),546);});
 test('missing and zero scores',()=>{assert.equal(points({players_points:{a:0}},'a'),0);assert.equal(points({},'a'),null);});
 test('GameDay stadium weather classification',()=>{
@@ -26,7 +127,7 @@ test('GameDay stadium weather classification',()=>{
 
   assert.equal(
     conditions(details('outdoor')),
-    'Heavy Intensity Rain · Forecast 55–68°F · Wind 15 mph'
+    'Heavy Intensity Rain, 55 to 68°F, wind 15 mph'
   );
 
   assert.equal(

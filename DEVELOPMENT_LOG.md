@@ -1,3 +1,37 @@
+### GAMEDAY-LIVE.1B — Stacked names in GameDay player rows (2026-12-22)
+
+- **Objective (owner request):** show names as Player Performance does, keep GameDay's position tile, remove the team abbreviation.
+- **Branch / baseline:** `feature/gameday-redux`, which holds GAMEDAY-LIVE.1 and 1A.
+- **Decision (assistant, changeable):** glyphs, dots and the red number follow the name, vertically centered. Screen readers still hear the team. Playoffs? Playoffs!!!, Monday Night Miracles and Player Exposure rows are unchanged.
+- **Files:** Modified: `nfl_player_exposure.js`, `player_exposure.css`, `gameday.js`, `help/gameday.html`, `test_nfl_gameday.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 988/988 (1 new). Playwright 1.51.1 with local Google Chrome: 230 of 231 in the full run; the other found first and last name joined without a space, which was fixed, and it and all GameDay, exposure and Monday tests then passed twice. Owner's current leagues at 320 and 390px: no cut names in the opened game, page errors or sideways overflow.
+- **Limitations:** very long last names end in an ellipsis on narrow phones.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
+### GAMEDAY-LIVE.1A — Opponent starts and network logos in GameDay (2026-12-22)
+
+- **Objective (owner report and request):** opponent starts did not appear anywhere in GameDay; show them as a red number to save space; show TV networks as small logos instead of names.
+- **Branch / baseline:** `feature/gameday-redux`, which holds GAMEDAY-LIVE.1.
+- **Root cause:** opponents were paired by Sleeper's `matchup_id`, which was empty for every playoff league checked in week 16 (2026-12-22). GAMEDAY-LIVE.1 kept that older rule, and its testing did not notice the missing opponents. Playoffs? Playoffs!!! already used the bracket.
+- **Fix:** GameDay takes playoff opponents from the bracket. Leagues outside the playoffs still use `matchup_id`.
+- **Decisions (assistant, changeable):** only the player row uses a number; opened players still list each opponent. Shared games show the broadcast network (NBC for NBC/Peacock, CBS for CBS/Paramount+). NFL Network uses the NFL shield. Logos are inline, so nothing is fetched; they remain their owners' trademarks.
+- **Files:** Added: `nfl_network_logos.js`. Modified: `.github/workflows/test-nfl-snapshot-validation.yml` (syntax check of the new file), `app.js`, `index.html`, `gameday.js`, `gameday.css`, `nfl_gameday_starters.js`, `nfl_player_exposure.js`, `player_exposure.css`, `help/gameday.html`, `test_nfl_gameday.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 987/987 (3 new). Playwright 1.51.1 with local Google Chrome 231/231 (1 new); GameDay tests repeated after a last one-line change to the logo lookup. Owner's current leagues at 320 and 390px, dark and light: opponent starts match the bracket opponents, no page errors or sideways overflow.
+- **Limitations:** a league whose bracket is unavailable, or whose opponent is not decided, shows no opponent starts. The live view was checked with simulated scores.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
+### GAMEDAY-LIVE.1 — GameDay inside the Live tab, day strip, playoff glyphs (2026-12-22)
+
+- **Objective (owner request):** opening GameDay should not log the user out; put it on the Live tab; make it easy to look ahead (for example, Sunday late games seen on Thursday); replace "Other" with sections by day, splitting only Sunday; highlight the next games in purple like Thursday Suggestions; show the playoff filter categories as glyphs before the team abbreviation.
+- **Branch / baseline:** `main` at `596b9cc` (includes LABELS.1, merged as #153); suggested branch `feature/gameday-live`, created from `main`.
+- **Root cause of the logout:** GameDay was a separate page. Going back reloaded Command Center, which restores the username text but not the leagues.
+- **Owner decisions:** option B (day strip) and one glyph per start, from mockups; purple for the next games; bright and darker green dots stay outside the playoffs.
+- **Decisions (assistant, changeable):** Sunday Night is its own tile, and Sunday morning games get one when there are any; top game = two winning records and a spread of 3.5 or less; opens on live games, else the next; GameDay now follows all filters, so its own "Show all" is gone; Best Ball stays excluded; the Timberwolves card moved to the bottom of Live; Monday Night Miracles rows keep green dots.
+- **Files:** Modified: `app.js`, `index.html`, `nav.js`, `gameday.html` (now a redirect), `gameday.js`, `gameday.css`, `gameday_wolves.js`, `nfl_gameday_games.js`, `nfl_player_exposure.js`, `nfl_sleeper_weekly_schedule.js`, `player_exposure.css`, `help/gameday.html`, `help/filters.html`, `help/navigation.html`, `help/playoffs.html`, `test_nfl_gameday.js`, `test_nba_wolves_next_game.js`, `test_command_center_browser.js`, `README.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 984/984 (5 new). Playwright 1.51.1 with local Google Chrome 230/230 (new at 320, 390 and 1440px: day tiles, look-ahead, refresh, filters, old links, no account). Owner's current leagues with the clock set to Thursday, December 24: no page errors or sideways overflow at 320 or 390px, dark and light.
+- **Limitations:** scores update on Refresh, not by themselves. Reloading Command Center itself still asks for Load My Leagues, as before. End times are estimates. The live layout was checked with simulated scores, not a real live game. The architecture explorer catalog was already out of date and was not regenerated.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### LABELS.1 — Suggestion badges use the filter terms and colors (2026-12-22)
 
 - **Objective (owner request):** Thursday, Friday, Saturday and overall Lineup Suggestions use the same playoff terms, colors and abbreviations as the Filters tiles, keeping 🏆 for title teams.
