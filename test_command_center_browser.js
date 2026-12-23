@@ -6851,7 +6851,7 @@ const playoffHubOptions = {
   ]
 };
 
-// GAMEDAY-LIVE.1A: opponent starts come from the bracket, as one red number.
+// GAMEDAY-LIVE.1A: opponent starts come from the bracket.
 test("GAMEDAY-LIVE.1A GameDay shows the bracket opponent's starters", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   const diagnostics = await prepare(page, { ...playoffHubOptions, exposureFixtures: true });
@@ -6863,8 +6863,10 @@ test("GAMEDAY-LIVE.1A GameDay shows the bracket opponent's starters", async ({ p
     if (await foe.count()) break;
   }
   await foe.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
-  await expect(foe.locator("summary .exposure-against-count")).toHaveText("1");
-  await expect(foe.locator("summary .exposure-dot.against")).toHaveCount(0);
+  // GAMEDAY-LIVE.2: a red dot on the closed row, the game's glyph on the opened row.
+  await expect(foe.locator("summary .exposure-dot.against")).toHaveCount(1);
+  await expect(foe.locator("summary .stake-glyph")).toHaveCount(0);
+  await expect(foe.locator(".exposure-league .stake-glyph")).toHaveAttribute("aria-label", "Title");
   await expect(foe).toContainText("OPPONENT STARTING LINEUPS");
   expect(diagnostics.errors).toEqual([]);
 });
@@ -7766,10 +7768,13 @@ test("UI-REDESIGN.1 GameDay league type icons are small glyphs", async ({ page }
     if (await player.count()) break;
   }
   await player.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
-  // GAMEDAY-LIVE.1: a title league shows its glyph before the team and in the league row.
-  await expect(player.locator("summary .stake-glyph.playoff-championship")).toHaveCount(1);
+  // GAMEDAY-LIVE.2: a title league shows a green dot on the closed row and its glyph in the league row.
+  await expect(player.locator("summary .stake-glyph.playoff-championship")).toHaveCount(0);
   await expect(player.locator(".exposure-league .stake-glyph")).toHaveAttribute("aria-label", "Title");
-  await expect(player.locator("summary .exposure-dot.own")).toHaveCount(0);
+  await expect(player.locator("summary .exposure-dot.own")).toHaveCount(1);
+  // GAMEDAY-LIVE.2A: my leagues sit in their own highlighted box.
+  await expect(player.locator(".exposure-mine .exposure-mine-heading")).toContainText("My leagues");
+  await expect(player.locator(".exposure-mine .exposure-league")).toHaveCount(1);
   const icon = player.locator(".exposure-league .league-type-icon").first();
   await expect(icon).toBeVisible();
   const box = await icon.boundingBox();

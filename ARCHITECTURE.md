@@ -315,3 +315,7 @@ GAMEDAY-LIVE.1: GameDay is `#gamedaySection` in the Live tab; `gameday.html` onl
 GAMEDAY-LIVE.1A: In the playoffs Sleeper leaves `matchup_id` empty before the games, so GameDay takes the opponent from the bracket: `SCCGameDayHost.opponent(item)` returns a roster ID, null (no game or not known) or undefined (not the playoffs, pair by `matchup_id`), and `NFL_GameDayStarters.load` accepts it as `opponentOf`. GameDay loads its lineups again when that answer changes, because brackets can arrive later. `NFL_PlayerExposure.render` has an `opponentCount` option; other callers keep dots. `nfl_network_logos.js` holds inline network logos keyed by Sleeper's channel codes; an unknown channel stays text.
 
 GAMEDAY-LIVE.1B: `NFL_PlayerExposure.render` has a `stackedName` option (GameDay only): first name over last name, no team abbreviation, all marks after the name. Other callers' markup is unchanged.
+
+GAMEDAY-LIVE.2: `NFL_PlayerExposure.render` no longer has `opponentCount`, and `stake` affects only the opened player's league rows and the legend. The same league key is used for my rows and opponents' rows, because both sides play the same game. The closed row is always dots: my starts, bench, opponent starts.
+
+GAMEDAY-LIVE.2A: `NFL_PlayerExposure.render` has a `myLeaguesBox` option (GameDay only) that lists my starts and bench leagues in one section. `NFL_GameDayStarters.exposure` now gives bench leagues their `teamRecord`.

@@ -1,3 +1,22 @@
+### GAMEDAY-LIVE.2A — Highlighted My leagues box with bench leagues (2026-12-23)
+
+- **Objective (owner request):** in an opened GameDay player, include bench leagues in my section with the dark green dot at the left, and highlight my section as Player Performance does, because it blended in with the opponents' section.
+- **Branch / baseline:** `main` at `145def8` plus GAMEDAY-LIVE.2 (not merged yet); suggested branch `feature/gameday-dots`. The delivered zip contains both batches.
+- **Decisions (assistant, changeable):** titled "My leagues", as in Player Performance, with a count such as "2 starting · 1 bench"; starts first. Bench rows show only the dark green dot, not a playoff glyph. IR and taxi leagues stay out, as before.
+- **Files:** Modified: `nfl_player_exposure.js`, `nfl_gameday_starters.js`, `player_exposure.css`, `gameday.js`, `help/gameday.html`, `test_nfl_gameday.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1008/1008 (1 new). Playwright 1.51.1 with local Google Chrome 237/237. Owner's current Week 16 leagues at 320 and 390px, dark and light: no page errors or sideways overflow.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
+### GAMEDAY-LIVE.2 — Dots on closed players, playoff glyphs inside, opponents included (2026-12-23)
+
+- **Objective (owner request):** go back to bright green, dark green and red dots for my starters, my bench and opponents' starters; show the playoff glyph (title, 5th place, consolation, out, bye) when a player is opened, also for opponents.
+- **Branch / baseline:** `main` at `145def8` (#157); suggested branch `feature/gameday-dots`, created from `main`.
+- **Decisions (assistant, changeable):** one red dot per opponent start, as before GAMEDAY-LIVE.1A, instead of a number; the glyph takes the dot's place on an opened league row, and the headings tell my lineups from opponents'; the legend also covers glyphs that only opponents' rows use.
+- **Files:** Modified: `nfl_player_exposure.js`, `player_exposure.css`, `gameday.js`, `help/gameday.html`, `help/playoffs.html`, `test_nfl_gameday.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1007/1007. Playwright 1.51.1 with local Google Chrome 237/237. Owner's current Week 16 leagues at 320 and 390px, dark and light: glyphs on opponent rows, no page errors or sideways overflow.
+- **Limitations:** the 5th place glyph also covers any lower placement game, like the filter tile.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### KICKERS.1A — The kicker switch also controls Lineup Alerts (2026-12-23)
 
 - **Objective (owner request):** Lineup Alerts still showed kickers with the switch OFF; they should follow it too.
