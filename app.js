@@ -5024,9 +5024,9 @@ function buildSuggestions(item) {
   }
 
   // Required availability actions must not depend on a league-scored
-  // projection. Score candidates when every eligible option is comparable;
-  // otherwise surface a transparent, unscored eligible option rather than
-  // withholding an OUT/IR/bye/empty-slot action entirely.
+  // projection. The best projected eligible option wins. Only when no option
+  // projects above zero is an unscored one surfaced, labeled as unscored, rather
+  // than withholding an OUT/IR/bye/empty-slot action entirely.
   function selectAvailabilityReplacement(slot) {
     const candidates = bench.filter(id =>
       !usedBench.has(id) &&
@@ -5043,15 +5043,13 @@ function buildSuggestions(item) {
 
     if (!candidates.length) return null;
 
-    const hasUnscoredCandidate = candidates.some(candidate =>
-      !Number.isFinite(candidate.points)
-    );
+    const scored = candidates.filter(candidate => Number.isFinite(candidate.points));
+    const unscored = candidates.filter(candidate => !Number.isFinite(candidate.points));
 
-    if (hasUnscoredCandidate) {
-      // Do not rank one candidate by points while another candidate's
-      // league-scored projection is unavailable. Preserve optionality by
+    if (unscored.length && !scored.some(candidate => candidate.points > 0)) {
+      // Nobody has a positive projection to rank by. Preserve optionality by
       // preferring the earliest verified kickoff, then roster order.
-      const earliest = [...candidates].sort((a,b) => {
+      const earliest = unscored.sort((a,b) => {
         const aKickoff = Number.isFinite(a.kickoff) ? a.kickoff : Infinity;
         const bKickoff = Number.isFinite(b.kickoff) ? b.kickoff : Infinity;
         return aKickoff - bKickoff || a.index - b.index;
@@ -5065,7 +5063,7 @@ function buildSuggestions(item) {
 
     // Availability is mandatory even when the candidate's projection is
     // zero or negative. This is not a Points improvement recommendation.
-    const best = candidates.sort((a,b) =>
+    const best = scored.sort((a,b) =>
       b.points - a.points || a.index - b.index
     )[0];
     return {
@@ -5100,12 +5098,28 @@ function buildSuggestions(item) {
     });
   }
 
-  // Fixed slots whose starter is unavailable or missing, for step 1B.
+  // Slots whose starter is unavailable or missing, for step 1B.
   const requiredReplacements = [];
 
-  // 1. PRIORITY AVAILABILITY REPLACEMENTS
-  // Positive projection; no 2.5-point threshold.
+  // Slots of the same type accept the same bench players, so the one whose
+  // starter plays first chooses first. Different slot types keep lineup order.
+  const slotQueues = new Map();
   for (const slot of slots) {
+    if (!slotQueues.has(slot.slot)) slotQueues.set(slot.slot,[]);
+    slotQueues.get(slot.slot).push(slot);
+  }
+  const starterKickoff = slot => slot.id && slot.id !== "0"
+    ? Date.parse(scheduleInfo(playerInfo(slot.id).team,currentSchedule).date || "") || Infinity
+    : Infinity;
+  for (const queue of slotQueues.values()) {
+    const kickoffs = new Map(queue.map(slot => [slot,starterKickoff(slot)]));
+    queue.sort((a,b) => kickoffs.get(a) === kickoffs.get(b) ? 0 : kickoffs.get(a)-kickoffs.get(b));
+  }
+  const replacementOrder = slots.map(slot => slotQueues.get(slot.slot).shift());
+
+  // 1. PRIORITY AVAILABILITY REPLACEMENTS
+  // Best projection; no 2.5-point threshold.
+  for (const slot of replacementOrder) {
     if (!slot.id || slot.id === "0") continue;
 
     const state = currentTiming(slot.id);
@@ -5272,19 +5286,20 @@ function buildSuggestions(item) {
   }
 
   // 1B. TWO-STEP REPLACEMENTS
-  // A fixed slot can also be filled by a healthy starter from FLEX, with the
-  // best bench player taking the FLEX. The moved starter plays either way, so
+  // An open slot can also be filled by a healthy starter from FLEX or Superflex,
+  // with the best bench player taking that spot. The moved starter plays either way, so
   // the gain is the bench player's points minus the direct replacement's.
   // Runs after every required slot has its direct option, so it only uses bench
   // players that no other required slot needs.
   function selectTwoStepReplacement({slot,direct}) {
-    // An unscored direct replacement cannot be compared.
-    if (direct && !Number.isFinite(direct.points)) return null;
-    const baseline = direct ? direct.points : 0;
+    // An unscored direct replacement counts as no projected points.
+    const baseline = direct?.points ?? 0;
     let best = null;
 
     for (const flex of slots) {
       if (!flexibleSlot(flex.slot) || !flex.id || flex.id === "0") continue;
+      // Trading places within one slot type changes nothing.
+      if (flex.slot === slot.slot) continue;
       if (changedSlots.has(flex.index)) continue;
       if (currentTiming(flex.id) !== "upcoming") continue;
       if (playerAlertPriority(flex.id) === "high") continue;
@@ -5313,16 +5328,21 @@ function buildSuggestions(item) {
     return best;
   }
 
-  // Slots without any direct replacement choose first.
-  for (const required of [
-    ...requiredReplacements.filter(entry => !entry.direct),
-    ...requiredReplacements.filter(entry => entry.direct)
-  ]) {
-    const {slot,outgoingId,direct,reason,suggestion} = required;
-    if (flexibleSlot(slot.slot)) continue;
+  // Slots without any direct replacement choose first, then the largest gain,
+  // so the weakest direct replacement is the one that is dropped.
+  while (requiredReplacements.length) {
+    const next = requiredReplacements
+      .map(required => ({required,best:selectTwoStepReplacement(required)}))
+      .filter(entry => entry.best)
+      .sort((a,b) =>
+        Number(Boolean(a.required.direct))-Number(Boolean(b.required.direct)) ||
+        b.best.gain-a.best.gain
+      )[0];
+    if (!next) break;
 
-    const best = selectTwoStepReplacement(required);
-    if (!best) continue;
+    const {required,best} = next;
+    const {slot,outgoingId,direct,reason,suggestion} = required;
+    requiredReplacements.splice(requiredReplacements.indexOf(required),1);
 
     const {flex} = best;
     const moved = playerInfo(flex.id);
@@ -5343,7 +5363,7 @@ function buildSuggestions(item) {
         ? `${playerInfo(outgoingId).name} (${availabilityReasons.join(" + ")}) is in your ${fixedName} slot.`
         : `Your ${fixedName} slot is empty.`,
       `${incoming.name}: projected ${formatPoints(best.points)} league points${estimateTag(best.id,item)}` +
-        (direct
+        (Number.isFinite(direct?.points)
           ? ` · +${formatPoints(best.gain)} vs starting ${playerInfo(direct.id).name} at ${fixedName}`
           : ""),
       outgoingId ? [best.id,outgoingId] : [best.id],

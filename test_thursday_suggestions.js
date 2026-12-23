@@ -659,8 +659,9 @@ test('without a direct replacement the two-step move is still found',()=>{
   assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]);
   assert.equal(all.length,1); assert.doesNotMatch(all[0].meta,/vs starting/);
 });
-test('an unscored direct replacement is not compared; unscored, OUT and zero players are not used',()=>{
-  assert.deepEqual(twoStep({...fightMilk,points:{Allen:null}}).steps,[]);
+test('an unscored direct replacement counts as no points; unscored, OUT and zero players are not used',()=>{
+  const unscored=twoStep({...fightMilk,points:{Allen:null}});
+  assert.deepEqual(unscored.steps,[['Barkley','Taylor','TreTucker']]); assert.doesNotMatch(unscored.all[0].meta,/vs starting/);
   assert.deepEqual(twoStep({...fightMilk,points:{TreTucker:null}}).steps,[['Barkley','Taylor','Meyers']]);
   assert.deepEqual(twoStep({...fightMilk,points:{Taylor:0}}).steps[0].slice(0,2),['Barkley','Tucker']);
   const out={...fightMilk,starters:{...fightMilk.starters,Taylor:['RB','IND',16.3,'OUT']}};
@@ -681,4 +682,28 @@ test('the only replacement for another OUT starter is never taken for a FLEX',()
 });
 test('a bench QB can take Superflex when its RB covers the RB slot',()=>{
   assert.deepEqual(twoStep({slots:['RB','SUPER_FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],Taylor:['RB','IND',16]},bench:{Allen:['RB','MIA',4],Goff:['QB','DET',20]}}).steps,[['Barkley','Taylor','Goff']]);
+});
+
+// OUTFLEX.1A: Fight Milk 4, week 16. Aiyuk has no projection and used to win
+// every open slot decision by making the app ignore everyone's points.
+const fightMilk4={
+  slots:['FLEX','FLEX','FLEX'],
+  starters:{Evans:['WR','LV',14.08,'OUT'],StBrown:['WR','DET',18.53,'OUT'],Barkley:['RB','PHI',8.41,'OUT']},
+  bench:{Roschon:['RB','PHI',0.41],Estime:['RB','MIA',7.77],Coleman:['WR','MIA',6.05],KeenanAllen:['WR','LV',9.41],Aiyuk:['WR','IND',null,'Q'],Knox:['TE','IND',4.01]}
+};
+test('a bench player without a projection never outranks projected ones; the Thursday slot chooses first',()=>{
+  const {all}=twoStep(fightMilk4);
+  const replaced=all.filter(s=>s.type==='availability');
+  assert.deepEqual(replaced.map(s=>[s.outgoingPlayerId,s.incomingPlayerId]),[['Barkley','KeenanAllen'],['Evans','Estime'],['StBrown','Coleman']]);
+  assert.ok(replaced.every(s=>s.projectionStatus==='complete' && !/projection unavailable/.test(s.meta)));
+});
+test('an unprojected player is offered only when nobody eligible projects above zero',()=>{
+  const {all}=twoStep({...fightMilk4,slots:['FLEX'],starters:{Barkley:['RB','PHI',8.41,'OUT']},bench:{Roschon:['RB','PHI',0],Aiyuk:['WR','IND',null,'Q']}});
+  assert.equal(all[0].incomingPlayerId,'Aiyuk'); assert.match(all[0].meta,/league projection unavailable/);
+});
+test('Superflex can cover an OUT FLEX starter and drops the weakest direct replacement',()=>{
+  const {all,steps}=twoStep({...fightMilk4,slots:['FLEX','FLEX','FLEX','SUPER_FLEX'],starters:{...fightMilk4.starters,Gibbs:['RB','DET',27.19]},bench:{...fightMilk4.bench,Beck:['QB','MIA',13.75],Milton:['QB','PHI',null,'Q']}});
+  assert.deepEqual(steps,[['StBrown','Gibbs','Beck']]);
+  const direct=all.filter(s=>s.type==='availability' && !s.movedPlayerId);
+  assert.deepEqual(direct.map(s=>[s.outgoingPlayerId,s.incomingPlayerId]),[['Barkley','KeenanAllen'],['Evans','Estime']]);
 });
