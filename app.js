@@ -5100,6 +5100,9 @@ function buildSuggestions(item) {
     });
   }
 
+  // Fixed slots whose starter is unavailable or missing, for step 1B.
+  const requiredReplacements = [];
+
   // 1. PRIORITY AVAILABILITY REPLACEMENTS
   // Positive projection; no 2.5-point threshold.
   for (const slot of slots) {
@@ -5118,6 +5121,13 @@ function buildSuggestions(item) {
     ) continue;
 
     const best = selectAvailabilityReplacement(slot);
+    const required = {
+      slot,
+      outgoingId:String(slot.id),
+      direct:best,
+      reason:confirmedBye ? "BYE REPLACEMENT" : "AVAILABILITY REPLACEMENT"
+    };
+    requiredReplacements.push(required);
 
     if (!best) continue;
 
@@ -5152,6 +5162,8 @@ function buildSuggestions(item) {
     );
 
     
+    required.suggestion = suggestions.at(-1);
+
     // The replacement recommendation already
     // addresses this starter's availability issue.
     coveredAvailability.add(slot.id);
@@ -5249,10 +5261,124 @@ function buildSuggestions(item) {
       );
     }
 
+    requiredReplacements.push({
+      slot,
+      outgoingId:null,
+      direct:best,
+      reason:"EMPTY SLOT REPLACEMENT",
+      suggestion:suggestions.at(-1)
+    });
     changedSlots.add(slot.index);
   }
 
-  // 1B. EXPLICIT ZERO-PROJECTION REVIEWS
+  // 1B. TWO-STEP REPLACEMENTS
+  // A fixed slot can also be filled by a healthy starter from FLEX, with the
+  // best bench player taking the FLEX. The moved starter plays either way, so
+  // the gain is the bench player's points minus the direct replacement's.
+  // Runs after every required slot has its direct option, so it only uses bench
+  // players that no other required slot needs.
+  function selectTwoStepReplacement({slot,direct}) {
+    // An unscored direct replacement cannot be compared.
+    if (direct && !Number.isFinite(direct.points)) return null;
+    const baseline = direct ? direct.points : 0;
+    let best = null;
+
+    for (const flex of slots) {
+      if (!flexibleSlot(flex.slot) || !flex.id || flex.id === "0") continue;
+      if (changedSlots.has(flex.index)) continue;
+      if (currentTiming(flex.id) !== "upcoming") continue;
+      if (playerAlertPriority(flex.id) === "high") continue;
+      if (hasZeroProjectionConcern(flex.id,item)) continue;
+      if (!eligibleFor(flex.id,slot.slot)) continue;
+
+      const kickoff = Date.parse(scheduleInfo(
+        playerInfo(flex.id).team,currentSchedule
+      ).date || "");
+
+      for (const id of bench) {
+        if (usedBench.has(id) || !safeBench(id) || !eligibleFor(id,flex.slot)) continue;
+        const points = projectedPoints(id,item);
+        if (!Number.isFinite(points)) continue;
+        const gain = points-baseline;
+        if (gain < MIN_GAIN) continue;
+
+        // Equal gains move the earliest starter, which keeps later games in FLEX.
+        if (
+          !best || gain > best.gain ||
+          (gain === best.gain && kickoff < best.kickoff)
+        ) best = {flex,id,points,gain,kickoff};
+      }
+    }
+
+    return best;
+  }
+
+  // Slots without any direct replacement choose first.
+  for (const required of [
+    ...requiredReplacements.filter(entry => !entry.direct),
+    ...requiredReplacements.filter(entry => entry.direct)
+  ]) {
+    const {slot,outgoingId,direct,reason,suggestion} = required;
+    if (flexibleSlot(slot.slot)) continue;
+
+    const best = selectTwoStepReplacement(required);
+    if (!best) continue;
+
+    const {flex} = best;
+    const moved = playerInfo(flex.id);
+    const incoming = playerInfo(best.id);
+    const fixedName = displayPosition(slot.slot);
+    const flexName = displayPosition(flex.slot);
+    const availabilityReasons = outgoingId ? playerReasons(outgoingId) : [];
+    const position = suggestion ? suggestions.indexOf(suggestion) : -1;
+
+    if (position >= 0) suggestions.splice(position,1);
+
+    add(
+      "availability",
+      outgoingId
+        ? `Replace ${playerDatabase[outgoingId]?.last_name || playerInfo(outgoingId).name} in 2 steps`
+        : `Fill ${fixedName} in 2 steps`,
+      outgoingId
+        ? `${playerInfo(outgoingId).name} (${availabilityReasons.join(" + ")}) is in your ${fixedName} slot.`
+        : `Your ${fixedName} slot is empty.`,
+      `${incoming.name}: projected ${formatPoints(best.points)} league points${estimateTag(best.id,item)}` +
+        (direct
+          ? ` · +${formatPoints(best.gain)} vs starting ${playerInfo(direct.id).name} at ${fixedName}`
+          : ""),
+      outgoingId ? [best.id,outgoingId] : [best.id],
+      {
+        reason,
+        ...(outgoingId
+          ? {availabilityReasons:[...availabilityReasons],outgoingPlayerId:outgoingId}
+          : {}),
+        incomingPlayerId:String(best.id),
+        movedPlayerId:String(flex.id),
+        movedFromSlot:flex.slot,
+        movedFromSlotIndex:flex.index,
+        lineupSlot:slot.slot,
+        lineupSlotIndex:slot.index,
+        incomingProjection:best.points,
+        projectionStatus:"complete",
+        projectedGain:best.gain,
+        incomingKickoff:scheduleInfo(
+          incoming.team,currentSchedule
+        ).date || null
+      }
+    );
+
+    if (position >= 0) suggestions.splice(position,0,suggestions.pop());
+
+    if (direct) usedBench.delete(direct.id);
+    usedBench.add(best.id);
+    if (outgoingId) coveredAvailability.add(outgoingId);
+    changedSlots.add(slot.index);
+    changedSlots.add(flex.index);
+    slot.id = flex.id;
+    flex.id = best.id;
+  }
+
+  // 1C. EXPLICIT ZERO-PROJECTION REVIEWS
   for (const slot of slots) {
     if (!slot.id || slot.id === "0") continue;
     if (changedSlots.has(slot.index)) continue;
@@ -5467,8 +5593,10 @@ function buildSuggestions(item) {
       fixedId:fixed?.id, reason
     });
   };
-  const replacementFor = slot => suggestions.find(s =>
-    s.lineupSlotIndex === slot.index && s.incomingPlayerId === String(slot.id));
+  const replacementFor = slot => suggestions.find(s => s.movedPlayerId
+    ? (s.lineupSlotIndex === slot.index && s.movedPlayerId === String(slot.id)) ||
+      (s.movedFromSlotIndex === slot.index && s.incomingPlayerId === String(slot.id))
+    : s.lineupSlotIndex === slot.index && s.incomingPlayerId === String(slot.id));
   const blocked = slot => !slot.id || slot.id === "0" ||
     (changedSlots.has(slot.index) && !replacementFor(slot)) ||
     currentTiming(slot.id) !== "upcoming" || playerAlertPriority(slot.id) === "high";
@@ -5486,7 +5614,7 @@ function buildSuggestions(item) {
       if (!flexKickoffDifferenceEligible(difference)) {
         trace(flex, fixed, "unknown kickoff or gap <= 60 minutes"); continue;
       }
-      const prerequisites = [replacementFor(flex),replacementFor(fixed)].filter(Boolean);
+      const prerequisites = [...new Set([replacementFor(flex),replacementFor(fixed)].filter(Boolean))];
       const deadline = suggestionDeadlineSlate({earlierPlayerId:flex.id});
       if (prerequisites.length && !deadline) continue;
       candidates.push({flex,fixed,fixedPlayer,difference,flexTime,deadline,prerequisites});
@@ -11451,7 +11579,7 @@ function isSlateSuggestion(key, suggestion) {
   if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
   if (suggestion[`${key}Prerequisite`]) return true;
   const weekday = deadlineSlate(key).weekday;
-  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId,
+  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId, suggestion.movedPlayerId,
     suggestion.affectedPlayerId, suggestion.practicePlayerId,
     suggestion.earlierPlayerId, suggestion.laterPlayerId, suggestion.deadlineReviewPlayerId];
   return ids.some(id => {
@@ -12219,6 +12347,39 @@ cards.splice(0,cards.length,...sortedCards);
         }
 
         appendSuggestionNote(identity,suggestion,row);
+      } else if (suggestion.movedPlayerId) {
+        // Two-step replacement: a FLEX starter covers the slot and a bench
+        // player takes the FLEX. Same two-column pattern as a FLEX swap.
+        append(row,"div",suggestion.detail,"suggestion-meta");
+
+        const fixedSlot = displayPosition(suggestion.lineupSlot);
+        const flexSlot = displayPosition(suggestion.movedFromSlot);
+        const steps = append(row,"div","","suggestion-swap");
+        steps.setAttribute("role","group");
+        steps.setAttribute(
+          "aria-label",
+          `Step 1: move ${playerInfo(suggestion.movedPlayerId).name} from ${flexSlot} to ${fixedSlot}. ` +
+            `Step 2: start ${playerInfo(suggestion.incomingPlayerId).name} at ${flexSlot}.`
+        );
+
+        for (const [number,id,from,to] of [
+          [1,suggestion.movedPlayerId,flexSlot,fixedSlot],
+          [2,suggestion.incomingPlayerId,"BENCH",flexSlot]
+        ]) {
+          const player = playerInfo(id);
+          const column = append(steps,"div","","suggestion-swap-player");
+          append(column,"small",`${number}. ${from} → ${to}`,"suggestion-swap-slots");
+          append(column,"strong",player.name);
+          append(
+            column,"div",
+            `${player.position} · ${player.team} · ${shortTime(player.team,currentSchedule)}`,
+            "suggestion-meta"
+          );
+        }
+
+        append(steps,"span","→","suggestion-swap-icon").setAttribute("aria-hidden","true");
+        append(row,"div",suggestion.meta,"suggestion-note");
+
       } else if (
         suggestion.type === "flex" &&
         suggestion.earlierPlayerId &&

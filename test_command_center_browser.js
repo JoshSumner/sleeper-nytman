@@ -2847,6 +2847,66 @@ for (const scenario of [
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
 }
+// OUTFLEX.1: an OUT RB is covered by a FLEX RB, and a bench WR takes the FLEX.
+test("an OUT starter shows one two-step replacement card in Lineup and Thursday Suggestions", async ({ page }) => {
+  const games = seasonSchedule().filter(game =>
+    game.week === 13 && ![game.home,game.away].some(team => ["PHI","DAL"].includes(team)));
+  const person = (id,first,last,position,team,injury_status = null) => ({
+    ...player, player_id:id, full_name:`${first} ${last}`, first_name:first, last_name:last,
+    position, fantasy_positions:[position], team, injury_status
+  });
+  const diagnostics = await prepare(page,{
+    league:{ ...league, roster_positions:["RB","FLEX","BN","BN"] },
+    roster:{ ...roster, players:["123","124","125","126"], starters:["123","124"] },
+    players:{
+      "123":person("123","Saquon","Barkley","RB","PHI","Out"),
+      "124":person("124","Jonathan","Taylor","RB",games[0].home),
+      "125":person("125","Kaytron","Allen","RB",games[1].home),
+      "126":person("126","Tre","Tucker","WR",games[1].away)
+    },
+    projections:{ "123":8, "124":16, "125":4, "126":10 },
+    gameDateOverrides:{ "2026-13-0":"2026-12-03" }
+  });
+  await loadRecommendationDashboard(page);
+
+  for (const key of ["thursdaySuggestions","suggestions"]) {
+    const section = page.locator(`#${key}Section`);
+    if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+    const card = page.locator(`#${key}List .league-card`).first();
+    if (await card.getAttribute("open") === null) await card.locator(":scope > summary").click();
+
+    await expect(card.locator(".suggestion-name")).toHaveText(["Replace Barkley in 2 steps"]);
+    await expect(card.locator(".suggestion .tag").first()).toHaveText("REPLACE");
+    await expect(card.locator('.league-action-row[data-suggestion-type="availability"] .league-action-description'))
+      .toHaveText("RB – Barkley (OUT)");
+    await expect(card.locator(".suggestion-swap-slots")).toHaveText(["1. FLEX → RB","2. BENCH → FLEX"]);
+    await expect(card.locator(".suggestion-swap-player strong")).toHaveText(["Jonathan Taylor","Tre Tucker"]);
+    await expect(card.locator(".suggestion-swap")).toHaveAttribute("aria-label",
+      "Step 1: move Jonathan Taylor from FLEX to RB. Step 2: start Tre Tucker at FLEX.");
+    await expect(card.locator(".suggestion-swap + .suggestion-note"))
+      .toContainText("+6.0 vs starting Kaytron Allen at RB");
+
+    for (const width of [320,390,1280]) {
+      await page.setViewportSize({width,height:900});
+      const geometry = await card.locator(".suggestion-swap").evaluate(element => {
+        const icon = element.querySelector(".suggestion-swap-icon").getBoundingClientRect();
+        return {
+          iconOverlapsText:[...element.querySelectorAll(".suggestion-swap-player > *")].some(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()].some(rect => icon.left < rect.right && rect.left < icon.right &&
+              icon.top < rect.bottom && rect.top < icon.bottom);
+          }),
+          overflow:document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+        };
+      });
+      expect(geometry,`${key} width ${width}`).toEqual({iconOverlapsText:false,overflow:false});
+    }
+  }
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
 function benchMonitoringFixture() {
   const players = {
     "123":{

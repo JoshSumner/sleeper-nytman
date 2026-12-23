@@ -616,3 +616,69 @@ test('Friday alternative review keeps the five-point floor',()=>{
   const low=availabilityFixture({injury:{sun:'Questionable'},points:{thu:4.9},dateOverrides:{MIN:FRI}});
   assert.equal(low.all.find(s=>s.type==='questionable').deadlineReviewPlayerId,undefined);
 });
+
+// OUTFLEX.1: an unavailable fixed-slot starter can be covered by a FLEX starter,
+// with the best bench player taking the FLEX. Players: [position, team, points, injury].
+function twoStep({starters, bench, slots, empty=[], points={}}) {
+  const dates={PHI:'2026-12-25T01:15:00Z',IND:'2026-12-26T21:30:00Z',MIA:'2026-12-27T18:00:00Z',TB:'2026-12-27T18:00:00Z',LV:'2026-12-27T21:05:00Z',JAX:'2026-12-28T01:20:00Z',DET:'2026-12-29T01:15:00Z'};
+  const players={};
+  for(const [id,[position,team,value,injury='']] of Object.entries({...starters,...bench})) players[id]={id,name:id,last_name:id,team,injury,position,eligible:[position],points:id in points?points[id]:value};
+  const names=Object.keys(starters);
+  const lineup=slots.map((slot,index)=>({slot,index,id:empty.includes(index)?'0':names.shift()}));
+  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:16,currentSchedule:new Map(),MIN_GAIN:2.5,isBestBall:()=>false,confirmedTeamlessPlayer:()=>false,lineupSlots:()=>lineup,playerInfo:id=>players[id],injuryPriority:value=>value==='Q'?'questionable':'none',playerAlertPriority:id=>players[id].injury==='OUT'?'high':players[id].injury==='Q'?'questionable':'none',currentTiming:()=>'upcoming',currentBye:()=>'none',getEmptyStartingSlots:()=>lineup.filter(s=>empty.includes(s.index)),hasZeroProjectionConcern:id=>players[id].points===0,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]}),displayPosition:s=>s,shortTime:team=>dates[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(dates)),formatPoints:value=>value.toFixed(1)});
+  for(const [start,end] of [['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
+  const all=Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}}));
+  return {all,ctx,steps:all.filter(s=>s.movedPlayerId).map(s=>[s.outgoingPlayerId,s.movedPlayerId,s.incomingPlayerId])};
+}
+const fightMilk={
+  slots:['RB','FLEX','FLEX','FLEX'],
+  starters:{Barkley:['RB','PHI',8.41,'OUT'],Tuten:['RB','JAX',16.25],Taylor:['RB','IND',16.3],Tucker:['RB','TB',7.76]},
+  bench:{Allen:['RB','MIA',3.96],TreTucker:['WR','LV',10.14],Meyers:['WR','JAX',9.27]}
+};
+test('OUT RB: the earliest FLEX RB moves over and the best bench WR takes the FLEX',()=>{
+  const {all,ctx,steps}=twoStep(fightMilk);
+  assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]);
+  assert.equal(all.length,1); // no Allen replacement and no Taylor/Allen swap
+  assert.equal(all[0].type,'availability'); assert.equal(all[0].reason,'AVAILABILITY REPLACEMENT');
+  assert.equal(all[0].lineupSlotIndex,0); assert.equal(all[0].movedFromSlotIndex,2);
+  assert.ok(Math.abs(all[0].projectedGain-6.18)<1e-9);
+  assert.equal(all[0].title,'Replace Barkley in 2 steps');
+  assert.match(all[0].meta,/\+6\.2 vs starting Allen at RB/);
+  // Barkley plays Thursday and Taylor Saturday: the whole move shows in both sections.
+  assert.equal(ctx.isThursdaySuggestion(all[0]),true); assert.equal(ctx.isSaturdaySuggestion(all[0]),true);
+});
+test('two-step replacement needs 2.5 more points than the direct replacement',()=>{
+  for(const [allen,expected] of [[7.64,1],[7.65,0],[12,0]]) {
+    const result=twoStep({...fightMilk,points:{Allen:allen}});
+    assert.equal(result.steps.length,expected,String(allen));
+    if(!expected) assert.equal(result.all[0].incomingPlayerId,'Allen');
+  }
+});
+test('without a direct replacement the two-step move is still found',()=>{
+  const {all,steps}=twoStep({...fightMilk,bench:{TreTucker:['WR','LV',10.14]}});
+  assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]);
+  assert.equal(all.length,1); assert.doesNotMatch(all[0].meta,/vs starting/);
+});
+test('an unscored direct replacement is not compared; unscored, OUT and zero players are not used',()=>{
+  assert.deepEqual(twoStep({...fightMilk,points:{Allen:null}}).steps,[]);
+  assert.deepEqual(twoStep({...fightMilk,points:{TreTucker:null}}).steps,[['Barkley','Taylor','Meyers']]);
+  assert.deepEqual(twoStep({...fightMilk,points:{Taylor:0}}).steps[0].slice(0,2),['Barkley','Tucker']);
+  const out={...fightMilk,starters:{...fightMilk.starters,Taylor:['RB','IND',16.3,'OUT']}};
+  assert.ok(twoStep(out).steps.every(([,moved])=>moved!=='Taylor'));
+});
+test('two unavailable RBs and an empty RB slot use different players',()=>{
+  const two=twoStep({...fightMilk,slots:['RB','RB','FLEX','FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],Second:['RB','DET',8,'OUT'],Tuten:['RB','JAX',16.25],Taylor:['RB','IND',16.3]}});
+  assert.deepEqual([...two.steps].sort(),[['Barkley','Tuten','Meyers'],['Second','Taylor','TreTucker']]);
+  const ids=two.steps.flat(); assert.equal(new Set(ids).size,ids.length);
+  const empty=twoStep({...fightMilk,empty:[0],starters:{Tuten:['RB','JAX',16.25],Taylor:['RB','IND',16.3],Tucker:['RB','TB',7.76]}});
+  assert.equal(empty.all.length,1); assert.equal(empty.all[0].reason,'EMPTY SLOT REPLACEMENT');
+  assert.equal(empty.all[0].movedPlayerId,'Taylor'); assert.equal(empty.all[0].title,'Fill RB in 2 steps');
+});
+test('the only replacement for another OUT starter is never taken for a FLEX',()=>{
+  const {all,steps}=twoStep({slots:['RB','TE','FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],End:['TE','DET',8,'OUT'],Taylor:['RB','IND',16]},bench:{Allen:['RB','MIA',4],Barner:['TE','LV',9]}});
+  assert.deepEqual(steps,[]);
+  assert.deepEqual(all.map(s=>s.incomingPlayerId).slice(0,2),['Allen','Barner']);
+});
+test('a bench QB can take Superflex when its RB covers the RB slot',()=>{
+  assert.deepEqual(twoStep({slots:['RB','SUPER_FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],Taylor:['RB','IND',16]},bench:{Allen:['RB','MIA',4],Goff:['QB','DET',20]}}).steps,[['Barkley','Taylor','Goff']]);
+});

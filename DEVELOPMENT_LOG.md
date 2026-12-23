@@ -1,3 +1,15 @@
+### OUTFLEX.1 — Two-step replacements for unavailable starters (2026-12-22)
+
+- **Objective (owner report and request):** Fight Milk 3 suggested Kaytron Allen (4.0) for Saquon Barkley (OUT) at RB. The better move is a FLEX RB into RB, then the best projected WR/TE into the FLEX.
+- **Branch / baseline:** `main` at `c534659` (archive "sleeper-nytman-main 8", ZIP comment `c5346595171ab718da0b1f74b3258ba3f7141804`); suggested branch `feature/two-step-replacements`, created from `main`.
+- **Root cause:** a required replacement only considered bench players eligible for that exact slot. The later FLEX swap then moved Allen to FLEX without comparing him with the bench. Thursday Night Suggestions filters the same list, so it showed the Allen step without the Saturday swap.
+- **Owner decision:** suggest the two-step move only when it beats the direct replacement by at least 2.5 league points.
+- **Decisions (assistant, changeable):** applies to every required replacement (Out, IR, Doubtful, bye, no team) and to empty fixed slots; equal gains move the starter who plays first; one card counted as one Alert, shown whole in each deadline section that involves one of its players.
+- **Files:** Modified: `app.js`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 995/995 (7 new). Playwright 1.51.1 with local Google Chrome 232/232 (1 new, at 320, 390 and 1280px). Owner's 29 current leagues at 390px: no page errors; Fight Milk 3 with the reported lineup gives Taylor to RB and Tre Tucker to FLEX (+6.2).
+- **Limitations:** one move through FLEX per open slot, not a full lineup solver. When the direct replacement has no league projection, the two-step move is not compared.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### GAMEDAY-LIVE.1B — Stacked names in GameDay player rows (2026-12-22)
 
 - **Objective (owner request):** show names as Player Performance does, keep GameDay's position tile, remove the team abbreviation.
