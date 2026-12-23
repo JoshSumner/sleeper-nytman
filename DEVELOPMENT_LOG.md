@@ -1,3 +1,15 @@
+### GAMEDAY-LIVE.1 — GameDay inside the Live tab, day strip, playoff glyphs (2026-12-22)
+
+- **Objective (owner request):** opening GameDay should not log the user out; put it on the Live tab; make it easy to look ahead (for example, Sunday late games seen on Thursday); replace "Other" with sections by day, splitting only Sunday; highlight the next games in purple like Thursday Suggestions; show the playoff filter categories as glyphs before the team abbreviation.
+- **Branch / baseline:** `main` at `596b9cc` (includes LABELS.1, merged as #153); suggested branch `feature/gameday-live`, created from `main`.
+- **Root cause of the logout:** GameDay was a separate page. Going back reloaded Command Center, which restores the username text but not the leagues.
+- **Owner decisions:** option B (day strip) and one glyph per start, from mockups; purple for the next games; bright and darker green dots stay outside the playoffs.
+- **Decisions (assistant, changeable):** Sunday Night is its own tile, and Sunday morning games get one when there are any; top game = two winning records and a spread of 3.5 or less; opens on live games, else the next; GameDay now follows all filters, so its own "Show all" is gone; Best Ball stays excluded; the Timberwolves card moved to the bottom of Live; Monday Night Miracles rows keep green dots.
+- **Files:** Modified: `app.js`, `index.html`, `nav.js`, `gameday.html` (now a redirect), `gameday.js`, `gameday.css`, `gameday_wolves.js`, `nfl_gameday_games.js`, `nfl_player_exposure.js`, `nfl_sleeper_weekly_schedule.js`, `player_exposure.css`, `help/gameday.html`, `help/filters.html`, `help/navigation.html`, `help/playoffs.html`, `test_nfl_gameday.js`, `test_nba_wolves_next_game.js`, `test_command_center_browser.js`, `README.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 984/984 (5 new). Playwright 1.51.1 with local Google Chrome 230/230 (new at 320, 390 and 1440px: day tiles, look-ahead, refresh, filters, old links, no account). Owner's current leagues with the clock set to Thursday, December 24: no page errors or sideways overflow at 320 or 390px, dark and light.
+- **Limitations:** scores update on Refresh, not by themselves. Reloading Command Center itself still asks for Load My Leagues, as before. End times are estimates. The live layout was checked with simulated scores, not a real live game. The architecture explorer catalog was already out of date and was not regenerated.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### LABELS.1 — Suggestion badges use the filter terms and colors (2026-12-22)
 
 - **Objective (owner request):** Thursday, Friday, Saturday and overall Lineup Suggestions use the same playoff terms, colors and abbreviations as the Filters tiles, keeping 🏆 for title teams.

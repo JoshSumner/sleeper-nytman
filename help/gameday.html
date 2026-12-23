@@ -1,12 +1,113 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>GameDay help</title><link rel="stylesheet" href="../gameday.css"></head><body><main class="screen">
-<h1>GameDay guide</h1><p><a href="../gameday.html">Return to GameDay</a></p>
-<h2>1. What is this feature?</h2><p>GameDay is a weekly NFL scoreboard and personalized fantasy exposure viewer. Open it from the tile below Player Exposure in Command Center.</p>
-<h2>2. Why is it useful?</h2><p>Follow NFL games and identify the players who matter most across your leagues, including opposing starters, without switching between leagues.</p>
-<h2>3. How does it work?</h2><p>Games are grouped by Central Time into Thursday Night Football, NFL International Series (Sunday morning), Sunday Early Window (noon), Sunday Late Window (3–4 PM inclusive), Sunday Night Football, Monday Night Football and Other Time Slots. Evening windows begin at 6 PM. Empty windows are hidden. Kickoff times use your device time zone, with Central Time as fallback. Minnesota ranks first within its window, followed by combined wins and smaller win differences. Order is retained during same-week refreshes.</p><p>Player Exposure ranks players by combined personal and opponent starts, then alphabetical player name; bench counts do not affect ranking. Bright green dots represent your starts, faded green your bench and red opposing starts. Bench-only players are included; known IR and taxi assignments are excluded. A Timberwolves · Next Game section at the bottom shows the next scheduled Timberwolves game with team logos, records, the tip-off date and time in your time zone, and the television channels or station call letters for the home and away broadcasts, plus national networks when listed.</p>
-<h2>4. What does each control do?</h2><p>Expand a game window, then Player Exposure, then an individual player to see starting league names, opponent usernames and league-specific scores. Orange Q and red D, O and IR badges indicate active designations; a purple clipboard indicates relevant current-week practice information without an active designation. Available injury designations, body parts and compact practice indicators appear in player details. Load My Leagues retrieves account data; Refresh requests NFL and fantasy updates without reloading the page. Data Coverage expands to show missing assignments and retrieval issues. Back to Command Center returns to the dashboard.</p>
-<h2>5. When should I use it?</h2><p>Before kickoff to find broadcasts and assess exposure, and during or after games to check scores. Refresh whenever you need newer information.</p>
-<h2>6. When is no action necessary?</h2><p>No username is required for NFL scores. All expandable sections start collapsed. No automatic polling or lineup changes occur.</p>
-<h2>7. Practical examples</h2><p>Four bright green dots and three red dots indicate seven combined starts. The summary score uses standard full PPR; expanded league scores can differ because of custom scoring. A dash means a score is unavailable, not necessarily zero. DNP, LP and FP mean did not participate, limited participation and full participation.</p>
-<h2>8. Data sources, safeguards and limitations</h2><p>Sleeper supplies schedules, game states, forecasts, player metadata, matchups and scoring. Practice reports use the existing validated beta snapshot for the applicable week; Unverified, Prior and Est. labels describe evidence limitations. Best Ball is excluded. Current roster metadata may not establish historical bench assignments. Unmapped assignments remain visible in Data Coverage; league failures may affect exposure counts. Retained league scores are marked Stale. Refresh times indicate retrieval, not guaranteed live scoring. For the Timberwolves card, Sleeper supplies records; Sleeper does not supply NBA tip-off times or television channels, so those, plus team logos and streaming services, come from ESPN's schedule, which a scheduled job copies into the app once a day. Channels are listed per team, not per address: availability depends on your TV provider and market, and blackouts may apply. If the schedule file is missing or older than expected the card says so instead of guessing.</p><p>Same-session NFL refresh failures may retain previously verified games with a timestamp; a known different week is not displayed as current. If the season and weekly score feeds disagree about game status, GameDay retries both automatically. After three attempts, only a coherent weekly live status or live-to-final transition after kickoff can replace a lagging season status. Other conflicts remain unavailable; use Refresh to retry. Custom channel tiles are shown only for the configured usernames and supported ABC, CBS, NBC or FOX mappings, including NBC/Peacock. Channel availability is not verified. Username lookup is public personalization, not authentication. GameDay is a read-only viewer and does not change lineups.</p>
-</main></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <meta name="description" content="Learn how GameDay in the Live tab shows the week's NFL games, what is up next, TV channels and your starters in Sleeper Command Center.">
+  <title>GameDay Feature Guide | Sleeper Command Center</title>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+<main class="help-container">
+
+  <header class="help-brand">
+    <div class="help-brand-name">Sleeper Command Center</div>
+    <div class="help-brand-label">Feature Guide</div>
+    <a class="help-back-link" href="../index.html">← Command Center</a>
+  </header>
+
+  <section class="help-hero">
+    <h1>GameDay</h1>
+    <div class="help-tagline">The whole NFL week, one tap at a time.</div>
+    <p>GameDay is the first section of the Live tab. It uses the leagues you already loaded and your filters.</p>
+  </section>
+
+  <section class="help-card">
+    <h2>1. What is this feature?</h2>
+    <ul>
+      <li>A scoreboard for the NFL week with one tile per day, and your starters in every game.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>2. Why is it useful?</h2>
+    <ul>
+      <li>Look ahead: on Thursday you can see how many games are on Sunday afternoon, and how good they are.</li>
+      <li>See what is on now, what is next, which channel it is on and which of your leagues it matters for.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>3. How does it work?</h2>
+    <ul>
+      <li>Games are grouped by day in Central Time. Only Sunday is split: Early (before 3 PM), Late (3 PM to 6 PM) and Night. Sunday morning games, such as those played in Europe, get their own tile. Days without games are not shown.</li>
+      <li><strong>Purple</strong> is the next set of games, with a countdown. <strong>Green</strong> is on now. Dashed tiles are finished.</li>
+      <li>GameDay opens on the games being played, or else on the next ones.</li>
+      <li>A <strong>top game</strong> has two teams with winning records and a point spread of 3.5 or less. Dots on a tile count them.</li>
+      <li>Kickoff times use your device's time zone. End times assume a game lasts about 3 hours and 10 minutes.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>4. What does each control do?</h2>
+    <ul>
+      <li><strong>Day tile:</strong> shows that day. The large number is how many games it has.</li>
+      <li><strong>Game:</strong> opens TV channels, weather and Player exposure.</li>
+      <li><strong>Player:</strong> opens the starting lineups that use the player, with each league's score, and opponents' lineups.</li>
+      <li><strong>Glyphs before the team:</strong> one per start. Trophy: Title. Moon: Bye. 5: 5th place. Medal: Consol. Crossed circle: Out. They match the Playoff boxes in Filters.</li>
+      <li><strong>Dots:</strong> bright green is a start in a league without playoffs or before they begin, darker green is your bench and red is an opponent's start. Outside the playoffs every start is a green dot.</li>
+      <li><strong>Refresh</strong> (round arrows): gets new scores and lineups.</li>
+      <li><strong>Data coverage:</strong> lists leagues or players that could not be matched.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>5. When should I use it?</h2>
+    <ul>
+      <li>Early in the week to plan what to watch, and during games to check scores.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>6. When is no action necessary?</h2>
+    <ul>
+      <li>Games load when you open the Live tab, and again if you come back after two minutes. Scores do not update by themselves while you watch; use Refresh.</li>
+      <li>GameDay never changes a lineup.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>7. Practical examples</h2>
+    <ul>
+      <li>Sunday Late shows 2 games and one dot: two games, one of them a top game.</li>
+      <li>A receiver with two trophies, a crossed circle and a green dot starts for you in two title games, one league where you are out and one league without playoffs.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>8. Data sources, safeguards and limitations</h2>
+    <ul>
+      <li>Sleeper supplies schedules, scores, records, spreads, forecasts, lineups and points. A game without a usable spread is never marked as a top game.</li>
+      <li>The player score is full PPR; league scores use each league's own scoring. A dash means unavailable, not zero.</li>
+      <li>Best Ball leagues are not included. Players known to be on IR or taxi are left out.</li>
+      <li>Once a kickoff time passes, the game counts as on now until a refresh says otherwise.</li>
+      <li>If a refresh fails, the last games stay with the time they were loaded. If the season and weekly feeds disagree about a game, GameDay retries before showing it.</li>
+      <li>Practice reports are unverified beta data.</li>
+      <li>Channel numbers appear only for the configured usernames on ABC, CBS, NBC and FOX, and are not verified.</li>
+      <li>The Timberwolves card is at the bottom of the Live tab. Records come from Sleeper; tip-off, logos and TV come from ESPN's schedule, copied once a day. Channels vary by market and blackouts may apply.</li>
+    </ul>
+  </section>
+
+  <section class="help-card">
+    <h2>Related feature guides</h2>
+    <ul>
+      <li><a href="playoffs.html">Playoff Status</a></li>
+      <li><a href="filters.html">Filters</a></li>
+      <li><a href="navigation.html">Navigation</a></li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

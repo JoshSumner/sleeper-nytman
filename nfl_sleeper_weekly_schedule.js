@@ -161,6 +161,10 @@ function buildEnrichment(game) {
         optionalNumber(metadata.forecast_wind_speed)
     },
 
+    // Point spread by team code; negative means favored.
+    spread:
+      optionalObject(metadata.spread),
+
     team_records: {
       home:
         optionalString(metadata.home_record),

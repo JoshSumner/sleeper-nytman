@@ -229,12 +229,11 @@ test('shipped snapshot is valid (placeholder or refreshed data)',()=>{
   if(data.generatedAt===null)assert.deepEqual(data.games,[]);
   assert.equal(mod.validateData(placeholderSnapshot()).ok,true);
 });
-test('GameDay page places the card at the bottom and loads modules in order',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'gameday.html'),'utf8');
+test('Live tab places the card last and loads modules in order',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const at=s=>html.indexOf(s);
-  assert.ok(at('id="windows"')>0&&at('id="wolves"')>at('id="windows"')&&at('class="note"')>at('id="wolves"'));
-  assert.ok(at('nba_wolves_next_game.js')>at('gameday.js')&&at('gameday_wolves.js')>at('nba_wolves_next_game.js'));
-  assert.ok(html.includes('ESPN schedule feed')&&!html.includes('NBA schedule feed'));
+  assert.ok(at('id="gamedaySection"')>at('id="tab-live"')&&at('id="wolves"')>at('id="mondayMiraclesSection"')&&at('id="tab-teams"')>at('id="wolves"'));
+  assert.ok(at('src="gameday.js"')>at('src="app.js"')&&at('nba_wolves_next_game.js')>at('src="gameday.js"')&&at('gameday_wolves.js')>at('nba_wolves_next_game.js'));
 });
 test('Pages packaging publishes the Wolves modules and snapshot unchanged, but not fixtures or the collector',()=>{
   const dir=tmp();
@@ -257,7 +256,7 @@ async function harness(routes){
   const refresh={addEventListener:(type,fn)=>{clicks=fn;}};
   const calls=[];
   const fetchStub=async(url)=>{calls.push(url);const r=routes(url);if(r instanceof Error)throw r;return r;};
-  const ctx=vm.createContext({document:{getElementById:id=>id==='wolves'?host:null,querySelector:s=>s==='.screen-head .refresh'?refresh:null},fetch:fetchStub,Intl,AbortController,setTimeout,clearTimeout,Date,Error});
+  const ctx=vm.createContext({document:{body:{dataset:{activeTab:'live'}},getElementById:id=>({wolves:host,gamedayRefresh:refresh})[id]||null},fetch:fetchStub,Intl,AbortController,setTimeout,clearTimeout,Date,Error});
   ctx.globalThis=ctx;ctx.NBA_WolvesNextGame=mod;
   vm.runInContext(fs.readFileSync(path.join(__dirname,'gameday_wolves.js'),'utf8'),ctx);
   const settle=async()=>{for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));};
