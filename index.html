@@ -162,6 +162,8 @@ select:focus-visible,summary:focus-visible{
 .orange{color:var(--orange)!important}
 .yellow{color:var(--yellow)!important}
 .green{color:var(--green)!important}
+.small-gain{color:var(--theme-ink-91ad9f, #91ad9f)}
+.league-action-dot.small-gain,.section-suggestion-dot.small-gain{background:var(--small-gain-dot, #4b806c)}
 .blue{color:var(--blue)!important}
 .purple{color:var(--purple)!important}
 
@@ -697,16 +699,36 @@ summary{cursor:pointer}
 
 .suggestion-bench-section {
   margin-top: 16px;
-  padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
+.suggestion-bench-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.suggestion-bench-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.suggestion-bench-section[open] > summary .exposure-chevron {
+  transform: rotate(225deg);
+}
+
 .suggestion-bench-heading {
-  display: block;
   color: var(--blue);
   font-size: 15px;
   font-weight: 700;
-  margin-bottom: 6px;
+}
+
+.suggestion-bench-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .suggestion-bench-content {
@@ -727,7 +749,6 @@ summary{cursor:pointer}
 @media (max-width: 600px) {
   .suggestion-bench-section {
     margin-top: 12px;
-    padding-top: 12px;
   }
 
   .suggestion-bench-heading {
@@ -4365,6 +4386,7 @@ button.nfl-week-return:focus-visible {
       <span class="suggestions-legend-items">
         <span><span class="league-action-dot red" aria-hidden="true"></span>Alert</span>
         <span><span class="league-action-dot green" aria-hidden="true"></span>Points</span>
+        <span><span class="league-action-dot small-gain" aria-hidden="true"></span>Small gain</span>
         <span><span class="league-action-dot purple" aria-hidden="true"></span>Flex</span>
         <span><span class="league-action-dot orange" aria-hidden="true"></span>Review</span>
       </span>

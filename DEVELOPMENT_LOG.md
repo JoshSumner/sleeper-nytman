@@ -1,3 +1,15 @@
+### SMALL-GAIN.1 — Quieter small gains and bench injuries (2026-12-23)
+
+- **Objective (owner request):** keep the bench injury report closed until the user expands it, because it confuses a quick scan; raise the Points threshold from 0.5 to 1.5, or, if less risky, give changes between 0.5 and 1.5 their own dot. Users should not do unnecessary review or changes.
+- **Branch / baseline:** `main` at `80622e1` (archive "sleeper-nytman-main 9", ZIP comment `80622e18e6983ea1223a0054069086db43950e93`); suggested branch `feature/quieter-lineups`, created from `main`.
+- **Threshold comparison (owner's 22 current leagues with a set lineup, week 16):** 74 suggestions today. Hiding only Points changes under 1.5 gives 70 and leaves 4.0 projected points unlisted. Raising `SMALL_GAIN` itself gives 65, leaves 15.4 unlisted and changes nine leagues, including lost two-step improvements of 2.8 points, because the solver also uses that number to price moves.
+- **Decision (assistant, changeable):** the owner's darker green dot. Suggestions, counts, totals and day sections are unchanged; `CLEAR_GAIN` (1.5) is display only.
+- **Decisions (assistant, changeable):** the dot is lighter than GameDay's bench dot so it can be seen at 5px; small gains also carry a "Small gain" tag; the bench report shows its player count while closed and stays open across refreshes once opened.
+- **Files:** Modified: `app.js`, `index.html`, `theme.css`, `help/lineup-suggestions.html`, `test_ui_improvements.js`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1006/1006 (1 new, 2 updated). Playwright 1.51.1 with local Google Chrome 234/234 (1 new, 2 updated). Owner's current leagues: no page errors; no sideways overflow at 320 and 390px; dots checked in all four themes.
+- **Limitations:** small gains still count toward the suggestion totals.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### BEST-LINEUP.1 — Suggestions from the best legal lineup (2026-12-22)
 
 - **Objective (owner reports and request):** Fight Milk 3 suggested Kaytron Allen (4.0) for Saquon Barkley (OUT), and Fight Milk 4 suggested unprojected Brandon Aiyuk. Work out the best possible legal lineup from the starting positions and league scoring; show the changes that must be made Thursday, then Friday, then Saturday; Lineup Suggestions always has every change that can still be made; early days need as few changes as possible.

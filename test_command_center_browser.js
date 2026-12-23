@@ -3073,6 +3073,15 @@ test("bench injury monitoring includes reported players and excludes unrelated r
 
   await expect(bench).toBeVisible();
 
+  // Closed until the user opens it, by pointer or keyboard, and kept open on refresh.
+  await expect(bench).not.toHaveAttribute("open");
+  await expect(bench.locator(".suggestion-name").first()).toBeHidden();
+  await expect(bench.locator(".suggestion-bench-count")).toHaveText("3 players");
+  await bench.locator(":scope > summary").press("Enter");
+  await expect(bench.locator(".suggestion-name").first()).toBeVisible();
+  await page.evaluate(() => renderSuggestions(selectedLeagues()));
+  await expect(bench).toHaveAttribute("open","");
+
   await expect(
     bench.locator(".suggestion-name")
   ).toHaveText([
@@ -8379,6 +8388,33 @@ test("POLISH.1 Matchups rows keep as much of a long league name as fits, with br
   expect(diagnostics.errors).toEqual([]);
 });
 
+test("SMALL-GAIN.1 a Points change under 1.5 is still listed, with its own dot and tag", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base + "/?injuryPreview=1");
+  await page.locator("#tabbtn-lineups").click();
+  const section = page.locator("#suggestionsSection");
+  if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+  await page.evaluate(() => {
+    const change = (title, projectedGain) => ({ type: "points", title, detail: title, meta: "", projectedGain, playerIds: [] });
+    buildSuggestions = () => [change("Small", 0.8), change("Clear", 1.5)];
+    renderSuggestions(selectedLeagues());
+  });
+  const card = page.locator("#suggestionsList .league-card").first();
+  await expect(card.locator(".suggestion-count strong")).toHaveText("2");
+  const dots = card.locator(".league-compact-dots .league-action-dot");
+  await expect(dots).toHaveCount(2);
+  await expect(dots.nth(0)).toHaveClass(/ green$/);
+  await expect(dots.nth(1)).toHaveClass(/ small-gain$/);
+  await expect(card.locator(".league-compact-summary")).toHaveAttribute("aria-label", /2 points suggestions \(1 small gain\)$/);
+  if (await card.getAttribute("open") === null) await card.locator(":scope > summary").click();
+  await expect(card.locator('[data-suggestion-type="points"] .league-action-dot.small-gain')).toHaveCount(1);
+  await expect(card.locator(".suggestion-body > .suggestion .tags .tag")).toHaveText(["POINTS", "SMALL GAIN"]);
+  const colors = await dots.evaluateAll(list => list.map(e => getComputedStyle(e).backgroundColor));
+  expect(colors[0]).not.toBe(colors[1]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("POLISH.1 Lineup Suggestions shows one dot legend instead of a label on every league", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
@@ -8389,8 +8425,8 @@ test("POLISH.1 Lineup Suggestions shows one dot legend instead of a label on eve
   const legend = page.locator("#suggestionsLegend");
   await expect(legend).toBeVisible();
   await expect(legend.locator(".suggestions-legend-title")).toHaveText("Starting lineup suggestions");
-  await expect(legend.locator(".suggestions-legend-items")).toHaveText(/Alert\s*Points\s*Flex\s*Review/);
-  await expect(legend.locator(".league-action-dot")).toHaveCount(4);
+  await expect(legend.locator(".suggestions-legend-items")).toHaveText(/Alert\s*Points\s*Small gain\s*Flex\s*Review/);
+  await expect(legend.locator(".league-action-dot")).toHaveCount(5);
   const card = page.locator("#suggestionsList .league-card").first();
   await expect(card.locator(".league-compact-dots .league-action-dot").first()).toBeVisible();
   await expect(page.locator("#suggestionsList")).not.toContainText("Starting lineup recommendations");

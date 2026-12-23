@@ -72,6 +72,9 @@ const MIN_GAIN = 2.5;
 // Smallest change worth suggesting on the way to the best lineup, and what each
 // extra move, or a move on an earlier day, must add.
 const SMALL_GAIN = 0.5;
+// Points changes below this are still listed, but marked as a small gain so a
+// quick scan can skip them. Display only: it never affects who is suggested.
+const CLEAR_GAIN = 1.5;
 const USERNAME_KEY = "sleeper_command_center_username";
 
 
@@ -3595,6 +3598,24 @@ function lineupSuggestionSummaryRows(counts) {
   ];
 }
 
+// Compares the gain as shown, so a card reading +1.5 is never a small gain.
+function isSmallGain(suggestion) {
+  return suggestion.type === "points" &&
+    Number.isFinite(suggestion.projectedGain) &&
+    Number(formatPoints(suggestion.projectedGain)) < CLEAR_GAIN;
+}
+
+// The dot colors for one category: small gains come after the other points.
+function suggestionDotColors(count, color, type, smallGains) {
+  return Array.from({length:count},(_,index) =>
+    type === "points" && index >= count - smallGains ? "small-gain" : color
+  );
+}
+
+function smallGainNote(count) {
+  return count ? ` (${count} small ${count === 1 ? "gain" : "gains"})` : "";
+}
+
 // One 5px dot per suggestion in the collapsed section header, in the same
 // category colors and order as the league card dots. Hidden when there are no
 // suggestions (and by CSS while the section is open).
@@ -3614,16 +3635,18 @@ function renderSectionSuggestionDots(id, suggestions = []) {
     return;
   }
   const words = {availability:"alerts",points:"points",flex:"flex",questionable:"review"};
-  for (const [,count,color] of rows) {
-    for (let i = 0; i < count; i++) {
-      append(host,"span","",`section-suggestion-dot ${color}`);
+  const smallGains = suggestions.filter(isSmallGain).length;
+  for (const [,count,color,type] of rows) {
+    for (const dotColor of suggestionDotColors(count,color,type,smallGains)) {
+      append(host,"span","",`section-suggestion-dot ${dotColor}`);
     }
   }
   host.setAttribute(
     "aria-label",
     `${total} ${total === 1 ? "suggestion" : "suggestions"}: ` +
       rows.filter(row => row[1] > 0)
-        .map(row => `${row[1]} ${words[row[3]]}`).join(", ")
+        .map(row => `${row[1]} ${words[row[3]]}` +
+          (row[3] === "points" ? smallGainNote(smallGains) : "")).join(", ")
   );
 }
 
@@ -10772,20 +10795,33 @@ function buildSuggestionCategorySummary(suggestions,type) {
   return "";
 }
 
+// Leagues whose bench injury report the user opened. Closed otherwise, so lineup
+// changes scan quickly; an open one stays open when the cards refresh.
+const openBenchReports = new Set();
+
 function renderBenchInjuryMonitoring(
   container,
   item,
   suggestions
 ) {
+  const leagueId = String(item.league?.league_id);
   const section = append(
-    container,"div","","suggestion-bench-section"
+    container,"details","","suggestion-bench-section"
   );
+  section.open = openBenchReports.has(leagueId);
+  section.addEventListener("toggle",() => {
+    if (section.open) openBenchReports.add(leagueId);
+    else openBenchReports.delete(leagueId);
+  });
 
+  const toggle = append(section,"summary","");
   append(
-    section,"strong",
+    toggle,"strong",
     "Bench — Injury Report",
     "suggestion-bench-heading"
   );
+  const playerCount = append(toggle,"span","","suggestion-bench-count");
+  append(toggle,"span","","exposure-chevron").setAttribute("aria-hidden","true");
 
   const content = append(
     section,"div","","suggestion-bench-content"
@@ -10799,6 +10835,9 @@ function renderBenchInjuryMonitoring(
     const players = buildBenchInjuryMonitoring(
       item,suggestions,snapshot
     );
+    playerCount.textContent = players.length
+      ? `${players.length} ${players.length === 1 ? "player" : "players"}`
+      : "";
 
     if (!players.length) {
       const currentSnapshot = Boolean(
@@ -11928,6 +11967,7 @@ cards.splice(0,cards.length,...sortedCards);
         s => s.type === "points"
       ).length
     };
+    const smallGains = suggestions.filter(isSmallGain).length;
 
     const card = document.createElement("details");
     card.className = "league-card";
@@ -12010,7 +12050,7 @@ cards.splice(0,cards.length,...sortedCards);
         ? `${counts.availability} alerts, ` +
           `${counts.questionable} review concerns, ` +
           `${counts.flex} flex, ` +
-          `${counts.points} points suggestions`
+          `${counts.points} points suggestions${smallGainNote(smallGains)}`
         : criticalCoverageIssues.length
           ? criticalCoverageIssues.join(". ")
           : limitedCoverage
@@ -12018,16 +12058,11 @@ cards.splice(0,cards.length,...sortedCards);
             : "No lineup changes needed"
     );
 
-    for (const [count,color] of [
-      [counts.availability,"red"],
-      [counts.points,"green"],
-      [counts.flex,"purple"],
-      [counts.questionable,"orange"]
-    ]) {
-      for (let i = 0; i < count; i++) {
+    for (const [,count,color,type] of lineupSuggestionSummaryRows(counts)) {
+      for (const dotColor of suggestionDotColors(count,color,type,smallGains)) {
         append(
           compactDots,"span","",
-          `league-action-dot ${color}`
+          `league-action-dot ${dotColor}`
         );
       }
     }
@@ -12116,9 +12151,12 @@ cards.splice(0,cards.length,...sortedCards);
 
       dots.setAttribute("aria-hidden","true");
 
-      for (let i = 0; i < Math.min(value,5); i++) {
+      for (const dotColor of
+        suggestionDotColors(value,color,type,smallGains).slice(0,5)
+      ) {
         append(
-          dots,"span","","league-action-dot"
+          dots,"span","",
+          `league-action-dot ${dotColor}`
         );
       }
 
@@ -12194,7 +12232,9 @@ cards.splice(0,cards.length,...sortedCards);
                     availability:["ALERT","red"],
                     questionable:["QUESTIONABLE","orange"],
                     flex:["FLEX","purple"],
-                    points:["POINTS","green"]
+                    points:isSmallGain(suggestion)
+                      ? ["SMALL GAIN","small-gain"]
+                      : ["POINTS","green"]
                   })[suggestion.type];
 
       const badges = append(
@@ -12439,7 +12479,7 @@ cards.splice(0,cards.length,...sortedCards);
             "projected league points" +
             (suggestion.outgoingEstimated || suggestion.incomingEstimated
               ? " (est.)" : ""),
-          "suggestion-projected-gain green"
+          `suggestion-projected-gain ${isSmallGain(suggestion) ? "small-gain" : "green"}`
         );
 
       } else {

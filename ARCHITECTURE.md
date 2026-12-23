@@ -135,6 +135,9 @@ The difference from the current lineup is split into chains: one bench player en
 
 A shifted chain is one suggestion: `moves` (`id`, `from`, `fromIndex`, `to`, `toIndex`, in execution order), `entrySlot`/`entrySlotIndex` for the bench player, and `lineupSlot`/`lineupSlotIndex` for the slot being vacated. `isSlateSuggestion()` includes every moved player, so a chain appears whole on each day it touches. `deferredSuggestionCount()` counts what is not tied to that day or an earlier one. The kickoff FLEX optimizer (step 3) runs on the resulting lineup and prefers fixed slots without a pending change.
 
+### SMALL-GAIN.1 — Display tier, not a solver threshold
+`CLEAR_GAIN` (1.5) only selects the presentation of a Points suggestion (`isSmallGain()`, comparing the gain as displayed). Do not raise `SMALL_GAIN` to hide small changes: it is also the solver's cost for each extra move and for using an earlier-day player, so raising it changes which replacements are chosen and drops larger two-step improvements. `suggestionDotColors()` supplies the dots of section headers, league cards and category rows. The bench injury disclosure keeps its open leagues in `openBenchReports` for the page session.
+
 ## Current roster retrieval health and empty-league classification
 
 Current-roster load health is based on whether each selected Sleeper league roster request returned a valid roster array, not on whether the user currently has a populated roster in that league. Successfully retrieved league data with no matching user roster, `players: null`, or an empty `players` array is a loaded but empty/non-usable league entry and must not produce the `Current Rosters Partially Loaded` warning. Actual request or invalid-response failures remain unavailable and continue to drive partial/unavailable retrieval status.
