@@ -5014,6 +5014,17 @@ button.nfl-week-return:focus-visible {
     </button>
   </div>
 
+  <!-- KICKERS.1: off by default; changes suggestions only, never which leagues show -->
+  <div class="bestball-row">
+    <div class="bestball-text">
+      <span id="kickersLabel" class="bestball-title">Kicker suggestions</span>
+      <span id="kickersSummary" class="bestball-summary">Lineup Alerts always include kickers</span>
+    </div>
+    <button id="kickersToggle" type="button" class="bestball-switch" role="switch" aria-checked="false" aria-labelledby="kickersLabel" aria-describedby="kickersSummary">
+      <span class="bestball-word">OFF</span><span class="bestball-knob" aria-hidden="true"></span>
+    </button>
+  </div>
+
   <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Friday, Saturday, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay.</p>
   <div class="filter-empty-row">
     <label class="filter-empty-label"><input id="excludeEmptyLeagues" type="checkbox" checked> Hide empty leagues</label>

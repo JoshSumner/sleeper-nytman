@@ -7607,7 +7607,7 @@ test("UI-REDESIGN.1 filters panel: type tiles, combined Redraft / Keeper, saved 
   await setBestBall(page,false);
   // Choices survive a reload.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_league_filter_v1")))).toEqual({
-    types:{dynasty:true,redraft:false,chopped:true,other:true},bestBall:false
+    types:{dynasty:true,redraft:false,chopped:true,other:true},bestBall:false,kickers:false
   });
   await page.reload();
   await expect(page.locator('#leagueTypeFilters [data-league-type="redraft"]')).toHaveAttribute("aria-pressed","false");
@@ -8768,4 +8768,85 @@ test("PERFORMANCE.1 search finds players by name, position or team and keeps foc
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
   await expect(names).toHaveCount(3);
+});
+
+// ----------------------------------
+// KICKERS.1: kickers stay out of lineup suggestions until turned on
+// ----------------------------------
+
+for (const width of [320, 390]) {
+  test(`KICKERS.1 kicker suggestions are off by default, can be turned on and are remembered at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const kicker = (id, name, team, injury = "") => ({
+      player_id: id, full_name: name, position: "K", team, injury_status: injury, fantasy_positions: ["K"]
+    });
+    const diagnostics = await prepare(page, {
+      league: { ...league, roster_positions: ["WR", "K", "BN"] },
+      roster: { ...roster, players: ["123", "901", "902", "903"], starters: ["123", "901"] },
+      players: {
+        "123": { ...player, injury_status: "" },
+        "901": kicker("901", "Starting Kicker", "PHI", "Out"),
+        "902": kicker("902", "Bench Kicker", "DAL"),
+        "903": kicker("903", "Hurt Kicker", "DAL", "Questionable")
+      },
+      projections: { "123": 15 }
+    });
+    await loadRecommendationDashboard(page);
+    const state = () => page.evaluate(() => {
+      const item = selectedLeagues()[0];
+      const suggestions = buildSuggestions(item);
+      return {
+        titles: suggestions.map(s => s.title),
+        coverage: getLineupSuggestionCoverage(item),
+        monitored: buildBenchInjuryMonitoring(item, suggestions).map(p => p.playerId),
+        dots: document.querySelectorAll("#suggestionsSectionDots > *").length
+      };
+    });
+    const toggle = page.locator("#kickersToggle");
+
+    // Off: nothing about kickers, and their missing projections are no data gap.
+    expect(await state()).toEqual({ titles: [], coverage: [], monitored: [], dots: 0 });
+    await expect(page.locator("#suggestionStatus")).toContainText("Best Ball and kickers excluded.");
+    // The unavailable starting kicker is still an alert.
+    await expect(page.locator("#highPriorityCount")).toHaveText("1");
+    await expect(page.locator("#highPriorityList")).toContainText("Kicker");
+    // The default does not mark the filter pill as narrowed.
+    await expect(page.locator("#filterPill")).not.toHaveClass(/filter-pill-narrowed/);
+
+    await openFilterSheet(page);
+    await expect(toggle).toHaveText("OFF");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(toggle).toHaveText("ON");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#filterShowingStatus")).toHaveText("Showing 1 of 1 league");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await closeFilterSheet(page);
+    const on = await state();
+    expect(on.titles).toEqual(["Bench Kicker → K"]);
+    expect(on.monitored).toEqual(["903"]);
+    expect(on.dots).toBe(1);
+    await expect(page.locator("#suggestionStatus")).toContainText("Best Ball excluded.");
+    await expect(page.locator("#highPriorityCount")).toHaveText("1");
+
+    // Remembered; turning it off removes them again.
+    await loadRecommendationDashboard(page);
+    expect((await state()).titles).toEqual(["Bench Kicker → K"]);
+    await openFilterSheet(page);
+    await toggle.click();
+    await closeFilterSheet(page);
+    expect((await state()).titles).toEqual([]);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("KICKERS.1 filters saved before this version keep kickers off and their other choices", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("scc_league_filter_v1", JSON.stringify({
+    types: { dynasty: true, redraft: true, chopped: false, other: true }, bestBall: false
+  })));
+  await prepare(page);
+  await loadDashboard(page, base);
+  await expect(page.locator("#kickersToggle")).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("#bestBallToggle")).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator('#leagueTypeFilters [data-league-type="chopped"]')).toHaveAttribute("aria-pressed", "false");
 });
