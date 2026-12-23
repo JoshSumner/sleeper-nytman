@@ -50,7 +50,7 @@ function replay(order, options = {}) {
   }
   const times = {MIN:'2026-12-11T01:15:00Z',LAR:'2026-12-13T21:25:00Z',DET:'2026-12-13T18:00:00Z',PHI:'2026-12-13T18:00:00Z',...options.times};
   const slots = [['RB','corum'],['QB','milton'],...order.map(id=>['FLEX',id]),['SUPER_FLEX','cousins']].map(([slot,id],index)=>({slot,id,index}));
-  const ctx = vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,isBestBall:()=>false,lineupSlots:()=>slots,playerInfo:id=>players[id],injuryPriority:()=> 'none',playerAlertPriority:id=>options.high===id?'high':'none',currentTiming:id=>options.locked===id?'locked':'upcoming',currentBye:()=> 'none',getEmptyStartingSlots:()=>[],hasZeroProjectionConcern:()=>false,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:times[team]}),displayPosition:s=>s,shortTime:team=>times[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(times)),formatPoints:String});
+  const ctx = vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,SMALL_GAIN:0.5,isBestBall:()=>false,lineupSlots:()=>slots,playerInfo:id=>players[id],injuryPriority:()=> 'none',playerAlertPriority:id=>options.high===id?'high':'none',currentTiming:id=>options.locked===id?'locked':'upcoming',currentBye:()=> 'none',getEmptyStartingSlots:()=>[],hasZeroProjectionConcern:()=>false,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:times[team]}),displayPosition:s=>s,shortTime:team=>times[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(times)),formatPoints:String});
   for(const [start,end] of [['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
   const all = Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}}));
   return options.all ? all : all.filter(s=>s.type==='flex');
@@ -131,6 +131,7 @@ function sectionController(){
     renderSectionSuggestionDots:(id,list)=>dotCalls.push([id,list===undefined?0:list.length])});
   vm.runInContext(source.slice(source.indexOf('function deadlineSlate('),source.indexOf('function thursdayGame(')),ctx);
   vm.runInContext(source.slice(source.indexOf('function renderSuggestions(items)'),source.indexOf('function deadlineCountdownParts(')),ctx);
+  vm.runInContext(source.slice(source.indexOf('function deferredSuggestionCount('),source.indexOf('function isDeadlineSuggestion(')),ctx);
   return {ctx,$,dotCalls,countdowns,state,storage};
 }
 test('Thursday section states distinguish empty, action, incomplete and outside window',()=>{
@@ -215,7 +216,7 @@ test('bench injury renderer displays monitored players without recommendation sc
 function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],reserve=[],taxi=[],verified=true,upcoming=true,debug=false,slot='QB',high=[],zero=[],suggestions=[]}={}) {
   const players={thu:{name:'Thursday QB',team:'MIN',eligible:['QB']},sun:{name:'Sunday QB',team:'DET',eligible:['QB']},other:{name:'Sunday bench',team:'DET',eligible:['QB']},wr:{name:'Thursday WR',team:'MIN',eligible:['WR']},free:{name:'Elijah Mitchell',team:null,eligible:['QB']},badTeam:{name:'Unknown team code',team:'XYZ',eligible:['QB']}};
   const logs=[];
-  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:debug?'?thursdayDiagnostics=1':''},console:{debug:(...args)=>logs.push(args)},currentNFLWeek:14,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['MIN','DET']),MIN_GAIN:2.5,
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:debug?'?thursdayDiagnostics=1':''},console:{debug:(...args)=>logs.push(args)},currentNFLWeek:14,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['MIN','DET']),MIN_GAIN:2.5,SMALL_GAIN:0.5,
     playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>unknown.includes(id)?'unknown':'upcoming',playerAlertPriority:id=>high.includes(id)?'high':'none',projectedPoints:id=>missing.includes(id)?null:zero.includes(id)?0:10,
     scheduleInfo:team=>({date:team==='MIN'?'2026-12-11T01:15:00Z':team==='DET'?'2026-12-13T18:00:00Z':null}),
     lineupSlots:()=>[{id:starter,slot,index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
@@ -296,7 +297,7 @@ function availabilityFixture({starter='sun',bench=['thu'],injury={},points={},te
   const dates={MIN:'2026-12-11T01:15:00Z',DET:'2026-12-13T18:00:00Z',...dateOverrides};
   const roster={players:[...(empty?[]:[starter]),...bench],starters:[empty?'0':starter],reserve:[],taxi:[]};
   const item={league:{league_id:'fixture',name:'Fixture',roster_positions:['QB']},myRoster:roster};
-  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:ready,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,NFL_TEAMS:new Set(['MIN','DET']),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,leagueType:()=> 'Dynasty',leagueRanks:()=>({standing:1}),leaguePriorityData:()=>({activeChopped:false,place:1,winPercentage:null}),NFL_PlayerExposure:{teamRecord:()=>null},lineupSlots:()=>[{slot:'QB',index:0,id:empty?'0':starter}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>Object.keys(dates).includes(team)?'upcoming':'unknown',getEmptyStartingSlots:()=>empty?[{index:0,slot:'QB'}]:[],hasVerifiedNFLSchedule:()=>verified,projectedPoints:id=>Object.prototype.hasOwnProperty.call(points,id)?points[id]:id==='sun'?20:10,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:String});
+  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:ready,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),MIN_GAIN:2.5,SMALL_GAIN:0.5,NFL_TEAMS:new Set(['MIN','DET']),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,leagueType:()=> 'Dynasty',leagueRanks:()=>({standing:1}),leaguePriorityData:()=>({activeChopped:false,place:1,winPercentage:null}),NFL_PlayerExposure:{teamRecord:()=>null},lineupSlots:()=>[{slot:'QB',index:0,id:empty?'0':starter}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>Object.keys(dates).includes(team)?'upcoming':'unknown',getEmptyStartingSlots:()=>empty?[{index:0,slot:'QB'}]:[],hasVerifiedNFLSchedule:()=>verified,projectedPoints:id=>Object.prototype.hasOwnProperty.call(points,id)?points[id]:id==='sun'?20:10,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:String});
   for(const [start,end] of [['function injuryPriority(','function injuryClass('],['function playerReasons(','// ----------------------------------\n// NFL SCHEDULE'],['function currentTiming(','function gameInfo('],['function hasZeroProjectionConcern(','// ----------------------------------\n// SELECTED-WEEK'],['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function collectLineupAlerts(','/* NFL practice snapshot'],['function getLineupSuggestionCoverage(','function renderSuggestions(items)']]) {
     vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),ctx);
   }
@@ -438,7 +439,7 @@ test('return-yardage league suggests Thursday bench WR over a lower projected Su
   const dates={SF:'2026-12-18T01:15:00Z',LV:'2026-12-20T21:25:00Z',LAC:'2026-12-18T01:15:00Z',DEN:'2026-12-20T21:25:00Z'};
   const injury={'8180':'Questionable'};
   const item={league:{league_id:'fixture',name:'Fixture',roster_positions:['FLEX','BN'],scoring_settings:scoring},myRoster:{players:['8180','1479'],starters:['8180'],reserve:[],taxi:[]}};
-  const ctx=vm.createContext({Date,Intl,URLSearchParams,console,NFLLeagueProjections:projections,currentDataReady:true,currentProjectionStats:stats,currentProjections:new Map(),playerDatabase:players,currentNFLWeek:15,currentSchedule:new Map(),MIN_GAIN:2.5,NFL_TEAMS:new Set(Object.keys(dates)),isBestBall:()=>false,lineupSlots:()=>[{slot:'FLEX',index:0,id:'8180'}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>dates[team]?'upcoming':'unknown',getEmptyStartingSlots:()=>[],hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:n=>Number(n).toFixed(2)});
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,console,NFLLeagueProjections:projections,currentDataReady:true,currentProjectionStats:stats,currentProjections:new Map(),playerDatabase:players,currentNFLWeek:15,currentSchedule:new Map(),MIN_GAIN:2.5,SMALL_GAIN:0.5,NFL_TEAMS:new Set(Object.keys(dates)),isBestBall:()=>false,lineupSlots:()=>[{slot:'FLEX',index:0,id:'8180'}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>dates[team]?'upcoming':'unknown',getEmptyStartingSlots:()=>[],hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:n=>Number(n).toFixed(2)});
   for(const [start,end] of [['function injuryPriority(','function injuryClass('],['function playerReasons(','// ----------------------------------\n// NFL SCHEDULE'],['function currentTiming(','function gameInfo('],['function leagueProjectionResult(','// ----------------------------------\n// SELECTED-WEEK'],['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) {
     vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),ctx);
   }
@@ -487,7 +488,7 @@ test('Saturday alternative below five league points does not create a review',()
 });
 test('Saturday coverage uses Saturday wording when a Saturday starter replacement kickoff is unverified',()=>{
   const players={sat:{name:'Saturday QB',team:'DEN',eligible:['QB']},bench:{name:'Bench QB',team:'DEN',eligible:['QB']}};
-  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:'?saturdayDiagnostics=1'},console:{debug(){}},currentNFLWeek:15,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['DEN']),MIN_GAIN:2.5,
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:'?saturdayDiagnostics=1'},console:{debug(){}},currentNFLWeek:15,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['DEN']),MIN_GAIN:2.5,SMALL_GAIN:0.5,
     playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>id==='bench'?'unknown':'upcoming',playerAlertPriority:()=> 'none',projectedPoints:()=>10,
     scheduleInfo:team=>({date:team==='DEN'?SAT:null}),lineupSlots:()=>[{id:'sat',slot:'QB',index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
   vm.runInContext(source.slice(source.indexOf('function confirmedTeamlessPlayer('),source.indexOf('function isThursdaySuggestion(')),ctx);
@@ -625,10 +626,10 @@ function twoStep({starters, bench, slots, empty=[], points={}}) {
   for(const [id,[position,team,value,injury='']] of Object.entries({...starters,...bench})) players[id]={id,name:id,last_name:id,team,injury,position,eligible:[position],points:id in points?points[id]:value};
   const names=Object.keys(starters);
   const lineup=slots.map((slot,index)=>({slot,index,id:empty.includes(index)?'0':names.shift()}));
-  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:16,currentSchedule:new Map(),MIN_GAIN:2.5,isBestBall:()=>false,confirmedTeamlessPlayer:()=>false,lineupSlots:()=>lineup,playerInfo:id=>players[id],injuryPriority:value=>value==='Q'?'questionable':'none',playerAlertPriority:id=>players[id].injury==='OUT'?'high':players[id].injury==='Q'?'questionable':'none',currentTiming:()=>'upcoming',currentBye:()=>'none',getEmptyStartingSlots:()=>lineup.filter(s=>empty.includes(s.index)),hasZeroProjectionConcern:id=>players[id].points===0,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]}),displayPosition:s=>s,shortTime:team=>dates[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(dates)),formatPoints:value=>value.toFixed(1)});
+  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:true,playerDatabase:players,currentNFLWeek:16,currentSchedule:new Map(),MIN_GAIN:2.5,SMALL_GAIN:0.5,isBestBall:()=>false,confirmedTeamlessPlayer:()=>false,lineupSlots:()=>lineup,playerInfo:id=>players[id],injuryPriority:value=>value==='Q'?'questionable':'none',playerAlertPriority:id=>players[id].injury==='OUT'?'high':players[id].injury==='Q'?'questionable':'none',currentTiming:()=>'upcoming',currentBye:()=>'none',getEmptyStartingSlots:()=>lineup.filter(s=>empty.includes(s.index)),hasZeroProjectionConcern:id=>players[id].points===0,projectedPoints:id=>players[id].points,hasVerifiedNFLSchedule:()=>true,scheduleInfo:team=>({date:dates[team]}),displayPosition:s=>s,shortTime:team=>dates[team],playerReasons:()=>['OUT'],NFL_TEAMS:new Set(Object.keys(dates)),formatPoints:value=>value.toFixed(1)});
   for(const [start,end] of [['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function selectFlexSwaps(','function renderSuggestions(items)']]) vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
   const all=Array.from(ctx.buildSuggestions({league:{league_id:'fixture'},myRoster:{players:Object.keys(players)}}));
-  return {all,ctx,steps:all.filter(s=>s.movedPlayerId).map(s=>[s.outgoingPlayerId,s.movedPlayerId,s.incomingPlayerId])};
+  return {all,ctx,steps:all.filter(s=>s.moves).map(s=>[s.outgoingPlayerId,...s.moves.map(m=>m.id),s.incomingPlayerId])};
 }
 const fightMilk={
   slots:['RB','FLEX','FLEX','FLEX'],
@@ -637,31 +638,35 @@ const fightMilk={
 };
 test('OUT RB: the earliest FLEX RB moves over and the best bench WR takes the FLEX',()=>{
   const {all,ctx,steps}=twoStep(fightMilk);
-  assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]);
-  assert.equal(all.length,1); // no Allen replacement and no Taylor/Allen swap
+  assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]); // no Allen, no Taylor/Allen swap
   assert.equal(all[0].type,'availability'); assert.equal(all[0].reason,'AVAILABILITY REPLACEMENT');
-  assert.equal(all[0].lineupSlotIndex,0); assert.equal(all[0].movedFromSlotIndex,2);
-  assert.ok(Math.abs(all[0].projectedGain-6.18)<1e-9);
+  assert.equal(all[0].lineupSlotIndex,0); assert.equal(all[0].entrySlotIndex,2);
   assert.equal(all[0].title,'Replace Barkley in 2 steps');
-  assert.match(all[0].meta,/\+6\.2 vs starting Allen at RB/);
+  assert.match(all[0].meta,/^TreTucker: Projected 10\.1 league points/);
   // Barkley plays Thursday and Taylor Saturday: the whole move shows in both sections.
   assert.equal(ctx.isThursdaySuggestion(all[0]),true); assert.equal(ctx.isSaturdaySuggestion(all[0]),true);
+  // The Sunday upgrade is listed too, but can wait.
+  assert.deepEqual(all.slice(1).map(s=>[s.type,s.incomingPlayerId,s.outgoingPlayerId]),[['points','Meyers','Tucker']]);
+  assert.equal(ctx.isDeadlineSuggestion(all[1]),false);
+  assert.equal(ctx.deferredSuggestionCount('thursday',all),1);
 });
-test('two-step replacement needs 2.5 more points than the direct replacement',()=>{
-  for(const [allen,expected] of [[7.64,1],[7.65,0],[12,0]]) {
-    const result=twoStep({...fightMilk,points:{Allen:allen}});
-    assert.equal(result.steps.length,expected,String(allen));
-    if(!expected) assert.equal(result.all[0].incomingPlayerId,'Allen');
+test('an extra step must add more than half a point over the direct replacement',()=>{
+  const one={...fightMilk,starters:{...fightMilk.starters,Tucker:['RB','TB',20]},bench:{Allen:['RB','MIA',3.96],TreTucker:['WR','LV',10.14]}};
+  for(const [allen,expected] of [[9.6,1],[9.7,0],[12,0]]) {
+    const result=twoStep({...one,points:{Allen:allen}});
+    const required=result.all.find(s=>s.type==='availability');
+    assert.equal(required.moves?1:0,expected,String(allen));
+    if(!expected) assert.equal(required.incomingPlayerId,'Allen');
   }
 });
 test('without a direct replacement the two-step move is still found',()=>{
   const {all,steps}=twoStep({...fightMilk,bench:{TreTucker:['WR','LV',10.14]}});
   assert.deepEqual(steps,[['Barkley','Taylor','TreTucker']]);
-  assert.equal(all.length,1); assert.doesNotMatch(all[0].meta,/vs starting/);
+  assert.equal(all.length,1);
 });
 test('an unscored direct replacement counts as no points; unscored, OUT and zero players are not used',()=>{
   const unscored=twoStep({...fightMilk,points:{Allen:null}});
-  assert.deepEqual(unscored.steps,[['Barkley','Taylor','TreTucker']]); assert.doesNotMatch(unscored.all[0].meta,/vs starting/);
+  assert.deepEqual(unscored.steps,[['Barkley','Taylor','TreTucker']]);
   assert.deepEqual(twoStep({...fightMilk,points:{TreTucker:null}}).steps,[['Barkley','Taylor','Meyers']]);
   assert.deepEqual(twoStep({...fightMilk,points:{Taylor:0}}).steps[0].slice(0,2),['Barkley','Tucker']);
   const out={...fightMilk,starters:{...fightMilk.starters,Taylor:['RB','IND',16.3,'OUT']}};
@@ -669,11 +674,12 @@ test('an unscored direct replacement counts as no points; unscored, OUT and zero
 });
 test('two unavailable RBs and an empty RB slot use different players',()=>{
   const two=twoStep({...fightMilk,slots:['RB','RB','FLEX','FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],Second:['RB','DET',8,'OUT'],Tuten:['RB','JAX',16.25],Taylor:['RB','IND',16.3]}});
-  assert.deepEqual([...two.steps].sort(),[['Barkley','Tuten','Meyers'],['Second','Taylor','TreTucker']]);
+  // Second plays Monday, so his move leaves Saturday's Taylor to Barkley and can wait.
+  assert.deepEqual(two.steps,[['Barkley','Taylor','TreTucker'],['Second','Tuten','Meyers']]);
   const ids=two.steps.flat(); assert.equal(new Set(ids).size,ids.length);
   const empty=twoStep({...fightMilk,empty:[0],starters:{Tuten:['RB','JAX',16.25],Taylor:['RB','IND',16.3],Tucker:['RB','TB',7.76]}});
-  assert.equal(empty.all.length,1); assert.equal(empty.all[0].reason,'EMPTY SLOT REPLACEMENT');
-  assert.equal(empty.all[0].movedPlayerId,'Taylor'); assert.equal(empty.all[0].title,'Fill RB in 2 steps');
+  assert.equal(empty.all[0].reason,'EMPTY SLOT REPLACEMENT');
+  assert.equal(empty.all[0].moves[0].id,'Tuten'); assert.equal(empty.all[0].title,'Fill RB in 2 steps');
 });
 test('the only replacement for another OUT starter is never taken for a FLEX',()=>{
   const {all,steps}=twoStep({slots:['RB','TE','FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],End:['TE','DET',8,'OUT'],Taylor:['RB','IND',16]},bench:{Allen:['RB','MIA',4],Barner:['TE','LV',9]}});
@@ -703,7 +709,65 @@ test('an unprojected player is offered only when nobody eligible projects above 
 });
 test('Superflex can cover an OUT FLEX starter and drops the weakest direct replacement',()=>{
   const {all,steps}=twoStep({...fightMilk4,slots:['FLEX','FLEX','FLEX','SUPER_FLEX'],starters:{...fightMilk4.starters,Gibbs:['RB','DET',27.19]},bench:{...fightMilk4.bench,Beck:['QB','MIA',13.75],Milton:['QB','PHI',null,'Q']}});
-  assert.deepEqual(steps,[['StBrown','Gibbs','Beck']]);
-  const direct=all.filter(s=>s.type==='availability' && !s.movedPlayerId);
-  assert.deepEqual(direct.map(s=>[s.outgoingPlayerId,s.incomingPlayerId]),[['Barkley','KeenanAllen'],['Evans','Estime']]);
+  assert.deepEqual(steps,[['Evans','Gibbs','Beck']]);
+  const direct=all.filter(s=>s.type==='availability' && !s.moves);
+  assert.deepEqual(direct.map(s=>[s.outgoingPlayerId,s.incomingPlayerId]),[['Barkley','KeenanAllen'],['StBrown','Estime']]);
+});
+
+// BEST-LINEUP.1
+test('a FLEX starter moves over so a weak healthy starter can be benched',()=>{
+  const {all}=twoStep({slots:['RB','FLEX'],starters:{Singleton:['RB','LV',1.07],BAllen:['RB','MIA',10.87]},bench:{Flournoy:['WR','JAX',8.19]}});
+  assert.equal(all[0].type,'points'); assert.equal(all[0].outgoingPlayerId,'Singleton');
+  assert.deepEqual(Array.from(all[0].moves,m=>[m.id,m.from,m.to]),[['BAllen','FLEX','RB']]);
+  assert.equal(all[0].title,'Start Flournoy over Singleton in 2 steps');
+  assert.ok(Math.abs(all[0].projectedGain-7.12)<1e-9);
+});
+test('every upgrade of half a point or more is listed on its own',()=>{
+  const roster=points=>twoStep({slots:['WR'],starters:{Old:['WR','MIA',10]},bench:{New:['WR','MIA',points]}}).all.length;
+  assert.equal(roster(10.4),0); assert.equal(roster(10.5),1); assert.equal(roster(11),1);
+});
+test('a starter with no projection is reviewed when a bench player projects 2.5 or more',()=>{
+  const qb=points=>twoStep({slots:['QB'],starters:{Milton:['QB','PHI',null,'Q']},bench:{McKee:['QB','PHI',points]}}).all;
+  const [review]=qb(11.43);
+  assert.equal(review.type,'questionable'); assert.equal(review.incomingPlayerId,'McKee');
+  assert.equal(review.unprojectedStarter,true); assert.match(review.detail,/no projection/);
+  assert.equal(qb(2.4).some(s=>s.incomingPlayerId),false);
+});
+test('an equal later player is preferred, so nothing has to be done on Thursday',()=>{
+  const pick=(thu,sun)=>twoStep({slots:['WR'],starters:{Old:['WR','JAX',5]},bench:{Thu:['WR','PHI',thu],Sun:['WR','MIA',sun]}}).all[0].incomingPlayerId;
+  assert.equal(pick(10.3,10),'Sun'); assert.equal(pick(11,10),'Thu');
+});
+test('three-step moves are found and keep a legal lineup',()=>{
+  const {all}=twoStep({slots:['RB','REC_FLEX','SUPER_FLEX'],starters:{Out:['RB','PHI',9,'OUT'],Wr:['WR','JAX',12],Rb:['RB','IND',15]},bench:{Te:['TE','MIA',1],Qb:['QB','DET',20]}});
+  assert.deepEqual([...all[0].moves.map(m=>m.id),all[0].incomingPlayerId],['Rb','Qb']);
+  const three=twoStep({slots:['TE','REC_FLEX','FLEX'],starters:{Out:['TE','PHI',9,'OUT'],Te:['TE','JAX',12],Wr:['WR','IND',15]},bench:{Rb:['RB','DET',11]}});
+  assert.deepEqual([...three.all[0].moves.map(m=>m.id),three.all[0].incomingPlayerId],['Te','Wr','Rb']);
+  assert.equal(three.all[0].title,'Replace Out in 3 steps');
+});
+test('bestLineupAssignment matches an exhaustive search',()=>{
+  const ctx=vm.createContext({}); vm.runInContext(source.slice(source.indexOf('function bestLineupAssignment('),source.indexOf('// ----------------------------------\n// ACCOUNT LOADING')),ctx);
+  let seed=11; const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const search=(w,row,used)=>row===w.length?0:Math.max(search(w,row+1,used),...w[row].map((value,c)=>value===null||used.has(c)?-Infinity:value+search(w,row+1,new Set([...used,c]))));
+  for(let round=0;round<60;round++){
+    const w=Array.from({length:4},()=>Array.from({length:5},()=>random()<.35?null:1000+random()*20));
+    const seats=ctx.bestLineupAssignment(w);
+    assert.equal(new Set(seats.filter(c=>c>=0)).size,seats.filter(c=>c>=0).length);
+    const total=seats.reduce((sum,c,row)=>sum+(c<0?0:w[row][c]),0);
+    assert.ok(Math.abs(total-search(w,0,new Set()))<1e-6);
+  }
+  assert.equal(ctx.bestLineupAssignment([]).length,0);
+});
+test('making only the Thursday moves, then replanning, ends at the same lineup',()=>{
+  const roster={slots:['RB','WR','FLEX','FLEX','SUPER_FLEX'],starters:{Barkley:['RB','PHI',8,'OUT'],Weak:['WR','MIA',5],Taylor:['RB','IND',16.3],Tucker:['RB','TB',7.76],Gibbs:['RB','DET',27]},bench:{Allen:['RB','MIA',3.96],TreTucker:['WR','LV',10.14],Meyers:['WR','JAX',9.27],Beck:['QB','MIA',13.7]}};
+  const full=twoStep(roster);
+  const seat=(lineup,s)=>{for(const m of s.moves||[]) lineup[m.toIndex]=m.id; lineup[s.entrySlotIndex??s.lineupSlotIndex]=s.incomingPlayerId;};
+  const start=Object.keys(roster.starters); const planned=[...start];
+  full.all.filter(s=>s.incomingPlayerId).forEach(s=>seat(planned,s));
+  const thursday=full.all.filter(s=>s.incomingPlayerId && full.ctx.isThursdaySuggestion(s));
+  assert.equal(thursday.length,1);
+  const later=[...start]; thursday.forEach(s=>seat(later,s));
+  const people={...roster.starters,...roster.bench};
+  const next=twoStep({slots:roster.slots,starters:Object.fromEntries(later.map(id=>[id,people[id]])),bench:Object.fromEntries(Object.keys(people).filter(id=>!later.includes(id)&&id!=='Barkley').map(id=>[id,people[id]]))});
+  next.all.filter(s=>s.incomingPlayerId).forEach(s=>seat(later,s));
+  assert.deepEqual([...later].sort(),[...planned].sort());
 });

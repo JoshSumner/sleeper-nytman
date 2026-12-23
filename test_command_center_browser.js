@@ -2312,7 +2312,7 @@ test("Points suggestions use half-PPR scoring from the individual league", async
       "123": { ...player, full_name: "Starting Receiver", injury_status: null },
       "124": { ...player, player_id: "124", full_name: "Bench Receiver", injury_status: null }
     },
-    projections: { "123": 10, "124": 14.9 }
+    projections: { "123": 10, "124": 10.9 }
   });
   await loadRecommendationDashboard(page);
   const result = await page.evaluate(() => {
@@ -2324,10 +2324,10 @@ test("Points suggestions use half-PPR scoring from the individual league", async
         .map(suggestion => suggestion.projectedGain)
     };
   });
-  // The headline PPR gap is 4.9, but the half-PPR league-scored gap is 2.45,
-  // below the unchanged 2.5 league-point recommendation threshold.
+  // The headline PPR gap is 0.9, but the half-PPR league-scored gap is 0.45,
+  // below the 0.5 league-point minimum.
   expect(result.starter).toBe(5);
-  expect(result.bench).toBe(7.45);
+  expect(result.bench).toBe(5.45);
   expect(result.recommendations).toEqual([]);
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
@@ -2556,12 +2556,12 @@ test("Fantasy addicts: bench TE Chig Okonkwo is suggested over flex starter Bria
 for (const scenario of [
   {
     label:"below minimum",
-    projection:12.4,
+    projection:10.4,
     expected:0
   },
   {
     label:"at minimum",
-    projection:12.5,
+    projection:10.5,
     expected:1
   }
 ]) {
@@ -2616,7 +2616,7 @@ for (const scenario of [
     if (scenario.expected === 1) {
       expect(
         recommendations[0].projectedGain
-      ).toBeCloseTo(2.5,5);
+      ).toBeCloseTo(0.5,5);
 
       expect(
         recommendations[0].outgoingPlayerId
@@ -2884,7 +2884,7 @@ test("an OUT starter shows one two-step replacement card in Lineup and Thursday 
     await expect(card.locator(".suggestion-swap")).toHaveAttribute("aria-label",
       "Step 1: move Jonathan Taylor from FLEX to RB. Step 2: start Tre Tucker at FLEX.");
     await expect(card.locator(".suggestion-swap + .suggestion-note"))
-      .toContainText("+6.0 vs starting Kaytron Allen at RB");
+      .toContainText("Tre Tucker: Projected 10.0 league points");
 
     for (const width of [320,390,1280]) {
       await page.setViewportSize({width,height:900});
@@ -2902,6 +2902,48 @@ test("an OUT starter shows one two-step replacement card in Lineup and Thursday 
       });
       expect(geometry,`${key} width ${width}`).toEqual({iconOverlapsText:false,overflow:false});
     }
+  }
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+// BEST-LINEUP.1: three linked moves stack, and later upgrades stay out of Thursday.
+test("a three-step replacement is readable on a phone and Thursday says what can wait", async ({ page }) => {
+  const games = seasonSchedule().filter(game =>
+    game.week === 13 && ![game.home,game.away].some(team => ["PHI","DAL"].includes(team)));
+  const person = (id,first,last,position,team,injury_status = null) => ({
+    ...player, player_id:id, full_name:`${first} ${last}`, first_name:first, last_name:last,
+    position, fantasy_positions:[position], team, injury_status
+  });
+  const people = [
+    person("1","Dallas","Goedert","TE","PHI","Out"),
+    person("2","Trey","McBride","TE",games[0].home),
+    person("3","Drake","London","WR",games[1].home),
+    person("4","Baker","Mayfield","QB",games[2].home),
+    person("5","Bijan","Robinson","RB",games[2].away),
+    person("6","Bo","Nix","QB",games[1].away)
+  ];
+  const diagnostics = await prepare(page,{
+    league:{ ...league, roster_positions:["TE","REC_FLEX","FLEX","QB","BN","BN"] },
+    roster:{ ...roster, players:people.map(entry => entry.player_id), starters:["1","2","3","4"] },
+    players:Object.fromEntries(people.map(entry => [entry.player_id,entry])),
+    projections:{ "1":9, "2":12, "3":15, "4":14, "5":11, "6":18 },
+    gameDateOverrides:{ "2026-13-0":"2026-12-03" }
+  });
+  await loadRecommendationDashboard(page);
+  const section = page.locator("#thursdaySuggestionsSection");
+  if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+  const card = section.locator(".league-card").first();
+  if (await card.getAttribute("open") === null) await card.locator(":scope > summary").click();
+  await expect(card.locator(".suggestion-name")).toHaveText(["Replace Goedert in 3 steps"]);
+  await expect(card.locator(".suggestion-steps strong")).toHaveText(["Trey McBride","Drake London","Bijan Robinson"]);
+  await expect(card.locator(".suggestion-swap-icon")).toHaveCount(0);
+  await expect(card.locator(".suggestion-deferred"))
+    .toHaveText("1 other suggestion in this league can wait until after Thursday.");
+  for (const width of [320,390,1280]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(() =>
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false);
   }
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
@@ -3615,8 +3657,8 @@ for (const scenario of [
     injury:null,
     starterProjection:null,
     benchProjection:8,
-    expectedReason:null,
-    expectedLimited:"League-scored starter projections incomplete"
+    expectedReason:"ZERO PROJECTION REPLACEMENT",
+    expectedType:"questionable"
   },
   {
     label:"healthy starter with limited bench coverage",

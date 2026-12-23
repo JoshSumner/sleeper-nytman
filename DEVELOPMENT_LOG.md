@@ -1,26 +1,14 @@
-### OUTFLEX.1A — Players without a projection no longer win replacements (2026-12-22)
+### BEST-LINEUP.1 — Suggestions from the best legal lineup (2026-12-22)
 
-- **Objective (owner report):** Fight Milk 4 suggested Brandon Aiyuk (Questionable, no projection) for Saquon Barkley (OUT) over bench players with projections.
-- **Branch / baseline:** delivered together with OUTFLEX.1 in one ZIP; suggested branch `feature/two-step-replacements`.
-- **Root cause:** when any eligible bench player had no projection, `selectAvailabilityReplacement()` ignored every projection and took the earliest kickoff. It also labeled the chosen player's projection unavailable even when it was known. OUTFLEX.1 did not change this.
-- **Fix:** the highest positive projection wins. An unprojected player is offered only when nobody eligible projects above zero. This replaces the earlier rule of not ranking when a projection is missing.
-- **Decisions (assistant, changeable):** among open slots of the same type, the starter who plays first gets the best replacement; an unprojected direct replacement counts as 0 when compared with a two-step move.
-- **Also fixed:** two-step moves now cover an unavailable FLEX starter from Superflex (Gibbs to FLEX, Carson Beck to Superflex), and the weakest direct replacement is the one dropped.
-- **Files:** same as OUTFLEX.1.
-- **Tests (locally run by the assistant):** Node suites 998/998 (3 new). Playwright 1.51.1 with local Google Chrome 232/232. Owner's 29 current leagues at 390px: suggestions change only where a projection was ignored or a better move through FLEX or Superflex exists; no page errors.
-- **Limitations:** a good player whose projection is missing by mistake ranks below projected players.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
-
-### OUTFLEX.1 — Two-step replacements for unavailable starters (2026-12-22)
-
-- **Objective (owner report and request):** Fight Milk 3 suggested Kaytron Allen (4.0) for Saquon Barkley (OUT) at RB. The better move is a FLEX RB into RB, then the best projected WR/TE into the FLEX.
-- **Branch / baseline:** `main` at `c534659` (archive "sleeper-nytman-main 8", ZIP comment `c5346595171ab718da0b1f74b3258ba3f7141804`); suggested branch `feature/two-step-replacements`, created from `main`.
-- **Root cause:** a required replacement only considered bench players eligible for that exact slot. The later FLEX swap then moved Allen to FLEX without comparing him with the bench. Thursday Night Suggestions filters the same list, so it showed the Allen step without the Saturday swap.
-- **Owner decision:** suggest the two-step move only when it beats the direct replacement by at least 2.5 league points.
-- **Decisions (assistant, changeable):** applies to every required replacement (Out, IR, Doubtful, bye, no team) and to empty slots; equal gains move the starter who plays first; one card counted as one Alert, shown whole in each deadline section that involves one of its players.
-- **Files:** Modified: `app.js`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
-- **Tests (locally run by the assistant):** Node suites 995/995 (7 new). Playwright 1.51.1 with local Google Chrome 232/232 (1 new, at 320, 390 and 1280px). Owner's 29 current leagues at 390px: no page errors; Fight Milk 3 with the reported lineup gives Taylor to RB and Tre Tucker to FLEX (+6.2).
-- **Limitations:** one move through FLEX per open slot, not a full lineup solver.
+- **Objective (owner reports and request):** Fight Milk 3 suggested Kaytron Allen (4.0) for Saquon Barkley (OUT), and Fight Milk 4 suggested unprojected Brandon Aiyuk. Work out the best possible legal lineup from the starting positions and league scoring; show the changes that must be made Thursday, then Friday, then Saturday; Lineup Suggestions always has every change that can still be made; early days need as few changes as possible.
+- **Branch / baseline:** `main` at `c534659` (archive "sleeper-nytman-main 8", ZIP comment `c5346595171ab718da0b1f74b3258ba3f7141804`); branch `fix/lineup-suggestions`, which holds the earlier OUTFLEX.1 and OUTFLEX.1A uploads (`69fac6e`). This batch replaces their approach.
+- **Root causes:** slots were filled one at a time from bench players eligible for that exact slot; one unprojected bench player made the app ignore everyone's points; starters without a projection were skipped.
+- **Fix:** exact assignment solver, split into independent changes. See ARCHITECTURE.md.
+- **Owner decisions:** build from the best full lineup; early sections show only what cannot wait; list all changes that can still be made.
+- **Decisions (assistant, changeable):** minimum 0.5 points for a change, an extra step, or acting on an earlier day (was 2.5 for Points); 2.5 for replacing a starter only because he has no projection; early cards say how many other suggestions can wait.
+- **Files:** Modified: `app.js`, `index.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1005/1005 (17 new). Playwright 1.51.1 with local Google Chrome 233/233 (2 new; 3 updated for the new minimum and the no-projection review). 1,200 random rosters: every result was a legal lineup within 2.5 points of the true best, exact in about three of four; making only Thursday's, then Friday's, then Saturday's changes ended at the same projected total every time. Owner's 22 current leagues with a set lineup: 0.8 of 266.7 possible points left out, all from differences under 0.5; no page errors or sideways overflow at 390px.
+- **Limitations:** kickers, defenses and IDP have no league projection and are not optimized. A good player whose projection is missing by mistake ranks below projected players. Projections decide; matchup and injury risk are not weighed.
 - **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
 
 ### GAMEDAY-LIVE.1B — Stacked names in GameDay player rows (2026-12-22)
