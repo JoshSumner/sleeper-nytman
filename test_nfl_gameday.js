@@ -86,6 +86,17 @@ test('GAMEDAY-LIVE.1A every channel code Sleeper uses has a named logo; others s
  }
  assert.equal(networkHtml('A&B'),'A&amp;B');assert.equal(networkHtml('toString'),'toString');assert.equal(networkHtml(null),'Network unavailable');
 });
+test('GAMEDAY-LIVE.1B stacked names drop the team and keep every mark',()=>{
+ const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
+ const p={id:'1',name:'Amon-Ra St. Brown',position:'WR',team:'DET',mine:[row],opponents:[row,row],bench:[row]};
+ const head=x=>x.body.split('</summary>')[0].split('<summary>')[1];
+ const html=head(E.render([p],{stackedName:true,opponentCount:true,stake:()=>'championship',designation:()=>'Questionable'}));
+ assert.match(html,/exposure-first">Amon-Ra<.*exposure-last">St\. Brown<\/strong><span class="exposure-status/);
+ assert.doesNotMatch(html,/>[^<]*DET|starter-count/);assert.match(html,/aria-label="DET, 1 my starts \(1 Title\), 1 my bench, 2 opponent starts"/);
+ assert.match(html,/playoff-championship.*exposure-dot bench.*exposure-against-count[^>]*>2</);
+ assert.match(head(E.render([{...p,name:'Mononym'}],{stackedName:true})),/exposure-name"><span class="exposure-last-line"><strong class="exposure-last">Mononym</);
+ assert.match(head(E.render([p])),/<strong>Amon-Ra St\. Brown<\/strong>.*· DET/);
+});
 test('GAMEDAY-LIVE.1 glyph words match the playoff filter tiles',()=>{
  const E=require('./nfl_player_exposure'),P=require('./playoff_status');
  assert.deepEqual(Object.fromEntries(Object.entries(E.STAKES).map(([k,v])=>[k,v[0]])),{...P.TILE_LABELS});

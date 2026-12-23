@@ -1,3 +1,13 @@
+### GAMEDAY-LIVE.1B — Stacked names in GameDay player rows (2026-12-22)
+
+- **Objective (owner request):** show names as Player Performance does, keep GameDay's position tile, remove the team abbreviation.
+- **Branch / baseline:** `feature/gameday-redux`, which holds GAMEDAY-LIVE.1 and 1A.
+- **Decision (assistant, changeable):** glyphs, dots and the red number follow the name, vertically centered. Screen readers still hear the team. Playoffs? Playoffs!!!, Monday Night Miracles and Player Exposure rows are unchanged.
+- **Files:** Modified: `nfl_player_exposure.js`, `player_exposure.css`, `gameday.js`, `help/gameday.html`, `test_nfl_gameday.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 988/988 (1 new). Playwright 1.51.1 with local Google Chrome: 230 of 231 in the full run; the other found first and last name joined without a space, which was fixed, and it and all GameDay, exposure and Monday tests then passed twice. Owner's current leagues at 320 and 390px: no cut names in the opened game, page errors or sideways overflow.
+- **Limitations:** very long last names end in an ellipsis on narrow phones.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### GAMEDAY-LIVE.1A — Opponent starts and network logos in GameDay (2026-12-22)
 
 - **Objective (owner report and request):** opponent starts did not appear anywhere in GameDay; show them as a red number to save space; show TV networks as small logos instead of names.

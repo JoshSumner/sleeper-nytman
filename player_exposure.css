@@ -60,3 +60,13 @@
 /* GAMEDAY-LIVE.1A: opponent starts as one number. */
 .exposure-against-count{font-size:12px;font-weight:800;line-height:1;color:var(--theme-ink-f08080, #f08080);font-variant-numeric:tabular-nums}
 .exposure-dots:has(.exposure-against-count){align-items:center}
+/* GAMEDAY-LIVE.1B: first name over last name, sized as in Player Performance. */
+.exposure-identity.is-stacked{display:flex;align-items:center;gap:8px;overflow-wrap:normal}
+.is-stacked > .exposure-position{flex:none;min-width:30px}
+.exposure-name{flex:0 1 auto;min-width:0}
+.exposure-first{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:14px;color:var(--muted)}
+.exposure-last-line{display:flex;align-items:center;gap:5px;min-width:0}
+.exposure-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:18px}
+.exposure-last-line > .exposure-status{flex:none}
+.exposure-marks{display:flex;flex:0 1000 auto;flex-wrap:wrap;align-items:center;gap:4px;min-width:44px}
+.exposure-marks > .exposure-stakes{margin:0}

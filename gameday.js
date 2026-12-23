@@ -179,7 +179,7 @@ function exposureHtml(g,v,open){
   const mine=v.players.filter(p=>p.team===g.away_team||p.team===g.home_team);
   const starting=mine.filter(p=>p.mine.length||p.opponents.length),bench=mine.filter(p=>!p.mine.length&&!p.opponents.length);
   const options={
-    open,stale:fantasy.stale,pprUnavailable:false,opponentCount:true,
+    open,stale:fantasy.stale,pprUnavailable:false,opponentCount:true,stackedName:true,
     designation:p=>Exposure.designationText(v.directory?.[p.id]?.injury_status),
     leagueIcon:l=>{const item=v.items.get(String(l.id));return item?host().icon(item):'';},
     stake:l=>{const item=v.items.get(String(l.id));return item?host().stake(item):'';},
