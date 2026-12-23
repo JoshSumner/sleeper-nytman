@@ -151,8 +151,8 @@ Lineup Suggestions is for quick scanning: only what may need action should stand
 
 **Bench — Injury Report** in a league card is a native disclosure, closed until the user opens it: 44px summary, blue title, muted player count and the shared chevron. An opened report stays open when cards refresh, per league.
 
-### KICKERS.1 — Kicker suggestions switch
-A second ON/OFF row under Best Ball leagues in Filters, in the same switch style: "Kicker suggestions", with the line "Lineup Alerts always include kickers". OFF (dashed grey) is the default, so it does not put the orange dot on the filter pill. The status line in Lineup Suggestions says "Best Ball and kickers excluded." while it is OFF.
+### KICKERS.1 — Kickers switch
+A second ON/OFF row under Best Ball leagues in Filters, in the same switch style: "Kickers", with the line "Applies to Lineup Alerts and Suggestions" (KICKERS.1A). OFF (dashed grey) is the default, so it does not put the orange dot on the filter pill. The status line in Lineup Suggestions says "Best Ball and kickers excluded." while it is OFF.
 
 ### WOLVES.1 — Timberwolves Next Game card
 

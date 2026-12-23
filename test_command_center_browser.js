@@ -8771,11 +8771,11 @@ test("PERFORMANCE.1 search finds players by name, position or team and keeps foc
 });
 
 // ----------------------------------
-// KICKERS.1: kickers stay out of lineup suggestions until turned on
+// KICKERS.1: kickers stay out of Lineup Alerts and suggestions until turned on
 // ----------------------------------
 
 for (const width of [320, 390]) {
-  test(`KICKERS.1 kicker suggestions are off by default, can be turned on and are remembered at ${width}px`, async ({ page }) => {
+  test(`KICKERS.1 kickers are off by default, can be turned on and are remembered at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const kicker = (id, name, team, injury = "") => ({
       player_id: id, full_name: name, position: "K", team, injury_status: injury, fantasy_positions: ["K"]
@@ -8807,9 +8807,9 @@ for (const width of [320, 390]) {
     // Off: nothing about kickers, and their missing projections are no data gap.
     expect(await state()).toEqual({ titles: [], coverage: [], monitored: [], dots: 0 });
     await expect(page.locator("#suggestionStatus")).toContainText("Best Ball and kickers excluded.");
-    // The unavailable starting kicker is still an alert.
-    await expect(page.locator("#highPriorityCount")).toHaveText("1");
-    await expect(page.locator("#highPriorityList")).toContainText("Kicker");
+    // KICKERS.1A: the unavailable starting kicker is not an alert either.
+    await expect(page.locator("#highPriorityCount")).toHaveText("0");
+    await expect(page.locator("#highPriorityList")).not.toContainText("Kicker");
     // The default does not mark the filter pill as narrowed.
     await expect(page.locator("#filterPill")).not.toHaveClass(/filter-pill-narrowed/);
 
@@ -8828,6 +8828,7 @@ for (const width of [320, 390]) {
     expect(on.dots).toBe(1);
     await expect(page.locator("#suggestionStatus")).toContainText("Best Ball excluded.");
     await expect(page.locator("#highPriorityCount")).toHaveText("1");
+    await expect(page.locator("#highPriorityList")).toContainText("Kicker");
 
     // Remembered; turning it off removes them again.
     await loadRecommendationDashboard(page);
@@ -8836,6 +8837,19 @@ for (const width of [320, 390]) {
     await toggle.click();
     await closeFilterSheet(page);
     expect((await state()).titles).toEqual([]);
+    await expect(page.locator("#highPriorityCount")).toHaveText("0");
+
+    // An empty kicker slot follows the switch; an empty receiver slot never does.
+    const emptyAlerts = () => page.evaluate(() => {
+      const item = selectedLeagues()[0];
+      const empty = { ...item, myRoster: { ...item.myRoster, starters: ["0", "0"] } };
+      return getEmptyStartingSlots(empty).map(slot => [slot.slot, slot.index]);
+    });
+    expect(await emptyAlerts()).toEqual([["WR", 0]]);
+    await openFilterSheet(page);
+    await toggle.click();
+    await closeFilterSheet(page);
+    expect(await emptyAlerts()).toEqual([["WR", 0], ["K", 1]]);
     expect(diagnostics.errors).toEqual([]);
   });
 }

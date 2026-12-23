@@ -405,8 +405,8 @@ function isEmptyLeague(rosters, myRoster) {
 
 // League type tiles and the Best Ball switch (UI-REDESIGN.1). Redraft and
 // Keeper share one tile. Saved in this browser like the playoff boxes.
-// kickers (KICKERS.1) does not choose leagues: it only decides whether lineup
-// suggestions cover the kicker slot, and is off until the user turns it on.
+// kickers (KICKERS.1) does not choose leagues: it only decides whether Lineup
+// Alerts and suggestions cover kickers, and is off until the user turns it on.
 const LEAGUE_FILTER_KEY = "scc_league_filter_v1";
 const LEAGUE_TYPE_GROUPS = ["dynasty","redraft","chopped","other"];
 
@@ -4811,10 +4811,9 @@ function flexibleSlot(slot) {
   ].includes(String(slot).toUpperCase());
 }
 
-// KICKERS.1: the starting slots lineup suggestions and their data checks cover.
-// Slots keep their original index. Lineup Alerts reads every slot instead, so an
-// unavailable kicker or an empty kicker slot is still reported there.
-function suggestionSlots(item) {
+// KICKERS.1: the starting slots that Lineup Alerts, suggestions and their data
+// checks cover. Slots keep their original index.
+function reviewedSlots(item) {
   return lineupSlots(item).filter(({slot}) =>
     leagueFilter.kickers || String(slot).toUpperCase() !== "K");
 }
@@ -4841,7 +4840,7 @@ function getEmptyStartingSlots(item) {
 
   if (!hasUpcomingGame) return [];
 
-  return lineupSlots(item).filter(
+  return reviewedSlots(item).filter(
     slot =>
       item.myRoster.starters[slot.index] === "0" ||
       item.myRoster.starters[slot.index] === 0
@@ -5021,7 +5020,7 @@ function buildSuggestions(item) {
     !playerDatabase
   ) return [];
   const roster = item.myRoster;
-  const slots = suggestionSlots(item).map(s => ({...s}));
+  const slots = reviewedSlots(item).map(s => ({...s}));
   const originalSlots = slots.map(s => ({...s}));
   const suggestions = [];
 
@@ -7922,6 +7921,7 @@ function collectLineupAlerts(items) {
 
     for (const id of starters) {
       const info = playerInfo(id);
+      if (!leagueFilter.kickers && info.position === "K") continue;
       const zeroProjection =
         hasZeroProjectionConcern(id) &&
         !isBestBall(item.league) &&
@@ -11196,7 +11196,7 @@ function getLineupSuggestionCoverage(item) {
     return [...issues];
   }
 
-  const slots = suggestionSlots(item);
+  const slots = reviewedSlots(item);
 
   const expectedSlots =
     item.league.roster_positions.filter(
@@ -11476,7 +11476,7 @@ function getSlateCoverage(key, item, suggestions, verified, upcoming, allSuggest
       onSlate:slateGame(key,game) && (timing === "upcoming" ||
         (timing === "unknown" && Date.parse(game.date) > Date.now())),high:known && playerAlertPriority(id) === "high"};
   };
-  const slots = suggestionSlots(item).map(slot => ({...slot,player:slot.id && slot.id !== "0" ? describe(slot.id) : null}));
+  const slots = reviewedSlots(item).map(slot => ({...slot,player:slot.id && slot.id !== "0" ? describe(slot.id) : null}));
   const expected = item.league.roster_positions.filter(p => !["BN","IR","TAXI"].includes(String(p).toUpperCase())).length;
   if (!expected || lineupSlots(item).length !== expected) report("critical","Starting lineup incomplete",null,null,"Starting slots missing");
   const excluded = new Set([...roster.starters,...(roster.reserve || []),...(roster.taxi || [])].map(String));

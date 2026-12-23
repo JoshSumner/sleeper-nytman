@@ -29,7 +29,7 @@ test('Saturday relevance uses Eastern Saturday kickoffs and its own prerequisite
 test('Sunday, locked, missing and unverified games excluded',()=>{for(const id of ['b','c','missing',null]) assert.equal(context.isThursdaySuggestion({incomingPlayerId:id}),false); context.hasVerifiedNFLSchedule=()=>false; assert.equal(context.isThursdaySuggestion({incomingPlayerId:'a'}),false);});
 
 // Execute the actual recommendation builder with deterministic roster inputs.
-const suggestionSlotsSource = source.slice(source.indexOf('function suggestionSlots('),source.indexOf('function getEmptyStartingSlots('));
+const reviewedSlotsSource = source.slice(source.indexOf('function reviewedSlots('),source.indexOf('function getEmptyStartingSlots('));
 function replay(order, options = {}) {
   const players = {
     jones:{name:'Aaron Jones',team:'MIN',eligible:['RB'],points:10.67},
@@ -235,7 +235,7 @@ function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],re
     playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>unknown.includes(id)?'unknown':'upcoming',playerAlertPriority:id=>high.includes(id)?'high':'none',projectedPoints:id=>missing.includes(id)?null:zero.includes(id)?0:10,
     scheduleInfo:team=>({date:team==='MIN'?'2026-12-11T01:15:00Z':team==='DET'?'2026-12-13T18:00:00Z':null}),
     lineupSlots:()=>[{id:starter,slot,index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
-  vm.runInContext(suggestionSlotsSource,ctx);
+  vm.runInContext(reviewedSlotsSource,ctx);
   vm.runInContext(source.slice(source.indexOf('function confirmedTeamlessPlayer('),source.indexOf('function isThursdaySuggestion(')),ctx);
   const result=ctx.getThursdayCoverage({league:{league_id:'fixture',roster_positions:[slot]},myRoster:{players:[starter,...bench],starters:[starter],reserve,taxi}},suggestions,verified,upcoming);
   return {critical:Array.from(result.critical),limited:Array.from(result.limited),logs,exported:ctx.thursdayCoverageDiagnostics};
@@ -507,7 +507,7 @@ test('Saturday coverage uses Saturday wording when a Saturday starter replacemen
   const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:'?saturdayDiagnostics=1'},console:{debug(){}},currentNFLWeek:15,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['DEN']),leagueFilter:{kickers:false},MIN_GAIN:2.5,SMALL_GAIN:0.5,
     playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>id==='bench'?'unknown':'upcoming',playerAlertPriority:()=> 'none',projectedPoints:()=>10,
     scheduleInfo:team=>({date:team==='DEN'?SAT:null}),lineupSlots:()=>[{id:'sat',slot:'QB',index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
-  vm.runInContext(suggestionSlotsSource,ctx);
+  vm.runInContext(reviewedSlotsSource,ctx);
   vm.runInContext(source.slice(source.indexOf('function confirmedTeamlessPlayer('),source.indexOf('function isThursdaySuggestion(')),ctx);
   const item={league:{league_id:'f',roster_positions:['QB']},myRoster:{players:['sat','bench'],starters:['sat'],reserve:[],taxi:[]}};
   const result=ctx.getSaturdayCoverage(item,[],true,true);

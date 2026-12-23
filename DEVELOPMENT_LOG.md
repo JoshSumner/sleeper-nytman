@@ -1,3 +1,13 @@
+### KICKERS.1A — The kicker switch also controls Lineup Alerts (2026-12-23)
+
+- **Objective (owner request):** Lineup Alerts still showed kickers with the switch OFF; they should follow it too.
+- **Branch / baseline:** `feature/kicker-filter` at `70f5228`, which holds KICKERS.1. Replaces that batch's decision to always keep kickers in Lineup Alerts.
+- **Change:** OFF (still the default) also removes kickers and empty kicker slots from Lineup Alerts and its counts. The switch is now labeled "Kickers", with "Applies to Lineup Alerts and Suggestions". `suggestionSlots()` is renamed `reviewedSlots()`.
+- **Files:** Modified: `app.js`, `index.html`, `help/filters.html`, `help/lineup-alerts.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1008/1008. Playwright 1.51.1 with local Google Chrome 237/237 (2 updated); one help sentence was added afterwards. Owner's current leagues, week 16: Action needed 8 with kickers on and 7 off, To review 27 and 26; suggestions unchanged from KICKERS.1 (73 and 71).
+- **Limitations:** while the switch is OFF, nothing warns about a kicker who is out, on bye or missing.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### KICKERS.1 — Kickers out of lineup suggestions by default (2026-12-23)
 
 - **Objective (owner request):** a filter that leaves kickers out of all lineup suggestions by default and lets the user turn them back on.
