@@ -57,6 +57,35 @@ test('GAMEDAY-LIVE.1 one glyph per start before the team; green dots outside the
  assert.equal(count(r,/exposure-dot own/g),4);assert.equal(count(r,/exposure-dot bench/g),1);assert.doesNotMatch(r,/stake-glyph/);
  assert.ok(r.indexOf('SF</span>')<r.indexOf('exposure-dot own'));
 });
+test('GAMEDAY-LIVE.1A opponent starts show as one red number when asked',()=>{
+ const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
+ const p={id:'1',name:'Example',position:'WR',team:'SF',mine:[row],opponents:[row,row,row],bench:[]};
+ const html=E.render([p],{opponentCount:true}).body,head=html.slice(html.indexOf('<summary>'),html.indexOf('</summary>'));
+ assert.match(head,/exposure-against-count[^>]*>3</);assert.doesNotMatch(head,/exposure-dot against/);assert.match(head,/3 opponent starts"/);
+ assert.doesNotMatch(E.render([{...p,opponents:[]}],{opponentCount:true}).body,/exposure-against-count/);
+ assert.equal((E.render([p]).body.split('</summary>')[0].match(/exposure-dot against/g)||[]).length,3);
+});
+test('GAMEDAY-LIVE.1A playoff opponents come from the bracket, not matchup_id',async()=>{
+ const rows=[{roster_id:1,matchup_id:null,players:['a'],starters:['a']},{roster_id:2,matchup_id:null,players:['b'],starters:['b']},{roster_id:3,matchup_id:null,players:['c'],starters:['c']}];
+ const get=async path=>path==='/v1/user/u'?{user_id:'u'}:path.includes('/leagues/')?[{league_id:'l',name:'L'}]:path.endsWith('/rosters')?[{roster_id:1,owner_id:'u',players:['a']},{roster_id:2,owner_id:'v',players:['b']},{roster_id:3,owner_id:'w',players:['c']}]:path.endsWith('/users')?[{user_id:'w',username:'foe'}]:rows;
+ const dir=async()=>({a:{team:'SF'},b:{team:'SF'},c:{team:'KC'}});
+ const ids=r=>r.opponents.map(p=>p.id);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir)),[]);
+ const known=await load(get,'u',2026,16,dir,null,()=>'3');
+ assert.deepEqual(ids(known),['c']);assert.equal(known.opponents[0].leagues[0].opponent,'@foe');
+ rows[0].matchup_id=rows[1].matchup_id=1;
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir,null,()=>'3')),['c']);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir,null,()=>null)),[]);
+ assert.deepEqual(ids(await load(get,'u',2026,16,dir)),['b']);
+ const missing=await load(get,'u',2026,16,dir,null,()=>'9');assert.equal(missing.opponentFailed,1);assert.equal(missing.issues.length,1);
+});
+test('GAMEDAY-LIVE.1A every channel code Sleeper uses has a named logo; others stay text',()=>{
+ const {networkHtml}=require('./nfl_network_logos');
+ for(const [code,name] of Object.entries({CBS:'CBS',FOX:'FOX',ABC:'ABC',ESPN:'ESPN',Netflix:'Netflix',AMZN:'Prime Video',NFLN:'NFL Network',PEAK:'Peacock','NBC/Peacock':'NBC','CBS/Paramount+':'CBS'})){
+  assert.match(networkHtml(code),/<svg/);assert.ok(networkHtml(code).includes(`role="img" aria-label="${name}"`),code);
+ }
+ assert.equal(networkHtml('A&B'),'A&amp;B');assert.equal(networkHtml('toString'),'toString');assert.equal(networkHtml(null),'Network unavailable');
+});
 test('GAMEDAY-LIVE.1 glyph words match the playoff filter tiles',()=>{
  const E=require('./nfl_player_exposure'),P=require('./playoff_status');
  assert.deepEqual(Object.fromEntries(Object.entries(E.STAKES).map(([k,v])=>[k,v[0]])),{...P.TILE_LABELS});

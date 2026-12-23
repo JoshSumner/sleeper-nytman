@@ -5795,6 +5795,13 @@ globalThis.SCCGameDayHost = {
     const key = module?.filterKey(playoffStatus(item));
     return module?.TILE_LABELS[key] ? key : "";
   },
+  // This week's opponent roster in the playoffs, from the bracket (null: no
+  // game or not known). undefined outside the playoffs: use the matchup rows.
+  opponent(item) {
+    const status = playoffStatus(item);
+    return !status || ["regular","not_applicable"].includes(status.status)
+      ? undefined : status.opponentRosterId ?? null;
+  },
   icon:item => leagueTypeIconHtml({id:item.league.league_id})
 };
 

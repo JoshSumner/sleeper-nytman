@@ -349,6 +349,10 @@ async function prepare(page, options = {}) {
         return json({ user_id: "200" });
       }
 
+      // GameDay looks up an opponent's username by owner ID.
+      const owner = options.leagueUsers?.find(u => path === `/v1/user/${u.user_id}`);
+      if (owner) return json({ user_id: owner.user_id, username: owner.display_name });
+
       if (path === "/v1/user/200/leagues/nfl/2026") {
         return json([options.league || league]);
       }
@@ -6735,6 +6739,24 @@ const playoffHubOptions = {
     { roster_id: 8, matchup_id: 4, players: ["456"], starters: ["456"], players_points: { "456": 9.5 }, points: 9.5 }
   ]
 };
+
+// GAMEDAY-LIVE.1A: opponent starts come from the bracket, as one red number.
+test("GAMEDAY-LIVE.1A GameDay shows the bracket opponent's starters", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const diagnostics = await prepare(page, { ...playoffHubOptions, exposureFixtures: true });
+  await loadDashboard(page, base);
+  await openGameDay(page);
+  const foe = page.locator("#gamedayPanel details.exposure-player").filter({ hasText: "Bracket Runner" });
+  for (const button of await page.locator(".gameday-day").all()) {
+    await button.click();
+    if (await foe.count()) break;
+  }
+  await foe.evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
+  await expect(foe.locator("summary .exposure-against-count")).toHaveText("1");
+  await expect(foe.locator("summary .exposure-dot.against")).toHaveCount(0);
+  await expect(foe).toContainText("OPPONENT STARTING LINEUPS");
+  expect(diagnostics.errors).toEqual([]);
+});
 
 for (const width of [320, 1440]) {
   test(`Playoffs? Playoffs!!! My Teams, Players and Matchups use the bracket opponent at ${width}px`, async ({ page }) => {

@@ -1,3 +1,15 @@
+### GAMEDAY-LIVE.1A — Opponent starts and network logos in GameDay (2026-12-22)
+
+- **Objective (owner report and request):** opponent starts did not appear anywhere in GameDay; show them as a red number to save space; show TV networks as small logos instead of names.
+- **Branch / baseline:** `feature/gameday-redux`, which holds GAMEDAY-LIVE.1.
+- **Root cause:** opponents were paired by Sleeper's `matchup_id`, which was empty for every playoff league checked in week 16 (2026-12-22). GAMEDAY-LIVE.1 kept that older rule, and its testing did not notice the missing opponents. Playoffs? Playoffs!!! already used the bracket.
+- **Fix:** GameDay takes playoff opponents from the bracket. Leagues outside the playoffs still use `matchup_id`.
+- **Decisions (assistant, changeable):** only the player row uses a number; opened players still list each opponent. Shared games show the broadcast network (NBC for NBC/Peacock, CBS for CBS/Paramount+). NFL Network uses the NFL shield. Logos are inline, so nothing is fetched; they remain their owners' trademarks.
+- **Files:** Added: `nfl_network_logos.js`. Modified: `.github/workflows/test-nfl-snapshot-validation.yml` (syntax check of the new file), `app.js`, `index.html`, `gameday.js`, `gameday.css`, `nfl_gameday_starters.js`, `nfl_player_exposure.js`, `player_exposure.css`, `help/gameday.html`, `test_nfl_gameday.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 987/987 (3 new). Playwright 1.51.1 with local Google Chrome 231/231 (1 new); GameDay tests repeated after a last one-line change to the logo lookup. Owner's current leagues at 320 and 390px, dark and light: opponent starts match the bracket opponents, no page errors or sideways overflow.
+- **Limitations:** a league whose bracket is unavailable, or whose opponent is not decided, shows no opponent starts. The live view was checked with simulated scores.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### GAMEDAY-LIVE.1 — GameDay inside the Live tab, day strip, playoff glyphs (2026-12-22)
 
 - **Objective (owner request):** opening GameDay should not log the user out; put it on the Live tab; make it easy to look ahead (for example, Sunday late games seen on Thursday); replace "Other" with sections by day, splitting only Sunday; highlight the next games in purple like Thursday Suggestions; show the playoff filter categories as glyphs before the team abbreviation.

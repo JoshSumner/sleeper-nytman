@@ -56,6 +56,9 @@ button.gameday-day:focus-visible,.gameday-section summary:focus-visible,button.g
 .gameday-score{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gameday-line{font-size:12px;color:var(--muted)}
 .gameday-line > span{white-space:nowrap}
+.network-logo{display:inline-block;color:var(--text);vertical-align:-3px;line-height:0}
+.network-logo svg{display:block}
+:root[data-theme="light"] .network-logo{--network-prime:#0f79af}
 .gameday-line .live{color:var(--green);font-weight:700}
 .gameday-game-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;font-size:12px}
 .gameday-tag{border:1px solid var(--theme-border-a6aab6, #a6aab6);border-radius:5px;padding:1px 5px;font-size:11px;font-weight:700;color:var(--text);white-space:nowrap}

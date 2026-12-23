@@ -18,7 +18,7 @@ const host=()=>globalThis.SCCGameDayHost;
 const STALE_MS=2*60*1000;
 // A typical NFL broadcast, used only for "to about 6:35 PM".
 const GAME_MS=190*60*1000;
-const NETWORKS={AMZN:'Prime',NFLN:'NFL Network','NBC/Peacock':'NBC'};
+const {networkHtml}=globalThis.NFL_NetworkLogos;
 
 let zone;try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(_){}
 zone=zone||'America/Chicago';
@@ -27,7 +27,7 @@ const clock=format({hour:'numeric',minute:'2-digit'}),dayNumber=format({day:'num
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
 
 let period=null,games=[],loadedAt=0,gamesLoading=null,gamesVersion=0;
-let fantasy=null,fantasyAccount=null,fantasyLoading=false,fantasyVersion=0,fantasyError='';
+let fantasy=null,fantasyAccount=null,fantasyLoading=false,fantasyVersion=0,fantasyError='',loadingOpponents='';
 let stats=null,practice=null,metadata=new Map();
 let chosen=null,autoKey='';
 
@@ -114,16 +114,23 @@ async function loadPractice(season,week){
   }catch(_){return null;}
 }
 
+// Playoff opponents come from the brackets, which can arrive after the lineups.
+const opponentKey=data=>data.items.map(item=>item.league.league_id+':'+host().opponent(item)).join();
+const needsFantasy=data=>Boolean(data?.username&&data.directory&&period)&&
+  (fantasyLoading?loadingOpponents!==opponentKey(data):fantasyAccount!==data.account||loadingOpponents!==opponentKey(data));
+
 async function loadFantasy(){
   const data=host()?.data();
   if(!period||!data?.username||!data.directory)return;
+  loadingOpponents=opponentKey(data);
+  const opponents=new Map(data.items.map(item=>[String(item.league.league_id),host().opponent(item)]));
   const version=++fantasyVersion,key=period;
   const [season,week]=key.split('-').map(Number);
   if(fantasyAccount!==data.account){fantasy=null;stats=null;metadata=new Map();}
   fantasyLoading=true;fantasyError='';render();
   try{
     const [result,weekStats,snapshot]=await Promise.all([
-      Starters.load(hostGet(data),data.username,season,week,async()=>data.directory,fantasy),
+      Starters.load(hostGet(data),data.username,season,week,async()=>data.directory,fantasy,league=>opponents.get(String(league.league_id))),
       loadStats(season,week),loadPractice(season,week)
     ]);
     if(version!==fantasyVersion||key!==period||host()?.data()?.account!==data.account)return;
@@ -143,10 +150,10 @@ let hostKey='';
 function sync(){
   const data=host()?.data();
   if(!data?.username&&(fantasy||fantasyLoading)){++fantasyVersion;fantasy=null;fantasyAccount=null;fantasyLoading=false;stats=null;}
-  const key=data?.username?[data.account,Boolean(data.directory),data.items.map(i=>i.league.league_id+':'+host().included(i)+':'+host().stake(i)).join()].join('|'):'';
+  const key=data?.username?[data.account,Boolean(data.directory),data.items.map(i=>i.league.league_id+':'+host().included(i)+':'+host().stake(i)+':'+host().opponent(i)).join()].join('|'):'';
   if(key===hostKey)return;
   hostKey=key;
-  if(liveTab()&&data?.username&&data.directory&&fantasyAccount!==data.account&&!fantasyLoading&&period)void loadFantasy();
+  if(liveTab()&&needsFantasy(data))void loadFantasy();
   else render();
 }
 
@@ -172,7 +179,7 @@ function exposureHtml(g,v,open){
   const mine=v.players.filter(p=>p.team===g.away_team||p.team===g.home_team);
   const starting=mine.filter(p=>p.mine.length||p.opponents.length),bench=mine.filter(p=>!p.mine.length&&!p.opponents.length);
   const options={
-    open,stale:fantasy.stale,pprUnavailable:false,
+    open,stale:fantasy.stale,pprUnavailable:false,opponentCount:true,
     designation:p=>Exposure.designationText(v.directory?.[p.id]?.injury_status),
     leagueIcon:l=>{const item=v.items.get(String(l.id));return item?host().icon(item):'';},
     stake:l=>{const item=v.items.get(String(l.id));return item?host().stake(item):'';},
@@ -185,7 +192,7 @@ function exposureHtml(g,v,open){
     (bench.length?`<details class="gameday-bench" data-id="${esc(benchId)}" ${open.has(benchId)?'open':''}><summary>${plural(bench.length,'player')} on your bench only <span class="exposure-chevron" aria-hidden="true"></span></summary>${Exposure.render(bench,{...options,prefix:`player-${g.sleeper_game_id}`,legend:false}).body}</details>`:'');
 }
 
-const network=g=>NETWORKS[g.details.broadcast.channel]||g.details.broadcast.channel||'Network unavailable';
+const network=g=>networkHtml(g.details.broadcast.channel);
 const logo=team=>`<span class="gameday-logo"><b>${esc(team)}</b><img src="https://sleepercdn.com/images/team_logos/nfl/${esc(team.toLowerCase())}.png" alt="${esc(names[team]||team)} logo" onload="this.previousElementSibling.hidden=true" onerror="this.hidden=true"></span>`;
 const shortRecord=value=>value?value.replace(/^(\d+-\d+)-0$/,'$1'):'';
 
@@ -206,8 +213,8 @@ function gameHtml(g,v,open,now){
     ?`${esc(g.away_team)} <span class="gameday-score">${p.away_score??'—'} – ${p.home_score??'—'}</span> ${esc(g.home_team)}`
     :`${side(g.away_team,g.details.team_records.away)} at ${side(g.home_team,g.details.team_records.home)}`;
   const line=state
-    ?`<span class="game-state ${live?'live':''}">${esc(state)}</span> · ${esc(network(g))}`
-    :[clock.format(new Date(g.kickoff)),network(g),spread?(spread.team?`${spread.team} by ${spread.points}`:'Even'):null].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join(' · ');
+    ?`<span class="game-state ${live?'live':''}">${esc(state)}</span> · ${network(g)}`
+    :[esc(clock.format(new Date(g.kickoff))),network(g),spread?esc(spread.team?`${spread.team} by ${spread.points}`:'Even'):null].filter(Boolean).map(x=>`<span>${x}</span>`).join(' · ');
   const tiles=visibleChannels(host()?.data()?.username,g.details.broadcast.channel,g.away_team,g.home_team);
   const isOpen=open.has(g.sleeper_game_id);
   return `<details class="gameday-game ${top?'is-top':''}" data-id="${esc(g.sleeper_game_id)}" ${isOpen?'open':''}><summary><span class="gameday-logos">${logo(g.away_team)}${logo(g.home_team)}</span><span class="gameday-game-text"><span class="gameday-teams">${title}</span><span class="gameday-line">${line}</span></span><span class="gameday-game-side">${top?'<span class="gameday-tag">Top game</span>':vikings?'<span class="gameday-tag">Vikings</span>':''}${count===null?'':`<span class="gameday-starters">${plural(count,'starter')}</span>`}</span></summary><div class="gameday-game-body">${tiles.length?`<div class="gameday-channels">${tiles.map(t=>`<div><span>${esc(t.team)} · TV channel</span><strong>${t.number}</strong></div>`).join('')}</div>`:''}<p class="gameday-weather">${esc(Games.conditions(g.details))}</p>${exposureHtml(g,v,open)}</div></details>`;
@@ -297,7 +304,7 @@ refresh.addEventListener('click',event=>{
 function enterLive(){
   if(!liveTab()||document.hidden)return;
   if(Date.now()-loadedAt>STALE_MS)void reload();
-  else if(host()?.data()?.username&&fantasyAccount!==host().data().account&&!fantasyLoading)void loadFantasy();
+  else if(needsFantasy(host()?.data()))void loadFantasy();
   else render();
 }
 new MutationObserver(enterLive).observe(document.body,{attributes:true,attributeFilter:['data-active-tab']});
