@@ -405,17 +405,19 @@ function isEmptyLeague(rosters, myRoster) {
 
 // League type tiles and the Best Ball switch (UI-REDESIGN.1). Redraft and
 // Keeper share one tile. Saved in this browser like the playoff boxes.
+// kickers (KICKERS.1) does not choose leagues: it only decides whether Lineup
+// Alerts and suggestions cover kickers, and is off until the user turns it on.
 const LEAGUE_FILTER_KEY = "scc_league_filter_v1";
 const LEAGUE_TYPE_GROUPS = ["dynasty","redraft","chopped","other"];
 
 function loadLeagueFilter() {
-  const fallback = {types:{dynasty:true,redraft:true,chopped:true,other:true},bestBall:true};
+  const fallback = {types:{dynasty:true,redraft:true,chopped:true,other:true},bestBall:true,kickers:false};
   try {
     const saved = JSON.parse(localStorage.getItem(LEAGUE_FILTER_KEY));
     if (!saved || typeof saved !== "object") return fallback;
     const types = {};
     for (const group of LEAGUE_TYPE_GROUPS) types[group] = saved.types?.[group] !== false;
-    return {types,bestBall:saved.bestBall !== false};
+    return {types,bestBall:saved.bestBall !== false,kickers:saved.kickers === true};
   } catch {
     return fallback;
   }
@@ -1347,11 +1349,12 @@ function updateLeagueFilterCounts(shownCount = null) {
     text(`countType_${group}`,ready ? String(counts[group]) : "—");
   }
 
-  const toggle = $("bestBallToggle");
-  if (toggle) {
-    toggle.setAttribute("aria-checked",String(leagueFilter.bestBall));
+  for (const [id,on] of [["bestBallToggle",leagueFilter.bestBall],["kickersToggle",leagueFilter.kickers]]) {
+    const toggle = $(id);
+    if (!toggle) continue;
+    toggle.setAttribute("aria-checked",String(on));
     const word = toggle.querySelector(".bestball-word");
-    if (word) word.textContent = leagueFilter.bestBall ? "ON" : "OFF";
+    if (word) word.textContent = on ? "ON" : "OFF";
   }
   text("bestBallSummary",
     ready
@@ -1378,12 +1381,14 @@ function initLeagueFilterTiles() {
       renderDashboard();
     });
   }
-  $("bestBallToggle")?.addEventListener("click",() => {
-    leagueFilter = {...leagueFilter,bestBall:!leagueFilter.bestBall};
-    saveLeagueFilter();
-    updateLeagueFilterCounts();
-    renderDashboard();
-  });
+  for (const [id,key] of [["bestBallToggle","bestBall"],["kickersToggle","kickers"]]) {
+    $(id)?.addEventListener("click",() => {
+      leagueFilter = {...leagueFilter,[key]:!leagueFilter[key]};
+      saveLeagueFilter();
+      updateLeagueFilterCounts();
+      renderDashboard();
+    });
+  }
   updateLeagueFilterCounts();
 }
 
@@ -4806,6 +4811,13 @@ function flexibleSlot(slot) {
   ].includes(String(slot).toUpperCase());
 }
 
+// KICKERS.1: the starting slots that Lineup Alerts, suggestions and their data
+// checks cover. Slots keep their original index.
+function reviewedSlots(item) {
+  return lineupSlots(item).filter(({slot}) =>
+    leagueFilter.kickers || String(slot).toUpperCase() !== "K");
+}
+
 function getEmptyStartingSlots(item) {
   if (
     !currentDataReady ||
@@ -4828,7 +4840,7 @@ function getEmptyStartingSlots(item) {
 
   if (!hasUpcomingGame) return [];
 
-  return lineupSlots(item).filter(
+  return reviewedSlots(item).filter(
     slot =>
       item.myRoster.starters[slot.index] === "0" ||
       item.myRoster.starters[slot.index] === 0
@@ -4921,7 +4933,8 @@ function buildBenchInjuryMonitoring(
     !starters.has(id) &&
     !reserve.has(id) &&
     !taxi.has(id) &&
-    !recommended.has(id)
+    !recommended.has(id) &&
+    (leagueFilter.kickers || playerInfo(id).position !== "K")
   );
 
   const monitored = [];
@@ -5007,12 +5020,12 @@ function buildSuggestions(item) {
     !playerDatabase
   ) return [];
   const roster = item.myRoster;
-  const slots = lineupSlots(item).map(s => ({...s}));
+  const slots = reviewedSlots(item).map(s => ({...s}));
   const originalSlots = slots.map(s => ({...s}));
   const suggestions = [];
 
   const active = new Set(
-    slots.map(s => s.id)
+    lineupSlots(item).map(s => s.id)
       .filter(id => id && id !== "0")
   );
 
@@ -7908,6 +7921,7 @@ function collectLineupAlerts(items) {
 
     for (const id of starters) {
       const info = playerInfo(id);
+      if (!leagueFilter.kickers && info.position === "K") continue;
       const zeroProjection =
         hasZeroProjectionConcern(id) &&
         !isBestBall(item.league) &&
@@ -11182,7 +11196,7 @@ function getLineupSuggestionCoverage(item) {
     return [...issues];
   }
 
-  const slots = lineupSlots(item);
+  const slots = reviewedSlots(item);
 
   const expectedSlots =
     item.league.roster_positions.filter(
@@ -11193,7 +11207,7 @@ function getLineupSuggestionCoverage(item) {
 
   if (
     !expectedSlots ||
-    slots.length !== expectedSlots ||
+    lineupSlots(item).length !== expectedSlots ||
     slots.some(slot => !slot.id || slot.id === "0")
   ) {
     issues.add("Starting lineup incomplete");
@@ -11462,9 +11476,9 @@ function getSlateCoverage(key, item, suggestions, verified, upcoming, allSuggest
       onSlate:slateGame(key,game) && (timing === "upcoming" ||
         (timing === "unknown" && Date.parse(game.date) > Date.now())),high:known && playerAlertPriority(id) === "high"};
   };
-  const slots = lineupSlots(item).map(slot => ({...slot,player:slot.id && slot.id !== "0" ? describe(slot.id) : null}));
+  const slots = reviewedSlots(item).map(slot => ({...slot,player:slot.id && slot.id !== "0" ? describe(slot.id) : null}));
   const expected = item.league.roster_positions.filter(p => !["BN","IR","TAXI"].includes(String(p).toUpperCase())).length;
-  if (!expected || slots.length !== expected) report("critical","Starting lineup incomplete",null,null,"Starting slots missing");
+  if (!expected || lineupSlots(item).length !== expected) report("critical","Starting lineup incomplete",null,null,"Starting slots missing");
   const excluded = new Set([...roster.starters,...(roster.reserve || []),...(roster.taxi || [])].map(String));
   const bench = [...new Set(roster.players.map(String))].filter(id => id && id !== "0" && !excluded.has(id)).map(describe);
   const open = slots.filter(s => s.player?.timing !== "locked");
@@ -11845,7 +11859,8 @@ cards.splice(0,cards.length,...sortedCards);
   if (!focus) text("suggestionStatus",
     `${cards.length} eligible leagues · ` +
       `${leaguesWithSuggestions} with suggestions · ` +
-      `${total} total suggestions. Best Ball excluded.`
+      `${total} total suggestions. ` +
+      (leagueFilter.kickers ? "Best Ball excluded." : "Best Ball and kickers excluded.")
   );
 
   if (!cards.length) {

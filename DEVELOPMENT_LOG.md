@@ -1,3 +1,24 @@
+### KICKERS.1A — The kicker switch also controls Lineup Alerts (2026-12-23)
+
+- **Objective (owner request):** Lineup Alerts still showed kickers with the switch OFF; they should follow it too.
+- **Branch / baseline:** `feature/kicker-filter` at `70f5228`, which holds KICKERS.1. Replaces that batch's decision to always keep kickers in Lineup Alerts.
+- **Change:** OFF (still the default) also removes kickers and empty kicker slots from Lineup Alerts and its counts. The switch is now labeled "Kickers", with "Applies to Lineup Alerts and Suggestions". `suggestionSlots()` is renamed `reviewedSlots()`.
+- **Files:** Modified: `app.js`, `index.html`, `help/filters.html`, `help/lineup-alerts.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1008/1008. Playwright 1.51.1 with local Google Chrome 237/237 (2 updated); one help sentence was added afterwards. Owner's current leagues, week 16: Action needed 8 with kickers on and 7 off, To review 27 and 26; suggestions unchanged from KICKERS.1 (73 and 71).
+- **Limitations:** while the switch is OFF, nothing warns about a kicker who is out, on bye or missing.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
+### KICKERS.1 — Kickers out of lineup suggestions by default (2026-12-23)
+
+- **Objective (owner request):** a filter that leaves kickers out of all lineup suggestions by default and lets the user turn them back on.
+- **Branch / baseline:** `main` at `2bf8d1e` (archive "sleeper-nytman-main 10", ZIP comment `2bf8d1e2ab966d166220b762f7951141338a1342`; includes SMALL-GAIN.1, merged as #156); suggested branch `feature/kicker-filter`, created from `main`.
+- **Change:** a "Kicker suggestions" ON/OFF switch in Filters, OFF by default and remembered in the browser. It covers Lineup, Thursday Night, Friday and Saturday Suggestions.
+- **Decisions (assistant, changeable):** OFF also hides replacements for a kicker who is out, on bye or missing, because the owner asked for all suggestions; Lineup Alerts still report those. OFF also hides bench kickers in the bench injury report and missing kicker projections in the data coverage notes. The switch does not mark the filter pill. Auto-Subs is unchanged.
+- **Files:** Modified: `app.js`, `index.html`, `help/filters.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1008/1008 (2 new; existing fixtures gained the new setting). Playwright 1.51.1 with local Google Chrome 237/237 (3 new, 1 updated). Owner's current leagues, week 16: 73 suggestions with kickers on, 71 with them off; the two removed were both kickers and every other suggestion was identical. No page errors; no sideways overflow at 390px.
+- **Limitations:** a deadline section that is already locked keeps the copy saved before kickoff, whatever the switch says now.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### SMALL-GAIN.1 — Quieter small gains and bench injuries (2026-12-23)
 
 - **Objective (owner request):** keep the bench injury report closed until the user expands it, because it confuses a quick scan; raise the Points threshold from 0.5 to 1.5, or, if less risky, give changes between 0.5 and 1.5 their own dot. Users should not do unnecessary review or changes.
