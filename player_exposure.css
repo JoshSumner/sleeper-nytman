@@ -52,14 +52,10 @@
 }
 .exposure-record,.inline-league-record{white-space:nowrap;font-weight:600;font-size:.85em}
 
-/* GAMEDAY-LIVE.1: one glyph per start, in the playoff filter tile's color. */
-.exposure-stakes{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;vertical-align:middle;margin:0 3px 0 1px;max-width:100%}
+/* Playoff glyph on league rows, in the playoff filter tile's color. */
 .stake-glyph{display:inline-flex;flex:none;color:var(--playoff-ink, var(--muted))}
 .exposure-league > .stake-glyph{margin-left:-3px;width:14px}
 .exposure-legend .legend-stake{display:inline-flex;align-items:center;gap:3px;color:var(--playoff-ink, var(--muted))}
-/* GAMEDAY-LIVE.1A: opponent starts as one number. */
-.exposure-against-count{font-size:12px;font-weight:800;line-height:1;color:var(--theme-ink-f08080, #f08080);font-variant-numeric:tabular-nums}
-.exposure-dots:has(.exposure-against-count){align-items:center}
 /* GAMEDAY-LIVE.1B: first name over last name, sized as in Player Performance. */
 .exposure-identity.is-stacked{display:flex;align-items:center;gap:8px;overflow-wrap:normal}
 .is-stacked > .exposure-position{flex:none;min-width:30px}
@@ -69,4 +65,11 @@
 .exposure-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:18px}
 .exposure-last-line > .exposure-status{flex:none}
 .exposure-marks{display:flex;flex:0 1000 auto;flex-wrap:wrap;align-items:center;gap:4px;min-width:44px}
-.exposure-marks > .exposure-stakes{margin:0}
+/* GAMEDAY-LIVE.2A: my leagues in a box with a title band in the position color,
+   as in Player Performance, so they read apart from opponents' lineups. */
+.exposure-mine{margin:4px -2px 12px;padding:0 8px 2px;border:2px solid currentColor;border-radius:12px;overflow:hidden;background:var(--panel)}
+.exposure-mine-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:34px;margin:0 -8px 2px;padding:0 10px;background:color-mix(in srgb,var(--panel) 72%,currentColor)}
+.exposure-mine-heading > *{color:var(--text)}
+.exposure-mine-heading strong{font-size:14px}
+.exposure-mine-heading span{font-size:11px}
+.exposure-mine .exposure-league + .exposure-league{border-top:1px solid var(--border)}

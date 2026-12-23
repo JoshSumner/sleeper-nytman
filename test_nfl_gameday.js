@@ -41,29 +41,41 @@ test('GAMEDAY-LIVE.1 countdown',()=>{
  const {countdown}=require('./nfl_gameday_games');const m=60000;
  assert.equal(countdown(315*m,0),'5h 15m');assert.equal(countdown((2*1440+185)*m,0),'2d 3h');assert.equal(countdown(9*m,0),'9m');assert.equal(countdown(1,0),'1m');
 });
-test('GAMEDAY-LIVE.1 one glyph per start before the team; green dots outside the playoffs',()=>{
+test('GAMEDAY-LIVE.2 closed rows show dots only; opened league rows show the glyph for both sides',()=>{
  const E=require('./nfl_player_exposure');
- const p={id:'1',name:'Example',position:'WR',team:'SF',mine:['none','eliminated','championship','championship'].map((id,i)=>({id,name:'L'+i,points:0})),opponents:[],bench:[{id:'b'}]};
- const count=(html,re)=>(html.match(re)||[]).length;
- const row=html=>html.slice(html.indexOf('<summary>'),html.indexOf('</summary>'));
- let r=row(E.render([p],{stake:l=>l.id==='none'?'':l.id}).body);
- assert.equal(count(r,/stake-glyph playoff-championship/g),2);assert.equal(count(r,/stake-glyph playoff-eliminated/g),1);
- assert.equal(count(r,/exposure-dot own/g),1);assert.equal(count(r,/exposure-dot bench/g),1);
- assert.ok(r.indexOf('playoff-championship')<r.indexOf('playoff-eliminated')&&r.indexOf('playoff-eliminated')<r.indexOf('exposure-dot own')&&r.indexOf('exposure-dot own')<r.indexOf('>SF<'));
- assert.match(r,/aria-label="4 my starts \(2 Title, 1 Out\), 1 my bench, 0 opponent starts"/);
+ const row=id=>({id,name:'L-'+id,points:0,opponent:'@foe'}),count=(html,re)=>(html.match(re)||[]).length;
+ const p={id:'1',name:'Example',position:'WR',team:'SF',mine:['none','eliminated','championship'].map(row),opponents:['championship','placement','none'].map(row),bench:[row('bye')]};
+ const {body}=E.render([p],{stake:l=>l.id==='none'?'':l.id});
+ const [closed,detail]=body.slice(body.indexOf('<summary>')).split('</summary>');
+ assert.doesNotMatch(closed,/stake-glyph/);
+ assert.deepEqual(['own','bench','against'].map(k=>count(closed,new RegExp('exposure-dot '+k,'g'))),[3,1,3]);
+ assert.ok(closed.lastIndexOf('dot own')<closed.indexOf('dot bench')&&closed.lastIndexOf('dot bench')<closed.indexOf('dot against'));
+ assert.match(closed,/aria-label="3 my starts, 1 my bench, 3 opponent starts"/);
+ const [mine,theirs]=detail.split('OPPONENT STARTING LINEUPS');
+ assert.equal(count(mine,/role="img" aria-label="Title"/g),1);assert.equal(count(mine,/aria-label="Out"/g),1);assert.equal(count(mine,/exposure-dot own/g),1);
+ assert.equal(count(theirs,/role="img" aria-label="Title"/g),1);assert.equal(count(theirs,/aria-label="5th place"/g),1);assert.equal(count(theirs,/exposure-dot against/g),1);
+ // The legend explains the glyphs in use, including ones only opponents have.
+ const legend=body.slice(0,body.indexOf('<details'));
+ for(const key of ['championship','placement','eliminated'])assert.match(legend,new RegExp('legend-stake playoff-'+key));
+ assert.doesNotMatch(legend,/playoff-bye/);
  // Not in the playoffs: exactly the markup other callers get.
  assert.equal(E.render([p],{stake:()=>''}).body,E.render([p]).body);
- r=row(E.render([p]).body);
- assert.equal(count(r,/exposure-dot own/g),4);assert.equal(count(r,/exposure-dot bench/g),1);assert.doesNotMatch(r,/stake-glyph/);
- assert.ok(r.indexOf('SF</span>')<r.indexOf('exposure-dot own'));
 });
-test('GAMEDAY-LIVE.1A opponent starts show as one red number when asked',()=>{
- const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
- const p={id:'1',name:'Example',position:'WR',team:'SF',mine:[row],opponents:[row,row,row],bench:[]};
- const html=E.render([p],{opponentCount:true}).body,head=html.slice(html.indexOf('<summary>'),html.indexOf('</summary>'));
- assert.match(head,/exposure-against-count[^>]*>3</);assert.doesNotMatch(head,/exposure-dot against/);assert.match(head,/3 opponent starts"/);
- assert.doesNotMatch(E.render([{...p,opponents:[]}],{opponentCount:true}).body,/exposure-against-count/);
- assert.equal((E.render([p]).body.split('</summary>')[0].match(/exposure-dot against/g)||[]).length,3);
+test('GAMEDAY-LIVE.2A my leagues are one box: starts, then bench with a dark green dot',()=>{
+ const E=require('./nfl_player_exposure');
+ const row=id=>({id,name:'L-'+id,points:id==='b1'?7:0,opponent:'@foe',teamRecord:{record:'9-5',rank:1}});
+ const p={id:'1',name:'Example',position:'WR',team:'SF',mine:[row('a')],opponents:[row('c')],bench:[row('b1'),row('b2')]};
+ const options={myLeaguesBox:true,stake:()=>'championship'},html=E.render([p],options).body;
+ const box=html.slice(html.indexOf('<section'),html.indexOf('</section>'));
+ assert.match(box,/exposure-mine pos-wr/);assert.match(box,/My leagues<\/strong><span>1 starting · 2 bench</);
+ assert.equal((box.match(/exposure-dot bench" role="img" aria-label="Bench"/g)||[]).length,2);assert.equal((box.match(/stake-glyph/g)||[]).length,1);
+ assert.ok(box.indexOf('L-a')<box.indexOf('L-b1'));assert.match(box,/L-b1.*\(9-5\).*7\.00/);assert.doesNotMatch(box,/L-c/);
+ assert.ok(html.indexOf('OPPONENT STARTING LINEUPS')>html.indexOf('</section>'));
+ const benchOnly=E.render([{...p,mine:[],opponents:[]}],options).body;
+ assert.match(benchOnly,/<span>2 bench</);assert.doesNotMatch(benchOnly,/Bench exposure only/);
+ assert.doesNotMatch(E.render([{...p,mine:[],bench:[]}],options).body,/exposure-mine/);
+ // Other callers keep the plain list.
+ assert.match(E.render([p]).body,/MY STARTING LINEUPS/);assert.doesNotMatch(E.render([p]).body,/exposure-mine/);
 });
 test('GAMEDAY-LIVE.1A playoff opponents come from the bracket, not matchup_id',async()=>{
  const rows=[{roster_id:1,matchup_id:null,players:['a'],starters:['a']},{roster_id:2,matchup_id:null,players:['b'],starters:['b']},{roster_id:3,matchup_id:null,players:['c'],starters:['c']}];
@@ -86,14 +98,14 @@ test('GAMEDAY-LIVE.1A every channel code Sleeper uses has a named logo; others s
  }
  assert.equal(networkHtml('A&B'),'A&amp;B');assert.equal(networkHtml('toString'),'toString');assert.equal(networkHtml(null),'Network unavailable');
 });
-test('GAMEDAY-LIVE.1B stacked names drop the team and keep every mark',()=>{
+test('GAMEDAY-LIVE.1B stacked names drop the team and keep every dot',()=>{
  const E=require('./nfl_player_exposure');const row={id:'l',name:'L',points:0};
  const p={id:'1',name:'Amon-Ra St. Brown',position:'WR',team:'DET',mine:[row],opponents:[row,row],bench:[row]};
  const head=x=>x.body.split('</summary>')[0].split('<summary>')[1];
- const html=head(E.render([p],{stackedName:true,opponentCount:true,stake:()=>'championship',designation:()=>'Questionable'}));
+ const html=head(E.render([p],{stackedName:true,stake:()=>'championship',designation:()=>'Questionable'}));
  assert.match(html,/exposure-first">Amon-Ra<.*exposure-last">St\. Brown<\/strong><span class="exposure-status/);
- assert.doesNotMatch(html,/>[^<]*DET|starter-count/);assert.match(html,/aria-label="DET, 1 my starts \(1 Title\), 1 my bench, 2 opponent starts"/);
- assert.match(html,/playoff-championship.*exposure-dot bench.*exposure-against-count[^>]*>2</);
+ assert.doesNotMatch(html,/>[^<]*DET|starter-count/);assert.match(html,/aria-label="DET, 1 my starts, 1 my bench, 2 opponent starts"/);
+ assert.match(html,/exposure-dot own.*exposure-dot bench.*exposure-dot against.*exposure-dot against/);
  assert.match(head(E.render([{...p,name:'Mononym'}],{stackedName:true})),/exposure-name"><span class="exposure-last-line"><strong class="exposure-last">Mononym</);
  assert.match(head(E.render([p])),/<strong>Amon-Ra St\. Brown<\/strong>.*· DET/);
 });
