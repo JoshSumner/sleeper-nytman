@@ -67,7 +67,7 @@
       <li><strong>Alert:</strong> Address unavailable starters and empty slots when a Thursday decision is needed.</li>
       <li><strong>Review:</strong> Check questionable Thursday starters and meaningful alternatives for questionable later-game starters.</li>
       <li><strong>Flex:</strong> Move earlier starters into fixed positions when possible, preserving FLEX and Superflex for later games.</li>
-      <li><strong>Points:</strong> Find projected scoring improvements of at least 2.5 league-scored points that require Thursday action.</li>
+      <li><strong>Points:</strong> Find projected scoring improvements of at least 0.5 league-scored points that require Thursday action.</li>
     </ul>
     <p>For optional injury alternatives, a Thursday bench player must project for at least 5 points under that league’s scoring settings. If an eligible, healthy, unassigned later-game option projects for as many or more points, an early review is not necessary. This minimum does not remove critical alerts, required replacements, FLEX swaps or ordinary points upgrades.</p>
     <h3>What do the controls do?</h3>
@@ -100,7 +100,7 @@
       <li><strong>Alert:</strong> Address unavailable starters and empty slots when a Friday decision is needed.</li>
       <li><strong>Review:</strong> Check questionable Friday starters and meaningful Friday alternatives for questionable Saturday, Sunday or Monday starters.</li>
       <li><strong>Flex:</strong> Move Friday starters into fixed positions when possible, preserving FLEX and Superflex for later games.</li>
-      <li><strong>Points:</strong> Find projected scoring improvements of at least 2.5 league-scored points that require Friday action.</li>
+      <li><strong>Points:</strong> Find projected scoring improvements of at least 0.5 league-scored points that require Friday action.</li>
     </ul>
     <p>The same 5-point minimum applies to optional Friday injury alternatives. An equal or better healthy option who plays later (including Saturday) means no early Friday review is needed.</p>
     <h3>What do the controls do?</h3>
@@ -131,7 +131,7 @@
       <li><strong>Alert:</strong> Address unavailable starters and empty slots when a Saturday decision is needed.</li>
       <li><strong>Review:</strong> Check questionable Saturday starters and meaningful Saturday alternatives for questionable Sunday or Monday starters.</li>
       <li><strong>Flex:</strong> Move Saturday starters into fixed positions when possible, preserving FLEX and Superflex for later games.</li>
-      <li><strong>Points:</strong> Find projected scoring improvements of at least 2.5 league-scored points that require Saturday action.</li>
+      <li><strong>Points:</strong> Find projected scoring improvements of at least 0.5 league-scored points that require Saturday action.</li>
     </ul>
     <p>The same 5-point minimum applies to optional Saturday injury alternatives. When a week has games on more than one of these days, the earliest day’s alternative is considered first (Thursday, then Friday, then Saturday), and an equal or better later option means no early review is needed.</p>
     <h3>What do the controls do?</h3>
@@ -456,6 +456,30 @@
         an unresolved starting lineup concern.
       </p>
 
+      <p>
+        The replacement is the eligible bench player with
+        the highest league projection. A player without a
+        projection is suggested only when nobody else
+        eligible projects above zero. When several of the
+        same position are open, the starter who plays
+        first gets the best replacement.
+      </p>
+
+      <p>
+        Sometimes the best replacement takes 2 steps:
+        a starter moves from FLEX or Superflex into the
+        open position, and a bench player takes the FLEX.
+        For example, your RB is out, a FLEX RB moves to
+        RB, and a bench WR starts in FLEX. A FLEX can be
+        covered from Superflex the same way. The same kind
+        of move can also bench a weak starter. An extra
+        step must add at least half a point. If several
+        starters could move, the one who plays first
+        moves, which keeps later games in FLEX. Make all
+        of the steps before the first of these games
+        starts.
+      </p>
+
       <div class="help-example-panel">
         <h3>When your roster cannot solve the problem</h3>
 
@@ -770,14 +794,18 @@
 
     <ul>
       <li>
-        Ordinary projected-points recommendations
-        require at least +2.5 projected league points.
+        Suggestions start from the best legal lineup for
+        your starting positions and league scoring. Every
+        change that adds at least 0.5 projected league
+        points is listed. Smaller differences are left
+        out.
       </li>
 
       <li>
         Availability replacements and replacements
-        for empty starting slots require a
-        positive projection.
+        for empty starting slots use the best projected
+        eligible player, and are suggested even when only
+        a zero or missing projection is available.
       </li>
 
       <li>
@@ -787,21 +815,23 @@
       </li>
 
       <li>
-        Zero-projection replacement recommendations
-        retain the minimum +2.5 projected league-points
-        improvement threshold.
+        A starter who projects zero, or has no projection
+        at all, is reviewed when a replacement projects
+        for at least 2.5 league points.
       </li>
 
       <li>
-        Missing projections are not treated
-        as zero projections.
+        A missing projection is labeled as missing, not
+        as zero. If Sleeper projects the player but your
+        league score cannot be calculated, the player is
+        not compared.
       </li>
 
       <li>
         Bench players with a confirmed bye or no NFL team are excluded from replacement suggestions. A starter without a team receives an availability alert. Unknown schedule or player data is not treated as a confirmed absence.
       </li>
       <li>
-        Thursday Night Suggestions includes availability alerts, reviews, FLEX moves and points changes that involve an upcoming Thursday game, including a Thursday replacement for a later-game starter. An optional Thursday injury alternative must project for at least 5 points under its league scoring settings and have no equally good or better eligible healthy unassigned later-game option. It is a review, not an assigned replacement. Isolated missing bench projections are limited coverage unless they block a necessary action.
+        Thursday Night Suggestions includes availability alerts, reviews, FLEX moves and points changes that involve an upcoming Thursday game, including a Thursday replacement for a later-game starter. A 2-step replacement appears whole when any of its players has a Thursday game. An optional Thursday injury alternative must project for at least 5 points under its league scoring settings and have no equally good or better eligible healthy unassigned later-game option. It is a review, not an assigned replacement. Isolated missing bench projections are limited coverage unless they block a necessary action.
       </li>
 
       <li>
@@ -811,9 +841,13 @@
       </li>
 
       <li>
-        Replacement selection does not evaluate
-        every possible combination of lineup
-        rearrangements.
+        Thursday, Friday and Saturday list only the
+        changes that involve a player on that day. Each
+        league says how many other suggestions can wait.
+        Two players within half a point of each other
+        count as equal, and the one who lets you wait is
+        chosen. Lineup Suggestions always lists every
+        change that can still be made.
       </li>
 
       <li>

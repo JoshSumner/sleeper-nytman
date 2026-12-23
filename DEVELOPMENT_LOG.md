@@ -1,3 +1,16 @@
+### BEST-LINEUP.1 — Suggestions from the best legal lineup (2026-12-22)
+
+- **Objective (owner reports and request):** Fight Milk 3 suggested Kaytron Allen (4.0) for Saquon Barkley (OUT), and Fight Milk 4 suggested unprojected Brandon Aiyuk. Work out the best possible legal lineup from the starting positions and league scoring; show the changes that must be made Thursday, then Friday, then Saturday; Lineup Suggestions always has every change that can still be made; early days need as few changes as possible.
+- **Branch / baseline:** `main` at `c534659` (archive "sleeper-nytman-main 8", ZIP comment `c5346595171ab718da0b1f74b3258ba3f7141804`); branch `fix/lineup-suggestions`, which holds the earlier OUTFLEX.1 and OUTFLEX.1A uploads (`69fac6e`). This batch replaces their approach.
+- **Root causes:** slots were filled one at a time from bench players eligible for that exact slot; one unprojected bench player made the app ignore everyone's points; starters without a projection were skipped.
+- **Fix:** exact assignment solver, split into independent changes. See ARCHITECTURE.md.
+- **Owner decisions:** build from the best full lineup; early sections show only what cannot wait; list all changes that can still be made.
+- **Decisions (assistant, changeable):** minimum 0.5 points for a change, an extra step, or acting on an earlier day (was 2.5 for Points); 2.5 for replacing a starter only because he has no projection; early cards say how many other suggestions can wait.
+- **Files:** Modified: `app.js`, `index.html`, `help/lineup-suggestions.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1005/1005 (17 new). Playwright 1.51.1 with local Google Chrome 233/233 (2 new; 3 updated for the new minimum and the no-projection review). 1,200 random rosters: every result was a legal lineup within 2.5 points of the true best, exact in about three of four; making only Thursday's, then Friday's, then Saturday's changes ended at the same projected total every time. Owner's 22 current leagues with a set lineup: 0.8 of 266.7 possible points left out, all from differences under 0.5; no page errors or sideways overflow at 390px.
+- **Limitations:** kickers, defenses and IDP have no league projection and are not optimized. A good player whose projection is missing by mistake ranks below projected players. Projections decide; matchup and injury risk are not weighed.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### GAMEDAY-LIVE.1B — Stacked names in GameDay player rows (2026-12-22)
 
 - **Objective (owner request):** show names as Player Performance does, keep GameDay's position tile, remove the team abbreviation.

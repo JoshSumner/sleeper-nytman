@@ -67,7 +67,11 @@ const API = "https://api.sleeper.app/v1";
 const STATS_API = "https://api.sleeper.com/stats/nfl";
 const PROJ_API = "https://api.sleeper.com/projections/nfl";
 const SLEEPER_SCHEDULE_API = "https://api.sleeper.app";
+// Projected gain needed to review a starter who projects zero or not at all.
 const MIN_GAIN = 2.5;
+// Smallest change worth suggesting on the way to the best lineup, and what each
+// extra move, or a move on an earlier day, must add.
+const SMALL_GAIN = 0.5;
 const USERNAME_KEY = "sleeper_command_center_username";
 
 
@@ -5023,57 +5027,36 @@ function buildSuggestions(item) {
     return isVerifiedLineupReplacement(id);
   }
 
-  // Required availability actions must not depend on a league-scored
-  // projection. Score candidates when every eligible option is comparable;
-  // otherwise surface a transparent, unscored eligible option rather than
-  // withholding an OUT/IR/bye/empty-slot action entirely.
-  function selectAvailabilityReplacement(slot) {
-    const candidates = bench.filter(id =>
-      !usedBench.has(id) &&
-      safeBench(id) &&
-      eligibleFor(id,slot.slot)
-    ).map((id,index) => ({
-      id,
-      points:projectedPoints(id,item),
-      kickoff:Date.parse(scheduleInfo(
-        playerInfo(id).team,currentSchedule
-      ).date || ""),
-      index
-    }));
-
-    if (!candidates.length) return null;
-
-    const hasUnscoredCandidate = candidates.some(candidate =>
-      !Number.isFinite(candidate.points)
-    );
-
-    if (hasUnscoredCandidate) {
-      // Do not rank one candidate by points while another candidate's
-      // league-scored projection is unavailable. Preserve optionality by
-      // preferring the earliest verified kickoff, then roster order.
-      const earliest = [...candidates].sort((a,b) => {
-        const aKickoff = Number.isFinite(a.kickoff) ? a.kickoff : Infinity;
-        const bKickoff = Number.isFinite(b.kickoff) ? b.kickoff : Infinity;
-        return aKickoff - bKickoff || a.index - b.index;
-      })[0];
-      return {
-        id:earliest.id,
-        points:null,
-        projectionStatus:"unavailable"
-      };
-    }
-
-    // Availability is mandatory even when the candidate's projection is
-    // zero or negative. This is not a Points improvement recommendation.
-    const best = candidates.sort((a,b) =>
-      b.points - a.points || a.index - b.index
-    )[0];
-    return {
-      id:best.id,
-      points:best.points,
-      projectionStatus:"complete"
-    };
+  // An upcoming starter nobody projects: neither this league's scoring nor
+  // Sleeper's own headline. A player whose headline exists but whose league
+  // score is withheld is missing data, not a missing projection.
+  function noProjection(id) {
+    return ["QB","RB","WR","TE"].includes(playerInfo(id).position) &&
+      currentTiming(id) === "upcoming" &&
+      playerAlertPriority(id) !== "high" &&
+      projectedPoints(id,item) == null &&
+      !(projectedPoints(id) > 0);
   }
+
+  // Thursday, Friday, Saturday, then everything later.
+  const deadlineKeys = deadlineSlateKeys();
+  const scheduleVerified = hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule);
+  function deadlineRank(id) {
+    if (!id || id === "0" || !scheduleVerified) return deadlineKeys.length;
+    const key = deadlineGameSlate(scheduleInfo(playerInfo(id).team,currentSchedule));
+    return key ? deadlineKeys.indexOf(key) : deadlineKeys.length;
+  }
+
+  // A move that uses a player on an earlier day than the starter he replaces has
+  // to be made sooner, so it must be worth more than one that can wait.
+  const earlier = (id,outgoingId) => deadlineRank(id) < deadlineRank(outgoingId);
+  const kickoffOfPlayer = id => id && id !== "0"
+    ? Date.parse(scheduleInfo(playerInfo(id).team,currentSchedule).date || "") || Infinity
+    : Infinity;
+
+  // Short names keep a title with two players readable on a phone.
+  const shortName = id => playerDatabase?.[String(id)]?.last_name ||
+    playerInfo(id).name;
 
   function availabilityProjectionMeta(candidate, player) {
     return Number.isFinite(candidate.points)
@@ -5100,77 +5083,194 @@ function buildSuggestions(item) {
     });
   }
 
-  // 1. PRIORITY AVAILABILITY REPLACEMENTS
-  // Positive projection; no 2.5-point threshold.
-  for (const slot of slots) {
-    if (!slot.id || slot.id === "0") continue;
-
-    const state = currentTiming(slot.id);
+  // 1. BEST LEGAL LINEUP
+  // Every starting slot that can still change, and why it must change.
+  const emptyIndexes = new Set(getEmptyStartingSlots(item).map(empty => empty.index));
+  function slotNeed(slot) {
+    if (!slot.id || slot.id === "0") return emptyIndexes.has(slot.index) ? "empty" : null;
     const confirmedBye = currentBye(slot.id) === "bye";
-    const noGame = confirmedTeamlessPlayer(slot.id);
-
-    if (
-      !confirmedBye && !noGame &&
-      (
-        state !== "upcoming" ||
-        playerAlertPriority(slot.id) !== "high"
-      )
-    ) continue;
-
-    const best = selectAvailabilityReplacement(slot);
-
-    if (!best) continue;
-
-    const outgoing = playerInfo(slot.id);
-    const incoming = playerInfo(best.id);
-
-    const availabilityReasons = playerReasons(slot.id);
-
-    add(
-      "availability",
-      `${incoming.name} → ${displayPosition(slot.slot)}`,
-      `Replace ${outgoing.name} ` +
-        `(${availabilityReasons.join(" + ")}) ` +
-        `with ${incoming.name}.`,
-      availabilityProjectionMeta(best,incoming),
-      [best.id,slot.id],
-      {
-        reason:confirmedBye
-          ? "BYE REPLACEMENT"
-          : "AVAILABILITY REPLACEMENT",
-        availabilityReasons:[...availabilityReasons],
-        outgoingPlayerId:String(slot.id),
-        incomingPlayerId:String(best.id),
-        lineupSlot:slot.slot,
-        lineupSlotIndex:slot.index,
-        incomingProjection:best.points,
-        projectionStatus:best.projectionStatus,
-        incomingKickoff:scheduleInfo(
-          incoming.team,currentSchedule
-        ).date || null
-      }
-    );
-
-    
-    // The replacement recommendation already
-    // addresses this starter's availability issue.
-    coveredAvailability.add(slot.id);
-
-    usedBench.add(best.id);
-    changedSlots.add(slot.index);
-    slot.id = best.id;
-
+    if (confirmedBye || confirmedTeamlessPlayer(slot.id)) return "required";
+    if (currentTiming(slot.id) !== "upcoming") return null;
+    if (playerAlertPriority(slot.id) === "high") return "required";
+    if (hasZeroProjectionConcern(slot.id,item) || noProjection(slot.id)) return "review";
+    return projectedPoints(slot.id,item) == null ? null : "optional";
   }
 
-  // 1A. EMPTY STARTING SLOT REPLACEMENTS
-  for (const empty of getEmptyStartingSlots(item)) {
-    const slot = slots.find(
-      entry => entry.index === empty.index
-    );
+  const openSlots = slots.map(slot => ({slot,index:slot.index,outgoingId:slot.id,need:slotNeed(slot)}))
+    .filter(entry => entry.need);
+  const available = [
+    ...openSlots.filter(entry => ["optional","review"].includes(entry.need))
+      .map(entry => ({id:entry.outgoingId,from:entry})),
+    ...bench.filter(safeBench).map((id,order) => ({id,from:null,order}))
+  ];
+  const outgoingPoints = entry => entry.need === "optional" ? projectedPoints(entry.outgoingId,item) : 0;
 
-    if (!slot || changedSlots.has(slot.index)) {
-      continue;
+  // Filling a slot outranks points: a required action may use a player who
+  // projects zero or below. A player nobody projects ranks just above zero, by
+  // earliest kickoff, so he is used only when nobody eligible projects more.
+  // Every move costs SMALL_GAIN, as does a move that must be made on an earlier
+  // day. The last terms only break ties: the earliest starter moves out of FLEX.
+  // Just under SMALL_GAIN, so a gain of exactly that is still taken.
+  const moveCost = SMALL_GAIN-0.001;
+  const byKickoff = [...available].sort((a,b) => kickoffOfPlayer(a.id)-kickoffOfPlayer(b.id) || 0);
+  const kickoffOrder = new Map(byKickoff.map((entry,position) => [entry,position/byKickoff.length]));
+  const assignment = bestLineupAssignment(openSlots.map(entry => available.map(player => {
+    if (!eligibleFor(player.id,entry.slot.slot)) return null;
+    const points = projectedPoints(player.id,item);
+    const stays = player.from === entry;
+    return 1000 + (points ?? 0.02-0.01*kickoffOrder.get(player)) -
+      (stays ? 0 : moveCost + (earlier(player.id,entry.outgoingId) ? SMALL_GAIN : 0)) +
+      (flexibleSlot(entry.slot.slot) ? 0.0001*kickoffOrder.get(player) : 0);
+  })));
+  const seated = openSlots.map((entry,row) => available[assignment[row]] ?? null);
+
+  // Each bench player starts a chain: he takes a slot, its starter may move to
+  // another slot, and so on until one starter leaves. Chains share no slots, so
+  // any of them can be skipped or done later without breaking the others.
+  const chains = [];
+  seated.forEach((player,row) => {
+    if (!player || player.from) return;
+    const moves = [];
+    let entry = openSlots[row];
+    for (;;) {
+      const next = seated.findIndex(seat => seat?.from === entry);
+      if (next < 0) break;
+      moves.unshift({
+        id:String(entry.outgoingId),
+        from:entry.slot.slot, fromIndex:entry.index,
+        to:openSlots[next].slot.slot, toIndex:openSlots[next].index
+      });
+      entry = openSlots[next];
     }
+    chains.push({incomingId:player.id,entry:openSlots[row],exit:entry,moves});
+  });
+
+  // The same lineup can pair its new starters differently. The starter who must
+  // be replaced first gets the best one; then the lowest projected starter does.
+  const urgency = {required:0,empty:0,review:1,optional:2};
+  chains.sort((a,b) => urgency[a.exit.need]-urgency[b.exit.need] ||
+    (a.exit.need === "optional"
+      ? outgoingPoints(a.exit)-outgoingPoints(b.exit)
+      : kickoffOfPlayer(a.exit.outgoingId) === kickoffOfPlayer(b.exit.outgoingId) ? 0
+        : kickoffOfPlayer(a.exit.outgoingId)-kickoffOfPlayer(b.exit.outgoingId)) ||
+    a.exit.index-b.exit.index);
+  // Between two unavailable starters in the same kind of slot, the one who plays
+  // on an earlier day gets the shorter chain, which leaves less to do that day.
+  const leaveThrough = (chain,exit) => {
+    chain.exit = exit;
+    if (!chain.moves.length) chain.entry = exit;
+    else Object.assign(chain.moves[0],{to:exit.slot.slot,toIndex:exit.index});
+  };
+  for (let i = 0; i < chains.length; i++) {
+    for (let j = i+1; j < chains.length; j++) {
+      const [first,second] = [chains[i],chains[j]];
+      if (first.exit.need !== "required" || second.exit.need !== "required" ||
+          first.exit.slot.slot !== second.exit.slot.slot ||
+          first.moves.length <= second.moves.length ||
+          !earlier(first.exit.outgoingId,second.exit.outgoingId)) continue;
+      const exit = first.exit;
+      leaveThrough(first,second.exit);
+      leaveThrough(second,exit);
+      [chains[i],chains[j]] = [second,first];
+    }
+  }
+
+  const pointsOf = id => projectedPoints(id,item) ?? 0;
+  for (let i = 0; i < chains.length; i++) {
+    for (let j = i+1; j < chains.length; j++) {
+      const [first,second] = [chains[i],chains[j]];
+      if (pointsOf(second.incomingId) <= pointsOf(first.incomingId)) continue;
+      if (!eligibleFor(second.incomingId,first.entry.slot.slot) ||
+          !eligibleFor(first.incomingId,second.entry.slot.slot)) continue;
+      const added = (chain,id) => earlier(id,chain.exit.outgoingId) && !earlier(chain.incomingId,chain.exit.outgoingId);
+      if (added(first,second.incomingId) || added(second,first.incomingId)) continue;
+      [first.incomingId,second.incomingId] = [second.incomingId,first.incomingId];
+    }
+  }
+
+  // Required moves always count. The others are listed from SMALL_GAIN up, each
+  // on its own, so one never disappears because another was made first. Replacing
+  // a starter only because he has no projection needs MIN_GAIN.
+  for (const chain of chains) {
+    chain.points = projectedPoints(chain.incomingId,item);
+    chain.gain = (chain.points ?? 0)-outgoingPoints(chain.exit);
+  }
+  // The tiny margin absorbs binary rounding (10.5 - 10 must count as 0.5).
+  const plan = chains.filter(chain => urgency[chain.exit.need] === 0 ||
+    (chain.points != null &&
+      chain.gain >= (chain.exit.need === "review" ? MIN_GAIN : SMALL_GAIN)-1e-9));
+
+  for (const chain of plan) {
+    usedBench.add(chain.incomingId);
+    changedSlots.add(chain.exit.index);
+    chain.entry.slot.id = chain.incomingId;
+    for (const move of chain.moves) {
+      changedSlots.add(move.fromIndex);
+      slots.find(slot => slot.index === move.toIndex).id = move.id;
+    }
+  }
+
+  // Fields shared by every suggestion that starts a bench player.
+  function chainFields(chain) {
+    const {slot,outgoingId} = chain.exit;
+    const incoming = playerInfo(chain.incomingId);
+    return {
+      incomingPlayerId:String(chain.incomingId),
+      ...(outgoingId && outgoingId !== "0" ? {outgoingPlayerId:String(outgoingId)} : {}),
+      ...(chain.moves.length ? {
+        moves:chain.moves,
+        entrySlot:chain.entry.slot.slot,
+        entrySlotIndex:chain.entry.index
+      } : {}),
+      lineupSlot:slot.slot,
+      lineupSlotIndex:slot.index,
+      incomingProjection:chain.points,
+      incomingKickoff:scheduleInfo(
+        incoming.team,currentSchedule
+      ).date || null
+    };
+  }
+  const inSteps = chain => `in ${chain.moves.length+1} steps`;
+
+  // 1A. REQUIRED REPLACEMENTS: unavailable starters, then empty slots
+  for (const need of ["required","empty"]) {
+    for (const chain of plan.filter(entry => entry.exit.need === need)) {
+      const {slot,outgoingId} = chain.exit;
+      const incoming = playerInfo(chain.incomingId);
+      const slotName = displayPosition(slot.slot);
+      const reasons = need === "required" ? playerReasons(outgoingId) : [];
+      const reasonText = reasons.join(" + ");
+      const outgoingName = need === "required" ? playerInfo(outgoingId).name : null;
+
+      add(
+        "availability",
+        !chain.moves.length ? `${incoming.name} → ${slotName}`
+          : outgoingName ? `Replace ${shortName(outgoingId)} ${inSteps(chain)}`
+          : `Fill ${slotName} ${inSteps(chain)}`,
+        chain.moves.length
+          ? outgoingName ? `${outgoingName} (${reasonText}) is in your ${slotName} slot.` : `Your ${slotName} slot is empty.`
+          : outgoingName ? `Replace ${outgoingName} (${reasonText}) with ${incoming.name}.` : `Fill empty ${slotName} slot with ${incoming.name}.`,
+        (chain.moves.length ? `${incoming.name}: ` : "") +
+          availabilityProjectionMeta({id:chain.incomingId,points:chain.points},incoming),
+        outgoingName ? [chain.incomingId,outgoingId] : [chain.incomingId],
+        {
+          reason:need === "empty" ? "EMPTY SLOT REPLACEMENT"
+            : currentBye(outgoingId) === "bye" ? "BYE REPLACEMENT" : "AVAILABILITY REPLACEMENT",
+          ...(need === "required" ? {availabilityReasons:[...reasons]} : {}),
+          ...chainFields(chain),
+          projectionStatus:Number.isFinite(chain.points) ? "complete" : "unavailable"
+        }
+      );
+
+      // The replacement recommendation already
+      // addresses this starter's availability issue.
+      if (need === "required") coveredAvailability.add(outgoingId);
+    }
+  }
+
+  // 1B. EMPTY SLOTS NOBODY CAN FILL
+  for (const {slot,need} of openSlots) {
+    if (need !== "empty" || changedSlots.has(slot.index)) continue;
 
     let replacementUnverified = false;
     let replacementCommitted = false;
@@ -5189,78 +5289,73 @@ function buildSuggestions(item) {
       if (usedBench.has(id)) replacementCommitted = true;
     }
 
-    const best = selectAvailabilityReplacement(slot);
+    const replacementStatus =
+      replacementUnverified
+        ? "unverified"
+        : replacementCommitted
+          ? "committed"
+          : "unavailable";
 
-    if (best) {
-      const incoming = playerInfo(best.id);
+    const replacementGuidance =
+      replacementStatus === "unverified"
+        ? "Replacement data incomplete. Review roster and waiver options."
+        : replacementStatus === "committed"
+          ? "Eligible replacement assigned elsewhere. Review competing lineup needs."
+          : "No qualifying bench replacement identified. Explore waivers or free agency.";
 
-      add(
-        "availability",
-        `${incoming.name} → ${displayPosition(slot.slot)}`,
-        `Fill empty ${displayPosition(slot.slot)} slot ` +
-          `with ${incoming.name}.`,
-        availabilityProjectionMeta(best,incoming),
-        [best.id],
-        {
-          reason:"EMPTY SLOT REPLACEMENT",
-          lineupSlot:slot.slot,
-          lineupSlotIndex:slot.index,
-          incomingPlayerId:String(best.id),
-          incomingProjection:best.points,
-          projectionStatus:best.projectionStatus,
-          incomingKickoff:scheduleInfo(
-            incoming.team,currentSchedule
-          ).date || null
-        }
-      );
-
-      usedBench.add(best.id);
-      slot.id = best.id;
-
-    } else {
-      const replacementStatus =
-        replacementUnverified
-          ? "unverified"
-          : replacementCommitted
-            ? "committed"
-            : "unavailable";
-
-      const replacementGuidance =
-        replacementStatus === "unverified"
-          ? "Replacement data incomplete. Review roster and waiver options."
-          : replacementStatus === "committed"
-            ? "Eligible replacement assigned elsewhere. Review competing lineup needs."
-            : "No qualifying bench replacement identified. Explore waivers or free agency.";
-
-      add(
-        "availability",
-        `Empty ${displayPosition(slot.slot)} slot`,
-        "EMPTY STARTING SLOT",
+    add(
+      "availability",
+      `Empty ${displayPosition(slot.slot)} slot`,
+      "EMPTY STARTING SLOT",
+      replacementGuidance,
+      [],
+      {
+        reason:"UNRESOLVED EMPTY SLOT",
+        unresolved:true,
+        replacementStatus,
         replacementGuidance,
-        [],
-        {
-          reason:"UNRESOLVED EMPTY SLOT",
-          unresolved:true,
-          replacementStatus,
-          replacementGuidance,
-          lineupSlot:slot.slot,
-          lineupSlotIndex:slot.index
-        }
-      );
-    }
-
+        lineupSlot:slot.slot,
+        lineupSlotIndex:slot.index
+      }
+    );
     changedSlots.add(slot.index);
   }
 
-  // 1B. EXPLICIT ZERO-PROJECTION REVIEWS
-  for (const slot of slots) {
-    if (!slot.id || slot.id === "0") continue;
-    if (changedSlots.has(slot.index)) continue;
+  // 1C. ZERO-PROJECTION AND NO-PROJECTION REVIEWS
+  // A starter without any projection is only reviewed when a better option exists.
+  for (const chain of plan.filter(entry => entry.exit.need === "review")) {
+    const {slot,outgoingId} = chain.exit;
+    const incoming = playerInfo(chain.incomingId);
+    const unprojected = noProjection(outgoingId);
+
+    add(
+      "questionable",
+      chain.moves.length
+        ? `Review ${shortName(outgoingId)} ${inSteps(chain)}`
+        : `${incoming.name} → ${displayPosition(slot.slot)}`,
+      `Review ${playerInfo(outgoingId).name} (${unprojected ? "no projection" : "0.0 baseline projected points"}). ` +
+        `Consider starting ${incoming.name}.`,
+      `${chain.moves.length ? `${incoming.name}: projected` : "Projected"} ` +
+        `${formatPoints(chain.points)} league points${estimateTag(chain.incomingId,item)} · ` +
+        shortTime(incoming.team,currentSchedule),
+      [chain.incomingId,outgoingId],
+      {
+        reason:"ZERO PROJECTION REPLACEMENT",
+        affectedPlayerId:String(outgoingId),
+        ...(unprojected ? {unprojectedStarter:true} : {}),
+        ...chainFields(chain),
+        outgoingProjection:unprojected ? null : 0,
+        projectedGain:chain.points,
+        incomingEstimated:projectionIsEstimate(chain.incomingId,item)
+      }
+    );
+  }
+
+  for (const {slot,need} of openSlots) {
+    if (need !== "review" || changedSlots.has(slot.index)) continue;
     if (!hasZeroProjectionConcern(slot.id,item)) continue;
 
     const outgoing = playerInfo(slot.id);
-
-    let best = null;
     let replacementUnverified = false;
     let replacementCommitted = false;
 
@@ -5289,169 +5384,71 @@ function buildSuggestions(item) {
         continue;
       }
 
-      if (pts < MIN_GAIN) continue;
-
-      if (usedBench.has(id)) {
-        replacementCommitted = true;
-        continue;
-      }
-
-      if (!best || pts > best.points) {
-        best = {id,points:pts};
-      }
+      if (pts >= MIN_GAIN && usedBench.has(id)) replacementCommitted = true;
     }
 
-    if (best) {
-      const incoming = playerInfo(best.id);
+    const replacementStatus =
+      replacementUnverified
+        ? "unverified"
+        : replacementCommitted
+          ? "committed"
+          : "unavailable";
 
-      add(
-        "questionable",
-        `${incoming.name} → ${displayPosition(slot.slot)}`,
-        `Review ${outgoing.name} (0.0 baseline projected points). ` +
-          `Consider starting ${incoming.name}.`,
-        `Projected ${formatPoints(best.points)} league points${estimateTag(best.id,item)} · ` +
-          shortTime(incoming.team,currentSchedule),
-        [best.id,slot.id],
-        {
-          reason:"ZERO PROJECTION REPLACEMENT",
-          affectedPlayerId:String(slot.id),
-          outgoingPlayerId:String(slot.id),
-          incomingPlayerId:String(best.id),
-          lineupSlot:slot.slot,
-          lineupSlotIndex:slot.index,
-          outgoingProjection:0,
-          incomingProjection:best.points,
-          projectedGain:best.points,
-          incomingEstimated:projectionIsEstimate(best.id,item)
-        }
-      );
+    const replacementGuidance =
+      replacementStatus === "unverified"
+        ? "Replacement data incomplete. Review roster and waiver options."
+        : replacementStatus === "committed"
+          ? "Qualifying replacement assigned elsewhere. Review competing lineup needs."
+          : "No qualifying bench upgrade identified. Review starter and waiver options.";
 
-      usedBench.add(best.id);
-      changedSlots.add(slot.index);
-      slot.id = best.id;
-
-    } else {
-      const replacementStatus =
-        replacementUnverified
-          ? "unverified"
-          : replacementCommitted
-            ? "committed"
-            : "unavailable";
-
-      const replacementGuidance =
-        replacementStatus === "unverified"
-          ? "Replacement data incomplete. Review roster and waiver options."
-          : replacementStatus === "committed"
-            ? "Qualifying replacement assigned elsewhere. Review competing lineup needs."
-            : "No qualifying bench upgrade identified. Review starter and waiver options.";
-
-      add(
-        "questionable",
-        outgoing.name,
-        `ZERO PROJECTION · ${displayPosition(slot.slot)}`,
+    add(
+      "questionable",
+      outgoing.name,
+      `ZERO PROJECTION · ${displayPosition(slot.slot)}`,
+      replacementGuidance,
+      [],
+      {
+        reason:"ZERO PROJECTION REVIEW",
+        unresolved:true,
+        replacementStatus,
         replacementGuidance,
-        [],
-        {
-          reason:"ZERO PROJECTION REVIEW",
-          unresolved:true,
-          replacementStatus,
-          replacementGuidance,
-          affectedPlayerId:String(slot.id),
-          lineupSlot:slot.slot,
-          outgoingProjection:0
-        }
-      );
-
-      changedSlots.add(slot.index);
-    }
+        affectedPlayerId:String(slot.id),
+        lineupSlot:slot.slot,
+        outgoingProjection:0
+      }
+    );
+    changedSlots.add(slot.index);
   }
 
-  // 2. ORDINARY PROJECTED-POINTS SWAPS
-  // Minimum improvement: +2.5 league-scored points.
-  while (true) {
-    let best = null;
-
-    for (const slot of slots) {
-      if (!slot.id || slot.id === "0") continue;
-      if (changedSlots.has(slot.index)) continue;
-
-      if (playerAlertPriority(slot.id) === "high") {
-        continue;
-      }
-
-      if (currentTiming(slot.id) !== "upcoming") {
-        continue;
-      }
-
-      const current = projectedPoints(slot.id,item);
-      if (current == null) continue;
-
-      for (const id of bench) {
-        if (usedBench.has(id)) continue;
-        if (!safeBench(id)) continue;
-        if (!eligibleFor(id,slot.slot)) continue;
-
-        const candidate = projectedPoints(id,item);
-        if (candidate == null) continue;
-
-        const gain = candidate-current;
-        if (gain < MIN_GAIN) continue;
-
-        if (
-          !best ||
-          gain > best.gain ||
-          (gain === best.gain &&
-           slot.index < best.slot.index)
-        ) {
-          best = {
-            slot,
-            candidateId:id,
-            currentId:slot.id,
-            current,
-            candidate,
-            gain
-          };
-        }
-      }
-    }
-
-    if (!best) break;
-
-    usedBench.add(best.candidateId);
-    changedSlots.add(best.slot.index);
-
-    const incoming = playerInfo(best.candidateId);
-    const outgoing = playerInfo(best.currentId);
+  // 2. PROJECTED-POINTS UPGRADES, largest gain first
+  for (const chain of plan.filter(entry => entry.exit.need === "optional").sort((a,b) => b.gain-a.gain)) {
+    const {slot,outgoingId} = chain.exit;
+    const incoming = playerInfo(chain.incomingId);
+    const outgoing = playerInfo(outgoingId);
+    const current = projectedPoints(outgoingId,item);
 
     add(
       "points",
-      `${incoming.name} → ${displayPosition(best.slot.slot)}`,
+      chain.moves.length
+        ? `Start ${shortName(chain.incomingId)} over ${shortName(outgoingId)} ${inSteps(chain)}`
+        : `${incoming.name} → ${displayPosition(slot.slot)}`,
       `Start ${incoming.name}; bench ${outgoing.name}.`,
-      `${formatPoints(best.candidate)} vs ` +
-        `${formatPoints(best.current)} league points · ` +
-        `+${formatPoints(best.gain)} projected points` +
-        estimateTag(best.candidateId,best.currentId,item),
-      [best.candidateId,best.currentId],
+      `${formatPoints(chain.points)} vs ` +
+        `${formatPoints(current)} league points · ` +
+        `+${formatPoints(chain.gain)} projected points` +
+        estimateTag(chain.incomingId,outgoingId,item),
+      [chain.incomingId,outgoingId],
       {
-        outgoingPlayerId:String(best.currentId),
-        incomingPlayerId:String(best.candidateId),
-        lineupSlot:best.slot.slot,
-        lineupSlotIndex:best.slot.index,
-        outgoingProjection:best.current,
-        incomingProjection:best.candidate,
-        projectedGain:best.gain,
-        outgoingEstimated:projectionIsEstimate(best.currentId,item),
-        incomingEstimated:projectionIsEstimate(best.candidateId,item),
+        ...chainFields(chain),
+        outgoingProjection:current,
+        projectedGain:chain.gain,
+        outgoingEstimated:projectionIsEstimate(outgoingId,item),
+        incomingEstimated:projectionIsEstimate(chain.incomingId,item),
         outgoingKickoff:scheduleInfo(
           outgoing.team,currentSchedule
-        ).date || null,
-        incomingKickoff:scheduleInfo(
-          incoming.team,currentSchedule
         ).date || null
       }
     );
-
-    best.slot.id = best.candidateId;
   }
 
   // 3. FLEX AND SUPER FLEX KICKOFF OPTIMIZATION
@@ -5468,7 +5465,8 @@ function buildSuggestions(item) {
     });
   };
   const replacementFor = slot => suggestions.find(s =>
-    s.lineupSlotIndex === slot.index && s.incomingPlayerId === String(slot.id));
+    ((s.entrySlotIndex ?? s.lineupSlotIndex) === slot.index && s.incomingPlayerId === String(slot.id)) ||
+    s.moves?.some(move => move.toIndex === slot.index && move.id === String(slot.id)));
   const blocked = slot => !slot.id || slot.id === "0" ||
     (changedSlots.has(slot.index) && !replacementFor(slot)) ||
     currentTiming(slot.id) !== "upcoming" || playerAlertPriority(slot.id) === "high";
@@ -5486,7 +5484,7 @@ function buildSuggestions(item) {
       if (!flexKickoffDifferenceEligible(difference)) {
         trace(flex, fixed, "unknown kickoff or gap <= 60 minutes"); continue;
       }
-      const prerequisites = [replacementFor(flex),replacementFor(fixed)].filter(Boolean);
+      const prerequisites = [...new Set([replacementFor(flex),replacementFor(fixed)].filter(Boolean))];
       const deadline = suggestionDeadlineSlate({earlierPlayerId:flex.id});
       if (prerequisites.length && !deadline) continue;
       candidates.push({flex,fixed,fixedPlayer,difference,flexTime,deadline,prerequisites});
@@ -5508,7 +5506,7 @@ function buildSuggestions(item) {
     // If the fixed-slot points upgrade can wait, swap the original starters
     // first and retarget the later upgrade to FLEX. Do not force a Sunday move.
     const prior = prerequisites.length === 1 ? prerequisites[0] : null;
-    if (prior?.type === "points" && prior.lineupSlotIndex === best.fixed.index &&
+    if (prior?.type === "points" && !prior.moves && prior.lineupSlotIndex === best.fixed.index &&
         !isDeadlineSuggestion(prior) && eligibleFor(prior.outgoingPlayerId,flex.slot) &&
         eligibleFor(prior.incomingPlayerId,flex.slot) &&
         currentTiming(prior.outgoingPlayerId) === "upcoming" &&
@@ -5538,10 +5536,6 @@ function buildSuggestions(item) {
       prerequisites.forEach(s => { s.chainKey = chainKey; });
       if (prior?.afterDeadlineFlex) prior.chainKey = chainKey;
     }
-
-    // Short names keep the swap title readable on a phone.
-    const shortName = id => playerDatabase?.[String(id)]?.last_name ||
-      playerInfo(id).name;
 
     add(
       "flex",
@@ -5748,6 +5742,56 @@ function buildSuggestions(item) {
   }
 
   return suggestions;
+}
+
+// Maximum-weight assignment (Hungarian method): one player per slot, each player
+// at most once. weights[slot][player] is null when he may not fill the slot.
+// Returns the player for each slot, or -1 when nobody can fill it.
+function bestLineupAssignment(weights) {
+  const rows = weights.length;
+  if (!rows) return [];
+  const players = weights[0].length;
+  // One blank seat per slot, so a slot can stay unfilled at zero weight.
+  const columns = players+rows;
+  const cost = (row,column) => column < players
+    ? weights[row][column] === null ? 1e7 : -weights[row][column]
+    : 0;
+  const rowPrice = Array(rows+1).fill(0);
+  const columnPrice = Array(columns+1).fill(0);
+  const owner = Array(columns+1).fill(0);
+  const previous = Array(columns+1).fill(0);
+
+  for (let row = 1; row <= rows; row++) {
+    owner[0] = row;
+    let column = 0;
+    const slack = Array(columns+1).fill(Infinity);
+    const visited = Array(columns+1).fill(false);
+    do {
+      visited[column] = true;
+      const current = owner[column];
+      let step = Infinity;
+      let next = 0;
+      for (let j = 1; j <= columns; j++) {
+        if (visited[j]) continue;
+        const reduced = cost(current-1,j-1)-rowPrice[current]-columnPrice[j];
+        if (reduced < slack[j]) { slack[j] = reduced; previous[j] = column; }
+        if (slack[j] < step) { step = slack[j]; next = j; }
+      }
+      for (let j = 0; j <= columns; j++) {
+        if (visited[j]) { rowPrice[owner[j]] += step; columnPrice[j] -= step; }
+        else slack[j] -= step;
+      }
+      column = next;
+    } while (owner[column] !== 0);
+    while (column) {
+      owner[column] = owner[previous[column]];
+      column = previous[column];
+    }
+  }
+
+  const result = Array(rows).fill(-1);
+  for (let j = 1; j <= players; j++) if (owner[j]) result[owner[j]-1] = j-1;
+  return result;
 }
 
 // ----------------------------------
@@ -10673,7 +10717,7 @@ function buildSuggestionCategorySummary(suggestions,type) {
           suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
           suggestion.reason === "ZERO PROJECTION REVIEW"
         ) {
-          return `${playerLabel(id)} (0.0 league points)`;
+          return `${playerLabel(id)} (${suggestion.unprojectedStarter ? "no projection" : "0.0 league points"})`;
         }
 
         return playerLabel(id) + " (Q)";
@@ -11220,8 +11264,11 @@ function selectFlexSwaps(candidates) {
   }
   const compareId = (a,b) => String(a).localeCompare(String(b));
   const groups = [...byFlex.values()];
+  // A fixed slot whose own change can wait is not pulled into an early deadline
+  // when another one fits.
+  const pending = candidate => candidate.prerequisites?.length ? 1 : 0;
   for (const group of groups) group.sort((a,b) =>
-    b.difference-a.difference || compareId(a.fixed.id,b.fixed.id));
+    pending(a)-pending(b) || b.difference-a.difference || compareId(a.fixed.id,b.fixed.id));
   groups.sort((a,b) => Number(Boolean(b[0].deadline))-Number(Boolean(a[0].deadline)) ||
     a[0].flexTime-b[0].flexTime || compareId(a[0].flex.id,b[0].flex.id));
   const matched = new Map();
@@ -11451,13 +11498,21 @@ function isSlateSuggestion(key, suggestion) {
   if (!hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule)) return false;
   if (suggestion[`${key}Prerequisite`]) return true;
   const weekday = deadlineSlate(key).weekday;
-  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId,
+  const ids = [suggestion.incomingPlayerId, suggestion.outgoingPlayerId, ...(suggestion.moves || []).map(move => move.id),
     suggestion.affectedPlayerId, suggestion.practicePlayerId,
     suggestion.earlierPlayerId, suggestion.laterPlayerId, suggestion.deadlineReviewPlayerId];
   return ids.some(id => {
     if (!id || !playerDatabase?.[id] || currentTiming(id) !== "upcoming") return false;
     return kickoffWeekday(scheduleInfo(playerInfo(id).team,currentSchedule).date) === weekday;
   });
+}
+
+// Suggestions with nobody playing on this slate or an earlier one.
+function deferredSuggestionCount(key, suggestions) {
+  const keys = deadlineSlateKeys();
+  const until = keys.slice(0,keys.indexOf(key)+1);
+  return suggestions.filter(suggestion =>
+    !until.some(slate => isSlateSuggestion(slate,suggestion))).length;
 }
 
 function isDeadlineSuggestion(suggestion) {
@@ -11542,7 +11597,7 @@ function renderDeadlineSection(key, cards) {
   const evaluated = inWindow ? cards.map(card => {
     const suggestions = card.suggestions.filter(s => isSlateSuggestion(key,s));
     const coverage = getSlateCoverage(key,card.item,suggestions,verified,upcoming,card.suggestions);
-    return {...card,suggestions,coverageIssues:[...coverage.critical,...coverage.limited],
+    return {...card,suggestions,deferredCount:deferredSuggestionCount(key,card.suggestions),coverageIssues:[...coverage.critical,...coverage.limited],
       deadlineCritical:coverage.critical,deadlineLimited:coverage.limited};
   }) : [];
   const focusedCards = evaluated.filter(card => card.suggestions.length || card.deadlineCritical.length);
@@ -11849,7 +11904,7 @@ cards.splice(0,cards.length,...sortedCards);
   );
 
   for (const {
-    item,suggestions,coverageIssues,deadlineCritical
+    item,suggestions,coverageIssues,deadlineCritical,deferredCount
   } of [
     ...actionableCards,
     ...clearCards,
@@ -12157,7 +12212,41 @@ cards.splice(0,cards.length,...sortedCards);
         );
       }
 
-      if (
+      if (suggestion.moves) {
+        // A starter moves over (usually from FLEX) and a bench player takes his
+        // place. Two steps use the two-column pattern of a FLEX swap.
+        append(row,"div",suggestion.detail,"suggestion-meta");
+
+        const lineupSteps = [
+          ...suggestion.moves.map(move => ({
+            id:move.id,from:displayPosition(move.from),to:displayPosition(move.to)
+          })),
+          {id:suggestion.incomingPlayerId,from:"BENCH",to:displayPosition(suggestion.entrySlot)}
+        ];
+        const pair = lineupSteps.length === 2;
+        const steps = append(row,"div","",pair ? "suggestion-swap" : "suggestion-steps");
+        steps.setAttribute("role","group");
+        steps.setAttribute("aria-label",lineupSteps.map((step,index) =>
+          `Step ${index+1}: ${step.from === "BENCH" ? "start" : "move"} ${playerInfo(step.id).name} ` +
+            (step.from === "BENCH" ? `at ${step.to}.` : `from ${step.from} to ${step.to}.`)
+        ).join(" "));
+
+        lineupSteps.forEach((step,index) => {
+          const player = playerInfo(step.id);
+          const column = append(steps,"div","","suggestion-swap-player");
+          append(column,"small",`${index+1}. ${step.from} → ${step.to}`,"suggestion-swap-slots");
+          append(column,"strong",player.name);
+          append(
+            column,"div",
+            `${player.position} · ${player.team} · ${shortTime(player.team,currentSchedule)}`,
+            "suggestion-meta"
+          );
+        });
+
+        if (pair) append(steps,"span","→","suggestion-swap-icon").setAttribute("aria-hidden","true");
+        append(row,"div",suggestion.meta,"suggestion-note");
+
+      } else if (
         suggestion.reason === "ZERO PROJECTION REPLACEMENT" ||
         suggestion.reason === "ZERO PROJECTION REVIEW"
       ) {
@@ -12379,6 +12468,12 @@ cards.splice(0,cards.length,...sortedCards);
 
     if (!focus) renderBenchInjuryMonitoring(
       body,item,suggestions
+    );
+
+    if (focus && suggestions.length && deferredCount) append(
+      body,"p",
+      `${deferredCount} other ${deferredCount === 1 ? "suggestion" : "suggestions"} in this league can wait until after ${focus.label}.`,
+      "suggestion-note suggestion-deferred"
     );
 
     append(
