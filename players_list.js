@@ -2,6 +2,7 @@
 
 // PLAYERS.1: the one Players list. It joins Player Exposure, Player
 // Performance and Player Market Values: same players, same search, four views.
+// TRADE.1 adds a fifth, Trade, which has its own screen (trade_view.js).
 // Pure functions so Node tests can run them; app.js supplies the rows and
 // draws them. Position ranks and market rules stay in their own modules.
 (function (root) {
@@ -9,7 +10,7 @@
   const ranking = node ? require("./player_rankings.js") : root.SCCPlayerRankings;
   const exposure = node ? require("./exposure_sort.js") : root.SCCExposureSort;
 
-  const VIEWS = ["shares", "season", "market", "week"];
+  const VIEWS = ["shares", "season", "market", "week", "trade"];
   const POSITIONS = ["All", "QB", "RB", "WR", "TE", "PICK"];
   const SCOPES = ["mine", "everyone"];
   // First sort = the default. Market has its own views (tiers, trending, volume, board).
@@ -17,7 +18,8 @@
     shares: [["count", "Most shares"], ["starters", "Most starts"], ["last", "Last name"]],
     season: [["rank", "Position rank"], ["ppg", "Points per game"], ["first", "First name"], ["last", "Last name"]],
     market: [],
-    week: [["points", "Points"], ["starters", "Most starts"], ["last", "Last name"]]
+    week: [["points", "Points"], ["starters", "Most starts"], ["last", "Last name"]],
+    trade: []
   };
   const ONLY = [
     ["starters", "My starters"], ["alerts", "Lineup alerts"], ["trades", "Trades open"],
@@ -38,7 +40,7 @@
       view,
       // Picks exist only in the market.
       position: position === "PICK" && view !== "market" ? "All" : position,
-      scope: Object.fromEntries(VIEWS.map(key => [key, oneOf(SCOPES, value.scope?.[key], DEFAULT_SCOPE[key])])),
+      scope: Object.fromEntries(Object.keys(DEFAULT_SCOPE).map(key => [key, oneOf(SCOPES, value.scope?.[key], DEFAULT_SCOPE[key])])),
       sort: Object.fromEntries(VIEWS.filter(key => SORTS[key].length).map(key =>
         [key, oneOf(SORTS[key].map(([id]) => id), value.sort?.[key], SORTS[key][0][0])])),
       trades: value.trades === true

@@ -105,8 +105,8 @@
 .portfolio-player-list { list-style:none; margin:0; padding:0; }
 .portfolio-player-row {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 26px 34px 44px;
-  column-gap:8px;
+  grid-template-columns:minmax(0,1fr) 22px 32px 40px 42px;
+  column-gap:6px;
   align-items:center;
   padding:4px 0;
   border-bottom:1px solid var(--theme-surface-242936, #242936);
@@ -161,6 +161,17 @@
   font-weight:700;
   text-align:right;
   white-space:nowrap;
+}
+.portfolio-player-market {
+  color:var(--text);
+  font-size:12px;
+  font-weight:700;
+  text-align:right;
+  white-space:nowrap;
+}
+.portfolio-market-note { margin:8px 0 0; color:var(--muted); font-size:11px; line-height:15px; }
+@media (max-width:350px) {
+  .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px 40px; column-gap:4px; }
 }
 .pos-ink-qb { color:var(--theme-ink-d68fb0, #d68fb0); }
 .pos-ink-rb { color:var(--theme-ink-70bea1, #70bea1); }

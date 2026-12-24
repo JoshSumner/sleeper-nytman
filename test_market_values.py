@@ -115,6 +115,46 @@ class Values(unittest.TestCase):
         self.assertEqual(mv.volume(15, 0, 1000, 0), (None, False))
 
 
+class RosterSpotCost(unittest.TestCase):
+    """TRADE.1: extra pieces in a package are worth less than their sum."""
+    truth = {str(i): 1000 * .97 ** i for i in range(60)}
+
+    def fitted(self, cost):
+        players = {i: {"name": i, "position": mv.POSITIONS[int(i) % 4], "age": 25, "team": "CHI",
+                       "years_exp": 3, "search_rank": 5 + int(i) * 4} for i in self.truth}
+        rng, trades = np.random.default_rng(5), []
+        while len(trades) < 1600:
+            ids = [str(x) for x in rng.choice(60, rng.integers(2, 5), replace=False)]
+            cut = rng.integers(1, len(ids))
+            def worth(side):
+                first, *rest = sorted((self.truth[x] for x in side), reverse=True)
+                return first + sum(max(x - cost, .2 * x) for x in rest)
+            if abs(np.log(worth(ids[:cut]) / worth(ids[cut:]))) < abs(rng.normal(0, .15)):
+                trades.append({"id": str(len(trades)), "t": NOW, "a": ids[:cut], "b": ids[cut:]})
+        assets = sorted(self.truth)
+        logs, found = mv.fit(trades, assets, players)
+        # Both numbers in units of the same player's value.
+        return found / np.exp(logs[assets.index("10")]), cost / self.truth["10"]
+
+    def test_a_real_cost_is_recovered_and_none_is_invented(self):
+        found, real = self.fitted(120)
+        self.assertAlmostEqual(found, real, delta=.35 * real)
+        found, _ = self.fitted(0)
+        self.assertLess(found, .4 * real)
+
+    def test_published_settings(self):
+        players = {i: {"name": i, "position": "WR", "search_rank": int(i)} for i in self.truth}
+        rng = np.random.default_rng(1)
+        trades = [{"id": str(n), "t": NOW - mv.DAY, "a": [str(a)], "b": [str(b), str(c)]}
+                  for n, (a, b, c) in enumerate(rng.choice(60, 3, replace=False) for _ in range(600))]
+        with mock.patch.object(mv, "PERIODS", (28,)):
+            values, _ = mv.build(trades, players, NOW, 5)
+        self.assertEqual(values["trade"], {"eliteRank": 24, "eliteBonus": .13})
+        cost = values["periods"][0]["spotCost"]
+        self.assertIsInstance(cost, int)
+        self.assertGreaterEqual(cost, 0)
+
+
 def league(**changes):
     return {"league_id": "10", "season": "2026", "previous_league_id": "9", "total_rosters": 12,
             "roster_positions": ["QB", "SUPER_FLEX"], "settings": {"type": 2, "trade_deadline": 12},

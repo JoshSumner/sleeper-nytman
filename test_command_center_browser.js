@@ -9155,3 +9155,199 @@ test("MARKET.1 a file that fails can be tried again and an old one says so", asy
   await expect(page.locator("#playerCard .market-trade")).toHaveCount(5);
   expect(diagnostics.errors).toEqual([]);
 });
+
+// ---- TRADE.1: the Trade view, and market ranks on Portfolio rosters -------------------------------
+
+// Elite here means the single top asset, so the small fixture can show the rule.
+const tradeValues = {
+  ...marketValues,
+  trade: { eliteRank: 1, eliteBonus: .13 },
+  periods: marketValues.periods.map(period => ({ ...period, spotCost: 100 }))
+};
+
+function tradeFixture() {
+  const fixture = rankingsFixture();
+  const inner = fixture.options.sleeperRoute;
+  fixture.options.sleeperRoute = path => {
+    if (/^\/v1\/league\/\d+\/(traded_picks|drafts)$/.test(path)) return [];
+    const routed = inner(path);
+    if (path === "/v1/user/200/leagues/nfl/2026") {
+      return routed.map(item => ({ ...item, roster_positions: ["QB", "RB", "WR", "SUPER_FLEX", "BN"],
+        scoring_settings: { ...item.scoring_settings, bonus_rec_te: .5 }, settings: { ...item.settings, draft_rounds: 2, playoff_teams: 2 } }));
+    }
+    // One rival also has a kicker, who has no market value.
+    if (path === "/v1/league/100/rosters") {
+      return routed.map(team => team.roster_id === 2 ? { ...team, players: ["9", "5"] } : team);
+    }
+    return routed;
+  };
+  return fixture;
+}
+
+async function openTrade(page, { values = tradeValues } = {}) {
+  const fixture = tradeFixture();
+  const diagnostics = await prepare(page, fixture.options);
+  await page.route("**/player_market_values.json", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(values) }));
+  await page.goto(base + "/?injuryPreview=1");
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await page.locator("#tabbtn-players").click();
+  return diagnostics;
+}
+
+const tradeSide = (page, side) => page.locator(`#tradeView [data-trade-side="${side}"]`);
+async function addToSide(page, side, name) {
+  await tradeSide(page, side).locator(".trade-add").click();
+  await tradeSide(page, side).locator(".trade-option", { hasText: name }).first().click();
+  await tradeSide(page, side).locator(".trade-add").click();
+}
+const noSideways = page => page.evaluate(() => {
+  const view = document.querySelector("#tradeView");
+  return document.documentElement.scrollWidth <= innerWidth && view.scrollWidth <= view.clientWidth;
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`TRADE.1 a custom trade: verdict, roster-spot cost, elite bonus and a suggestion at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const diagnostics = await openTrade(page);
+    await page.locator('[data-players-view="trade"]').click();
+    // The list, search and filters of the other views are out of the way.
+    await expect(page.locator(".players-search-row")).toBeHidden();
+    await expect(page.locator("#playersList")).toBeHidden();
+    await page.getByRole("button", { name: "Custom trade" }).click();
+    const verdict = page.locator(".trade-verdict");
+    await expect(verdict.locator("h3")).toHaveText("Add to both sides");
+
+    await addToSide(page, 0, "Bucky Irving");
+    await addToSide(page, 1, "C.J. Stroud");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("700");
+    await expect(verdict.locator("h3")).toHaveText("Leans toward Side 2");
+    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 160 points (23%).");
+    const fixes = page.locator(".trade-fixes");
+    await expect(fixes.locator("h3")).toHaveText("Side 2 is 160 short. For example:");
+    await fixes.getByRole("button", { name: "Apply: Add Aaron Zed (300)" }).click();
+    await expect(verdict.locator("h3")).toHaveText("Fair trade");
+    // 540 + (300 - 100).
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("740");
+    await expect(tradeSide(page, 1).locator(".trade-charge")).toHaveText("1 extra roster spot−100");
+    await expect(fixes).toHaveCount(0);
+    expect(await noSideways(page)).toBe(true);
+
+    await page.getByRole("button", { name: "Clear trade" }).click();
+    await addToSide(page, 0, "Example Player");
+    await addToSide(page, 1, "Bucky Irving");
+    await addToSide(page, 1, "C.J. Stroud");
+    await expect(tradeSide(page, 0).locator(".trade-bonus")).toHaveText("Only elite asset in the trade+156");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,356");
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("1,140");
+    await expect(verdict.locator("p")).toContainText("Only one side gets an elite asset. Extra pieces also take up roster spots.");
+    await expect(page.locator("#tradeAnnounce")).toContainText("Leans toward Side 2");
+    await tradeSide(page, 1).getByRole("button", { name: "Remove C.J. Stroud" }).click();
+    await expect(tradeSide(page, 1).locator(".trade-asset")).toHaveCount(1);
+
+    // Keyboard: the picker opens, takes typing and keeps focus on a redraw.
+    await tradeSide(page, 1).locator(".trade-add").focus();
+    await page.keyboard.press("Enter");
+    const search = tradeSide(page, 1).getByRole("searchbox");
+    await search.focus();
+    await search.pressSequentially("early");
+    await expect(tradeSide(page, 1).locator(".trade-option")).toHaveCount(1);
+    await expect(search).toBeFocused();
+    expect(await noSideways(page)).toBe(true);
+    // Every control is big enough to tap.
+    const small = await page.locator("#tradeView button, #tradeView select, #tradeView input, #tradeView summary")
+      .evaluateAll(list => list.filter(item => item.getBoundingClientRect().height < 44).map(item => item.className));
+    expect(small).toEqual([]);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TRADE.1 a league trade uses the two rosters and their picks, and unknown values stay unknown", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await openTrade(page);
+  await page.locator('[data-players-view="trade"]').click();
+  // Dynasty leagues only.
+  await expect(page.getByLabel("League", { exact: true }).locator("option")).toHaveText(["Open Dynasty", "Closed Dynasty League"]);
+  await expect(page.getByLabel("Team 2")).toHaveValue("2");
+  await expect(page.getByLabel("Team 2").locator("option:checked")).toHaveText("rival100");
+
+  await tradeSide(page, 0).locator(".trade-add").click();
+  const mine = tradeSide(page, 0).locator(".trade-option .trade-name > span");
+  await expect(mine.first()).toHaveText("Example Player");
+  await expect(mine.filter({ hasText: "2027 1st" })).toHaveCount(1);
+  await expect(mine.filter({ hasText: "Bucky Irving" })).toHaveCount(0);
+  await tradeSide(page, 0).locator(".trade-option", { hasText: "Example Player" }).click();
+  await addToSide(page, 1, "Bucky Irving");
+  await expect(tradeSide(page, 0).locator("h3")).toHaveText("You send");
+  await expect(tradeSide(page, 1).locator("h3")).toHaveText("You get (rival100 sends)");
+  await expect(page.locator(".trade-verdict h3")).toHaveText("Lopsided toward rival100");
+
+  await page.locator(".trade-impact summary").click();
+  const impact = page.locator(".trade-impact-team").first();
+  await expect(impact.locator("h4")).toHaveText("My team");
+  await expect(impact).toContainText("Moves into the lineup: Bucky Irving");
+  await expect(impact).toContainText("Leaves the lineup: Example Player");
+
+  await addToSide(page, 1, "Kick Er");
+  await expect(page.locator(".trade-verdict h3")).toHaveText("Verdict incomplete");
+  await expect(page.locator(".trade-verdict p")).toContainText("Kick Er has no market value");
+  await expect(tradeSide(page, 1).locator(".trade-asset", { hasText: "Kick Er" }).locator("strong")).toHaveText("–");
+  await expect(page.locator(".trade-fixes")).toHaveCount(0);
+
+  // Another league clears the trade; its deadline has passed.
+  await page.getByLabel("League", { exact: true }).selectOption({ label: "Closed Dynasty League" });
+  await expect(page.locator(".trade-asset")).toHaveCount(0);
+  await expect(page.locator(".trade-setup .trade-warning")).toContainText("cannot trade right now");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("TRADE.1 a player card starts a trade, and the other views come back unchanged", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await openTrade(page);
+  await page.locator('[data-players-view="season"]').click();
+  await seasonRow(page, "9").click();
+  await page.locator("#playerCard").getByRole("button", { name: "You get" }).click();
+  await expect(page.locator('[data-players-view="trade"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(tradeSide(page, 1).locator(".trade-asset")).toContainText("Bucky Irving");
+  await expect(tradeSide(page, 1).locator("h3")).toHaveText("You get (rival100 sends)");
+  // The choice of view is remembered.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_players_v1")).view)).toBe("trade");
+  await page.locator('[data-players-view="season"]').click();
+  await expect(page.locator(".players-search-row")).toBeVisible();
+  await expect(seasonRow(page, "9")).toBeVisible();
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE.1 a values file from before the calculator says so", async ({ page }) => {
+  await openTrade(page, { values: marketValues });
+  await page.locator('[data-players-view="trade"]').click();
+  await page.getByRole("button", { name: "Custom trade" }).click();
+  await expect(page.locator("#tradeView .status")).toHaveText("The trade calculator needs the next nightly market update.");
+});
+
+for (const width of [320, 390]) {
+  test(`portfolio roster rows show the season rank and the market rank at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = portfolioFixture();
+    const diagnostics = await prepare(page, fixture);
+    await page.route("**/player_market_values.json", route =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketValues) }));
+    await loadRecommendationDashboard(page);
+    await page.locator("#portfolioSection > summary").click();
+    await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+    const detail = page.locator("#portfolio-detail-100");
+    const wr = detail.locator('ul[aria-label="Wide Receivers"] > li').first();
+    await expect(wr.locator(".portfolio-player-market")).toHaveText("WR1");
+    await expect(wr.locator(".portfolio-player-market")).toHaveAttribute("aria-label", "WR market rank 1");
+    // Nobody traded him often enough: a dash, not a number.
+    await expect(detail.locator('ul[aria-label="Quarterbacks"] > li .portfolio-player-market').first()).toHaveText("—");
+    await expect(detail.locator(".portfolio-market-note")).toContainText("rank by trade value, last 4 weeks");
+    expect(await detail.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
