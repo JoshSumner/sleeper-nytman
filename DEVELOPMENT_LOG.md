@@ -1,3 +1,17 @@
+### MARKET.1 — Player Market Values from real Sleeper trades (2026-12-24)
+
+- **Objective (owner requests):** build the trade market values into the Players tab as "Player Market Values": tiers, calmer tier colors, trend arrows; show when a player's trade volume is rising and let the user list players traded a lot recently; a date selector that chooses the weeks that values and trade counts cover.
+- **Branch / baseline:** `main` at `64c9bdd` (#158, includes GAMEDAY-LIVE.2A); suggested branch `feature/player-market-values`, created from `main`.
+- **Owner decisions:** dynasty, superflex, more than 1 point per tight end catch; trades from the owner's leagues and the leagues of league mates; a period of 2, 4 or 8 weeks.
+- **Decisions (assistant, changeable):** only 10, 12 and 14 team leagues; 4 weeks is the default; an arrow needs a change of at least 10% and 2.8 standard errors; rising bars need at least 10 trades and 1.5 times the earlier share of all trades; picks appear in Volume only with the Picks button; values are scaled on ranks 5 to 60, so the top value is not a fixed number; ratios of ten or more read "10x+".
+- **Nightly job:** `refresh-player-market-values.yml` runs at 09:43 UTC once merged to `main`, commits the two published files and `market_trades_state.jsonl` to `main` and starts the deploy workflow. It can also be started by hand. A failed run leaves the last good files in place.
+- **Privacy:** the repository is public, so committed data holds players, picks and times only; no manager names, league names or league ids.
+- **Files:** Added: `market_values.py`, `collect_market_trades.py`, `market_trades_state.jsonl`, `player_market_values.json`, `player_market_trades.json`, `player_market_values.js`, `player_market_values.css`, `test_market_values.py`, `test_player_market_values.js`, `.github/workflows/refresh-player-market-values.yml`, `.github/workflows/test-player-market-values.yml`. Modified: `app.js`, `index.html`, `player_rankings.css`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `.github/workflows/test-command-center-browser.yml`, `help/navigation.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Python 14/14 on 3.11 with the pinned packages. Node suites 1016/1016. Playwright 1.63 (CI uses 1.51.1): full run 242/243; the one failure was the old Players tab section order, updated and passed alone. After the last display fixes only the six MARKET.1 browser tests were run again: 6/6. Collector run for real: about 7 minutes, 2,260 requests, 1,808 leagues, 2,723 trades in 4 weeks. Owner's current leagues at 320, 390 and 1280px: no page errors or sideways page overflow.
+- **Limitations:** the workflows have not run on GitHub. Two-week values are rough (100 of 245 rest on fewer than 10 trades). About one arrow in six can be chance. Trades between three or more teams and trades with waiver money are left out. The nightly commits slowly add to the repository's history.
+- **Rollback:** revert the commit; nothing else reads these files.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### GAMEDAY-LIVE.2A — Highlighted My leagues box with bench leagues (2026-12-23)
 
 - **Objective (owner request):** in an opened GameDay player, include bench leagues in my section with the dark green dot at the left, and highlight my section as Player Performance does, because it blended in with the opponents' section.

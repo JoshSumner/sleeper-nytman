@@ -13609,6 +13609,263 @@ function renderPlayerRankings() {
 }
 
 // ----------------------------------
+// PLAYER MARKET VALUES (MARKET.1)
+// ----------------------------------
+
+// Values from completed trades, refreshed nightly by collect_market_trades.py.
+// They are the same for every account and do not follow the global Filters.
+const MARKET_POSITION_KEY = "scc_market_position_v1";
+const MARKET_VIEW_KEY = "scc_market_view_v1";
+const MARKET_PERIOD_KEY = "scc_market_period_v1";
+const MARKET_TRADES_SHOWN = 5;
+const MARKET_TRADES_STEP = 50;
+
+const marketState = {open:null,shown:MARKET_TRADES_SHOWN,query:""};
+// status: "" | "loading" | "ready" | "failed"
+const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null}};
+
+async function loadMarketFile(name, file, valid) {
+  const entry = marketFiles[name];
+  if (entry.status === "loading" || entry.status === "ready") return;
+  entry.status = "loading";
+  try {
+    const data = await getData(file);
+    if (!valid(data)) throw new Error("Invalid market file");
+    Object.assign(entry,{status:"ready",data});
+  } catch (error) {
+    entry.status = "failed";
+    console.warn(`${file} unavailable:`,error);
+  }
+  const focused = document.activeElement?.dataset.marketId;
+  renderMarketValues();
+  if (focused) $("marketList").querySelector(`[data-market-id="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
+}
+
+function marketDay(seconds) {
+  return new Date(seconds * 1000).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+}
+
+function appendMarketBusy(host) {
+  const icon = append(host,"span","","market-busy");
+  icon.setAttribute("aria-hidden","true");
+  icon.title = "Trading is picking up";
+}
+
+function marketTrendLabel(row) {
+  return row.trend ? `${row.trend > 0 ? "▲" : "▼"} ${Math.abs(row.trend)}%` : "";
+}
+
+// byTrades: the Volume view shows trades, not value, on the right.
+function renderMarketRow(host, row, byTrades) {
+  const module = globalThis.SCCMarketValues;
+  const isOpen = marketState.open === row.id, pick = row.position === "PICK";
+  const button = append(host,"button","","market-row");
+  button.type = "button";
+  button.dataset.marketId = row.id;
+  button.setAttribute("aria-expanded",String(isOpen));
+  button.setAttribute("aria-label",[
+    row.name,pick ? "draft pick" : `${row.position}${row.positionRank}`,pick ? "" : row.team || "free agent",
+    `value ${row.value}`,row.trend ? `${row.trend > 0 ? "up" : "down"} ${Math.abs(row.trend)} percent` : "",
+    `${row.trades} trades`,row.busy ? "trading is picking up" : ""
+  ].filter(Boolean).join(", "));
+  append(button,"span",pick ? "Pick" : `${row.position}${row.positionRank}`,
+    `exposure-position rankings-rank pos-${pick ? "k" : row.position.toLowerCase()}`);
+  const logo = append(button,"span","","rankings-logo");
+  if (!pick && NFL_TEAMS.has(row.team)) {
+    const image = append(logo,"img");
+    image.alt = "";
+    image.decoding = "async";
+    image.loading = "lazy";
+    image.addEventListener("error",() => { logo.textContent = row.team; },{once:true});
+    image.src = `https://sleepercdn.com/images/team_logos/nfl/${row.team.toLowerCase()}.png`;
+  } else if (!pick) {
+    logo.textContent = "FA";
+  }
+  const {first,last} = module.splitName(row.name);
+  const name = append(button,"span","","rankings-name");
+  append(name,"span",row.age ? `${first} · ${row.age}` : first,"rankings-first");
+  const lastName = append(name,"span","","market-last");
+  append(lastName,"span",last,"rankings-last");
+  if (row.busy) appendMarketBusy(lastName);
+  if (byTrades) {
+    append(button,"span",row.busy ? row.volume < 10 ? `${row.volume}x` : "10x+" : "","market-trend market-busy-text");
+    append(button,"span",row.trades.toLocaleString("en-US"),"market-value");
+  } else {
+    append(button,"span",marketTrendLabel(row),`market-trend ${row.trend > 0 ? "market-up" : "market-down"}`);
+    append(button,"span",`${row.value.toLocaleString("en-US")}${row.trades < module.FEW_TRADES ? "*" : ""}`,"market-value");
+  }
+  button.addEventListener("click",() => {
+    Object.assign(marketState,{open:isOpen ? null : row.id,shown:MARKET_TRADES_SHOWN});
+    if (!isOpen) trackEvent("open_market_card");
+    const before = button.getBoundingClientRect().top;
+    renderMarketValues();
+    // Closing a card above must not move the tapped row off the screen.
+    const after = $("marketList").querySelector(`[data-market-id="${CSS.escape(row.id)}"]`);
+    const panel = $("marketSection").closest(".tab-panel");
+    if (after && panel) panel.scrollTop += after.getBoundingClientRect().top - before;
+    after?.focus({preventScroll:true});
+  });
+}
+
+function renderMarketCard(host, row, rows, period) {
+  const module = globalThis.SCCMarketValues;
+  const pick = row.position === "PICK", number = value => value.toLocaleString("en-US");
+  const card = append(host,"section","",
+    `player-card rankings-card market-card position-${pick ? "k" : row.position.toLowerCase()}`);
+  card.id = "marketCard";
+  card.setAttribute("aria-label",`${row.name} market value`);
+  if (!pick) renderExposureProfile(card,{id:row.id,name:row.name,position:row.position,team:row.team || "FA"});
+
+  const boxes = append(card,"div","","rankings-years");
+  const trend = row.trend === null ? ["–","Too few trades"] : row.trend ? [marketTrendLabel(row),"Clear move"] : ["Steady","No clear move"];
+  for (const [label,value,note,className] of [
+    ["Overall",String(row.overall),`Tier ${row.tier}`,""],
+    ["Value",number(row.value),pick ? "Pick" : `${row.position}${row.positionRank}`,""],
+    ["Likely range",`${number(row.low)}–${number(row.high)}`,`${row.trades} trades`,"market-range"],
+    ["Trend",trend[0],trend[1],row.trend > 0 ? "market-up" : row.trend < 0 ? "market-down" : ""]
+  ]) {
+    const box = append(boxes,"div","","rankings-year");
+    append(box,"span",label);
+    append(box,"strong",value,className);
+    append(box,"span",note);
+  }
+
+  const weeks = period.days / 7;
+  const count = append(card,"p","","market-count");
+  if (row.busy) appendMarketBusy(count);
+  // All trading slows after deadlines, so the overall change is shown with it.
+  const overall = period.previousCount ? Math.round((period.tradeCount / period.previousCount - 1) * 100) : null;
+  count.append(`${row.busy ? "Trading is picking up: " : ""}${number(row.trades)} trades in the last ${weeks} weeks` +
+    (row.before === null ? "." : `, ${number(row.before)} in the ${weeks} weeks before.`) +
+    (overall === null || Math.abs(overall) < 5 ? "" : ` All trading was ${overall > 0 ? "up" : "down"} ${Math.abs(overall)}%.`));
+
+  const section = append(card,"div","","market-trades");
+  append(section,"h4","Recent trades");
+  const file = marketFiles.trades;
+  if (file.status !== "ready") {
+    if (!file.status) void loadMarketFile("trades","./player_market_trades.json",module.validTrades);
+    append(section,"p",file.status === "failed" ? "The trades did not load." : "Loading trades…","rankings-none");
+    if (file.status === "failed") {
+      const retry = append(section,"button","Try again","rankings-more");
+      retry.type = "button";
+      retry.addEventListener("click",() => { file.status = ""; renderMarketValues(); });
+    }
+    return;
+  }
+  const trades = module.tradesFor(file.data,row.id,new Map(rows.map(item => [item.id,item])),
+    marketFiles.values.data.generatedAt - period.days * 86400);
+  for (const trade of trades.slice(0,marketState.shown)) {
+    const line = append(section,"div","","market-trade");
+    append(line,"time",marketDay(trade.time)).dateTime = new Date(trade.time * 1000).toISOString();
+    for (const side of [trade.mine,trade.other]) {
+      const list = append(line,"div");
+      for (const asset of side.assets) {
+        const item = append(list,"div","",`market-asset${asset.id === row.id ? " market-asset-this" : ""}`);
+        append(item,"span",asset.name);
+        append(item,"span",asset.value === null ? "–" : number(asset.value));
+      }
+      const total = append(list,"div","","market-asset market-total");
+      append(total,"span","Total");
+      append(total,"span",`${number(side.total)}${side.partial ? "+" : ""}`);
+    }
+  }
+  const left = trades.length - marketState.shown;
+  if (left > 0) {
+    const more = append(section,"button",`Show ${Math.min(left,MARKET_TRADES_STEP)} more of ${trades.length}`,"rankings-more");
+    more.type = "button";
+    more.addEventListener("click",() => {
+      marketState.shown += MARKET_TRADES_STEP;
+      renderMarketValues();
+      $("marketList").querySelector(`[data-market-id="${CSS.escape(row.id)}"]`)?.focus({preventScroll:true});
+    });
+  }
+}
+
+function renderMarketTier(host, color, title, note, rows, {all,period,board = false,byTrades = false}) {
+  const tier = append(host,"section","","market-tier");
+  tier.style.setProperty("--tier",color);
+  const head = append(tier,"h3","","market-tier-head");
+  append(head,"span",title);
+  append(head,"span",note);
+  const columns = board ? append(tier,"div","","market-columns") : null;
+  const hosts = new Map(board ? globalThis.SCCMarketValues.POSITIONS.map(position => [position,append(columns,"div")]) : []);
+  for (const row of rows) {
+    renderMarketRow(hosts.get(row.position) || tier,row,byTrades);
+    if (!board && row.id === marketState.open) renderMarketCard(tier,row,all,period);
+  }
+  // The board's card spans the tier, under its five columns.
+  const opened = board && rows.find(row => row.id === marketState.open);
+  if (opened) renderMarketCard(tier,opened,all,period);
+}
+
+function renderMarketValues() {
+  const module = globalThis.SCCMarketValues;
+  const section = $("marketSection"), list = $("marketList");
+  if (!module || !section || !list || !section.open) return;
+  const position = rankingsChoice(MARKET_POSITION_KEY,module.isPosition,"All");
+  const view = rankingsChoice(MARKET_VIEW_KEY,module.isView,"everyone");
+  for (const button of section.querySelectorAll("[data-market-position]")) {
+    button.setAttribute("aria-pressed",String(button.dataset.marketPosition === position));
+  }
+  for (const button of section.querySelectorAll("[data-market-view]")) {
+    button.setAttribute("aria-pressed",String(button.dataset.marketView === view));
+  }
+
+  const {status,data} = marketFiles.values;
+  $("marketRetry").hidden = status !== "failed";
+  list.replaceChildren();
+  if (status !== "ready") {
+    text("marketAbout","");
+    text("marketStatus",status === "failed" ? "Market values did not load." : "Loading market values…");
+    if (!status) void loadMarketFile("values","./player_market_values.json",module.validValues);
+    return;
+  }
+
+  const period = module.pickPeriod(data,Number(rankingsChoice(MARKET_PERIOD_KEY,module.isPeriod,module.DEFAULT_PERIOD)));
+  const weeks = period.days / 7, all = module.periodRows(data,period), shared = {all,period};
+  for (const button of section.querySelectorAll("[data-market-period]")) {
+    const days = Number(button.dataset.marketPeriod);
+    button.setAttribute("aria-pressed",String(days === period.days));
+    button.disabled = !data.periods.some(item => item.days === days);
+  }
+  text("marketSectionSummary",
+    `${all.length} players and picks · updated ${marketDay(data.generatedAt)}`);
+  text("marketAbout",
+    `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${weeks} weeks, ` +
+    `found in ${data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Values add up, so compare the totals of both sides. * = fewer than ${module.FEW_TRADES} trades.`);
+  const rows = module.select(all,{position,view,query:marketState.query});
+  text("marketStatus",
+    !rows.length ? (view === "trending" && !marketState.query ? "No clear movers right now." : "No player or pick matches.")
+    : module.isStale(data,Date.now()) ? `These values are from ${marketDay(data.generatedAt)}; the nightly update has not run since.` : "");
+  if (!rows.length) return;
+
+  if (view === "trending") {
+    const {up,down} = module.movers(rows);
+    if (up.length) renderMarketTier(list,"#5dd6a0","Moving up",`vs. the ${weeks} weeks before`,up,shared);
+    if (down.length) renderMarketTier(list,"#f08080","Moving down",`vs. the ${weeks} weeks before`,down,shared);
+    return;
+  }
+  if (view === "volume") {
+    const {rising,most} = module.byVolume(rows,position);
+    if (rising.length) renderMarketTier(list,"#9b91f6","Trading picking up","Trades",rising,{...shared,byTrades:true});
+    if (most.length) renderMarketTier(list,"#79b7dc",rising.length ? "Most traded, others" : "Most traded","Trades",most,{...shared,byTrades:true});
+    return;
+  }
+  const board = view === "board";
+  const host = board ? append(append(list,"div","","market-scroll"),"div","","market-board") : list;
+  if (board) {
+    const head = append(host,"div","","market-columns market-columns-head");
+    for (const label of ["QB","RB","WR","TE","Picks"]) append(head,"span",label);
+  }
+  for (const {tier,rows:group} of module.groupByTier(rows)) {
+    const high = group[0].value, low = group[group.length - 1].value;
+    renderMarketTier(host,module.tierColor(tier),`Tier ${tier}`,
+      high === low ? high.toLocaleString("en-US") : `${high.toLocaleString("en-US")} to ${low.toLocaleString("en-US")}`,
+      group,{...shared,board});
+  }
+}
+
+// ----------------------------------
 // DASHBOARD RENDER
 // ----------------------------------
 
@@ -14223,6 +14480,34 @@ $("rankingsRetry")?.addEventListener("click",() => {
   renderPlayerRankings();
 });
 
+// MARKET.1 — Player Market Values controls
+for (const [attribute,key] of [["marketPosition",MARKET_POSITION_KEY],["marketView",MARKET_VIEW_KEY],["marketPeriod",MARKET_PERIOD_KEY]]) {
+  for (const button of $("marketSection")?.querySelectorAll(
+    {marketPosition:"[data-market-position]",marketView:"[data-market-view]",marketPeriod:"[data-market-period]"}[attribute]
+  ) || []) {
+    button.addEventListener("click",() => {
+      setRankingsChoice(key,button.dataset[attribute]);
+      Object.assign(marketState,{open:null,shown:MARKET_TRADES_SHOWN});
+      renderMarketValues();
+    });
+  }
+}
+$("marketSearch")?.addEventListener("input",event => {
+  Object.assign(marketState,{open:null,shown:MARKET_TRADES_SHOWN,query:event.target.value.trim()});
+  renderMarketValues();
+});
+$("marketSearchClear")?.addEventListener("click",() => {
+  const search = $("marketSearch");
+  search.value = "";
+  search.dispatchEvent(new Event("input",{bubbles:true}));
+  search.focus();
+});
+$("marketSection")?.addEventListener("toggle",() => renderMarketValues());
+$("marketRetry")?.addEventListener("click",() => {
+  marketFiles.values.status = "";
+  renderMarketValues();
+});
+
 // v7.7.6 — Refresh exposure when positions change
 for (const checkbox of document.querySelectorAll(
   ".position-filter"
@@ -14241,7 +14526,8 @@ const trackedSections = {
   portfolioSection: "open_portfolio",
   suggestionsSection: "open_suggestions",
   exposureSection: "open_exposure",
-  rankingsSection: "open_player_rankings"
+  rankingsSection: "open_player_rankings",
+  marketSection: "open_market_values"
 };
 
 for (const [id, eventName] of Object.entries(

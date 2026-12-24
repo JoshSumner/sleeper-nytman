@@ -1,0 +1,76 @@
+/* Player Market Values on the Players tab (MARKET.1). Search, buttons, badge,
+   logo and stacked names come from player_rankings.css. */
+.market-positions{grid-template-columns:repeat(6,minmax(0,1fr))}
+.market-views{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.rankings-sorts.market-views button{padding:0;font-size:12px;letter-spacing:-.1px}
+.market-period{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.market-period > span{flex:none;width:72px;font-size:12px;line-height:15px;color:var(--muted)}
+.market-periods{flex:1;margin:0}
+.market-periods button:disabled{opacity:.4;cursor:default}
+.rankings-positions button.pos-k[aria-pressed="true"]{background:var(--theme-surface-39334e, #39334e);color:var(--theme-ink-a99ad9, #a99ad9);border-color:currentColor}
+.market-about{margin:0 0 10px;font-size:12px;line-height:17px;color:var(--muted)}
+.market-tier{
+  --tier-ink:var(--tier);margin:0 0 10px;border:1px solid color-mix(in srgb,var(--border) 60%,var(--tier));border-radius:12px;
+  background:color-mix(in srgb,var(--panel) 95%,var(--tier));overflow:hidden;
+}
+:root[data-theme="light"] .market-tier{--tier-ink:color-mix(in srgb,var(--tier) 50%,#000)}
+.market-tier-head{
+  display:flex;justify-content:space-between;gap:10px;margin:0;padding:7px 10px;font-size:13px;line-height:18px;font-weight:800;
+  color:var(--tier-ink);background:color-mix(in srgb,var(--panel) 84%,var(--tier));
+}
+.market-row{
+  display:grid;grid-template-columns:48px 28px minmax(0,1fr) auto minmax(56px,auto);column-gap:7px;align-items:center;width:100%;min-height:50px;
+  padding:5px 10px;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;color:var(--text);
+  font:inherit;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;
+}
+.market-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.market-value{font-size:17px;font-weight:800;text-align:right;color:var(--tier-ink)}
+.market-trend{font-size:12px;font-weight:700;white-space:nowrap}
+.market-last{display:flex;align-items:center;gap:5px;min-width:0}
+.market-last > .rankings-last{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Rising bars: trading is picking up. */
+.market-busy{
+  display:inline-block;flex:none;width:12px;height:12px;vertical-align:-1px;color:var(--theme-ink-9b91f6, #9b91f6);
+  background:linear-gradient(currentColor,currentColor) 0 100%/3px 5px no-repeat,linear-gradient(currentColor,currentColor) 50% 100%/3px 8px no-repeat,linear-gradient(currentColor,currentColor) 100% 100%/3px 12px no-repeat;
+}
+.market-busy-text{color:var(--theme-ink-9b91f6, #9b91f6)}
+.market-count{margin:10px 0 0;font-size:13px;line-height:18px}
+.market-count .market-busy{margin-right:6px}
+.market-up{color:var(--theme-ink-5dd6a0, #5dd6a0)}
+.market-down{color:var(--theme-ink-f08080, #f08080)}
+.market-scroll{overflow-x:auto}
+.market-board{min-width:980px}
+.market-columns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.market-columns > div + div{border-left:1px solid var(--border)}
+.market-columns-head{padding:0 0 6px;font-size:13px;font-weight:800;color:var(--muted)}
+.market-columns-head span{padding-left:10px}
+.market-columns .market-row{grid-template-columns:24px minmax(0,1fr) auto auto;column-gap:6px;min-height:44px;padding:4px 8px}
+.market-columns .market-row .rankings-rank{display:none}
+.market-columns .rankings-logo,.market-columns .rankings-logo img{width:24px;height:24px}
+.market-columns .rankings-last{font-size:13px}
+.market-columns .market-value{font-size:15px}
+.market-columns .market-trend{font-size:11px}
+.player-card.market-card{margin:0;border-width:1px 0 0;border-radius:0;padding:12px 10px}
+.market-columns + .market-card{position:sticky;left:0;max-width:min(560px,calc(100vw - 48px))}
+.market-card .rankings-year strong{font-variant-numeric:tabular-nums}
+.market-card .market-range{font-size:13px}
+.market-trades{margin-top:12px}
+.market-trades h4{margin:0 0 4px;font-size:14px}
+.market-trade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 16px;padding:9px 0;border-top:1px solid var(--border);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.market-trade time{grid-column:1 / -1;font-size:12px;color:var(--muted)}
+.market-asset{display:flex;justify-content:space-between;gap:6px}
+.market-asset span:first-child{min-width:0;overflow-wrap:anywhere}
+.market-asset-this,.market-total{font-weight:700}
+.market-total{margin-top:3px;padding-top:2px;border-top:1px solid var(--border)}
+@media (max-width:350px){
+  .market-row{grid-template-columns:42px 24px minmax(0,1fr) auto minmax(50px,auto);column-gap:5px;padding:5px 7px}
+  .market-row .rankings-logo,.market-row .rankings-logo img{width:24px;height:24px}
+  .market-positions button{font-size:12px}
+  .rankings-sorts.market-views button{font-size:11px;letter-spacing:-.3px}
+  .market-views{gap:3px}
+  .market-periods button{padding:0;font-size:12px;white-space:nowrap}
+  .market-row .market-value{font-size:16px}
+  .market-row .rankings-rank{padding-inline:0;font-size:11.5px;letter-spacing:-.3px}
+  #marketCard .rankings-year strong{font-size:14px}
+  .market-trade{column-gap:10px}
+}
