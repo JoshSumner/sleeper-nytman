@@ -1,3 +1,14 @@
+### ROSTER-MARKET.1 — Market ranks on dynasty rosters only, whole league arrow (2026-12-24)
+
+- **Objective (owner request):** the Market position rank on Portfolio Summary rosters only matters in dynasty leagues; remove it for other league types. Also fix the cut-off arrow beside an open league in the Portfolio list.
+- **Branch / baseline:** `fix/roster-market-dynasty-only` from `main` at `9401551`.
+- **What changed:** Redraft, Keeper, Chopped and unknown league types no longer show the Market column or its note, and opening them no longer loads the values file. The freed width goes to player names. Dynasty rosters are unchanged. The league arrow is drawn whole, open and closed, in the same place.
+- **Root cause (arrow):** the league name clips its overflow so long names end in an ellipsis, and the arrow was placed 3px outside that box. The box now starts 5px further left with matching padding.
+- **Files:** Modified: `app.js`, `portfolio.css`, `test_command_center_browser.js`, `help/portfolio-summary.html`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node 1031/1031, Python 699/699, Playwright 1.51.1 260/260 with three workers (5 new, all failing on the baseline: Redraft, Keeper and unknown type at 320px, and the arrow at 320 and 1440px). The existing market rank test now uses a dynasty league. Packaging completed. Fixture screenshots checked at 390px in the light theme; not checked with the owner's leagues.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### WORKFLOW.2 — Browser tests on every pull request (2026-12-24)
 
 - **Objective (owner request):** give every branch browser test coverage, whatever its name.
@@ -7,7 +18,7 @@
 - **Files:** Modified: `.github/workflows/test-command-center-browser.yml`, `DEVELOPMENT_LOG.md`. Test steps are unchanged.
 - **Tests:** workflow YAML parsed locally. The pull request itself is the real test of the new trigger.
 - **Rollback:** revert the commit.
-- **Status:** Drafted. Commit, CI and owner acceptance pending.
+- **Status:** Merged by the owner as `9401551` (#165). CI passed on the pull request (browser tests 255/255) and on `main`. Deployment succeeded; the signed-out live page loaded at 390 and 1280px without errors.
 
 ### WORKFLOW.1 — Branches and pull requests replace ZIP delivery (2026-12-24)
 
