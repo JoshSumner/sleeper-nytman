@@ -3952,6 +3952,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="ux_improvements.css">
 <link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="player_rankings.css">
+<link rel="stylesheet" href="player_market_values.css">
 <link rel="stylesheet" href="gameday.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
@@ -4931,6 +4932,50 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
+<!-- MARKET.1: values from completed trades, the same for every account -->
+<details id="marketSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Player Market Values</span>
+      <span id="marketSectionSummary" class="section-description">What dynasty players and picks go for in real trades.</span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div class="exposure-search-input-row rankings-search">
+      <input id="marketSearch" class="search" type="search" placeholder="Name, position, team or pick" aria-label="Find a player by name, position or NFL team, or a draft pick" autocomplete="off" spellcheck="false">
+      <button id="marketSearchClear" class="exposure-search-clear" type="button">Clear</button>
+    </div>
+    <div class="rankings-positions market-positions" role="group" aria-label="Position">
+      <button type="button" data-market-position="All" aria-pressed="true">All</button>
+      <button type="button" class="pos-qb" data-market-position="QB" aria-pressed="false">QB</button>
+      <button type="button" class="pos-rb" data-market-position="RB" aria-pressed="false">RB</button>
+      <button type="button" class="pos-wr" data-market-position="WR" aria-pressed="false">WR</button>
+      <button type="button" class="pos-te" data-market-position="TE" aria-pressed="false">TE</button>
+      <button type="button" class="pos-k" data-market-position="PICK" aria-pressed="false">Picks</button>
+    </div>
+    <div class="rankings-sorts market-views" role="group" aria-label="View">
+      <button type="button" data-market-view="everyone" aria-pressed="true">Everyone</button>
+      <button type="button" data-market-view="rookies" aria-pressed="false">Rookies</button>
+      <button type="button" data-market-view="trending" aria-pressed="false">Trending</button>
+      <button type="button" data-market-view="volume" aria-pressed="false">Volume</button>
+      <button type="button" data-market-view="board" aria-pressed="false">Board</button>
+    </div>
+    <div class="market-period">
+      <span id="marketPeriodLabel">Trades from the last</span>
+      <div class="rankings-sorts market-periods" role="group" aria-labelledby="marketPeriodLabel">
+        <button type="button" data-market-period="14" aria-pressed="false">2 weeks</button>
+        <button type="button" data-market-period="28" aria-pressed="true">4 weeks</button>
+        <button type="button" data-market-period="56" aria-pressed="false">8 weeks</button>
+      </div>
+    </div>
+    <p id="marketAbout" class="market-about"></p>
+    <p id="marketStatus" class="status" role="status"></p>
+    <button type="button" id="marketRetry" class="rankings-more" hidden>Try again</button>
+    <div id="marketList"></div>
+  </div>
+</details>
+
 <!-- UX.1: coming-soon placeholders stay at the bottom of the tab -->
 <section class="placeholder-section" aria-labelledby="waiverSuggestionsPlaceholderTitle">
   <div><h2 id="waiverSuggestionsPlaceholderTitle" class="placeholder-title">Waiver Suggestions</h2><p class="placeholder-text">Pickups worth a claim in your leagues.</p></div>
@@ -5068,7 +5113,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>

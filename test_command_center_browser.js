@@ -8082,7 +8082,7 @@ test("UX.1 coming-soon placeholders sit at the bottom of Teams, Players and Toda
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
   expect(await tail("teams")).toEqual(["tradeInboxPlaceholder", "Trade Suggestions", "Team Health Score"]);
-  expect((await tail("players")).slice(-2)).toEqual(["rankingsSection", "Waiver Suggestions"]);
+  expect((await tail("players")).slice(-2)).toEqual(["marketSection", "Waiver Suggestions"]);
   expect((await tail("today")).slice(-1)).toEqual(["todayTradeInbox"]);
   // Teams order: Portfolio Summary, Trophy Case, Dynasty Draft Picks, then placeholders.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
@@ -8868,4 +8868,179 @@ test("KICKERS.1 filters saved before this version keep kickers off and their oth
   await expect(page.locator("#kickersToggle")).toHaveAttribute("aria-checked", "false");
   await expect(page.locator("#bestBallToggle")).toHaveAttribute("aria-checked", "false");
   await expect(page.locator('#leagueTypeFilters [data-league-type="chopped"]')).toHaveAttribute("aria-pressed", "false");
+});
+
+// ---- MARKET.1: Player Market Values ------------------------------------------------------------
+
+const marketAssets = [
+  { id: "123", name: "Example Player", position: "WR", team: "PHI", age: 25, rookie: false },
+  { id: "9", name: "Bucky Irving", position: "RB", team: "TB", age: 24, rookie: false },
+  { id: "7", name: "C.J. Stroud", position: "QB", team: "HOU", age: 25, rookie: false },
+  { id: "2027 R1 early", name: "2027 early 1st", position: "PICK", team: null, age: null, rookie: false },
+  { id: "8", name: "Aaron Zed", position: "TE", team: null, age: 22, rookie: true }
+];
+const marketRow = (id, value, tier, more = {}) =>
+  ({ id, value, low: value - 20, high: value + 20, tier, trend: 0, trades: 24, before: 24, volume: 1, busy: false, ...more });
+const marketValues = {
+  schemaVersion: 1, generatedAt: Date.parse(fixedDate) / 1000 - 3600, leagueCount: 1807, assets: marketAssets,
+  periods: [
+    { days: 28, tradeCount: 2712, previousCount: 3959, rows: [
+      marketRow("123", 1200, 1, { trades: 8 }), marketRow("9", 700, 2, { trend: 31, trades: 58, before: 40, volume: 2.1, busy: true }),
+      marketRow("7", 540, 3, { trend: -22 }), marketRow("2027 R1 early", 370, 4, { trades: 90, before: 2, volume: 47.1, busy: true }),
+      marketRow("8", 300, 5, { trend: null, trades: 12, before: null })
+    ] },
+    { days: 56, tradeCount: 6671, previousCount: null, rows: [
+      marketRow("9", 650, 1, { trades: 98, before: null, trend: null, volume: null }), marketRow("7", 600, 2, { before: null, trend: null, volume: null })
+    ] }
+  ]
+};
+const marketTrades = {
+  schemaVersion: 1, generatedAt: marketValues.generatedAt, names: { "77": "Deep Bench" },
+  trades: [...Array(7).keys(), 40].map(day => [Date.parse(fixedDate) / 1000 - 7200 - day * 86400, ["7", "77"], ["9"]])
+};
+
+async function openMarket(page, { values = marketValues, trades = marketTrades } = {}) {
+  const files = { values, trades }, requests = [];
+  const diagnostics = await prepare(page, rankingsFixture().options);
+  await page.route("**/player_market_*.json", route => {
+    const name = route.request().url().includes("values") ? "values" : "trades";
+    requests.push(name);
+    return files[name] === "FAIL" ? route.fulfill({ status: 503, body: "" })
+      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(files[name]) });
+  });
+  await page.goto(base + "/?injuryPreview=1");
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await page.locator("#tabbtn-players").click();
+  expect(requests).toEqual([]);
+  await page.locator("#marketSection > summary").click({ position: { x: 12, y: 20 } });
+  return { diagnostics, files, requests };
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`MARKET.1 lists values by tier and opens a player's trades at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { diagnostics, requests } = await openMarket(page);
+    const rows = page.locator("#marketList .market-row");
+    await expect(rows.locator(".rankings-last")).toHaveText(["Player", "Irving", "Stroud", "early 1st", "Zed"]);
+    await expect(rows.locator(".rankings-rank")).toHaveText(["WR1", "RB1", "QB1", "Pick", "TE1"]);
+    await expect(rows.locator(".market-value")).toHaveText(["1,200*", "700", "540", "370", "300"]);
+    await expect(rows.locator(".market-trend")).toHaveText(["", "▲ 31%", "▼ 22%", "", ""]);
+    await expect(page.locator(".market-tier-head").first()).toHaveText("Tier 11,200");
+    await expect(page.locator("#marketSectionSummary")).toContainText("5 players and picks · updated ");
+    await expect(page.locator("#marketAbout")).toContainText("2,712 trades from the last 4 weeks, found in 1,807 Sleeper leagues");
+    // Each tier has its own color.
+    const colors = await page.locator(".market-value").evaluateAll(list => list.map(item => getComputedStyle(item).color));
+    expect(new Set(colors).size).toBe(5);
+    expect(requests).toEqual(["values"]);
+    // A four-digit value with an asterisk still fits its column.
+    expect(await page.locator("#marketList .market-value").evaluateAll(list => list.every(item => item.scrollWidth <= item.clientWidth))).toBe(true);
+
+    const irving = page.locator('[data-market-id="9"]');
+    await irving.click();
+    const card = page.locator("#marketCard");
+    await expect(irving).toHaveAttribute("aria-expanded", "true");
+    await expect(irving).toBeFocused();
+    await expect(card.locator(".rankings-year strong")).toHaveText(["2", "700", "680–720", "▲ 31%"]);
+    await expect(card.locator(".market-count")).toHaveText("Trading is picking up: 58 trades in the last 4 weeks, 40 in the 4 weeks before. All trading was down 31%.");
+    await expect(irving.locator(".market-busy")).toHaveCount(1);
+    await expect(card.locator(".market-trade")).toHaveCount(5);
+    const first = card.locator(".market-trade").first();
+    // His side first; a player below the list shows a dash and a "+" total.
+    await expect(first.locator(".market-asset")).toHaveText(["Bucky Irving700", "Total700", "C.J. Stroud540", "Deep Bench–", "Total540+"]);
+    await card.locator(".rankings-more").click();
+    await expect(card.locator(".market-trade")).toHaveCount(7);
+    expect(requests).toEqual(["values", "trades"]);
+    expect(await page.evaluate(() => {
+      const list = document.querySelector("#marketList");
+      return [document.documentElement.scrollWidth <= innerWidth, list.scrollWidth <= list.clientWidth];
+    })).toEqual([true, true]);
+    await irving.click();
+    await expect(card).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("MARKET.1 position, view and search; the choice is remembered; the board has five columns", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics } = await openMarket(page);
+  const names = page.locator("#marketList .rankings-last");
+  await page.locator('[data-market-view="rookies"]').click();
+  await expect(names).toHaveText(["Zed"]);
+  await page.locator('[data-market-view="trending"]').click();
+  await expect(names).toHaveText(["Irving", "Stroud"]);
+  await expect(page.locator(".market-tier-head span:first-child")).toHaveText(["Moving up", "Moving down"]);
+  await page.locator('[data-market-position="TE"]').click();
+  await expect(page.locator("#marketStatus")).toHaveText("No clear movers right now.");
+  await page.locator('[data-market-position="All"]').click();
+  await page.locator('[data-market-view="board"]').click();
+  await expect(page.locator(".market-columns-head span")).toHaveText(["QB", "RB", "WR", "TE", "Picks"]);
+  await expect(names).toHaveCount(5);
+  // The board scrolls inside its own box, not the page.
+  expect(await page.evaluate(() => {
+    const box = document.querySelector(".market-scroll");
+    return [document.documentElement.scrollWidth <= innerWidth, box.scrollWidth > box.clientWidth];
+  })).toEqual([true, true]);
+  await page.locator('[data-market-id="123"]').click();
+  await expect(page.locator("#marketCard .rankings-none")).toHaveCount(0);
+  await expect(page.locator("#marketCard .market-trades h4")).toHaveText("Recent trades");
+  await page.locator("#marketSearch").fill("hou");
+  await expect(names).toHaveText(["Stroud"]);
+  await page.locator("#marketSearchClear").click();
+  await expect(names).toHaveCount(5);
+  await page.reload();
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#marketSection > summary").click({ position: { x: 12, y: 20 } });
+  await expect(page.locator('[data-market-view="board"]')).toHaveAttribute("aria-pressed", "true");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("MARKET.1 the period changes values, order and trades; Volume shows who is traded most", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics } = await openMarket(page);
+  const names = page.locator("#marketList .rankings-last"), numbers = page.locator("#marketList .market-value");
+  // This file has no two-week values.
+  await expect(page.locator('[data-market-period="14"]')).toBeDisabled();
+  await expect(page.locator('[data-market-period="28"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-market-view="volume"]').click();
+  await expect(page.locator(".market-tier-head span:first-child")).toHaveText(["Trading picking up", "Most traded, others"]);
+  await expect(names).toHaveText(["Irving", "Stroud", "Zed", "Player"]);
+  await expect(numbers).toHaveText(["58", "24", "12", "8"]);
+  await expect(page.locator(".market-busy-text")).toHaveText(["2.1x", "", "", ""]);
+  await page.locator('[data-market-position="PICK"]').click();
+  await expect(numbers).toHaveText(["90"]);
+  await expect(page.locator(".market-busy-text")).toHaveText(["10x+"]);
+  await page.locator('[data-market-position="All"]').click();
+  await page.locator('[data-market-view="everyone"]').click();
+  await page.locator('[data-market-period="56"]').click();
+  await expect(names).toHaveText(["Irving", "Stroud"]);
+  await expect(numbers).toHaveText(["650", "600"]);
+  await expect(page.locator("#marketAbout")).toContainText("6,671 trades from the last 8 weeks");
+  await page.locator('[data-market-id="9"]').click();
+  await expect(page.locator(".market-count")).toHaveText("98 trades in the last 8 weeks.");
+  await page.locator("#marketCard .rankings-more").click();
+  // The 40-day-old trade counts only here.
+  await expect(page.locator("#marketCard .market-trade")).toHaveCount(8);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("MARKET.1 a file that fails can be tried again and an old one says so", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics, files } = await openMarket(page, { values: "FAIL", trades: "FAIL" });
+  await expect(page.locator("#marketStatus")).toHaveText("Market values did not load.");
+  files.values = { ...marketValues, generatedAt: marketValues.generatedAt - 9 * 86400 };
+  await page.locator("#marketRetry").click();
+  await expect(page.locator("#marketRetry")).toBeHidden();
+  await expect(page.locator("#marketStatus")).toContainText("the nightly update has not run since");
+  await page.locator('[data-market-id="9"]').click();
+  await expect(page.locator("#marketCard .rankings-none")).toHaveText("The trades did not load.");
+  files.trades = marketTrades;
+  await page.locator("#marketCard .rankings-more").click();
+  await expect(page.locator("#marketCard .market-trade")).toHaveCount(5);
+  expect(diagnostics.errors).toEqual([]);
 });
