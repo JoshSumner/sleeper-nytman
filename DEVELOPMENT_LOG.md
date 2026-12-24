@@ -1,3 +1,13 @@
+### SHARES.1 — Share bars sized by number of shares (2026-12-24)
+
+- **Objective (owner request):** in the Players tab's Shares view, the bar's size changes with the number of shares, as in the approved mockup. Before, every bar had the same length.
+- **Branch / baseline:** `main` at `6827ffa` (archive "sleeper-nytman-main 15"); suggested branch `feature/share-bar-length`, created from `main`.
+- **Decisions (assistant, changeable):** the player with the most shares fills the bar; bars start at the same left edge; search, position and the Only show filters do not change the scale, except Trades open, which recounts the shares. The league filter does too.
+- **Files:** Modified: `app.js`, `players_list.css`, `test_command_center_browser.js`, `help/navigation.html`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1031/1031. Playwright 1.63.0 with local Google Chrome (CI uses 1.51.1): 254/255 in the full run. The failure was the older test "bench injury monitoring includes reported players", which failed 6 of 12 repeats on the unchanged baseline: it repainted before the browser reported the opened report. The test now waits for that, and passed all 20 repeats. Owner's recorded leagues at 390px: bar lengths follow the counts, no page errors.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### TRADE.1 — Trade calculator on the Players tab, market ranks on rosters (2026-12-24)
 
 - **Objective (owner requests):** a trade section on the Players tab: add players and picks to two sides from market values, say whether it is even or lopsided, suggest pieces to even it out, and do not call several small pieces equal to one star. League trades narrow to two teams' rosters; custom trades take anything. An elite asset on one side only must count. Portfolio roster rows gain the market position rank beside the season rank. The owner approved the design mockups ("Let's roll").

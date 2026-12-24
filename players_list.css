@@ -41,7 +41,8 @@
 #marketViews:not([hidden]) ~ .players-info{margin-bottom:8px}
 
 /* Where my shares are: the same four colors in the bar and its legend. */
-.players-bar{flex:none;display:flex;gap:1px;width:80px;height:10px;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--panel) 70%,var(--border))}
+/* The length follows the number of shares; the margin keeps the bars' left edges in line. */
+.players-bar{--bar:80px;--filled:calc(var(--bar) * var(--shares,0) / var(--most-shares,1));flex:none;display:flex;gap:1px;width:var(--filled);margin-right:calc(var(--bar) - var(--filled));height:10px;border-radius:5px;overflow:hidden}
 .players-bar > span{flex:1 1 0;min-width:3px}
 .players-bar-starting,.players-legend-starting::before{background:var(--green)}
 .players-bar-bench,.players-legend-bench::before{background:var(--blue)}
@@ -94,7 +95,7 @@
   .players-cell.players-wide{display:block;width:42px}
   .players-cell.players-wide.players-game{width:88px}
   .players-cell.players-wide.players-points{width:52px}
-  .players-bar{width:120px}
+  .players-bar{--bar:120px}
   .players-head,.players-row{gap:12px}
 }
 @media(max-width:350px){
@@ -102,7 +103,7 @@
   .players-row > .rankings-rank,.players-head-rank{width:42px}
   .players-row > .rankings-logo,.players-row > .rankings-logo img{width:22px;height:22px}
   .players-head-name{padding-left:27px}
-  .players-bar{width:54px}
+  .players-bar{--bar:54px}
   .players-cell{width:24px;font-size:12px}
   .players-cell.players-ppg{width:34px}
   .players-row .players-ppg{font-size:14px}

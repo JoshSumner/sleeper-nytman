@@ -3077,6 +3077,8 @@ test("bench injury monitoring includes reported players and excludes unrelated r
   await expect(bench.locator(".suggestion-bench-count")).toHaveText("3 players");
   await bench.locator(":scope > summary").press("Enter");
   await expect(bench.locator(".suggestion-name").first()).toBeVisible();
+  // The browser reports the opening a moment later; repaint only once the app has noted it.
+  await expect.poll(() => page.evaluate(() => openBenchReports.size)).toBe(1);
   await page.evaluate(() => renderSuggestions(selectedLeagues()));
   await expect(bench).toHaveAttribute("open","");
 
@@ -8638,10 +8640,22 @@ test("PLAYERS.1 the Shares view shows where my shares are; My players and Everyo
   await expect(example.locator(".players-bar > span")).toHaveCount(1);
   await expect(example.locator(".players-bar-starting")).toHaveCount(1);
   await expect(seasonRow(page, "9").locator(".players-bar-bench")).toHaveCount(1);
+  // SHARES.1: the bar's length follows the share count (3 shares and 1), from the same left edge.
+  const barBoxes = async () => [await example.locator(".players-bar").boundingBox(), await seasonRow(page, "9").locator(".players-bar").boundingBox()];
+  const [three, one] = await barBoxes();
+  expect(three.width).toBeCloseTo(80, 0);
+  expect(one.width).toBeCloseTo(80 / 3, 0);
+  expect(one.x).toBeCloseTo(three.x, 0);
+  // A position button does not change the scale.
+  await page.locator('[data-players-position="RB"]').click();
+  await expect(names).toHaveText(["Irving"]);
+  expect((await seasonRow(page, "9").locator(".players-bar").boundingBox()).width).toBeCloseTo(80 / 3, 0);
+  await page.locator('[data-players-position="All"]').click();
   await expect(example).toHaveAttribute("aria-label", /3 shares, 3 starting/);
   await expect(page.locator("#playersLegend")).toBeVisible();
   await page.locator('[data-players-scope="everyone"]').click();
   await expect(names).toHaveText(["Player", "Irving", "Stroud"]);
+  expect((await seasonRow(page, "9").locator(".players-bar").boundingBox()).width).toBeCloseTo(80 / 3, 0);
   // My players is remembered per view: Season still lists everyone.
   await page.locator('[data-players-scope="mine"]').click();
   await page.locator('[data-players-view="season"]').click();
