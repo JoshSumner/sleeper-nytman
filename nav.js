@@ -37,6 +37,7 @@
 
   function setActive(name, { store = true } = {}) {
     if (!TABS.includes(name)) return;
+    const changed = document.body.dataset.activeTab !== name;
     activeTab = name;
     for (const button of document.querySelectorAll(".tab-button[data-tab]")) {
       const selected = button.dataset.tab === name;
@@ -50,6 +51,8 @@
     if (title) title.textContent = TAB_LABELS[name];
     document.body.dataset.activeTab = name;
     applyHeaderTab();
+    // PLAYERS.1: the Players tab loads its files on the first visit.
+    if (changed) document.dispatchEvent(new CustomEvent("scc:tab", { detail: name }));
     if (store) {
       try { localStorage.setItem(TAB_KEY, name); } catch (error) { /* private mode */ }
     }
@@ -136,7 +139,7 @@
   }
 
   function sectionTitle(section) {
-    const title = section.querySelector(":scope > summary .section-title");
+    const title = section.querySelector(":scope > summary .section-title, :scope > .section-title");
     if (!title) return "section";
     const copy = title.cloneNode(true);
     for (const link of copy.querySelectorAll("a, .section-help-link")) link.remove();
@@ -526,7 +529,7 @@
       else observer.observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
     }
     for (const item of SHORTCUTS) {
-      const title = byId(item.section)?.querySelector(":scope > summary .section-title");
+      const title = byId(item.section)?.querySelector(":scope > summary .section-title, :scope > .section-title");
       if (title) observer.observe(title, { childList: true, subtree: true, characterData: true });
     }
   }

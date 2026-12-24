@@ -1,7 +1,7 @@
 "use strict";
 
-// Player Performance (built as RANKINGS.1, "Player Rankings"; ids and file
-// names keep the old word). Every ranked QB, RB, WR and TE, whether or not
+// Position ranks for the Players tab (built as RANKINGS.1, later "Player
+// Performance", now the Season view). Every ranked QB, RB, WR and TE, whether or not
 // the account has the player. Pure functions so Node tests can run them;
 // app.js passes the filtered leagues, the directory and the season ranks.
 (function (root) {
@@ -103,8 +103,8 @@
   // Leagues where another manager has the player: leagues that can still trade
   // first, then lowest in the standings; leagues without a record (Chopped)
   // last. freeAgent counts drafted leagues where nobody has him.
-  // isAlive(item, roster): can that team still win the league title?
-  function otherManagers(items, id, teamRecord, week = null, isAlive = () => false) {
+  // stakeOf(item, roster): what that team plays for in the playoffs, or "".
+  function otherManagers(items, id, teamRecord, week = null, stakeOf = () => "") {
     const key = String(id), managers = [];
     let freeAgent = 0;
     for (const item of items || []) {
@@ -126,8 +126,8 @@
         ownerId: roster.owner_id == null ? null : String(roster.owner_id),
         record: record?.record ?? null,
         rank: record?.rank ?? null,
-        alive: isAlive(item, roster) === true,
-        mine: { record: mine?.record ?? null, rank: mine?.rank ?? null, alive: isAlive(item, item.myRoster) === true },
+        stake: stakeOf(item, roster),
+        mine: { record: mine?.record ?? null, rank: mine?.rank ?? null, stake: stakeOf(item, item.myRoster) },
         trade: tradeStatus(item.league, week)
       });
     }

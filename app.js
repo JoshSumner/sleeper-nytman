@@ -1949,13 +1949,6 @@ function drawPprChart(host, actual, projected) {
 }
 
 
-function positionRank(id,position) {
-  const rank = seasonPprRanks.get(String(id));
-  const pos = String(position || "").toUpperCase();
-  if (!rank || rank.position !== pos) return null;
-  return `${pos}${rank.value}`;
-}
-
 async function loadSeasonPprRanks(request) {
   // This is an optional enhancement: a stats failure must not
   // interrupt league loading, alerts or the optimizer.
@@ -1993,12 +1986,12 @@ async function loadSeasonPprRanks(request) {
     seasonPprRanks = next;
     seasonRanksStatus = `${next.size} PPR ranks loaded`;
     updatePlayersTabPick();
-    renderPlayerRankings();
+    renderPlayers();
   } catch (error) {
     if (request !== accountVersion) return;
     seasonRanksStatus = `PPR ranks unavailable: ${error.message}`;
     console.warn(seasonRanksStatus);
-    renderPlayerRankings();
+    renderPlayers();
   }
   if (request === accountVersion) renderDashboard();
 }
@@ -3670,7 +3663,7 @@ function appendExposureLeagueName(host, league) {
 }
 
 // A player's league rows: name and record, status, selected-week points.
-// Shared by Player Exposure and Player Performance, which adds trade and title symbols.
+// decorateName adds the playoff glyph and the trade symbol on the Players tab.
 function appendExposureLeagueRows(host, leagues, playerId, decorateName = null) {
   const list = append(host,"div","","league-list");
   for (const league of leagues) {
@@ -5926,7 +5919,7 @@ function resetDashboard() {
   // owns their freshness and clears them only while a refresh is in progress.
   seasonPprRanks = new Map();
   seasonRanksStatus = "Not loaded";
-  resetPlayerRankings();
+  resetPlayers();
     ++weeklyPprGeneration;
   weeklyData = new Map();
   weeklyDataFailures = new Map();
@@ -5941,8 +5934,6 @@ function resetDashboard() {
 
   for (const id of [
     "portfolioStandings",
-    "playerTableBody",
-    "mobilePlayerCards",
     "highPriorityList",
     "questionableList",
     "lockedList",
@@ -5983,9 +5974,6 @@ function resetDashboard() {
   );
   renderSectionSuggestionDots("suggestionsSectionDots");
 
-  text("exposureSectionSummary",
-    "Load leagues to see player exposure."
-  );
 }
 
 async function loadLeagues() {
@@ -12849,383 +12837,47 @@ function renderExposurePractice(host, player) {
   });
 }
 
-// POLISH.1: Player Exposure sort. Total = the original order (most rostered,
-// then position, then season rank); Week pts = the selected week's average
-// league points shown in the table; Pos rank = season full-PPR position rank.
-const EXPOSURE_SORT_KEY = "scc_exposure_sort_v1";
-
-function exposureSortMode() {
-  const sorter = globalThis.SCCExposureSort;
-  try {
-    const value = localStorage.getItem(EXPOSURE_SORT_KEY);
-    return sorter?.isSort(value) ? value : "count";
-  } catch (_) {
-    return "count";
-  }
-}
-
-function paintExposureSortButtons(mode) {
-  for (const button of document.querySelectorAll("[data-exposure-sort]")) {
-    button.setAttribute("aria-pressed",String(button.dataset.exposureSort === mode));
-  }
-}
-
-function exposureRankValue(p) {
-  const rank = seasonPprRanks.get(String(p.id));
-  return rank && rank.position === String(p.position || "").toUpperCase() ? rank.value : null;
-}
-
-function sortedExposurePlayers(players) {
-  const sorter = globalThis.SCCExposureSort;
-  const mode = exposureSortMode();
-  paintExposureSortButtons(mode);
-  if (!sorter) return players;
-  return sorter.sortExposurePlayers(players,mode,{points:averagePoints,rank:exposureRankValue});
-}
-
-function renderPlayerList(players) {
-  const tbody = $("playerTableBody");
-  const cards = $("mobilePlayerCards");
-
-  const expandedMobile = new Set(
-    [...cards.querySelectorAll(
-      ".card-header[aria-expanded=true]"
-    )].map(el => el.dataset.playerId)
-  );
-
-  const expandedDesktop = new Set(
-    [...tbody.querySelectorAll(
-      ".player-button[aria-expanded=true]"
-    )].map(el => el.dataset.playerId)
-  );
-
-  tbody.replaceChildren();
-  cards.replaceChildren();
-
-  for (const p of players) {
-    const game = gameInfo(p.team);
-    const avg = averagePoints(p);
-
-    const sorted = [...p.leagues].sort(
-      globalThis.NFL_PlayerExposure.compareExposureLeagues
-    );
-
-    function addLeagueDetails(parent) {
-      appendExposureLeagueRows(parent,sorted,p.id);
-    }
-
-    // Desktop player row
-    const row = document.createElement("tr");
-    const nameCell = document.createElement("td");
-
-    const toggle = append(
-      nameCell,"button",
-      `▸ ${p.name}`,
-      "player-button"
-    );
-
-    toggle.type = "button";
-    toggle.dataset.playerId = p.id;
-
-    const desktopOpen =
-      expandedDesktop.has(p.id);
-
-    toggle.setAttribute(
-      "aria-expanded",
-      String(desktopOpen)
-    );
-
-    toggle.textContent =
-      `${desktopOpen ? "▾" : "▸"} ${p.name}`;
-
-    row.appendChild(nameCell);
-
-    for (const value of [
-      `${p.position} · ${p.team}`,
-      p.owned,
-      p.starting,
-      p.bench,
-      rosterMode === "weekly" ? "—" : p.reserve,
-      rosterMode === "weekly" ? "—" : p.taxi
-    ]) {
-      append(row,"td",value);
-    }
-
-    append(
-      row,"td",
-      p.injury,
-      injuryClass(p.injury)
-    );
-
-    append(row,"td",game.text);
-    append(row,"td",formatPoints(avg));
-    append(row,"td",game.state);
-
-    tbody.appendChild(row);
-
-    const details = document.createElement("tr");
-    details.className = `detail-row position-${String(p.position||"other").toLowerCase()}`;
-    details.hidden = !desktopOpen;
-
-    const cell = document.createElement("td");
-    cell.colSpan = 11;
-
-    addLeagueDetails(cell);
-    if (desktopOpen) {
-      renderExposureProfile(cell, p);
-      renderExposurePractice(cell, p);
-      makePprChart(cell,p);
-    }
-    details.appendChild(cell);
-    tbody.appendChild(details);
-
-    toggle.addEventListener("click",() => {
-      details.hidden = !details.hidden;
-
-      if (!details.hidden) {
-  trackEvent("open_player_card");
-  trackChartView(p.id);
-}
-      if (!details.hidden) {
-        renderExposureProfile(cell, p);
-        renderExposurePractice(cell, p);
-        if (!cell.querySelector(".ppr-chart")) makePprChart(cell,p);
-      }
-
-      toggle.textContent =
-        `${details.hidden ? "▸" : "▾"} ${p.name}`;
-
-      toggle.setAttribute(
-        "aria-expanded",
-        String(!details.hidden)
-      );
-    });
-
-    
-// Mobile player card with position-based styling
-const position = String(p.position || "")
-  .toUpperCase();
-
-const positionClass = ({
-  QB: "position-qb",
-  RB: "position-rb",
-  WR: "position-wr",
-  TE: "position-te",
-  K: "position-k",
-  DEF: "position-def",
-  DST: "position-dst"
-})[position] || "position-other";
-
-const card = append(
-  cards,
-  "article",
-  "",
-  `player-card ${positionClass}`
-);
-
-
-    const header = append(
-      card,"button","","card-header"
-    );
-
-    header.type = "button";
-    header.dataset.playerId = p.id;
-
-    const mobileOpen = expandedMobile.has(p.id);
-
-    header.setAttribute(
-      "aria-expanded",
-      String(mobileOpen)
-    );
-
-    const left = append(header,"div","");
-
-    const nameLine = append(left,"div","","player-name-line");
-    append(nameLine,"span",p.name,"card-title");
-    const pprRank = positionRank(p.id,p.position);
-    if (pprRank) {
-      append(nameLine,"span",pprRank,"card-title player-position-rank");
-    }
-
-    
-// v7.7.7 — Position, team, and age
-const playerDetails =
-  `${p.position} · ${p.team}` +
-  (p.age !== null ? ` · Age ${p.age}` : "");
-
-append(
-  left,
-  "div",
-  playerDetails,
-  "card-sub"
-);
-
-
-    append(
-      left,"div",
-      p.injury === "—"
-        ? "No current injury designation"
-        : `Current injury: ${p.injury}`,
-      `card-sub ${injuryClass(p.injury)}`
-    );
-
-    const right = append(header,"div","");
-
-    append(
-      right,"div",
-      p.owned,
-      "card-owned"
-    );
-
-    if (injuryPriority(p.injury) !== "none") {
-      const tags = append(
-        card,"div","","tags"
-      );
-
-      append(
-        tags,"span",
-        String(p.injury).toUpperCase(),
-        "tag " +
-          (injuryPriority(p.injury) === "questionable"
-            ? "orange" : "red")
-      );
-    }
-
-    const stats = append(
-      card,"div","","card-stats"
-    );
-
-    const statItems = rosterMode === "weekly"
-      ? [
-          ["Start",p.starting,"status-starting"],
-          ["Not Start",p.bench,"status-bench"],
-          ["IR","—","status-ir"],
-          ["Taxi","—","status-taxi"]
-        ]
-      : [
-          ["Start",p.starting,"status-starting"],
-          ["Bench",p.bench,"status-bench"],
-          ["IR",p.reserve,"status-ir"],
-          ["Taxi",p.taxi,"status-taxi"]
-        ];
-
-    for (const [label,value,color] of statItems) {
-      const stat = append(stats,"div","");
-
-      append(
-        stat,"div",label,
-        "card-stat-label"
-      );
-
-      append(
-        stat,"div",value,
-        `card-stat-value ${color}`
-      );
-    }
-
-    const score = append(
-      card,"div","","score-summary"
-    );
-
-    const gameArea = append(score,"div","");
-
-    append(gameArea,"div",game.text);
-    append(gameArea,"div",game.state,"card-sub");
-
-    
-// v7.7.9 — Selected-week scoring
-const scoreArea = append(score, "div", "");
-
-const selectedWeek = Number(
-  $("gameWeek").value
-);
-
-append(
-  scoreArea,
-  "div",
-  `Week ${selectedWeek}`,
-  "week-score-label"
-);
-
-// Use actual scoring for the selected week.
-// Missing or future scores remain blank.
-const weeklyScores = p.leagues
-  .map(league =>
-    scoreForPlayer(league.id, p.id)
-  )
-  .filter(value => value !== null);
-
-const weeklyScore = weeklyScores.length
-  ? weeklyScores.reduce(
-      (sum, value) => sum + value,
-      0
-    ) / weeklyScores.length
-  : null;
-
-append(
-  scoreArea,
-  "strong",
-  formatPoints(weeklyScore)
-);
-
-
-    const mobileDetails = append(
-      card,"div","","card-details"
-    );
-
-    mobileDetails.hidden = !mobileOpen;
-    addLeagueDetails(mobileDetails);
-    if (mobileOpen) {
-      renderExposureProfile(mobileDetails, p);
-      renderExposurePractice(mobileDetails, p);
-      makePprChart(mobileDetails,p);
-    }
-
-    header.addEventListener("click",() => {
-      mobileDetails.hidden = !mobileDetails.hidden;
-
-      if (!mobileDetails.hidden) {
-  trackEvent("open_player_card");
-  trackChartView(p.id);
-}
-      if (!mobileDetails.hidden) {
-        renderExposureProfile(mobileDetails, p);
-        renderExposurePractice(mobileDetails, p);
-        if (!mobileDetails.querySelector(".ppr-chart")) makePprChart(mobileDetails,p);
-      }
-
-      header.setAttribute(
-        "aria-expanded",
-        String(!mobileDetails.hidden)
-      );
-    });
-  }
-}
-
 // ----------------------------------
-// PLAYER PERFORMANCE (RANKINGS.1, renamed in PERFORMANCE.1; ids keep "rankings")
+// PLAYERS TAB (PLAYERS.1)
 // ----------------------------------
 
-// Every ranked QB, RB, WR and TE, with or without shares. Position ranks are
-// Sleeper's season full-PPR ranks: this season from seasonPprRanks, the three
-// before it loaded once, when the section first opens. Shares, league rows and
-// Other managers follow the global Filters; the list of players does not.
-const RANKINGS_POSITION_KEY = "scc_rankings_position_v1";
-const RANKINGS_SORT_KEY = "scc_rankings_sort_v1";
-const RANKINGS_TRADES_KEY = "scc_rankings_trades_open_v1";
+// One list with four views: Shares (was Player Exposure), Season (was Player
+// Performance), Market (was Player Market Values) and Week. One search, one
+// position row, one player card. Choices are saved per browser; the search,
+// the open card and the "only show" chips other than Trades open are not.
+// Shares, league rows and Other managers follow the global Filters; market
+// values and who is listed under Everyone do not.
+const PLAYERS_KEY = "scc_players_v1";
+const MARKET_VIEW_KEY = "scc_market_view_v1";
+const MARKET_PERIOD_KEY = "scc_market_period_v1";
 const RANKINGS_SEASON_PREFIX = "scc_rankings_season_v1:";
 const RANKINGS_PAST_SEASONS = [1,2,3].map(back => Number(SEASON) - back);
-const RANKINGS_PAGE = 50;
-const RANKINGS_MANAGERS_SHOWN = 5;
+const PLAYERS_PAGE = 50;
+const MANAGERS_SHOWN = 5;
+const MARKET_TRADES_SHOWN = 5;
+const MARKET_TRADES_STEP = 50;
 
-const rankingsState = {shown:RANKINGS_PAGE,open:null,allManagers:false,query:""};
+const CLOSED_PLAYER = {open:null,allManagers:false,showTrades:false,trades:MARKET_TRADES_SHOWN};
+const playersState = {...CLOSED_PLAYER,shown:PLAYERS_PAGE,query:"",only:{}};
+let playersPrefs = globalThis.SCCPlayersList?.preferences(savedPlayersPrefs());
+let playersPainted = null, playersCardKey = null;
+// Players with a current lineup alert, set by renderDashboard().
+let playersAlerted = new Set();
 // season -> {status:"loading" | "ready" | "failed", rows:{id:[rank, ppg]}}
 const rankingsSeasons = new Map();
 // league id -> {status, users:Map user id -> display name}
 let rankingsUsers = new Map();
-let rankingsPainted = null;
+// status: "" | "loading" | "ready" | "failed"
+const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null}};
+// Full-PPR numbers for the selected week: projections and, once the week is
+// over, points for players I do not have. {week, status, projected, actual}
+let playersWeek = {week:null,status:"",projected:null,actual:null};
 
-function rankingsChoice(key, valid, fallback) {
+function savedPlayersPrefs() {
+  try { return JSON.parse(localStorage.getItem(PLAYERS_KEY)); } catch (_) { return null; }
+}
+
+function savedChoice(key, valid, fallback) {
   try {
     const value = localStorage.getItem(key);
     return valid(value) ? value : fallback;
@@ -13234,18 +12886,29 @@ function rankingsChoice(key, valid, fallback) {
   }
 }
 
-function setRankingsChoice(key, value) {
+function saveChoice(key, value) {
   try { localStorage.setItem(key,value); } catch (_) { /* private mode */ }
 }
 
-function resetPlayerRankings() {
-  Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false,query:""});
-  if ($("rankingsSearch")) $("rankingsSearch").value = "";
+function setPlayersPrefs(changes) {
+  playersPrefs = globalThis.SCCPlayersList.preferences({...playersPrefs,...changes});
+  saveChoice(PLAYERS_KEY,JSON.stringify(playersPrefs));
+}
+
+function resetPlayers() {
+  Object.assign(playersState,CLOSED_PLAYER,{shown:PLAYERS_PAGE,query:"",only:{}});
+  if ($("playerSearch")) $("playerSearch").value = "";
   rankingsUsers = new Map();
-  rankingsPainted = null;
-  $("rankingsList")?.replaceChildren();
-  text("rankingsStatus","");
-  text("rankingsSectionSummary","Load leagues to see every player's season by position rank.");
+  playersAlerted = new Set();
+  playersPainted = null;
+  $("playersList")?.replaceChildren();
+  text("playersStatus","");
+  text("exposureSectionSummary","Load leagues to see your players.");
+}
+
+// Nothing is requested until the Players tab is on screen.
+function playersTabActive() {
+  return document.body.dataset.activeTab === "players";
 }
 
 // Finished seasons do not change, so the few numbers used are kept in the browser.
@@ -13268,7 +12931,7 @@ async function loadRankingsSeason(season) {
       String(playerDatabase?.[id]?.position || "").toUpperCase());
     if (!module.validSeason(rows)) throw new Error("No position ranks");
     rankingsSeasons.set(season,{status:"ready",rows});
-    setRankingsChoice(key,JSON.stringify(rows));
+    saveChoice(key,JSON.stringify(rows));
   } catch (error) {
     rankingsSeasons.set(season,{status:"failed",rows:{}});
     console.warn(`Position ranks for ${season} unavailable:`,error);
@@ -13279,7 +12942,7 @@ function loadRankingsHistory() {
   if (!playerDatabase) return;
   const needed = RANKINGS_PAST_SEASONS.filter(season => !rankingsSeasons.has(season));
   if (!needed.length) return;
-  void Promise.all(needed.map(loadRankingsSeason)).then(renderPlayerRankings);
+  void Promise.all(needed.map(loadRankingsSeason)).then(renderPlayers);
 }
 
 // Usernames of the other managers, one request per league, on first need.
@@ -13298,7 +12961,61 @@ function loadRankingsUsers(leagueIds) {
       cache.set(id,{status:"failed",users:new Map()});
       console.warn("League managers unavailable:",error);
     }
-  })).then(() => { if (cache === rankingsUsers) renderPlayerRankings(); });
+  })).then(() => { if (cache === rankingsUsers) renderPlayers(); });
+}
+
+async function loadMarketFile(name, file, valid) {
+  const entry = marketFiles[name];
+  if (entry.status === "loading" || entry.status === "ready") return;
+  entry.status = "loading";
+  try {
+    const data = await getData(file);
+    if (!valid(data)) throw new Error("Invalid market file");
+    Object.assign(entry,{status:"ready",data});
+  } catch (error) {
+    entry.status = "failed";
+    console.warn(`${file} unavailable:`,error);
+  }
+  renderPlayers();
+}
+
+function loadPlayersWeek(week) {
+  if (playersWeek.week === week || !Number.isInteger(week)) return;
+  const entry = playersWeek = {week,status:"loading",projected:null,actual:null};
+  const over = week <= lastCompletedNFLWeek();
+  void (over ? getWeeklyPpr(week).then(data => { entry.actual = data; })
+    : getFuturePpr(week).then(points => { entry.projected = points; }))
+    .then(() => { entry.status = "ready"; },error => {
+      entry.status = "failed";
+      console.warn(`Week ${week} player points unavailable:`,error);
+    }).then(() => { if (entry === playersWeek) renderPlayers(); });
+}
+
+// The selected week for one player: his game, and points or a projection.
+// My players: the average of what Sleeper scored in my leagues.
+function playerWeek(row) {
+  const game = gameInfo(row.team);
+  const bye = selectedSchedule.byeTeams?.includes(normalizeTeam(row.team)) === true;
+  const kickoff = Date.parse(game.date || "");
+  const started = ["Live","Final"].includes(game.state) || (Number.isFinite(kickoff) && Date.now() >= kickoff);
+  const result = {
+    game:bye ? "Bye" : game.opponent ? `${game.home ? "vs" : "@"} ${game.opponent}` : row.team ? "–" : "No team",
+    when:bye || !game.opponent ? "" : started ? game.state === "Scheduled" ? "Started" : game.state
+      : Number.isFinite(kickoff) ? new Intl.DateTimeFormat(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"}).format(kickoff) : "",
+    points:null,projected:false
+  };
+  if (bye) return result;
+  const upcoming = Boolean(game.opponent) && !started;
+  if (!upcoming) result.points = averagePoints(row);
+  if (result.points === null && playersWeek.week === Number($("gameWeek").value)) {
+    if (upcoming) {
+      const value = playersWeek.projected?.get(row.id);
+      if (Number.isFinite(value)) Object.assign(result,{points:value,projected:true});
+    } else if (!row.owned && playersWeek.actual) {
+      result.points = extractWeeklyPpr(playersWeek.actual,row.id);
+    }
+  }
+  return result;
 }
 
 function rankingsManagerName(manager) {
@@ -13326,21 +13043,28 @@ function appendTradeIndicator(host, trade) {
   icon.title = trade.label;
 }
 
-// Can this team still win the league title? Bracket leagues: in the title path
-// (or on a bye) this week, so 3rd- and 5th-place games do not count. Chopped:
-// not eliminated. Before the playoffs, or when the bracket is unknown: false.
-const rankingsAliveCache = new WeakMap();
-function aliveForTitle(item, roster) {
-  if (!item || !roster) return false;
+// What a team plays for this week: the playoff filter tile it would be under
+// (championship, bye, placement, consolation, eliminated). Chopped leagues have
+// no bracket: a team is alive for the title until it is eliminated. "" before
+// the playoffs, or when the bracket is unknown.
+const teamStakeCache = new WeakMap();
+function teamStake(item, roster) {
+  const module = globalThis.SCCPlayoffStatus;
+  if (!module || !item || !roster) return "";
   if (leagueType(item.league) === "Chopped") {
-    return item.league.status === "in_season" && !(Number(roster.settings?.eliminated) > 0) &&
-      Boolean(roster.players?.length);
+    if (item.league.status !== "in_season") return "";
+    if (Number(roster.settings?.eliminated) > 0) return "eliminated";
+    return roster.players?.length ? "championship" : "";
   }
-  if (roster === item.myRoster) return playoffStatus(item)?.titleAlive === true;
+  const keyOf = result => {
+    const key = module.filterKey(result);
+    return module.TILE_LABELS[key] ? key : "";
+  };
+  if (roster === item.myRoster) return keyOf(playoffStatus(item));
   const winners = item.playoff?.resolvedWinners || item.playoff?.winners;
-  const cached = rankingsAliveCache.get(roster);
-  if (cached && cached.week === currentNFLWeek && cached.winners === winners) return cached.alive;
-  const alive = globalThis.SCCPlayoffStatus?.classify({
+  const cached = teamStakeCache.get(roster);
+  if (cached && cached.week === currentNFLWeek && cached.winners === winners) return cached.key;
+  const key = keyOf(module.classify({
     league:item.league,
     rosters:item.rosters,
     myRoster:roster,
@@ -13348,307 +13072,55 @@ function aliveForTitle(item, roster) {
     losers:item.playoff?.losers,
     bracketError:!item.playoff || item.playoff.error,
     week:currentNFLWeek
-  })?.titleAlive === true;
-  rankingsAliveCache.set(roster,{week:currentNFLWeek,winners,alive});
-  return alive;
+  }));
+  teamStakeCache.set(roster,{week:currentNFLWeek,winners,key});
+  return key;
 }
 
-function appendAliveSymbol(host, label = "Still alive for the title") {
-  const symbol = playoffBracketSymbol("championship");
-  symbol.classList.add("rankings-alive");
-  symbol.removeAttribute("aria-hidden");
-  symbol.setAttribute("role","img");
-  symbol.setAttribute("aria-label",label);
-  symbol.title = label;
-  host.appendChild(symbol);
+function appendStake(host, key) {
+  if (key) host.insertAdjacentHTML("beforeend",globalThis.NFL_PlayerExposure.stakeGlyph(key));
 }
 
-// One team on the right of an Other managers row: title symbol and record.
+// One team on the right of an Other managers row: playoff glyph and record.
 function appendRankingsTeam(host, team, who) {
   const line = append(host,"span","",`rankings-team${who ? " rankings-team-mine" : ""}`);
-  if (!team.record && !team.alive) return;
+  if (!team.record && !team.stake) return;
   if (who) append(line,"span",who,"rankings-team-who");
-  if (team.alive) appendAliveSymbol(line,who ? "You are still alive for the title" : "Still alive for the title");
+  appendStake(line,team.stake);
   if (team.record) append(line,"span",team.record,`rankings-manager-record ${portfolioRankColor(team.rank)}`);
 }
 
-function renderRankingsCard(host, player, owned, items) {
-  const module = globalThis.SCCPlayerRankings;
-  const card = append(host,"section","",
-    `player-card rankings-card position-${player.position.toLowerCase()}`);
-  card.id = "rankingsCard";
-  card.setAttribute("aria-label",`${player.name} player card`);
-  renderExposureProfile(card,player);
-
-  const years = append(card,"div","","rankings-years");
-  const current = {label:player.rank == null ? "–" : String(player.rank),rank:player.rank,
-    ppg:seasonPprRanks.get(player.id)?.ppg ?? null,note:"No games"};
-  for (const [season,value] of [[SEASON,current],
-    ...RANKINGS_PAST_SEASONS.map(season => [season,rankingsPast(season,player.id)])]) {
-    const box = append(years,"div","",
-      `rankings-year${String(season) === SEASON ? " rankings-year-current" : ""}`);
-    append(box,"span",season);
-    append(box,"strong",value.rank == null ? value.label : `${player.position}${value.label}`,
-      `rankings-tier-${module.tier(value.rank)}`);
-    append(box,"span",value.rank == null ? value.note : value.ppg == null ? "PPG —" : `${value.ppg.toFixed(1)} ppg`);
+function appendRowLogo(host, team) {
+  const logo = append(host,"span","","rankings-logo");
+  if (!NFL_TEAMS.has(team)) {
+    logo.textContent = "FA";
+    return;
   }
-
-  const legend = append(card,"div","","rankings-trade-legend");
-  for (const [state,label] of [["open","Trades open"],["closed","Trades closed"]]) {
-    const entry = append(legend,"span");
-    append(entry,"span","",`trade-indicator trade-${state}`).setAttribute("aria-hidden","true");
-    entry.append(label);
-  }
-  if (items.some(item => (item.rosters || []).some(roster => aliveForTitle(item,roster)))) {
-    const alive = append(legend,"span");
-    alive.append(playoffBracketSymbol("championship"),"Alive for title");
-    alive.firstChild.classList.add("rankings-alive");
-  }
-
-  if (owned?.leagues.length) {
-    const mine = append(card,"section","","rankings-mine");
-    const heading = append(mine,"div","","rankings-managers-heading");
-    append(heading,"strong","My leagues");
-    append(heading,"span",`${owned.leagues.length} ${owned.leagues.length === 1 ? "share" : "shares"}`);
-    const byId = new Map(items.map(item => [String(item.league.league_id),item]));
-    appendExposureLeagueRows(mine,[...owned.leagues].sort(
-      globalThis.NFL_PlayerExposure.compareExposureLeagues),player.id,
-    (name,league) => {
-      const item = byId.get(league.id);
-      if (aliveForTitle(item,item?.myRoster)) appendAliveSymbol(name,"You are still alive for the title");
-      appendTradeIndicator(name,module.tradeStatus(item?.league,currentNFLWeek));
-    });
-  } else {
-    append(card,"p",!items.length ? "No leagues to show with these filters."
-      : items.length === 1 ? "Not on your roster in the league shown."
-      : `Not on any of your rosters in the ${items.length} leagues shown.`,"rankings-none");
-  }
-
-  const {managers,freeAgent,tradable} = module.otherManagers(
-    items,player.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,aliveForTitle);
-  if (managers.length || freeAgent) {
-    const section = append(card,"section","","rankings-managers");
-    const heading = append(section,"div","","rankings-managers-heading");
-    append(heading,"strong","Other managers");
-    append(heading,"span",[
-      managers.length ? `${managers.length} ${managers.length === 1 ? "league" : "leagues"}, ${tradable} open to trade` : "",
-      freeAgent ? `free agent in ${freeAgent}` : ""
-    ].filter(Boolean).join(" · "));
-    const shown = rankingsState.allManagers ? managers : managers.slice(0,RANKINGS_MANAGERS_SHOWN);
-    for (const manager of shown) {
-      const row = append(section,"div","","rankings-manager");
-      const label = append(row,"div","","rankings-manager-text");
-      append(label,"strong",rankingsManagerName(manager));
-      const league = append(label,"span","","league-name-row");
-      appendLeagueNameLabel(league,manager.leagueName);
-      prependLeagueTypeIcon(league,manager.leagueId);
-      appendTradeIndicator(league,manager.trade);
-      // Top line: that manager's team. Second line: my team in the same league.
-      const teams = append(row,"div","","rankings-manager-teams");
-      appendRankingsTeam(teams,manager);
-      appendRankingsTeam(teams,manager.mine,"Me");
-    }
-    if (managers.length > RANKINGS_MANAGERS_SHOWN) {
-      const more = append(section,"button",
-        rankingsState.allManagers ? "Show fewer" : `Show all ${managers.length}`,"rankings-more");
-      more.type = "button";
-      more.dataset.rankingsFocus = "managers";
-      more.setAttribute("aria-expanded",String(rankingsState.allManagers));
-      more.addEventListener("click",() => {
-        rankingsState.allManagers = !rankingsState.allManagers;
-        renderPlayerRankings();
-      });
-    }
-    loadRankingsUsers(managers.filter(manager => manager.ownerId).map(manager => manager.leagueId));
-  }
-
-  makePprChart(card,player);
-  renderExposurePractice(card,player);
+  const image = append(logo,"img");
+  image.alt = "";
+  image.decoding = "async";
+  image.loading = "lazy";
+  image.addEventListener("error",() => { logo.textContent = team; },{once:true});
+  image.src = `https://sleepercdn.com/images/team_logos/nfl/${team.toLowerCase()}.png`;
 }
 
-function renderPlayerRankings() {
-  const module = globalThis.SCCPlayerRankings;
-  const section = $("rankingsSection"), list = $("rankingsList");
-  if (!module || !section || !list || !loadedUsername) return;
-
-  const tradesOnly = rankingsChoice(RANKINGS_TRADES_KEY,value => value === "on","off") === "on";
-  const toggle = $("rankingsTradesToggle");
-  toggle.setAttribute("aria-checked",String(tradesOnly));
-  toggle.querySelector(".bestball-word").textContent = tradesOnly ? "ON" : "OFF";
-  const items = selectedLeagues().filter(item => item.myRoster &&
-    (!tradesOnly || module.tradeStatus(item.league,currentNFLWeek).state === "open"));
-  const position = rankingsChoice(RANKINGS_POSITION_KEY,module.isPosition,"All");
-  const sort = rankingsChoice(RANKINGS_SORT_KEY,module.isSort,"rank");
-  for (const button of section.querySelectorAll("[data-rankings-position]")) {
-    button.setAttribute("aria-pressed",String(button.dataset.rankingsPosition === position));
-  }
-  for (const button of section.querySelectorAll("[data-rankings-sort]")) {
-    button.setAttribute("aria-pressed",String(button.dataset.rankingsSort === sort));
-  }
-
-  const all = playerDatabase ? module.listPlayers({
-    ranks:seasonPprRanks,
-    // Every loaded league, not only the filtered ones: Filters never change who is listed.
-    rosteredIds:new Set(leagueData.flatMap(item => (item.rosters || []).flatMap(roster => (roster?.players || []).map(String)))),
-    info:id => playerDatabase[id]
-      ? {...playerInfo(id),first:playerDatabase[id].first_name,last:playerDatabase[id].last_name}
-      : null
-  }) : [];
-  text("rankingsSectionSummary",
-    `${all.length} players · shares in ${items.length} ${items.length === 1 ? "league" : "leagues"}` +
-      (tradesOnly ? " open to trade" : ""));
-  if (!section.open) return;
-  loadRankingsHistory();
-
-  const owned = new Map(exposureData(items,"current").players.map(player => [player.id,player]));
-  const found = all.filter(player => module.matches(player,rankingsState.query));
-  const players = module.sortPlayers(
-    found.filter(player => position === "All" || player.position === position),sort);
-  const openIndex = players.findIndex(player => player.id === rankingsState.open);
-  const visible = players.slice(0,Math.max(rankingsState.shown,openIndex + 1));
-
-  const failed = RANKINGS_PAST_SEASONS.filter(season => rankingsSeasons.get(season)?.status === "failed");
-  const ranksMissing = seasonRanksStatus.startsWith("PPR ranks unavailable");
-  const status = !playerDatabase ? "Player directory unavailable."
-    : ranksMissing ? `${SEASON} position ranks are unavailable right now.`
-    : seasonRanksStatus === "Loading" ? `Loading ${SEASON} position ranks…`
-    : rankingsState.query && !players.length ? `No ${position === "All" ? "player" : position} matches “${rankingsState.query}”.`
-    : tradesOnly && !items.length ? "None of the leagues shown can still trade."
-    : failed.length ? `Ranks for ${failed.join(", ")} did not load (shown as ?).` : "";
-
-  // Scores and refreshes repaint the dashboard often; repaint this list only
-  // when something it shows changed, so an open card and its chart stay put.
-  const openPlayer = owned.get(rankingsState.open);
-  const painted = JSON.stringify([
-    visible.map(player => [player.id,player.name,player.rank,player.team,player.injury,owned.get(player.id)?.owned || 0]),
-    players.length,found.length,status,sort,position,tradesOnly,rankingsState,
-    RANKINGS_PAST_SEASONS.map(season => rankingsSeasons.get(season)?.status),
-    openIndex < 0 ? null : [
-      weeklyPprGeneration,lastCompletedNFLWeek(),currentNFLWeek,
-      openPlayer?.leagues.map(league => [league.id,league.status,league.teamRecord,scoreForPlayer(league.id,openPlayer.id)]),
-      items.map(item => [String(item.league.league_id),aliveForTitle(item,item.myRoster)]),
-      module.otherManagers(items,rankingsState.open,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,aliveForTitle),
-      [...rankingsUsers].map(([id,entry]) => [id,entry.status])
-    ]
-  ]);
-  if (painted === rankingsPainted) return;
-  rankingsPainted = painted;
-
-  const focus = list.contains(document.activeElement) ? document.activeElement.dataset.rankingsFocus : null;
-  text("rankingsStatus",status);
-  $("rankingsRetry").hidden = !failed.length;
-  list.replaceChildren();
-  if (players.length) {
-    const head = append(list,"div","","rankings-head");
-    for (const label of [SEASON,"Player",
-      ...RANKINGS_PAST_SEASONS.map(season => `’${String(season).slice(-2)}`),"Shares"]) append(head,"span",label);
-    head.setAttribute("aria-hidden","true");
-  } else if (found.length) {
-    // The search only misses because of the position button.
-    const everywhere = append(list,"button",
-      `Show ${found.length} ${found.length === 1 ? "match" : "matches"} in all positions`,"rankings-more");
-    everywhere.type = "button";
-    everywhere.addEventListener("click",() => section.querySelector('[data-rankings-position="All"]').click());
-  }
-
-  for (const player of visible) {
-    const isOpen = player.id === rankingsState.open;
-    const shares = owned.get(player.id)?.owned || 0;
-    const past = RANKINGS_PAST_SEASONS.map(season => [season,rankingsPast(season,player.id)]);
-    const row = append(list,"button","","rankings-row");
-    row.type = "button";
-    row.dataset.playerId = player.id;
-    row.dataset.rankingsFocus = `player-${player.id}`;
-    row.setAttribute("aria-expanded",String(isOpen));
-    row.setAttribute("aria-label",[
-      player.name,player.team || "free agent",
-      player.rank == null ? `no ${SEASON} rank` : `${player.position}${player.rank} in ${SEASON}`,
-      ...past.map(([season,value]) => `${season}: ${value.rank == null ? value.note : player.position + value.rank}`),
-      `${shares} ${shares === 1 ? "share" : "shares"}`
-    ].join(", "));
-    append(row,"span",player.rank == null ? `${player.position} –` : `${player.position}${player.rank}`,
-      `exposure-position rankings-rank pos-${player.position.toLowerCase()}`);
-    const logo = append(row,"span","","rankings-logo");
-    if (NFL_TEAMS.has(player.team)) {
-      const image = append(logo,"img");
-      image.alt = "";
-      image.decoding = "async";
-      image.loading = "lazy";
-      image.addEventListener("error",() => { logo.textContent = player.team; },{once:true});
-      image.src = `https://sleepercdn.com/images/team_logos/nfl/${player.team.toLowerCase()}.png`;
-    } else {
-      logo.textContent = "FA";
-    }
-    const name = append(row,"span","","rankings-name");
-    append(name,"span",player.first,"rankings-first");
-    append(name,"span",player.last,`rankings-last${player.last.length > 10 ? " rankings-last-long" : ""}`);
-    for (const [,value] of past) {
-      append(row,"span",value.label,`rankings-past rankings-tier-${module.tier(value.rank)}`);
-    }
-    append(row,"span",shares,`rankings-shares${shares ? "" : " rankings-zero"}`);
-    row.addEventListener("click",() => {
-      rankingsState.open = isOpen ? null : player.id;
-      rankingsState.allManagers = false;
-      if (!isOpen) {
-        trackEvent("open_player_card");
-        trackChartView(player.id);
-      }
-      const before = row.getBoundingClientRect().top;
-      renderPlayerRankings();
-      // Closing a card above must not move the tapped player off the screen.
-      const after = list.querySelector(`[data-rankings-focus="player-${player.id}"]`);
-      const panel = section.closest(".tab-panel");
-      if (after && panel) panel.scrollTop += after.getBoundingClientRect().top - before;
-    });
-    if (isOpen) renderRankingsCard(list,player,owned.get(player.id),items);
-  }
-
-  if (players.length > visible.length) {
-    const more = append(list,"button",
-      `Show ${Math.min(RANKINGS_PAGE,players.length - visible.length)} more of ${players.length}`,"rankings-more");
-    more.type = "button";
-    more.dataset.rankingsFocus = "more";
-    more.addEventListener("click",() => {
-      rankingsState.shown = visible.length + RANKINGS_PAGE;
-      renderPlayerRankings();
-    });
-  }
-  if (focus) {
-    list.querySelector(`[data-rankings-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
-  }
+function playerInjuryTag(injury) {
+  if (!injury || /^(?:—|-|none|unknown|unavailable|healthy|active)$/i.test(injury)) return "";
+  return {questionable:"Q",doubtful:"D",out:"Out"}[String(injury).toLowerCase()] || String(injury);
 }
 
-// ----------------------------------
-// PLAYER MARKET VALUES (MARKET.1)
-// ----------------------------------
-
-// Values from completed trades, refreshed nightly by collect_market_trades.py.
-// They are the same for every account and do not follow the global Filters.
-const MARKET_POSITION_KEY = "scc_market_position_v1";
-const MARKET_VIEW_KEY = "scc_market_view_v1";
-const MARKET_PERIOD_KEY = "scc_market_period_v1";
-const MARKET_TRADES_SHOWN = 5;
-const MARKET_TRADES_STEP = 50;
-
-const marketState = {open:null,shown:MARKET_TRADES_SHOWN,query:""};
-// status: "" | "loading" | "ready" | "failed"
-const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null}};
-
-async function loadMarketFile(name, file, valid) {
-  const entry = marketFiles[name];
-  if (entry.status === "loading" || entry.status === "ready") return;
-  entry.status = "loading";
-  try {
-    const data = await getData(file);
-    if (!valid(data)) throw new Error("Invalid market file");
-    Object.assign(entry,{status:"ready",data});
-  } catch (error) {
-    entry.status = "failed";
-    console.warn(`${file} unavailable:`,error);
+// First name, age and injury over the last name, which wraps rather than being cut.
+function appendPlayerName(host, row, note = "") {
+  const name = append(host,"span","","rankings-name");
+  const first = append(name,"span",[row.first,row.age].filter(value => value != null && value !== "").join(" · "),"rankings-first");
+  if (row.tag) {
+    if (first.textContent) first.append(" · ");
+    append(first,"b",row.tag,injuryClass(row.injury));
   }
-  const focused = document.activeElement?.dataset.marketId;
-  renderMarketValues();
-  if (focused) $("marketList").querySelector(`[data-market-id="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
+  const last = append(name,"span","","players-last");
+  append(last,"span",row.last,`rankings-last ${globalThis.SCCPlayersList.nameSize(row.last)}`.trim());
+  if (note) append(last,"span",note,"players-mine");
+  return last;
 }
 
 function marketDay(seconds) {
@@ -13665,38 +13137,111 @@ function marketTrendLabel(row) {
   return row.trend ? `${row.trend > 0 ? "▲" : "▼"} ${Math.abs(row.trend)}%` : "";
 }
 
+function plainShares(count) {
+  return `${count} ${count === 1 ? "share" : "shares"}`;
+}
+
+// Opens or closes a row's card and keeps the tapped row where it was, also
+// when a card above it closes.
+function bindPlayerRow(button, id) {
+  button.type = "button";
+  button.dataset.playerId = id;
+  button.dataset.focus = `player-${id}`;
+  button.setAttribute("aria-expanded",String(playersState.open === id));
+  button.addEventListener("click",() => {
+    const opening = playersState.open !== id;
+    Object.assign(playersState,CLOSED_PLAYER,{open:opening ? id : null});
+    if (opening) {
+      trackEvent(playersPrefs.view === "market" ? "open_market_card" : "open_player_card");
+      if (playersPrefs.view !== "market") trackChartView(id);
+    }
+    const before = button.getBoundingClientRect().top;
+    renderPlayers();
+    const after = $("playersList").querySelector(`[data-focus="${CSS.escape(`player-${id}`)}"]`);
+    const panel = after?.closest(".tab-panel");
+    if (panel) panel.scrollTop += after.getBoundingClientRect().top - before;
+    after?.focus({preventScroll:true});
+  });
+}
+
+// The numbers a row shows in the Shares, Season and Week views:
+// [text, class name, column heading].
+function playerCells(row, view, weekly) {
+  if (view === "season") {
+    return [
+      [row.ppg == null ? "–" : row.ppg.toFixed(1),"players-ppg","PPG"],
+      ...row.past.map(([season,value]) => [value.label,
+        `rankings-past rankings-tier-${globalThis.SCCPlayerRankings.tier(value.rank)}`,`’${String(season).slice(-2)}`]),
+      [String(row.owned),`players-wide${row.owned ? "" : " players-zero"}`,"Shares"]
+    ];
+  }
+  const {game,when,points,projected} = row.week;
+  if (view === "week") {
+    return [
+      [row.owned ? `${row.starting}/${row.owned}` : "–",`players-starts${row.starting ? "" : " players-zero"}`,"Starts"],
+      [game,"players-game","Game",when],
+      [points == null ? "–" : points.toFixed(1),`players-points${projected ? " players-projected" : ""}`,"Pts",projected ? "proj" : ""]
+    ];
+  }
+  const wide = value => [String(value),`players-wide${value ? "" : " players-zero"}`];
+  return [
+    [...wide(row.starting),"Start"],[...wide(row.bench),weekly ? "Not start" : "Bench"],
+    ...(weekly ? [] : [[...wide(row.reserve),"IR"],[...wide(row.taxi),"Taxi"]]),
+    [game,"players-wide players-game","Game",when],
+    [points == null ? "–" : points.toFixed(1),`players-wide players-points${projected ? " players-projected" : ""}`,"Pts",projected ? "proj" : ""],
+    [String(row.owned),`players-count${row.owned ? "" : " players-zero"}`,"Shares",row.share]
+  ];
+}
+
+function appendCell(host, [value,className,,note]) {
+  const cell = append(host,"span",value,`players-cell ${className}`);
+  if (note) append(cell,"small",note);
+}
+
+function renderPlayerRow(host, row, view, weekly) {
+  const button = append(host,"button","","players-row");
+  bindPlayerRow(button,row.id);
+  const rank = row.rank == null ? "–" : String(row.rank);
+  button.setAttribute("aria-label",[
+    row.name,row.team || "free agent",row.rank == null ? `${row.position}, no ${SEASON} rank` : `${row.position}${rank} in ${SEASON}`,
+    row.tag ? String(row.injury) : "",
+    ...(view === "season" ? [row.ppg == null ? "" : `${row.ppg.toFixed(1)} points per game`,
+      ...row.past.map(([season,value]) => `${season}: ${value.rank == null ? value.note : row.position + value.rank}`)] : []),
+    ...(view === "week" ? [`${row.week.game} ${row.week.when}`.trim(),
+      row.week.points == null ? "no points yet" : `${row.week.points.toFixed(1)} points${row.week.projected ? " projected" : ""}`] : []),
+    plainShares(row.owned),
+    ...(row.owned ? [["starting",row.starting],[weekly ? "not starting" : "bench",row.bench],["IR",row.reserve],["taxi",row.taxi]]
+      .filter(([,count]) => count).map(([label,count]) => `${count} ${label}`) : [])
+  ].filter(Boolean).join(", "));
+  append(button,"span",row.rank == null ? `${row.position} –` : `${row.position}${rank}`,
+    `exposure-position rankings-rank pos-${row.position.toLowerCase()}`);
+  appendRowLogo(button,row.team);
+  appendPlayerName(button,row,view === "season" && row.owned ? `×${row.owned}` : "");
+  if (view === "shares") {
+    const bar = append(button,"span","","players-bar");
+    for (const [kind,count] of globalThis.SCCPlayersList.shareParts(row)) {
+      append(bar,"span","",`players-bar-${kind}`).style.flexGrow = String(count);
+    }
+  }
+  for (const cell of playerCells(row,view,weekly)) appendCell(button,cell);
+}
+
 // byTrades: the Volume view shows trades, not value, on the right.
 function renderMarketRow(host, row, byTrades) {
-  const module = globalThis.SCCMarketValues;
-  const isOpen = marketState.open === row.id, pick = row.position === "PICK";
+  const module = globalThis.SCCMarketValues, pick = row.position === "PICK";
   const button = append(host,"button","","market-row");
-  button.type = "button";
-  button.dataset.marketId = row.id;
-  button.setAttribute("aria-expanded",String(isOpen));
+  bindPlayerRow(button,row.id);
   button.setAttribute("aria-label",[
     row.name,pick ? "draft pick" : `${row.position}${row.positionRank}`,pick ? "" : row.team || "free agent",
     `value ${row.value}`,row.trend ? `${row.trend > 0 ? "up" : "down"} ${Math.abs(row.trend)} percent` : "",
-    `${row.trades} trades`,row.busy ? "trading is picking up" : ""
+    `${row.trades} trades`,row.busy ? "trading is picking up" : "",row.owned ? plainShares(row.owned) : ""
   ].filter(Boolean).join(", "));
   append(button,"span",pick ? "Pick" : `${row.position}${row.positionRank}`,
     `exposure-position rankings-rank pos-${pick ? "k" : row.position.toLowerCase()}`);
-  const logo = append(button,"span","","rankings-logo");
-  if (!pick && NFL_TEAMS.has(row.team)) {
-    const image = append(logo,"img");
-    image.alt = "";
-    image.decoding = "async";
-    image.loading = "lazy";
-    image.addEventListener("error",() => { logo.textContent = row.team; },{once:true});
-    image.src = `https://sleepercdn.com/images/team_logos/nfl/${row.team.toLowerCase()}.png`;
-  } else if (!pick) {
-    logo.textContent = "FA";
-  }
-  const {first,last} = module.splitName(row.name);
-  const name = append(button,"span","","rankings-name");
-  append(name,"span",row.age ? `${first} · ${row.age}` : first,"rankings-first");
-  const lastName = append(name,"span","","market-last");
-  append(lastName,"span",last,"rankings-last");
-  if (row.busy) appendMarketBusy(lastName);
+  if (pick) append(button,"span","","rankings-logo");
+  else appendRowLogo(button,row.team);
+  const last = appendPlayerName(button,{...module.splitName(row.name),age:row.age,tag:row.tag,injury:row.injury},row.owned ? `×${row.owned}` : "");
+  if (row.busy) appendMarketBusy(last);
   if (byTrades) {
     append(button,"span",row.busy ? row.volume < 10 ? `${row.volume}x` : "10x+" : "","market-trend market-busy-text");
     append(button,"span",row.trades.toLocaleString("en-US"),"market-value");
@@ -13704,94 +13249,9 @@ function renderMarketRow(host, row, byTrades) {
     append(button,"span",marketTrendLabel(row),`market-trend ${row.trend > 0 ? "market-up" : "market-down"}`);
     append(button,"span",`${row.value.toLocaleString("en-US")}${row.trades < module.FEW_TRADES ? "*" : ""}`,"market-value");
   }
-  button.addEventListener("click",() => {
-    Object.assign(marketState,{open:isOpen ? null : row.id,shown:MARKET_TRADES_SHOWN});
-    if (!isOpen) trackEvent("open_market_card");
-    const before = button.getBoundingClientRect().top;
-    renderMarketValues();
-    // Closing a card above must not move the tapped row off the screen.
-    const after = $("marketList").querySelector(`[data-market-id="${CSS.escape(row.id)}"]`);
-    const panel = $("marketSection").closest(".tab-panel");
-    if (after && panel) panel.scrollTop += after.getBoundingClientRect().top - before;
-    after?.focus({preventScroll:true});
-  });
 }
 
-function renderMarketCard(host, row, rows, period) {
-  const module = globalThis.SCCMarketValues;
-  const pick = row.position === "PICK", number = value => value.toLocaleString("en-US");
-  const card = append(host,"section","",
-    `player-card rankings-card market-card position-${pick ? "k" : row.position.toLowerCase()}`);
-  card.id = "marketCard";
-  card.setAttribute("aria-label",`${row.name} market value`);
-  if (!pick) renderExposureProfile(card,{id:row.id,name:row.name,position:row.position,team:row.team || "FA"});
-
-  const boxes = append(card,"div","","rankings-years");
-  const trend = row.trend === null ? ["–","Too few trades"] : row.trend ? [marketTrendLabel(row),"Clear move"] : ["Steady","No clear move"];
-  for (const [label,value,note,className] of [
-    ["Overall",String(row.overall),`Tier ${row.tier}`,""],
-    ["Value",number(row.value),pick ? "Pick" : `${row.position}${row.positionRank}`,""],
-    ["Likely range",`${number(row.low)}–${number(row.high)}`,`${row.trades} trades`,"market-range"],
-    ["Trend",trend[0],trend[1],row.trend > 0 ? "market-up" : row.trend < 0 ? "market-down" : ""]
-  ]) {
-    const box = append(boxes,"div","","rankings-year");
-    append(box,"span",label);
-    append(box,"strong",value,className);
-    append(box,"span",note);
-  }
-
-  const weeks = period.days / 7;
-  const count = append(card,"p","","market-count");
-  if (row.busy) appendMarketBusy(count);
-  // All trading slows after deadlines, so the overall change is shown with it.
-  const overall = period.previousCount ? Math.round((period.tradeCount / period.previousCount - 1) * 100) : null;
-  count.append(`${row.busy ? "Trading is picking up: " : ""}${number(row.trades)} trades in the last ${weeks} weeks` +
-    (row.before === null ? "." : `, ${number(row.before)} in the ${weeks} weeks before.`) +
-    (overall === null || Math.abs(overall) < 5 ? "" : ` All trading was ${overall > 0 ? "up" : "down"} ${Math.abs(overall)}%.`));
-
-  const section = append(card,"div","","market-trades");
-  append(section,"h4","Recent trades");
-  const file = marketFiles.trades;
-  if (file.status !== "ready") {
-    if (!file.status) void loadMarketFile("trades","./player_market_trades.json",module.validTrades);
-    append(section,"p",file.status === "failed" ? "The trades did not load." : "Loading trades…","rankings-none");
-    if (file.status === "failed") {
-      const retry = append(section,"button","Try again","rankings-more");
-      retry.type = "button";
-      retry.addEventListener("click",() => { file.status = ""; renderMarketValues(); });
-    }
-    return;
-  }
-  const trades = module.tradesFor(file.data,row.id,new Map(rows.map(item => [item.id,item])),
-    marketFiles.values.data.generatedAt - period.days * 86400);
-  for (const trade of trades.slice(0,marketState.shown)) {
-    const line = append(section,"div","","market-trade");
-    append(line,"time",marketDay(trade.time)).dateTime = new Date(trade.time * 1000).toISOString();
-    for (const side of [trade.mine,trade.other]) {
-      const list = append(line,"div");
-      for (const asset of side.assets) {
-        const item = append(list,"div","",`market-asset${asset.id === row.id ? " market-asset-this" : ""}`);
-        append(item,"span",asset.name);
-        append(item,"span",asset.value === null ? "–" : number(asset.value));
-      }
-      const total = append(list,"div","","market-asset market-total");
-      append(total,"span","Total");
-      append(total,"span",`${number(side.total)}${side.partial ? "+" : ""}`);
-    }
-  }
-  const left = trades.length - marketState.shown;
-  if (left > 0) {
-    const more = append(section,"button",`Show ${Math.min(left,MARKET_TRADES_STEP)} more of ${trades.length}`,"rankings-more");
-    more.type = "button";
-    more.addEventListener("click",() => {
-      marketState.shown += MARKET_TRADES_STEP;
-      renderMarketValues();
-      $("marketList").querySelector(`[data-market-id="${CSS.escape(row.id)}"]`)?.focus({preventScroll:true});
-    });
-  }
-}
-
-function renderMarketTier(host, color, title, note, rows, {all,period,board = false,byTrades = false}) {
+function renderMarketTier(host, color, title, note, rows, {board = false,byTrades = false,appendCard}) {
   const tier = append(host,"section","","market-tier");
   tier.style.setProperty("--tier",color);
   const head = append(tier,"h3","","market-tier-head");
@@ -13801,54 +13261,14 @@ function renderMarketTier(host, color, title, note, rows, {all,period,board = fa
   const hosts = new Map(board ? globalThis.SCCMarketValues.POSITIONS.map(position => [position,append(columns,"div")]) : []);
   for (const row of rows) {
     renderMarketRow(hosts.get(row.position) || tier,row,byTrades);
-    if (!board && row.id === marketState.open) renderMarketCard(tier,row,all,period);
+    if (!board && row.id === playersState.open) appendCard(tier);
   }
   // The board's card spans the tier, under its five columns.
-  const opened = board && rows.find(row => row.id === marketState.open);
-  if (opened) renderMarketCard(tier,opened,all,period);
+  if (board && rows.some(row => row.id === playersState.open)) appendCard(tier);
 }
 
-function renderMarketValues() {
-  const module = globalThis.SCCMarketValues;
-  const section = $("marketSection"), list = $("marketList");
-  if (!module || !section || !list || !section.open) return;
-  const position = rankingsChoice(MARKET_POSITION_KEY,module.isPosition,"All");
-  const view = rankingsChoice(MARKET_VIEW_KEY,module.isView,"everyone");
-  for (const button of section.querySelectorAll("[data-market-position]")) {
-    button.setAttribute("aria-pressed",String(button.dataset.marketPosition === position));
-  }
-  for (const button of section.querySelectorAll("[data-market-view]")) {
-    button.setAttribute("aria-pressed",String(button.dataset.marketView === view));
-  }
-
-  const {status,data} = marketFiles.values;
-  $("marketRetry").hidden = status !== "failed";
-  list.replaceChildren();
-  if (status !== "ready") {
-    text("marketAbout","");
-    text("marketStatus",status === "failed" ? "Market values did not load." : "Loading market values…");
-    if (!status) void loadMarketFile("values","./player_market_values.json",module.validValues);
-    return;
-  }
-
-  const period = module.pickPeriod(data,Number(rankingsChoice(MARKET_PERIOD_KEY,module.isPeriod,module.DEFAULT_PERIOD)));
-  const weeks = period.days / 7, all = module.periodRows(data,period), shared = {all,period};
-  for (const button of section.querySelectorAll("[data-market-period]")) {
-    const days = Number(button.dataset.marketPeriod);
-    button.setAttribute("aria-pressed",String(days === period.days));
-    button.disabled = !data.periods.some(item => item.days === days);
-  }
-  text("marketSectionSummary",
-    `${all.length} players and picks · updated ${marketDay(data.generatedAt)}`);
-  text("marketAbout",
-    `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${weeks} weeks, ` +
-    `found in ${data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Values add up, so compare the totals of both sides. * = fewer than ${module.FEW_TRADES} trades.`);
-  const rows = module.select(all,{position,view,query:marketState.query});
-  text("marketStatus",
-    !rows.length ? (view === "trending" && !marketState.query ? "No clear movers right now." : "No player or pick matches.")
-    : module.isStale(data,Date.now()) ? `These values are from ${marketDay(data.generatedAt)}; the nightly update has not run since.` : "");
-  if (!rows.length) return;
-
+function renderMarketList(list, rows, {period,view,position,appendCard}) {
+  const module = globalThis.SCCMarketValues, weeks = period.days / 7, shared = {appendCard};
   if (view === "trending") {
     const {up,down} = module.movers(rows);
     if (up.length) renderMarketTier(list,"#5dd6a0","Moving up",`vs. the ${weeks} weeks before`,up,shared);
@@ -13873,6 +13293,473 @@ function renderMarketValues() {
       high === low ? high.toLocaleString("en-US") : `${high.toLocaleString("en-US")} to ${low.toLocaleString("en-US")}`,
       group,{...shared,board});
   }
+}
+
+// ---- The player card: the same one in every view ----
+
+function appendCardBoxes(host, boxes) {
+  const grid = append(host,"div","","rankings-years");
+  for (const [label,value,note,className = "",boxClass = ""] of boxes) {
+    const box = append(grid,"div","",`rankings-year ${boxClass}`.trim());
+    append(box,"span",label);
+    append(box,"strong",value,className);
+    append(box,"span",note);
+  }
+}
+
+function appendCardHeading(host, title, note = "") {
+  const heading = append(host,"div","","rankings-managers-heading");
+  append(heading,"strong",title);
+  const right = append(heading,"span",note);
+  return right;
+}
+
+function appendCardTiles(card, row, market, {items,week}) {
+  const rankings = globalThis.SCCPlayerRankings, list = globalThis.SCCPlayersList;
+  const share = list.percent(row.owned,items.length);
+  const status = marketFiles.values.status;
+  const value = market ? [market.value.toLocaleString("en-US"),
+    [`${market.position}${market.positionRank}`,marketTrendLabel(market)].filter(Boolean).join(" ")]
+    : status === "ready" ? ["–","Few trades"] : status === "failed" ? ["?","Unavailable"] : ["…","Loading"];
+  appendCardBoxes(card,[
+    ["Shares",String(row.owned),share === null ? "No leagues" : `${share}% of ${items.length}`],
+    ["Season",row.rank == null ? "–" : `${row.position}${row.rank}`,row.ppg == null ? "No games" : `${row.ppg.toFixed(1)} ppg`,
+      `rankings-tier-${rankings.tier(row.rank)}`],
+    ["Value",...value],
+    [week ? `Week ${week}` : "Week",row.week.points == null ? row.week.game : row.week.points.toFixed(1),
+      row.week.points == null ? row.week.when || "No points" : `${row.week.projected ? "proj · " : ""}${row.week.game}`]
+  ]);
+  card.lastChild.classList.add("players-tiles");
+}
+
+function appendCardLeagues(card, row, {items,managers,freeAgent}) {
+  const module = globalThis.SCCPlayerRankings;
+  if (row.leagues.length) {
+    const mine = append(card,"section","","rankings-mine");
+    appendCardHeading(mine,"My leagues",plainShares(row.leagues.length));
+    const byId = new Map(items.map(item => [String(item.league.league_id),item]));
+    appendExposureLeagueRows(mine,[...row.leagues].sort(
+      globalThis.NFL_PlayerExposure.compareExposureLeagues),row.id,
+    (name,league) => {
+      const item = byId.get(league.id);
+      appendStake(name,teamStake(item,item?.myRoster));
+      appendTradeIndicator(name,module.tradeStatus(item?.league,currentNFLWeek));
+    });
+  } else {
+    append(card,"p",!items.length ? "No leagues to show with these filters."
+      : items.length === 1 ? "Not on your roster in the league shown."
+      : `Not on any of your rosters in the ${items.length} leagues shown.`,"rankings-none");
+  }
+  if (!managers.length && !freeAgent) return;
+
+  const section = append(card,"section","","rankings-managers");
+  const note = appendCardHeading(section,"Other managers");
+  for (const [state,word] of [["open","open to trade"],["closed","closed to trades"]]) {
+    const count = managers.filter(manager => manager.trade.state === state).length;
+    if (!count) continue;
+    const entry = append(note,"span","","players-trade-count");
+    entry.setAttribute("role","img");
+    entry.setAttribute("aria-label",`${count} ${word}`);
+    entry.title = `${count} ${word}`;
+    append(entry,"span","",`trade-indicator trade-${state}`);
+    entry.append(String(count));
+  }
+  if (freeAgent) append(note,"span",`free agent in ${freeAgent}`);
+  for (const manager of playersState.allManagers ? managers : managers.slice(0,MANAGERS_SHOWN)) {
+    const line = append(section,"div","","rankings-manager");
+    const label = append(line,"div","","rankings-manager-text");
+    append(label,"strong",rankingsManagerName(manager));
+    const league = append(label,"span","","league-name-row");
+    appendLeagueNameLabel(league,manager.leagueName);
+    prependLeagueTypeIcon(league,manager.leagueId);
+    appendTradeIndicator(league,manager.trade);
+    // Top line: that manager's team. Second line: my team in the same league.
+    const teams = append(line,"div","","rankings-manager-teams");
+    appendRankingsTeam(teams,manager);
+    appendRankingsTeam(teams,manager.mine,"Me");
+  }
+  if (managers.length > MANAGERS_SHOWN) {
+    const more = appendPlayersButton(section,playersState.allManagers ? "Show fewer" : `Show all ${managers.length}`,"managers",() => {
+      playersState.allManagers = !playersState.allManagers;
+    });
+    more.setAttribute("aria-expanded",String(playersState.allManagers));
+  }
+}
+
+function appendSymbolKey(card) {
+  const {STAKES,stakeGlyph} = globalThis.NFL_PlayerExposure;
+  const key = append(card,"details","","players-key");
+  append(key,"summary","What the symbols mean");
+  const body = append(key,"div","","rankings-trade-legend");
+  for (const [state,label] of [["open","Trades open"],["closed","Trades closed"]]) {
+    const entry = append(body,"span");
+    append(entry,"span","",`trade-indicator trade-${state}`).setAttribute("aria-hidden","true");
+    entry.append(label);
+  }
+  for (const stake of Object.keys(STAKES)) {
+    const entry = append(body,"span");
+    entry.innerHTML = stakeGlyph(stake,false);
+    entry.append(STAKES[stake][0]);
+  }
+}
+
+function appendCardSeasons(card, row) {
+  const section = append(card,"section","","players-block");
+  appendCardHeading(section,"Season by season");
+  const tier = globalThis.SCCPlayerRankings.tier;
+  appendCardBoxes(section,[[SEASON,{label:"–",rank:row.rank,ppg:row.ppg,note:"No games"}],...row.past].map(([season,value]) => [
+    String(season),value.rank == null ? value.label : `${row.position}${value.rank}`,
+    value.rank == null ? value.note : value.ppg == null ? "PPG —" : `${value.ppg.toFixed(1)} ppg`,
+    `rankings-tier-${tier(value.rank)}`,String(season) === SEASON ? "rankings-year-current" : ""
+  ]));
+}
+
+function appendCardMarket(card, market, {period,byId,view}) {
+  const module = globalThis.SCCMarketValues, number = value => value.toLocaleString("en-US");
+  const section = append(card,"section","","players-block players-market");
+  const pick = market?.position === "PICK";
+  appendCardHeading(section,"Market price",period ? `Trades from the last ${period.days / 7} weeks` : "");
+  if (!market) {
+    const status = marketFiles.values.status;
+    append(section,"p",status === "ready" ? "Traded too rarely for a value." : status === "failed" ? "Market values did not load." : "Loading market values…","rankings-none");
+    if (status === "failed") appendPlayersButton(section,"Try again","market-retry",() => { marketFiles.values.status = ""; });
+    return;
+  }
+  const trend = market.trend === null ? ["–","Too few trades"] : market.trend ? [marketTrendLabel(market),"Clear move"] : ["Steady","No clear move"];
+  appendCardBoxes(section,[
+    ["Overall",String(market.overall),`Tier ${market.tier}`],
+    ["Value",number(market.value),pick ? "Pick" : `${market.position}${market.positionRank}`],
+    ["Likely range",`${number(market.low)}–${number(market.high)}`,`${market.trades} trades`,"market-range"],
+    ["Trend",trend[0],trend[1],market.trend > 0 ? "market-up" : market.trend < 0 ? "market-down" : ""]
+  ]);
+
+  const weeks = period.days / 7;
+  const count = append(section,"p","","market-count");
+  if (market.busy) appendMarketBusy(count);
+  // All trading slows after deadlines, so the overall change is shown with it.
+  const overall = period.previousCount ? Math.round((period.tradeCount / period.previousCount - 1) * 100) : null;
+  count.append(`${market.busy ? "Trading is picking up: " : ""}${number(market.trades)} trades in the last ${weeks} weeks` +
+    (market.before === null ? "." : `, ${number(market.before)} in the ${weeks} weeks before.`) +
+    (overall === null || Math.abs(overall) < 5 ? "" : ` All trading was ${overall > 0 ? "up" : "down"} ${Math.abs(overall)}%.`));
+
+  // The trades are a separate, larger file: loaded here in the Market view, on request elsewhere.
+  if (view !== "market" && !playersState.showTrades) {
+    appendPlayersButton(section,"Show recent trades","trades",() => { playersState.showTrades = true; });
+    return;
+  }
+  const recent = append(section,"div","","market-trades");
+  append(recent,"h4","Recent trades");
+  const file = marketFiles.trades;
+  if (file.status !== "ready") {
+    if (!file.status) void loadMarketFile("trades","./player_market_trades.json",module.validTrades);
+    append(recent,"p",file.status === "failed" ? "The trades did not load." : "Loading trades…","rankings-none");
+    if (file.status === "failed") appendPlayersButton(recent,"Try again","trades",() => { file.status = ""; });
+    return;
+  }
+  const trades = module.tradesFor(file.data,market.id,byId,marketFiles.values.data.generatedAt - period.days * 86400);
+  for (const trade of trades.slice(0,playersState.trades)) {
+    const line = append(recent,"div","","market-trade");
+    append(line,"time",marketDay(trade.time)).dateTime = new Date(trade.time * 1000).toISOString();
+    for (const side of [trade.mine,trade.other]) {
+      const list = append(line,"div");
+      for (const asset of side.assets) {
+        const item = append(list,"div","",`market-asset${asset.id === market.id ? " market-asset-this" : ""}`);
+        append(item,"span",asset.name);
+        append(item,"span",asset.value === null ? "–" : number(asset.value));
+      }
+      const total = append(list,"div","","market-asset market-total");
+      append(total,"span","Total");
+      append(total,"span",`${number(side.total)}${side.partial ? "+" : ""}`);
+    }
+  }
+  const left = trades.length - playersState.trades;
+  if (left > 0) {
+    appendPlayersButton(recent,`Show ${Math.min(left,MARKET_TRADES_STEP)} more of ${trades.length}`,"trades",() => {
+      playersState.trades += MARKET_TRADES_STEP;
+    });
+  }
+}
+
+// The section that belongs to the view comes first; everything else keeps its order.
+function buildPlayerCard(row, market, context) {
+  const pick = row.position === "PICK";
+  const card = document.createElement("section");
+  card.className = `player-card rankings-card position-${pick ? "k" : row.position.toLowerCase()}`;
+  card.id = "playerCard";
+  card.setAttribute("aria-label",`${row.name} ${pick ? "market value" : "player card"}`);
+  if (pick) {
+    appendCardMarket(card,market,context);
+    return card;
+  }
+  renderExposureProfile(card,row);
+  appendCardTiles(card,row,market,context);
+  if (context.view === "market") appendCardMarket(card,market,context);
+  if (context.view === "season") appendCardSeasons(card,row);
+  appendCardLeagues(card,row,context);
+  appendSymbolKey(card);
+  if (context.view !== "season") appendCardSeasons(card,row);
+  makePprChart(card,row);
+  if (context.view !== "market") appendCardMarket(card,market,context);
+  return card;
+}
+
+function appendPlayersButton(host, label, focus, change) {
+  const button = append(host,"button",label,"rankings-more");
+  button.type = "button";
+  button.dataset.focus = focus;
+  button.addEventListener("click",() => { change(); renderPlayers(); });
+  return button;
+}
+
+// ---- The list ----
+
+function pressed(selector, attribute, value) {
+  for (const button of document.querySelectorAll(selector)) {
+    button.setAttribute("aria-pressed",String(button.dataset[attribute] === String(value)));
+  }
+}
+
+function paintPlayersControls({view,position,marketView,period,week,weekly}) {
+  const module = globalThis.SCCPlayersList;
+  pressed("[data-players-view]","playersView",view);
+  pressed("[data-players-position]","playersPosition",position);
+  pressed("[data-players-scope]","playersScope",playersPrefs.scope[view]);
+  pressed("[data-market-view]","marketView",marketView);
+  text("playersWeekButton",week ? `Week ${week}` : "Week");
+  for (const group of document.querySelectorAll("[data-players-sorts]")) {
+    group.hidden = group.dataset.playersSorts !== view;
+    pressed(`[data-players-sorts="${group.dataset.playersSorts}"] [data-players-sort]`,"playersSort",playersPrefs.sort[group.dataset.playersSorts]);
+  }
+  $("playersSortHeading").hidden = view === "market";
+  $("marketViews").hidden = view !== "market";
+  for (const button of document.querySelectorAll("[data-players-only]")) {
+    const key = button.dataset.playersOnly;
+    button.setAttribute("aria-pressed",String(key === "trades" ? playersPrefs.trades : playersState.only[key] === true));
+  }
+  const data = marketFiles.values.data;
+  const days = period?.days ?? Number(savedChoice(MARKET_PERIOD_KEY,globalThis.SCCMarketValues.isPeriod,globalThis.SCCMarketValues.DEFAULT_PERIOD));
+  for (const button of document.querySelectorAll("[data-market-period]")) {
+    const value = Number(button.dataset.marketPeriod);
+    button.setAttribute("aria-pressed",String(value === days));
+    button.disabled = Boolean(data) && !data.periods.some(item => item.days === value);
+  }
+  const filters = Object.values(playersState.only).filter(Boolean).length + Number(playersPrefs.trades);
+  $("playersOptionsCount").hidden = !filters;
+  text("playersOptionsCount",String(filters));
+  $("playersOptions").setAttribute("aria-label",`Sort and filter${filters ? `, ${filters} ${filters === 1 ? "filter" : "filters"} on` : ""}`);
+  text("playersSortLabel",view === "market" ? "Trades: " : "Sort: ");
+  text("playersSortValue",view === "market" ? `${days / 7} weeks`
+    : module.SORTS[view].find(([id]) => id === playersPrefs.sort[view])[1]);
+  $("playersLegend").hidden = view !== "shares";
+  $("playersLegend").classList.toggle("players-legend-weekly",weekly);
+  text("playersBenchLabel",weekly ? "Not starting" : "Bench");
+}
+
+function renderPlayers() {
+  const module = globalThis.SCCPlayersList, rankings = globalThis.SCCPlayerRankings, markets = globalThis.SCCMarketValues;
+  const list = $("playersList");
+  if (!module || !rankings || !markets || !list) return;
+  const {view,position,trades:tradesOnly} = playersPrefs;
+  const query = playersState.query, active = playersTabActive(), weekly = rosterMode === "weekly";
+  const week = Number($("gameWeek").value) || currentNFLWeek || null;
+  const marketView = savedChoice(MARKET_VIEW_KEY,markets.isView,"everyone");
+
+  // Requests, only for what is on screen.
+  const opened = playersState.open !== null;
+  if (active) {
+    if (playerDatabase && (view === "season" || opened)) loadRankingsHistory();
+    if (view === "week" || opened) loadPlayersWeek(week);
+    if ((view === "market" || opened || query) && !marketFiles.values.status) {
+      void loadMarketFile("values","./player_market_values.json",markets.validValues);
+    }
+  }
+
+  const values = marketFiles.values;
+  const period = values.status === "ready" ? markets.pickPeriod(values.data,
+    Number(savedChoice(MARKET_PERIOD_KEY,markets.isPeriod,markets.DEFAULT_PERIOD))) : null;
+  paintPlayersControls({view,position,marketView,period,week,weekly});
+
+  const items = loadedUsername ? selectedLeagues().filter(item => item.myRoster &&
+    (!tradesOnly || rankings.tradeStatus(item.league,currentNFLWeek).state === "open")) : [];
+  const owned = exposureData(items).players;
+  const listed = playerDatabase && loadedUsername ? rankings.listPlayers({
+    ranks:seasonPprRanks,
+    // Every loaded league, not only the filtered ones: Filters never change who is listed.
+    rosteredIds:new Set(leagueData.flatMap(item => (item.rosters || []).flatMap(roster => (roster?.players || []).map(String)))),
+    info:id => playerDatabase[id]
+      ? {...playerInfo(id),first:playerDatabase[id].first_name,last:playerDatabase[id].last_name}
+      : null
+  }) : [];
+  const assets = period ? markets.periodRows(values.data,period) : [];
+  const byAsset = new Map(assets.map(row => [row.id,row]));
+  const all = module.joinPlayers(listed,owned).map(row => ({
+    ...row,
+    ppg:seasonPprRanks.get(row.id)?.ppg ?? null,
+    alert:playersAlerted.has(row.id),
+    tag:playerInjuryTag(row.injury),
+    hurt:injuryPriority(row.injury) !== "none",
+    rookie:playerDatabase?.[row.id]?.years_exp === 0 || byAsset.get(row.id)?.rookie === true
+  }));
+  const byId = new Map(all.map(row => [row.id,row]));
+  const mineCount = all.filter(row => row.owned).length;
+  if (loadedUsername) {
+    text("exposureSectionSummary",
+      `${mineCount} ${mineCount === 1 ? "player" : "players"} · ${items.length} ${items.length === 1 ? "league" : "leagues"}` +
+        (tradesOnly ? " open to trade" : ""));
+  }
+
+  const everyone = module.everyone({...playersPrefs,query});
+  const options = {query,only:playersState.only,mine:!everyone || Boolean(playersState.only.starters)};
+  const found = module.matching(all,options);
+  const full = row => ({
+    ...row,week:playerWeek(row),share:row.owned ? `${module.percent(row.owned,items.length)}%` : "",
+    past:RANKINGS_PAST_SEASONS.map(season => [season,rankingsPast(season,row.id)])
+  });
+
+  let rows = [], total = 0, elsewhere = 0, marketRows = [];
+  if (view === "market") {
+    const narrowed = !everyone || Object.values(playersState.only).some(Boolean);
+    const allowed = new Set(module.matching(all,{...options,query:""}).map(row => row.id));
+    const pool = assets.filter(row => position === "PICK" || !narrowed || allowed.has(row.id))
+      .map(row => {
+        const player = byId.get(row.id);
+        return {...row,owned:player?.owned || 0,tag:player?.tag || "",injury:player?.injury || ""};
+      });
+    marketRows = markets.select(pool,{position,view:marketView,query});
+    elsewhere = markets.select(pool,{view:marketView,query}).length;
+    total = marketRows.length;
+  } else {
+    const matched = found.filter(row => position === "All" || row.position === position);
+    const points = new Map(view === "week" ? matched.map(row => [row.id,playerWeek(row).points]) : []);
+    const sorted = module.sortRows(matched,playersPrefs.sort[view],{points:row => points.get(row.id)});
+    const openIndex = sorted.findIndex(row => row.id === playersState.open);
+    rows = sorted.slice(0,Math.max(playersState.shown,openIndex + 1)).map(full);
+    total = sorted.length;
+    elsewhere = found.length;
+  }
+  // Someone the search finds only in the market: a pick, or a player nobody ranks.
+  const inMarket = view !== "market" && query && !total && !elsewhere
+    ? markets.select(assets,{query}).length : 0;
+
+  const failed = RANKINGS_PAST_SEASONS.filter(season => rankingsSeasons.get(season)?.status === "failed");
+  const seasonProblem = view === "season" && failed.length > 0;
+  const marketProblem = view === "market" && values.status === "failed";
+  const ranksMissing = seasonRanksStatus.startsWith("PPR ranks unavailable");
+  const who = position === "All" ? "player" : position === "PICK" ? "pick" : position;
+  let status = "";
+  if (view === "market" && !period) {
+    status = marketProblem ? "Market values did not load." : "Loading market values…";
+  } else if (view !== "market" && !loadedUsername) {
+    status = "Load your leagues on Today to see your players.";
+  } else if (view !== "market" && !playerDatabase) {
+    status = "Player directory unavailable.";
+  } else if (!total) {
+    status = !loadedUsername && !everyone ? "Load your leagues on Today to see your players."
+      : query ? `No ${who} matches “${query}”.`
+      : view === "market" && marketView === "trending" ? "No clear movers right now."
+      : tradesOnly && !items.length ? "None of the leagues shown can still trade."
+      : "No player matches these choices.";
+  } else if (view === "market" && markets.isStale(values.data,Date.now())) {
+    status = `These values are from ${marketDay(values.data.generatedAt)}; the nightly update has not run since.`;
+  } else if (ranksMissing && view === "season") {
+    status = `${SEASON} position ranks are unavailable right now.`;
+  } else if (seasonRanksStatus === "Loading" && view === "season") {
+    status = `Loading ${SEASON} position ranks…`;
+  } else if (seasonProblem) {
+    status = `Ranks for ${failed.join(", ")} did not load (shown as ?).`;
+  }
+  const noun = position === "PICK" ? "picks" : view === "market" && position === "All" && everyone ? "players and picks" : "players";
+  const countText = !total ? "" : [
+    `${total.toLocaleString("en-US")} ${total === 1 ? noun.replace(/s$/,"") : noun}`,
+    query && playersPrefs.scope[view] === "mine" ? "searching everyone" : "",
+    weekly && view !== "market" ? `rosters from week ${week}` : "",
+    view === "market" ? `updated ${marketDay(values.data.generatedAt)}` : ""
+  ].filter(Boolean).join(" · ");
+
+  // The open card is rebuilt only when something in it changed, so its chart
+  // and its scroll position survive score refreshes and the rest of the list.
+  const openRow = view === "market" && playersState.open !== null && !marketRows.some(row => row.id === playersState.open) ? null
+    : byId.get(playersState.open) || byAsset.get(playersState.open);
+  let card = null, cardKey = null, cardRow = null;
+  if (openRow) {
+    const asset = byAsset.get(openRow.id) || null;
+    // A pick, or a traded player nobody ranks: known only to the market.
+    const row = full(openRow.leagues ? openRow
+      : {...module.joinPlayers([{...openRow,...markets.splitName(openRow.name)}],[])[0],rank:null,ppg:null});
+    cardRow = row;
+    const context = {items,week,view,period,byId:byAsset,
+      ...rankings.otherManagers(items,row.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,teamStake)};
+    cardKey = JSON.stringify([
+      row,asset,view,week,context.managers,context.freeAgent,items.length,period?.days,
+      playersState.allManagers,playersState.showTrades,playersState.trades,
+      values.status,marketFiles.trades.status,weeklyPprGeneration,practiceSnapshotGeneration,lastCompletedNFLWeek(),currentNFLWeek,
+      row.leagues.map(league => scoreForPlayer(league.id,row.id)),
+      items.filter(item => row.leagues.some(league => league.id === String(item.league.league_id)))
+        .map(item => [teamStake(item,item.myRoster),rankings.tradeStatus(item.league,currentNFLWeek).state]),
+      [...rankingsUsers].map(([id,entry]) => [id,entry.status])
+    ]);
+    card = () => kept && playersCardKey === cardKey ? kept : buildPlayerCard(row,asset,context);
+    if (active && row.position !== "PICK") {
+      loadRankingsUsers(context.managers.filter(manager => manager.ownerId).map(manager => manager.leagueId));
+    }
+  }
+
+  // Scores and refreshes repaint the dashboard often; repaint the list only
+  // when something it shows changed.
+  const painted = JSON.stringify([view,marketView,position,weekly,status,countText,total,elsewhere,inMarket,playersState,rows,marketRows,cardKey]);
+  if (painted === playersPainted) return;
+  playersPainted = painted;
+
+  const focus = list.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  text("playersStatus",status);
+  text("playersCount",countText);
+  $("playersRetry").hidden = !(seasonProblem || marketProblem);
+  const kept = $("playerCard");
+  const appendCard = host => {
+    const built = card();
+    playersCardKey = cardKey;
+    host.append(built);
+    if (built === kept || cardRow.position === "PICK") return;
+    renderExposurePractice(built,cardRow);
+    const practice = built.querySelector(".exposure-practice");
+    if (practice) built.querySelector(".players-tiles").after(practice);
+  };
+  list.replaceChildren();
+
+  if (view === "market" && total) {
+    renderMarketList(list,marketRows,{period,view:marketView,position,appendCard});
+    append(list,"p",
+      `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${period.days / 7} weeks, ` +
+      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Values add up, so compare the totals of both sides. ` +
+      `* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
+  } else if (rows.length) {
+    const head = append(list,"div","",`players-head players-head-${view}`);
+    head.setAttribute("aria-hidden","true");
+    append(head,"span",SEASON,"players-head-rank");
+    append(head,"span","Player","players-head-name");
+    for (const [,className,label] of playerCells(rows[0],view,weekly)) {
+      append(head,"span",label,`players-cell ${className.replace(/rankings-tier-\S+|players-zero|players-projected/g,"")}`);
+    }
+    for (const row of rows) {
+      renderPlayerRow(list,row,view,weekly);
+      if (row.id === playersState.open) appendCard(list);
+    }
+    if (total > rows.length) {
+      appendPlayersButton(list,`Show ${Math.min(PLAYERS_PAGE,total - rows.length)} more of ${total}`,"more",() => {
+        playersState.shown = rows.length + PLAYERS_PAGE;
+      });
+    }
+  }
+  if (!total && elsewhere) {
+    // The search only misses because of the position button.
+    appendPlayersButton(list,`Show ${elsewhere} ${elsewhere === 1 ? "match" : "matches"} in all positions`,"",() => setPlayersPrefs({position:"All"}));
+  } else if (inMarket) {
+    appendPlayersButton(list,`Show ${inMarket} ${inMarket === 1 ? "match" : "matches"} in Market`,"",() => {
+      setPlayersPrefs({view:"market",position:"All"});
+      saveChoice(MARKET_VIEW_KEY,"everyone");
+    });
+  }
+  if (focus) list.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
 }
 
 // ----------------------------------
@@ -14026,58 +13913,13 @@ function renderDashboard() {
 // Update Auto-Subs section
   renderAutoSubs();
 
-  const query = $("playerSearch").value
-    .trim().toLowerCase();
-
-  const alertsOnly =
-    $("lineupAlertsOnly").checked;
-
-  const startersOnly =
-    $("startersOnly").checked;
-
-  const alertedIds = new Set([
+  playersAlerted = new Set([
     ...groups.high.keys(),
     ...groups.questionable.keys(),
     ...groups.locked.keys(),
     ...groups.unverified.keys()
   ]);
-
-  
-// v7.7.6 — Selected position filters
-const selectedPositions = new Set(
-  [...document.querySelectorAll(
-    ".position-filter:checked"
-  )].map(input => input.value)
-);
-
-const unsorted = players.filter(p =>
-  selectedPositions.has(
-    String(p.position || "").toUpperCase()
-  ) &&
-  `${p.name} ${p.position} ${p.team}`
-    .toLowerCase().includes(query) &&
-  (!startersOnly || p.starting > 0) &&
-  (!alertsOnly || alertedIds.has(p.id))
-);
-
-
-  text(
-    "playerStatus",
-    `Showing ${unsorted.length} of ${players.length} ` +
-      `unique players across ${totals.included} rosters.`
-  );
-
-  text(
-    "exposureSectionSummary",
-    `${unsorted.length} of ${players.length} players · ` +
-      `${totals.included} leagues`
-  );
-
- 
-// POLISH.1: sort buttons (Total is the original order).
-const filtered = sortedExposurePlayers(unsorted);
-renderPlayerList(filtered);
-renderPlayerRankings();
+  renderPlayers();
 
 // Load Monday matchups separately from dashboard rendering.
 void loadMondayNightMiracles();
@@ -14124,13 +13966,6 @@ function setRosterMode(mode) {
   $("modeWeekly").setAttribute(
     "aria-pressed",String(!current)
   );
-
-  text(
-    "benchHeading",
-    current ? "Bench" : "Not Starting"
-  );
-
-    
 
   renderDashboard();
 }
@@ -14389,144 +14224,79 @@ for (const id of ["refreshPlayoffPlayers","refreshPlayoffMatchups"]) {
 }
 renderPlayoffHub();
 
-for (const id of [
-  "playerSearch",
-  "lineupAlertsOnly",
-  "startersOnly"
-]) {
-
-
-// v7.7.10 — Anonymous Player Exposure filter tracking
-
-for (const checkbox of document.querySelectorAll(
-  ".position-filter"
-)) {
-  checkbox.addEventListener("change", () => {
-    trackEvent("filter_players", {
-      filter_type: "position",
-      position: checkbox.value,
-      enabled: checkbox.checked
+// PLAYERS.1 — Players tab controls
+const PLAYERS_VIEW_EVENTS = {shares:"open_exposure",season:"open_player_rankings",market:"open_market_values",week:"open_player_week"};
+function changePlayers(change) {
+  change();
+  Object.assign(playersState,CLOSED_PLAYER,{shown:PLAYERS_PAGE});
+  renderPlayers();
+}
+for (const button of document.querySelectorAll("[data-players-view]")) {
+  button.addEventListener("click",() => {
+    const view = button.dataset.playersView;
+    if (view !== playersPrefs.view) trackEvent(PLAYERS_VIEW_EVENTS[view]);
+    changePlayers(() => setPlayersPrefs({view}));
+  });
+}
+for (const button of document.querySelectorAll("[data-players-position]")) {
+  button.addEventListener("click",() => {
+    const position = button.dataset.playersPosition;
+    trackEvent("filter_players",{filter_type:"position",position,enabled:true});
+    // Picks exist only in the market.
+    changePlayers(() => setPlayersPrefs(position === "PICK" ? {position,view:"market"} : {position}));
+  });
+}
+for (const button of document.querySelectorAll("[data-players-scope]")) {
+  button.addEventListener("click",() => changePlayers(() =>
+    setPlayersPrefs({scope:{...playersPrefs.scope,[playersPrefs.view]:button.dataset.playersScope}})));
+}
+for (const button of document.querySelectorAll("[data-players-sort]")) {
+  button.addEventListener("click",() => changePlayers(() =>
+    setPlayersPrefs({sort:{...playersPrefs.sort,[playersPrefs.view]:button.dataset.playersSort}})));
+}
+for (const button of document.querySelectorAll("[data-players-only]")) {
+  button.addEventListener("click",() => {
+    const key = button.dataset.playersOnly, enabled = button.getAttribute("aria-pressed") !== "true";
+    trackEvent("filter_players",{filter_type:key,enabled});
+    changePlayers(() => {
+      if (key === "trades") setPlayersPrefs({trades:enabled});
+      else playersState.only = {...playersState.only,[key]:enabled};
     });
   });
 }
-
-for (const id of [
-  "lineupAlertsOnly",
-  "startersOnly"
-]) {
-  const checkbox = document.getElementById(id);
-
-  if (!checkbox) continue;
-
-  checkbox.addEventListener("change", () => {
-    trackEvent("filter_players", {
-      filter_type: id,
-      enabled: checkbox.checked
-    });
-  });
+for (const button of document.querySelectorAll("[data-market-view]")) {
+  button.addEventListener("click",() => changePlayers(() => saveChoice(MARKET_VIEW_KEY,button.dataset.marketView)));
 }
-
-  $(id).addEventListener(
-    id === "playerSearch" ? "input" : "change",
-    renderDashboard
-  );
+for (const button of document.querySelectorAll("[data-market-period]")) {
+  button.addEventListener("click",() => changePlayers(() => saveChoice(MARKET_PERIOD_KEY,button.dataset.marketPeriod)));
 }
-// Player Exposure - Clear player search
-$("clearPlayerSearch")?.addEventListener(
-  "click",
-  () => {
-    const search = $("playerSearch");
-
-    if (!search) return;
-
-    search.value = "";
-
-    search.dispatchEvent(
-      new Event("input", {bubbles: true})
-    );
-
-    search.focus();
-  }
-);
-// POLISH.1 — Player Exposure sort buttons (saved per browser)
-for (const button of document.querySelectorAll("[data-exposure-sort]")) {
-  button.addEventListener("click", () => {
-    try { localStorage.setItem(EXPOSURE_SORT_KEY,button.dataset.exposureSort); } catch (_) { /* private mode */ }
-    renderDashboard();
-  });
-}
-paintExposureSortButtons(exposureSortMode());
-
-// RANKINGS.1 — Player Performance controls (saved per browser)
-for (const [attribute,key] of [["rankingsPosition",RANKINGS_POSITION_KEY],["rankingsSort",RANKINGS_SORT_KEY]]) {
-  for (const button of document.querySelectorAll(
-    attribute === "rankingsPosition" ? "[data-rankings-position]" : "[data-rankings-sort]"
-  )) {
-    button.addEventListener("click",() => {
-      setRankingsChoice(key,button.dataset[attribute]);
-      Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false});
-      renderPlayerRankings();
-    });
-  }
-}
-$("rankingsTradesToggle")?.addEventListener("click",() => {
-  setRankingsChoice(RANKINGS_TRADES_KEY,
-    $("rankingsTradesToggle").getAttribute("aria-checked") === "true" ? "off" : "on");
-  renderPlayerRankings();
-});
-$("rankingsSearch")?.addEventListener("input",event => {
-  Object.assign(rankingsState,{shown:RANKINGS_PAGE,open:null,allManagers:false,query:event.target.value.trim()});
-  renderPlayerRankings();
-});
-$("rankingsSearchClear")?.addEventListener("click",() => {
-  const search = $("rankingsSearch");
+$("playerSearch")?.addEventListener("input",event =>
+  changePlayers(() => { playersState.query = event.target.value.trim(); }));
+$("clearPlayerSearch")?.addEventListener("click",() => {
+  const search = $("playerSearch");
   search.value = "";
   search.dispatchEvent(new Event("input",{bubbles:true}));
   search.focus();
 });
-$("rankingsSection")?.addEventListener("toggle",() => renderPlayerRankings());
-$("rankingsRetry")?.addEventListener("click",() => {
+$("playersRetry")?.addEventListener("click",() => {
+  if (playersPrefs.view === "market") marketFiles.values.status = "";
   for (const [season,entry] of rankingsSeasons) if (entry.status === "failed") rankingsSeasons.delete(season);
-  renderPlayerRankings();
+  renderPlayers();
 });
-
-// MARKET.1 — Player Market Values controls
-for (const [attribute,key] of [["marketPosition",MARKET_POSITION_KEY],["marketView",MARKET_VIEW_KEY],["marketPeriod",MARKET_PERIOD_KEY]]) {
-  for (const button of $("marketSection")?.querySelectorAll(
-    {marketPosition:"[data-market-position]",marketView:"[data-market-view]",marketPeriod:"[data-market-period]"}[attribute]
-  ) || []) {
-    button.addEventListener("click",() => {
-      setRankingsChoice(key,button.dataset[attribute]);
-      Object.assign(marketState,{open:null,shown:MARKET_TRADES_SHOWN});
-      renderMarketValues();
-    });
-  }
+for (const id of ["playersOptions","playersSortButton"]) {
+  $(id)?.addEventListener("click",() => $("playersSheet").showModal());
 }
-$("marketSearch")?.addEventListener("input",event => {
-  Object.assign(marketState,{open:null,shown:MARKET_TRADES_SHOWN,query:event.target.value.trim()});
-  renderMarketValues();
+$("playersSheet")?.addEventListener("click",event => {
+  // The dialog itself is only hit outside its card.
+  if (event.target === $("playersSheet") || event.target.closest("[data-players-done]")) $("playersSheet").close();
 });
-$("marketSearchClear")?.addEventListener("click",() => {
-  const search = $("marketSearch");
-  search.value = "";
-  search.dispatchEvent(new Event("input",{bubbles:true}));
-  search.focus();
+// nav.js announces the tab on screen: its files load on the first visit.
+document.addEventListener("scc:tab",event => {
+  if (event.detail !== "players") return;
+  trackEvent(PLAYERS_VIEW_EVENTS[playersPrefs.view]);
+  renderPlayers();
 });
-$("marketSection")?.addEventListener("toggle",() => renderMarketValues());
-$("marketRetry")?.addEventListener("click",() => {
-  marketFiles.values.status = "";
-  renderMarketValues();
-});
-
-// v7.7.6 — Refresh exposure when positions change
-for (const checkbox of document.querySelectorAll(
-  ".position-filter"
-)) {
-  checkbox.addEventListener(
-    "change",
-    renderDashboard
-  );
-}
+renderPlayers();
 
 // =========================================
 // v7.7.10 — Dashboard Section Tracking
@@ -14534,10 +14304,7 @@ for (const checkbox of document.querySelectorAll(
 
 const trackedSections = {
   portfolioSection: "open_portfolio",
-  suggestionsSection: "open_suggestions",
-  exposureSection: "open_exposure",
-  rankingsSection: "open_player_rankings",
-  marketSection: "open_market_values"
+  suggestionsSection: "open_suggestions"
 };
 
 for (const [id, eventName] of Object.entries(
