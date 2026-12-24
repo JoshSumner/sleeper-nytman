@@ -11,6 +11,8 @@ Open the deployed Command Center site, enter a Sleeper username and select Load 
 ## Repository documentation
 
 - [AGENTS.md](AGENTS.md): development and delivery rules for assistants and contributors.
+- [COMMAND_CENTER_DEVELOPMENT_STANDARDS.md](COMMAND_CENTER_DEVELOPMENT_STANDARDS.md): detailed operating standards behind AGENTS.md.
+- [LOCAL_TESTING.md](LOCAL_TESTING.md): local setup, previews and test commands.
 - [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md): milestones, decisions, validation and outstanding work.
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, data contracts, safeguards and deployment.
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): approved interaction and visual patterns.
@@ -21,13 +23,13 @@ User help is maintained under `help/`, including data controls, lineup alerts, l
 
 ## Local development
 
-Download the intended branch ZIP and extract into a fresh folder. On a Mac, open Terminal, type `cd ` and drag the extracted folder into Terminal. Verify with `pwd`, then run:
+With the repository cloned and the intended branch checked out, run this from its root:
 
 ```sh
 ruby -run -e httpd . -p 8000
 ```
 
-Open http://localhost:8000/ for normal local behavior or http://localhost:8000/?injuryPreview=1 for the local injury beta. For beta testing, place a current-period `nfl_injuries_staging.json` artifact in the root alongside `app.js`; do not overwrite the combined snapshot. Stop the server with Control+C. Consult the current local testing guide and workflow definitions for artifact selection and additional setup.
+Open http://localhost:8000/ and stop the server with Control+C. See [LOCAL_TESTING.md](LOCAL_TESTING.md) for first-time setup, beta previews, what to check and the automated tests.
 
 ## Development and release
 

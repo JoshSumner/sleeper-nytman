@@ -2,17 +2,23 @@
 
 ## Authority and scope
 
-The product owner approves scope, meaningful UX/architecture/behavior changes, commits and releases. GitHub is authoritative for current code and backlog. Read README.md, DEVELOPMENT_LOG.md, ARCHITECTURE.md and DESIGN_SYSTEM.md before relevant work; inspect actual source, tests and workflows. Consult COMMAND_CENTER_DEVELOPMENT_STANDARDS.md and the local testing guide when available in the ChatGPT project. Disclose missing references or conflicts; never invent source or history. Current explicit owner decisions take precedence over historical notes; do not silently resolve conflicting safeguards.
+The product owner approves scope, meaningful UX/architecture/behavior changes, commits and releases. GitHub is authoritative for current code and backlog. Read README.md, DEVELOPMENT_LOG.md, ARCHITECTURE.md and DESIGN_SYSTEM.md before relevant work; inspect actual source, tests and workflows. Consult [COMMAND_CENTER_DEVELOPMENT_STANDARDS.md](COMMAND_CENTER_DEVELOPMENT_STANDARDS.md) in the repository root for detailed operating standards and [LOCAL_TESTING.md](LOCAL_TESTING.md) for setup and test commands. Disclose missing references or conflicts; never invent source or history. Current explicit owner decisions take precedence over historical notes; do not silently resolve conflicting safeguards.
 
 ## Start each batch
 
-Verify repository, target branch, baseline commit and affected files. If current source is unavailable, request the latest branch archive. Review dependencies, data contracts, regression risks and issue acceptance criteria. Obtain approval for meaningful changes; do not repeatedly seek approval for minor details within scope. Keep batches independently testable. Use temporary working copies and preserve unrelated functionality.
+Update `main` and create a focused branch from it. Verify repository, baseline commit and affected files. Review dependencies, data contracts, regression risks and issue acceptance criteria. Obtain approval for meaningful changes; do not repeatedly seek approval for minor details within scope. Keep batches independently testable. Preserve unrelated functionality and any uncommitted owner work.
 
 ## Required delivery
 
-Deliver a downloadable ZIP of complete new or modified repository files, including applicable tests and documentation. Manual search-and-replace is permitted only when explicitly requested. Preserve exact relative paths; no enclosing repository folder, unchanged files, dependencies, secrets or temporary files. Explicitly identify deletions and renames. Compare against baseline and verify the archive matches the tested working copy. If the branch advances, rebase or regenerate against the new baseline before upload.
+Deliver changes as a branch and pull request. Provide a ZIP only when the owner asks for one.
 
-Provide batch ID, branch, verified baseline, download, rationale, file manifest, deletion/rename instructions, actual test results and limitations, copyable commit title and description, acceptance tests and remaining risks. The owner extracts the ZIP and uploads files into their respective directories; uploading the archive itself does not replace files. Do not commit, push, merge or deploy without explicit authorization and available permissions.
+1. Edit on the branch and leave changes uncommitted while the owner reviews and tries them locally.
+2. Report the change summary, actual test results, limitations and how to try it.
+3. Commit, push and open the pull request only when the owner says so. "Open the PR" authorizes all three for that batch, including follow-up commits that fix its CI failures or address review within the approved scope.
+4. Report CI results from the actual run.
+5. The owner merges. Merging to `main` deploys the live site, so never merge, deploy or push to `main` without explicit authorization.
+
+Keep pull request descriptions short: what changed, why, tests run, risks and how to try it. Call out deletions and renames. Never commit secrets, dependencies or temporary files. If `main` advances in files the branch touches, update the branch and retest.
 
 ## Quality gates
 
