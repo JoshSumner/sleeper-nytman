@@ -4053,12 +4053,15 @@ function renderPortfolioRoster(host, item) {
   }
   const columns = append(host,"div","","portfolio-player-row portfolio-player-columns");
   columns.setAttribute("aria-hidden","true");
-  for (const label of ["","Age","PPG",SEASON,"Market"]) append(columns,"span",label);
-  const market = currentMarket();
-  if (!marketFiles.values.status) {
+  // Market values come from dynasty trades, so only dynasty rosters show them.
+  const showMarket = leagueType(item?.league || {}) === "Dynasty";
+  host.classList.toggle("portfolio-roster-market",showMarket);
+  for (const label of ["","Age","PPG",SEASON,...(showMarket ? ["Market"] : [])]) append(columns,"span",label);
+  const market = showMarket ? currentMarket() : null;
+  if (showMarket && !marketFiles.values.status) {
     void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues);
   }
-  if (marketFiles.values.status === "loading") {
+  if (showMarket && marketFiles.values.status === "loading") {
     void marketFiles.values.promise.then(() => {
       if (!host.isConnected) return;
       host.replaceChildren();
@@ -4085,6 +4088,7 @@ function renderPortfolioRoster(host, item) {
       ppg.setAttribute("aria-label",player.ppg == null ? "Points per game unavailable" : `${player.ppg.toFixed(1)} PPR points per game`);
       const rank = append(row,"span",player.rank == null ? "—" : `${group.position}${player.rank}`,`portfolio-player-rank pos-ink-${pos}`);
       rank.setAttribute("aria-label",player.rank == null ? `No ${SEASON} rank` : `${group.position} rank ${player.rank} in ${SEASON}`);
+      if (!showMarket) continue;
       const value = market?.byId.get(player.id);
       const priced = append(row,"span",value ? `${group.position}${value.positionRank}` : "—","portfolio-player-market");
       priced.setAttribute("aria-label",value ? `${group.position} market rank ${value.positionRank}`
@@ -4096,7 +4100,7 @@ function renderPortfolioRoster(host, item) {
   if (seasonRanksStatus.startsWith("PPR ranks unavailable")) {
     append(host,"p","Season ranks and PPG are unavailable right now.","status");
   }
-  if (marketFiles.values.status === "failed") {
+  if (showMarket && marketFiles.values.status === "failed") {
     append(host,"p","Market ranks are unavailable right now.","status");
   } else if (market) {
     append(host,"p",`Market: rank by trade value, last ${market.period.days / 7} weeks, superflex TE premium dynasty leagues.`,"portfolio-market-note");

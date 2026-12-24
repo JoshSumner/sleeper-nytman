@@ -46,12 +46,14 @@
 }
 .portfolio-standing-toggle .portfolio-standing-name {
   position:relative;
-  padding-left:11px;
+  /* The name clips its overflow, so its box starts left of the arrow. */
+  margin-left:-5px;
+  padding-left:16px;
 }
 .portfolio-standing-toggle .portfolio-standing-name::before {
   content:"";
   position:absolute;
-  left:-3px;
+  left:2px;
   top:.42em;
   width:5px;
   height:5px;
@@ -105,13 +107,15 @@
 .portfolio-player-list { list-style:none; margin:0; padding:0; }
 .portfolio-player-row {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 22px 32px 40px 42px;
+  grid-template-columns:minmax(0,1fr) 22px 32px 40px;
   column-gap:6px;
   align-items:center;
   padding:4px 0;
   border-bottom:1px solid var(--theme-surface-242936, #242936);
   font-variant-numeric:tabular-nums;
 }
+/* Dynasty rosters add the Market column. */
+.portfolio-roster-market .portfolio-player-row { grid-template-columns:minmax(0,1fr) 22px 32px 40px 42px; }
 .portfolio-player-columns {
   padding:0 0 2px;
   border:0;
@@ -171,7 +175,8 @@
 }
 .portfolio-market-note { margin:8px 0 0; color:var(--muted); font-size:11px; line-height:15px; }
 @media (max-width:350px) {
-  .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px 40px; column-gap:4px; }
+  .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px; column-gap:4px; }
+  .portfolio-roster-market .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px 40px; }
 }
 .pos-ink-qb { color:var(--theme-ink-d68fb0, #d68fb0); }
 .pos-ink-rb { color:var(--theme-ink-70bea1, #70bea1); }
@@ -403,7 +408,7 @@
   background:var(--theme-surface-39304e, #39304e);
   color:var(--theme-ink-c7a9ff, #c7a9ff);
 }
-.portfolio-pick-row { grid-template-columns:minmax(0,1fr) auto; }
+.portfolio-roster .portfolio-pick-row { grid-template-columns:minmax(0,1fr) auto; }
 .portfolio-pick-season-start { margin-top:6px; }
 .portfolio-pick-from { flex:none; color:var(--muted); font-size:12px; }
 .portfolio-pick-slot { font-size:12px; text-align:right; white-space:nowrap; }

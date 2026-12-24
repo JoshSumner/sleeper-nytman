@@ -9345,9 +9345,10 @@ test("TRADE.1 a values file from before the calculator says so", async ({ page }
 });
 
 for (const width of [320, 390]) {
-  test(`portfolio roster rows show the season rank and the market rank at ${width}px`, async ({ page }) => {
+  test(`dynasty portfolio roster rows show the season rank and the market rank at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const fixture = portfolioFixture();
+    fixture.league = { ...fixture.league, settings: { ...fixture.league.settings, type: 2 } };
     const diagnostics = await prepare(page, fixture);
     await page.route("**/player_market_values.json", route =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketValues) }));
@@ -9360,7 +9361,65 @@ for (const width of [320, 390]) {
     await expect(wr.locator(".portfolio-player-market")).toHaveAttribute("aria-label", "WR market rank 1");
     // Nobody traded him often enough: a dash, not a number.
     await expect(detail.locator('ul[aria-label="Quarterbacks"] > li .portfolio-player-market').first()).toHaveText("—");
+    await expect(detail.locator(".portfolio-player-columns span")).toHaveText(["", "Age", "PPG", "2026", "Market"]);
     await expect(detail.locator(".portfolio-market-note")).toContainText("rank by trade value, last 4 weeks");
+    expect(await detail.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+for (const width of [320, 1440]) {
+  test(`the portfolio league arrow is not cut off, closed or open, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, portfolioFixture());
+    await loadRecommendationDashboard(page);
+    await page.locator("#portfolioSection > summary").click();
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    // Space between the turned arrow's left tip and the edge where the name clips.
+    const room = () => row.locator(".portfolio-standing-name").evaluate(node => {
+      const arrow = getComputedStyle(node, "::before"), number = value => parseFloat(value) || 0;
+      const size = number(arrow.width) + (arrow.boxSizing === "border-box" ? 0 : number(arrow.borderRightWidth));
+      return number(arrow.left) + size / 2 - size * Math.SQRT1_2;
+    });
+    expect(await room()).toBeGreaterThanOrEqual(0);
+    await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(await room()).toBeGreaterThanOrEqual(0);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+for (const [name, type] of [["Redraft", 0], ["Keeper", 1], ["unknown type", undefined]]) {
+  test(`${name} portfolio rosters have no market rank and do not load market values`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    const fixture = portfolioFixture();
+    fixture.league = { ...fixture.league, settings: { ...fixture.league.settings, type } };
+    const diagnostics = await prepare(page, fixture);
+    let marketRequests = 0;
+    await page.route("**/player_market_values.json", route => {
+      marketRequests++;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketValues) });
+    });
+    await loadRecommendationDashboard(page);
+    await page.locator("#portfolioSection > summary").click();
+    await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+    const detail = page.locator("#portfolio-detail-100");
+    const wr = detail.locator('ul[aria-label="Wide Receivers"] > li').first();
+    await expect(wr.locator(".portfolio-player-rank")).toHaveText("WR20");
+    await expect(detail.locator(".portfolio-player-columns span")).toHaveText(["", "Age", "PPG", "2026"]);
+    await expect(detail.locator(".portfolio-player-market, .portfolio-market-note")).toHaveCount(0);
+    // Values already loaded on the Players tab must not bring the ranks back.
+    expect(marketRequests).toBe(0);
+    await page.evaluate(async () => {
+      await loadMarketFile("values", "./player_market_values.json", globalThis.SCCMarketValues.validValues);
+      renderPortfolioStandings(selectedLeagues());
+    });
+    expect(marketRequests).toBe(1);
+    await expect(detail.locator(".portfolio-player-rank").first()).toBeVisible();
+    await expect(detail.locator(".portfolio-player-market, .portfolio-market-note")).toHaveCount(0);
+    // The season rank takes the last column: no empty space is left beside it.
+    expect(await wr.evaluate(node => Math.abs(node.getBoundingClientRect().right -
+      node.querySelector(".portfolio-player-rank").getBoundingClientRect().right))).toBeLessThan(1);
     expect(await detail.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     expect(diagnostics.errors).toEqual([]);
   });
