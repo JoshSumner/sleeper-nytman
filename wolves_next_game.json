@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-23T17:25:48.278Z",
+  "generatedAt": "2026-12-24T17:20:12.024Z",
   "team": "MIN",
   "seasonYear": "2026-27",
   "sleeperSeason": 2026,
@@ -9,48 +9,6 @@
     "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/min/schedule"
   },
   "games": [
-    {
-      "gameId": "401910181",
-      "tipoff": "2026-12-24T01:00:00.000Z",
-      "timeKnown": true,
-      "status": "STATUS_SCHEDULED",
-      "away": {
-        "code": "MIN",
-        "name": "Timberwolves",
-        "record": "20-10",
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
-      },
-      "home": {
-        "code": "MIL",
-        "name": "Bucks",
-        "record": null,
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/mil.png"
-      },
-      "arena": {
-        "name": "Fiserv Forum",
-        "city": "Milwaukee",
-        "state": "WI"
-      },
-      "broadcasts": {
-        "national": [],
-        "away": [
-          {
-            "label": "DAZN MIN",
-            "kind": "streaming"
-          }
-        ],
-        "home": [
-          {
-            "label": "MyMi",
-            "kind": "tv"
-          },
-          {
-            "label": "Bucks App",
-            "kind": "streaming"
-          }
-        ]
-      }
-    },
     {
       "gameId": "401909100",
       "tipoff": "2026-12-26T01:00:00.000Z",
@@ -65,7 +23,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-10",
+        "record": "21-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -96,7 +54,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-10",
+        "record": "21-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -129,7 +87,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-10",
+        "record": "21-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -173,7 +131,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "20-10",
+        "record": "21-10",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -190,6 +148,44 @@
         ],
         "away": [],
         "home": []
+      }
+    },
+    {
+      "gameId": "401910243",
+      "tipoff": "2027-01-03T00:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "21-10",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "home": {
+        "code": "IND",
+        "name": "Pacers",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/ind.png"
+      },
+      "arena": {
+        "name": "Gainbridge Fieldhouse",
+        "city": "Indianapolis",
+        "state": "IN"
+      },
+      "broadcasts": {
+        "national": [],
+        "away": [
+          {
+            "label": "DAZN MIN",
+            "kind": "streaming"
+          }
+        ],
+        "home": [
+          {
+            "label": "DAZN IND",
+            "kind": "streaming"
+          }
+        ]
       }
     }
   ]
