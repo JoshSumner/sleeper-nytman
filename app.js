@@ -4053,7 +4053,18 @@ function renderPortfolioRoster(host, item) {
   }
   const columns = append(host,"div","","portfolio-player-row portfolio-player-columns");
   columns.setAttribute("aria-hidden","true");
-  for (const label of ["","Age","PPG","Rank"]) append(columns,"span",label);
+  for (const label of ["","Age","PPG",SEASON,"Market"]) append(columns,"span",label);
+  const market = currentMarket();
+  if (!marketFiles.values.status) {
+    void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues);
+  }
+  if (marketFiles.values.status === "loading") {
+    void marketFiles.values.promise.then(() => {
+      if (!host.isConnected) return;
+      host.replaceChildren();
+      renderPortfolioRoster(host,item);
+    });
+  }
   for (const group of globalThis.SCCPortfolioHistory.rosterGroups(players)) {
     const pos = group.position.toLowerCase();
     const block = append(host,"div","","portfolio-position-group");
@@ -4073,13 +4084,22 @@ function renderPortfolioRoster(host, item) {
       const ppg = append(row,"span",player.ppg == null ? "—" : player.ppg.toFixed(1),"portfolio-player-stat");
       ppg.setAttribute("aria-label",player.ppg == null ? "Points per game unavailable" : `${player.ppg.toFixed(1)} PPR points per game`);
       const rank = append(row,"span",player.rank == null ? "—" : `${group.position}${player.rank}`,`portfolio-player-rank pos-ink-${pos}`);
-      rank.setAttribute("aria-label",player.rank == null ? "Unranked" : `${group.position} rank ${player.rank}`);
+      rank.setAttribute("aria-label",player.rank == null ? `No ${SEASON} rank` : `${group.position} rank ${player.rank} in ${SEASON}`);
+      const value = market?.byId.get(player.id);
+      const priced = append(row,"span",value ? `${group.position}${value.positionRank}` : "—","portfolio-player-market");
+      priced.setAttribute("aria-label",value ? `${group.position} market rank ${value.positionRank}`
+        : marketFiles.values.status === "failed" ? "Market rank unavailable" : "No market rank");
     }
     if (group.position === "TE") appendPortfolioPicks(host, item);
   }
   if (!host.querySelector(".portfolio-picks")) appendPortfolioPicks(host, item);
   if (seasonRanksStatus.startsWith("PPR ranks unavailable")) {
     append(host,"p","Season ranks and PPG are unavailable right now.","status");
+  }
+  if (marketFiles.values.status === "failed") {
+    append(host,"p","Market ranks are unavailable right now.","status");
+  } else if (market) {
+    append(host,"p",`Market: rank by trade value, last ${market.period.days / 7} weeks, superflex TE premium dynasty leagues.`,"portfolio-market-note");
   }
 }
 
@@ -12901,6 +12921,7 @@ function resetPlayers() {
   rankingsUsers = new Map();
   playersAlerted = new Set();
   playersPainted = null;
+  globalThis.resetTradeView?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");
@@ -12964,19 +12985,33 @@ function loadRankingsUsers(leagueIds) {
   })).then(() => { if (cache === rankingsUsers) renderPlayers(); });
 }
 
-async function loadMarketFile(name, file, valid) {
+function loadMarketFile(name, file, valid) {
   const entry = marketFiles[name];
-  if (entry.status === "loading" || entry.status === "ready") return;
+  if (entry.status === "ready") return Promise.resolve();
+  if (entry.status === "loading") return entry.promise;
   entry.status = "loading";
-  try {
-    const data = await getData(file);
-    if (!valid(data)) throw new Error("Invalid market file");
-    Object.assign(entry,{status:"ready",data});
-  } catch (error) {
-    entry.status = "failed";
-    console.warn(`${file} unavailable:`,error);
-  }
-  renderPlayers();
+  entry.promise = (async () => {
+    try {
+      const data = await getData(file);
+      if (!valid(data)) throw new Error("Invalid market file");
+      Object.assign(entry,{status:"ready",data});
+    } catch (error) {
+      entry.status = "failed";
+      console.warn(`${file} unavailable:`,error);
+    }
+    renderPlayers();
+  })();
+  return entry.promise;
+}
+
+// The market period chosen on the Players tab, as rows by asset id.
+function currentMarket() {
+  const module = globalThis.SCCMarketValues, file = marketFiles.values;
+  if (file.status !== "ready") return null;
+  const period = module.pickPeriod(file.data,
+    Number(savedChoice(MARKET_PERIOD_KEY,module.isPeriod,module.DEFAULT_PERIOD)));
+  const rows = module.periodRows(file.data,period);
+  return {period,rows,byId:new Map(rows.map(row => [row.id,row]))};
 }
 
 function loadPlayersWeek(week) {
@@ -13480,6 +13515,18 @@ function appendCardMarket(card, market, {period,byId,view}) {
   }
 }
 
+// TRADE.1: start a trade from the player being looked at.
+function appendCardTrade(card, row) {
+  const box = append(card,"div","","players-add-trade");
+  append(box,"span","Add to trade:");
+  for (const [side,label] of [[0,"You send"],[1,"You get"]]) {
+    const button = append(box,"button",label);
+    button.type = "button";
+    button.dataset.focus = `add-trade-${side}`;
+    button.addEventListener("click",() => globalThis.addToTrade?.(String(row.id),side));
+  }
+}
+
 // The section that belongs to the view comes first; everything else keeps its order.
 function buildPlayerCard(row, market, context) {
   const pick = row.position === "PICK";
@@ -13489,10 +13536,12 @@ function buildPlayerCard(row, market, context) {
   card.setAttribute("aria-label",`${row.name} ${pick ? "market value" : "player card"}`);
   if (pick) {
     appendCardMarket(card,market,context);
+    appendCardTrade(card,row);
     return card;
   }
   renderExposureProfile(card,row);
   appendCardTiles(card,row,market,context);
+  appendCardTrade(card,row);
   if (context.view === "market") appendCardMarket(card,market,context);
   if (context.view === "season") appendCardSeasons(card,row);
   appendCardLeagues(card,row,context);
@@ -13563,6 +13612,20 @@ function renderPlayers() {
   const query = playersState.query, active = playersTabActive(), weekly = rosterMode === "weekly";
   const week = Number($("gameWeek").value) || currentNFLWeek || null;
   const marketView = savedChoice(MARKET_VIEW_KEY,markets.isView,"everyone");
+
+  // TRADE.1: Trade replaces the search, filters and list with its own screen.
+  const trading = view === "trade";
+  $("exposureSection").classList.toggle("is-trade",trading);
+  $("tradeView").hidden = !trading;
+  if (trading) {
+    pressed("[data-players-view]","playersView",view);
+    text("playersWeekButton",week ? `Week ${week}` : "Week");
+    // The list is redrawn from scratch on the way back.
+    playersPainted = null;
+    list.replaceChildren();
+    globalThis.renderTradeView?.();
+    return;
+  }
 
   // Requests, only for what is on screen.
   const opened = playersState.open !== null;
@@ -13730,7 +13793,7 @@ function renderPlayers() {
     renderMarketList(list,marketRows,{period,view:marketView,position,appendCard});
     append(list,"p",
       `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${period.days / 7} weeks, ` +
-      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Values add up, so compare the totals of both sides. ` +
+      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Several small pieces are worth less than their sum: use Trade to compare two sides. ` +
       `* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
   } else if (rows.length) {
     const head = append(list,"div","",`players-head players-head-${view}`);
@@ -14225,7 +14288,7 @@ for (const id of ["refreshPlayoffPlayers","refreshPlayoffMatchups"]) {
 renderPlayoffHub();
 
 // PLAYERS.1 — Players tab controls
-const PLAYERS_VIEW_EVENTS = {shares:"open_exposure",season:"open_player_rankings",market:"open_market_values",week:"open_player_week"};
+const PLAYERS_VIEW_EVENTS = {shares:"open_exposure",season:"open_player_rankings",market:"open_market_values",week:"open_player_week",trade:"open_trade_calculator"};
 function changePlayers(change) {
   change();
   Object.assign(playersState,CLOSED_PLAYER,{shown:PLAYERS_PAGE});

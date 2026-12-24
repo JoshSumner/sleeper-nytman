@@ -1,4 +1,4 @@
-/* Players tab: one list, four views, one card (PLAYERS.1). The badge, logo,
+/* Players tab: one list, four views, one card (PLAYERS.1), and Trade. The badge, logo,
    stacked name, card boxes and trade symbols come from player_rankings.css,
    the market tiers and board from player_market_values.css. */
 .players{margin:6px 0 12px}
@@ -26,7 +26,7 @@
 .players-positions{grid-template-columns:repeat(6,minmax(0,1fr))}
 
 /* View switch */
-.players-views{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px;border-radius:13px;background:var(--panel)}
+.players-views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:3px;border-radius:13px;background:var(--panel)}
 .players-views button{min-height:44px;padding:0 2px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:700}
 .players-views button[aria-pressed="true"]{background:color-mix(in srgb,var(--panel) 62%,var(--accent));color:var(--text)}
 .players-scope-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -115,6 +115,7 @@
   .players-row .rankings-first{white-space:normal}
   .players-scope{gap:12px}
   .players-scope button,.players-sort-button{font-size:13px}
+  .players-views button{font-size:12.5px;letter-spacing:-.2px;white-space:nowrap}
 }
 
 /* The card */

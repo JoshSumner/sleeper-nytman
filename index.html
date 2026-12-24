@@ -3555,6 +3555,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="player_rankings.css">
 <link rel="stylesheet" href="player_market_values.css">
 <link rel="stylesheet" href="players_list.css">
+<link rel="stylesheet" href="trade_view.css">
 <link rel="stylesheet" href="gameday.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
@@ -4338,7 +4339,10 @@ button.nfl-week-return:focus-visible {
       <button type="button" data-players-view="season" aria-pressed="false">Season</button>
       <button type="button" data-players-view="market" aria-pressed="false">Market</button>
       <button type="button" data-players-view="week" id="playersWeekButton" aria-pressed="false">Week</button>
+      <button type="button" data-players-view="trade" aria-pressed="false">Trade</button>
   </div>
+  <div id="tradeView" hidden></div>
+  <p id="tradeAnnounce" class="players-hidden-text" role="status"></p>
   <div class="players-scope-row">
     <div class="players-scope" role="group" aria-label="Whose players">
       <button type="button" data-players-scope="mine" aria-pressed="false">My players</button>
@@ -4537,7 +4541,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>

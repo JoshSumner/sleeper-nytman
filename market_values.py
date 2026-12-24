@@ -5,7 +5,9 @@ Pure calculations, no network. collect_market_trades.py downloads the trades.
 A trade is {"id", "t" (epoch seconds), "a": [asset, ...], "b": [asset, ...]}.
 An asset is a Sleeper player id or a pick such as "2027 R1 early".
 
-Method: every asset has one value and values add up. Values are fitted so that
+Method: every asset has one value. A side is worth its best piece in full, plus
+each other piece less a fixed roster-spot cost (never under a fifth of that
+piece), so several small pieces are worth less than their sum. Values and the cost are fitted together so that
 the two sides of real trades are closer to each other than to random sides of
 other trades. Assets with few trades lean on a rough starting point (position,
 age and Sleeper's search rank; round and year for picks).
@@ -34,6 +36,12 @@ BUSY_MIN_Z = 2.5           # and more than chance explains
 STEADY_SAMPLES = 250       # more random sides, so values do not jump between runs
 TIERS = 18
 TIERED_ASSETS = 260
+# TRADE.1, used by the trade calculator: when only one side has a top
+# ELITE_RANK asset, that asset counts ELITE_BONUS more. A holdout test on real
+# trades found a small, fairly consistent effect; the owner chose to keep it.
+ELITE_RANK = 24
+ELITE_BONUS = .13
+SPOT_FLOOR = .2            # every extra piece still adds this share of its value
 ROUND_NAMES = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th+"}
 
 
@@ -119,19 +127,34 @@ def _sides(trades, index):
 
 
 def fit(trades, assets, players, seed=0, iterations=250, others=40, spread=.5):
-    """Log value of every asset. The scale is arbitrary; only ratios matter."""
+    """(log value of every asset, roster-spot cost in the same units).
+
+    The scale is arbitrary; only ratios matter, the cost's included.
+    """
     prior = _prior(assets, players)
-    a, b = _sides(trades, {asset: i for i, asset in enumerate(assets)})
+    index = {asset: i for i, asset in enumerate(assets)}
+    a, b = _sides(trades, index)
     count, m, q = len(trades), len(assets), prior.shape[1]
     both = sparse.vstack([a, b]).tocsr()
     drawn = np.random.default_rng(seed).integers(0, count, (count, others))
     drawn[:, 0] = np.arange(count)     # column 0 is the real other side
     other = np.concatenate([drawn + count, drawn])
+    # Pieces side by side, so that each side's best one can be found.
+    sides = [trade[side] for side in "ab" for trade in trades]
+    sizes = np.array([len(side) for side in sides])
+    slot = np.arange(sizes.max())[None, :] < sizes[:, None]
+    piece = np.zeros(slot.shape, int)
+    piece[slot] = [index[asset] for side in sides for asset in side]
 
     def objective(z):
-        beta, own, log_sigma = z[:q], z[q:q + m], z[q + m]
+        beta, own, log_sigma, cost = z[:q], z[q:q + m], z[q + m], math.exp(z[q + m + 1])
         value = np.exp(np.clip(prior @ beta + own * spread, -12, 12))
-        total = both @ value
+        each = np.where(slot, value[piece], -1)
+        best = np.zeros(slot.shape, bool)
+        best[np.arange(len(sides)), each.argmax(1)] = True
+        above = each - cost > SPOT_FLOOR * each
+        worth = np.where(best, each, np.where(above, each - cost, SPOT_FLOOR * each))
+        total = np.where(slot, worth, 0).sum(1)
         logs = np.log(total)
         gap = logs[:, None] - logs[other]
         precision = np.exp(-2 * log_sigma)
@@ -147,17 +170,22 @@ def fit(trades, assets, players, seed=0, iterations=250, others=40, spread=.5):
         grad /= 2
         by_gap = grad * (-5 * gap * precision / 4 / heavy)
         by_log = by_gap.sum(1) - np.bincount(other.ravel(), by_gap.ravel(), 2 * count)
-        by_asset = (both.T @ (by_log / total)) * value
+        by_total = by_log / total
+        by_piece = by_total[:, None] * np.where(best | above, 1, SPOT_FLOOR)
+        by_asset = np.bincount(piece[slot], by_piece[slot], m) * value
+        by_cost = -(by_total @ (slot & ~best & above).sum(1)) * cost
         by_sigma = (grad * 5 * gap * gap * precision / 4 / heavy).sum()
         return (loss.sum() / 2 + .5 * own @ own + .01 * beta @ beta,
-                np.concatenate([prior.T @ by_asset + .02 * beta, by_asset * spread + own, [by_sigma]]))
+                np.concatenate([prior.T @ by_asset + .02 * beta, by_asset * spread + own, [by_sigma, by_cost]]))
 
-    start = np.zeros(q + m + 1)
+    start = np.zeros(q + m + 2)
     start[[1, 5, 9, 13]] = -.8
-    start[-1] = math.log(.35)
+    start[-2] = math.log(.35)
+    start[-1] = math.log(.1)
     z = minimize(objective, start, jac=True, method="L-BFGS-B",
+                 bounds=[(None, None)] * (q + m + 1) + [(-10, 3)],
                  options={"maxiter": iterations, "maxcor": 20}).x
-    return prior @ z[:q] + z[q:q + m] * spread
+    return prior @ z[:q] + z[q:q + m] * spread, math.exp(z[q + m + 1])
 
 
 def _resample(trades, rng):
@@ -171,35 +199,37 @@ def trade_counts(trades):
 def compare(current, previous, players, rounds=40):
     """Fit both periods and resample them.
 
-    Returns (assets, log values now, their error, {asset: percent change}).
+    Returns (assets, log values now, their error, {asset: percent change},
+    roster-spot cost on the same scale as the log values).
     The change is 0 when it is within normal noise; assets with too few trades
     in either period have no entry (unknown, not steady).
     """
     now, before = trade_counts(current), trade_counts(previous)
     usable = len(previous) >= FLOOR_TRADES
     assets = sorted(set(now) | set(before)) if usable else sorted(now)
-    logs = fit(current, assets, players, others=STEADY_SAMPLES)
+    logs, cost = fit(current, assets, players, others=STEADY_SAMPLES)
     order = [i for i in np.argsort(-logs) if now[assets[i]] >= MIN_ASSET_TRADES][ANCHOR]
     if len(order) < 20 or not np.isfinite(logs).all():
         raise ValueError("Values did not converge")
-    logs = logs - logs[order].mean()
+    shift = logs[order].mean()
+    logs, cost = logs - shift, cost * math.exp(-shift)
     rng = np.random.default_rng(5)
-    again = [fit(_resample(current, rng), assets, players, i, 150) for i in range(rounds)]
+    again = [fit(_resample(current, rng), assets, players, i, 150)[0] for i in range(rounds)]
     error = np.std([x - x[order].mean() for x in again], axis=0)
 
     weight = np.array([min(now[x], before[x]) for x in assets], float)
     weight[weight < TREND_MIN_TRADES] = 0
     if not usable or not weight.any():
-        return assets, logs, error, {}
+        return assets, logs, error, {}, cost
     level = lambda gap: gap - np.average(gap, weights=weight)
-    move = level(logs - fit(previous, assets, players, others=STEADY_SAMPLES))
-    noise = np.std([level(x - fit(_resample(previous, rng), assets, players, i, 150))
+    move = level(logs - fit(previous, assets, players, others=STEADY_SAMPLES)[0])
+    noise = np.std([level(x - fit(_resample(previous, rng), assets, players, i, 150)[0])
                     for i, x in enumerate(again)], axis=0)
     trend = {}
     for i in np.flatnonzero(weight):
         clear = abs(move[i]) >= math.log(1 + TREND_MIN_CHANGE) and abs(move[i]) >= TREND_MIN_Z * noise[i]
         trend[assets[i]] = round((math.exp(move[i]) - 1) * 100) if clear else 0
-    return assets, logs, error, trend
+    return assets, logs, error, trend, cost
 
 
 def volume(now, before, total_now, total_before):
@@ -245,7 +275,7 @@ def build_period(trades, players, now, days):
         return None
     if len(previous) < FLOOR_TRADES:
         previous = []
-    assets, logs, error, trend = compare(current, previous, players)
+    assets, logs, error, trend, cost = compare(current, previous, players)
     counts, earlier = trade_counts(current), trade_counts(previous)
     kept = [i for i in np.argsort(-logs) if counts[assets[i]] >= MIN_ASSET_TRADES]
     tier = tiers([logs[i] for i in kept])
@@ -260,7 +290,8 @@ def build_period(trades, players, now, days):
             "tier": tier[at], "trend": trend.get(asset), "trades": counts[asset],
             "before": earlier[asset] if previous else None, "volume": ratio, "busy": busy,
         })
-    return {"days": days, "tradeCount": len(current), "previousCount": len(previous) or None, "rows": rows}
+    return {"days": days, "tradeCount": len(current), "previousCount": len(previous) or None,
+            "spotCost": round(ANCHOR_VALUE * cost), "rows": rows}
 
 
 def build(trades, players, now, leagues, pool=map):
@@ -282,7 +313,8 @@ def build(trades, players, now, leagues, pool=map):
         assets.append({"id": x, "name": p.get("name") or pick_name(x), "position": p.get("position", "PICK"),
                        "team": p.get("team"), "age": p.get("age"), "rookie": p.get("years_exp") == 0})
     names = {x: pick_name(x) if is_pick(x) else players[x]["name"] for x in sorted(seen) if x not in listed}
-    values = {"schemaVersion": 1, "generatedAt": int(now), "leagueCount": leagues, "assets": assets, "periods": periods}
+    values = {"schemaVersion": 1, "generatedAt": int(now), "leagueCount": leagues,
+              "trade": {"eliteRank": ELITE_RANK, "eliteBonus": ELITE_BONUS}, "assets": assets, "periods": periods}
     return values, {"schemaVersion": 1, "generatedAt": int(now), "names": names,
                     "trades": [[t["t"], t["a"], t["b"]] for t in recent]}
 
