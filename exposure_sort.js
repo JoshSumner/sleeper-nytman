@@ -1,6 +1,6 @@
 "use strict";
 
-// POLISH.1: Player Exposure sort orders. Pure functions so Node tests can run
+// POLISH.1: share, start and points orders for the Players list. Pure functions so Node tests can run
 // them; app.js passes this week's points and the season position rank.
 (function (root) {
   const SORTS = [

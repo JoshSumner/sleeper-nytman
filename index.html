@@ -1276,164 +1276,6 @@ summary{cursor:pointer}
 
 .search{width:min(100%,360px)!important}
 
-/* =========================================
-   PLAYER EXPOSURE - PROMINENT SEARCH
-   ========================================= */
-
-.exposure-search-panel {
-  background: var(--panel);
-  border: 1px solid #7969db;
-  border-radius: 12px;
-  padding: 16px;
-  margin: 0 0 18px;
-  box-shadow: inset 0 0 0 1px rgba(169,155,255,.08);
-}
-
-.exposure-search-heading {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--theme-ink-a99bff, #a99bff);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.3;
-  margin: 0 0 8px;
-  cursor: text;
-}
-
-.exposure-search-icon {
-  flex-shrink: 0;
-}
-
-.exposure-search-description {
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0 0 14px;
-}
-
-.exposure-search-input-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-}
-
-#playerSearch.search {
-  width: 100% !important;
-  min-width: 0;
-  flex: 1;
-  min-height: 48px;
-  padding: 12px 14px;
-  border: 1px solid #a99bff;
-  border-radius: 9px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 16px;
-}
-
-#playerSearch.search::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-#playerSearch.search:focus {
-  outline: 2px solid #a99bff;
-  outline-offset: 2px;
-}
-
-#playerSearch::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-}
-
-.exposure-search-clear {
-  flex: 0 0 auto;
-  min-height: 48px;
-  padding: 10px 14px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  color: var(--theme-ink-a99bff, #a99bff);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.exposure-search-clear:hover {
-  background: rgba(169,155,255,.1);
-  border-color: #a99bff;
-}
-
-.exposure-search-clear:focus-visible {
-  outline: 2px solid #a99bff;
-  outline-offset: 2px;
-}
-
-.exposure-search-help {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 10px 0 0;
-}
-
-.exposure-search-examples {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 4px 0 0;
-}
-
-.exposure-filter-heading {
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 9px;
-}
-
-@media (max-width: 480px) {
-  .exposure-search-panel {
-    padding: 12px;
-    margin-bottom: 16px;
-  }
-
-  .exposure-search-heading {
-    font-size: 18px;
-  }
-
-  #playerSearch.search {
-    padding: 11px 10px;
-  }
-
-  .exposure-search-clear {
-    padding: 10px;
-  }
-}
-
-.table-wrap{
-  overflow-x:auto;
-  border:1px solid var(--border);
-  border-radius:12px;
-}
-table{
-  border-collapse:collapse;
-  width:100%;
-  min-width:1040px;
-}
-th,td{
-  border-bottom:1px solid var(--border);
-  padding:10px;
-  text-align:left;
-  font-size:12px;
-}
-th{color:var(--muted)}
-.player-button{
-  background:none;
-  color:var(--accent);
-  padding:0;
-  text-align:left;
-}
-.player-button:hover{background:none}
-.detail-row td{background:var(--theme-surface-202632, #202632)}
 .league-list{
   display:grid;
   gap:10px;
@@ -1455,54 +1297,11 @@ th{color:var(--muted)}
 .injury-questionable{color:var(--orange)!important}
 .injury-healthy{color:var(--muted)!important}
 .injury-other{color:var(--yellow)!important}
-#mobilePlayerCards{display:none}
 .player-card{
   background:var(--panel);
   border:1px solid var(--border);
   border-radius:14px;
   padding:16px;
-}
-.card-header{
-  width:100%;
-  display:flex;
-  justify-content:space-between;
-  align-items:flex-start;
-  gap:12px;
-  background:transparent;
-  padding:0;
-  text-align:left;
-}
-.card-header:hover{background:transparent}
-.card-header>div:first-child{flex:1;min-width:0}
-.card-header>div:last-child{
-  margin-left:auto;
-  text-align:right;
-}
-.card-title{font-size:16px;font-weight:700}
-.card-owned{font-size:25px;font-weight:700}
-.card-sub{font-size:12px;color:var(--muted)}
-.card-stats{
-  display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:8px;
-  margin:15px 0;
-}
-.card-stat-label{font-size:11px;color:var(--muted)}
-.card-stat-value{font-size:17px;font-weight:650}
-.score-summary{
-  display:flex;
-  justify-content:space-between;
-  gap:12px;
-  align-items:center;
-}
-.score-summary>div:last-child{
-  text-align:right;
-  flex-shrink:0;
-}
-.card-details{
-  margin-top:15px;
-  padding-top:13px;
-  border-top:1px solid var(--border);
 }
 [hidden]{display:none!important}
 
@@ -1511,8 +1310,6 @@ th{color:var(--muted)}
   .panel{padding:14px}
   .account{display:block}
   .account button{width:100%;margin-top:10px}
-  .table-wrap{display:none}
-  #mobilePlayerCards{display:grid;gap:11px}
   .search{width:100%!important}
   .league-card>summary{padding:13px}
   .suggestion-body{padding:8px 13px 13px}
@@ -1593,23 +1390,6 @@ th{color:var(--muted)}
   border-color: var(--border);
 }
 
-/* Make ALL roster assignment counts neutral.
-   This overrides the existing status colors
-   only within mobile player cards. */
-.player-card .card-stat-value,
-.player-card .card-stat-value.status-starting,
-.player-card .card-stat-value.status-bench,
-.player-card .card-stat-value.status-not-starting,
-.player-card .card-stat-value.status-ir,
-.player-card .card-stat-value.status-taxi {
-  color: var(--text) !important;
-}
-
-/* Keep the labels muted gray */
-.player-card .card-stat-label {
-  color: var(--muted);
-}
-
 /* Keep injury status colors unchanged */
 .player-card .injury-out,
 .player-card .injury-doubtful {
@@ -1644,28 +1424,6 @@ th{color:var(--muted)}
   }
 }
 
-/* v7.7.5 — season-to-date PPR positional ranking */
-.player-name-line {
-  display:flex;
-  align-items:baseline;
-  flex-wrap:wrap;
-  column-gap:8px;
-  row-gap:0;
-  min-width:0;
-}
-.player-position-rank {
-  font-size:inherit;
-  font-weight:700;
-  white-space:nowrap;
-}
-.position-qb .player-position-rank {color:var(--theme-ink-d68fb0, #d68fb0)}
-.position-rb .player-position-rank {color:var(--theme-ink-70bea1, #70bea1)}
-.position-wr .player-position-rank {color:var(--theme-ink-79b7dc, #79b7dc)}
-.position-te .player-position-rank {color:var(--theme-ink-d9a665, #d9a665)}
-.position-k .player-position-rank {color:var(--theme-ink-a99ad9, #a99ad9)}
-.position-def .player-position-rank,
-.position-dst .player-position-rank {color:var(--theme-ink-aab4c2, #aab4c2)}
-
 /* v7.7.5 - compact full-PPR game log */
 .ppr-chart{--chart-color:var(--theme-ink-9b91f6, #9b91f6);border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
 .position-qb{--chart-color:var(--theme-ink-d68fb0, #d68fb0)}.position-rb{--chart-color:var(--theme-ink-70bea1, #70bea1)}
@@ -1686,163 +1444,6 @@ th{color:var(--muted)}
 .ppr-low-dot{fill:var(--theme-ink-f08080, #f08080);stroke:var(--theme-ink-f5f6fa, #f5f6fa);stroke-width:1.5}
 .ppr-chart-footer{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;margin:3px 0 5px}
 .ppr-low{color:var(--red)}.ppr-avg{color:var(--muted)}.ppr-high{color:var(--chart-color)}
-
-/* =========================================
-   v7.7.6 — Player Exposure Filters
-   ========================================= */
-
-.exposure-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 14px 0 12px;
-}
-
-/* Four equal-width position filters */
-.position-filter-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-/* Two equal-width secondary filters */
-.exposure-secondary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-/* Shared filter tile */
-.exposure-filters .filter-tile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-
-  min-width: 0;
-  min-height: 42px;
-  padding: 8px 5px;
-
-  border: 1px solid var(--tile-border);
-  border-radius: 10px;
-
-  background: var(--tile-bg);
-  color: var(--text);
-
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-
-  cursor: pointer;
-  user-select: none;
-
-  transition:
-    background-color .15s ease,
-    border-color .15s ease,
-    opacity .15s ease;
-}
-
-/* Checkbox styling */
-.exposure-filters .filter-tile input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex-shrink: 0;
-
-  accent-color: var(--tile-accent);
-  cursor: pointer;
-}
-
-.exposure-filters .filter-tile span {
-  min-width: 0;
-}
-
-/* QB — muted pink */
-.filter-qb {
-  --tile-bg: var(--theme-surface-29212b, #29212b);
-  --tile-border: var(--theme-border-69415a, #69415a);
-  --tile-accent: var(--theme-ink-d68fb0, #d68fb0);
-}
-
-/* RB — muted green */
-.filter-rb {
-  --tile-bg: var(--theme-surface-1d2926, #1d2926);
-  --tile-border: var(--theme-border-345e50, #345e50);
-  --tile-accent: var(--theme-ink-70bea1, #70bea1);
-}
-
-/* WR — muted blue */
-.filter-wr {
-  --tile-bg: var(--theme-surface-1c2733, #1c2733);
-  --tile-border: var(--theme-border-355a78, #355a78);
-  --tile-accent: var(--theme-ink-79b7dc, #79b7dc);
-}
-
-/* TE — muted orange */
-.filter-te {
-  --tile-bg: var(--theme-surface-2b261e, #2b261e);
-  --tile-border: var(--theme-border-725637, #725637);
-  --tile-accent: var(--theme-ink-d9a665, #d9a665);
-}
-
-/* Lineup Alerts — subtle red */
-.filter-alerts {
-  --tile-bg: var(--theme-surface-2b2025, #2b2025);
-  --tile-border: var(--theme-border-77464d, #77464d);
-  --tile-accent: var(--theme-ink-f08080, #f08080);
-}
-
-/* Starters Only — subtle gold */
-.filter-starters {
-  --tile-bg: var(--theme-surface-2b271d, #2b271d);
-  --tile-border: var(--theme-border-78633c, #78633c);
-  --tile-accent: var(--theme-ink-f0c568, #f0c568);
-}
-
-/* Unselected tiles become quieter */
-.exposure-filters .filter-tile:has(input:not(:checked)) {
-  background: var(--theme-surface-1b2029, #1b2029);
-  border-color: var(--theme-border-303642, #303642);
-  opacity: .72;
-}
-
-/* Selected tiles retain their position color */
-.exposure-filters .filter-tile:has(input:checked) {
-  opacity: 1;
-}
-
-/* Keyboard accessibility */
-.exposure-filters .filter-tile:focus-within {
-  outline: 2px solid var(--tile-accent);
-  outline-offset: 2px;
-}
-
-/* Mobile */
-@media (max-width: 480px) {
-  .position-filter-grid,
-  .exposure-secondary-grid {
-    gap: 7px;
-  }
-
-  .exposure-filters .filter-tile {
-    font-size: 12px;
-    padding: 8px 3px;
-    gap: 5px;
-  }
-
-  .exposure-filters .filter-tile input {
-    width: 15px;
-    height: 15px;
-  }
-}
-
-/* Respect reduced-motion settings */
-@media (prefers-reduced-motion: reduce) {
-  .exposure-filters .filter-tile {
-    transition: none;
-  }
-}
-
 
 /* v7.7.8 — Lineup Suggestions typography */
 
@@ -3953,6 +3554,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="player_rankings.css">
 <link rel="stylesheet" href="player_market_values.css">
+<link rel="stylesheet" href="players_list.css">
 <link rel="stylesheet" href="gameday.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
@@ -4144,7 +3746,7 @@ button.nfl-week-return:focus-visible {
       </p>
 
       <p class="status">
-        This setting controls Player Exposure roster
+        This setting controls the Players tab's roster
         analysis. Current-week lineup recommendations
         remain independent.
       </p>
@@ -4710,271 +4312,93 @@ button.nfl-week-return:focus-visible {
 </section>
 <section id="tab-players" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-players" data-tab="players" tabindex="-1">
 <div class="tab-panel-inner">
-<!-- Player Exposure -->
-<details id="exposureSection" class="dashboard-section">
-  <summary class="section-toggle">
-    <div>
-      <span class="section-title">Player Exposure</span>
-      <span id="exposureSectionSummary"
-        class="section-description">
-        Load leagues to see player exposure.
-      </span>
+<!-- PLAYERS.1: one list (was Player Exposure, Player Performance and Player
+     Market Values). The section keeps the exposureSection id for the Today shortcut. -->
+<section id="exposureSection" class="players" tabindex="-1" aria-labelledby="playersTitle">
+  <h2 id="playersTitle" class="section-title players-hidden-text">Players</h2>
+  <p id="exposureSectionSummary" class="players-hidden-text">Load leagues to see your players.</p>
+  <div class="players-search-row">
+    <div class="players-search">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg>
+      <input id="playerSearch" type="search" placeholder="Any player, team or pick" aria-label="Find any player by name, position or NFL team, or a draft pick" autocomplete="off" spellcheck="false">
+      <button id="clearPlayerSearch" type="button" aria-label="Clear search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
     </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
-  </summary>
-  <div class="section-content">
-    
-    <!-- Prominent Player Exposure Search -->
-    <div class="exposure-search-panel">
-
-      <label for="playerSearch"
-        class="exposure-search-heading">
-
-        <svg
-          class="exposure-search-icon"
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7"></circle>
-          <path d="m16 16 5 5"></path>
-        </svg>
-
-        Find a Player
-      </label>
-
-      <p class="exposure-search-description">
-        Quickly find players across your fantasy leagues.
-      </p>
-
-      <div class="exposure-search-input-row">
-
-        <input
-          id="playerSearch"
-          class="search"
-          type="search"
-          placeholder="Enter a player name..."
-          autocomplete="off"
-          spellcheck="false"
-          aria-describedby="playerSearchHelp"
-        >
-
-        <button
-          id="clearPlayerSearch"
-          class="exposure-search-clear"
-          type="button"
-        >
-          Clear
-        </button>
-
-      </div>
-
-      <p id="playerSearchHelp"
-        class="exposure-search-help">
-        Search by player name, position or NFL team.
-      </p>
-
-      <p class="exposure-search-examples">
-        Examples: Jefferson, RB, PHI
-      </p>
-
-    </div>
-
-
-<!-- v7.7.6 — Player Exposure Filters -->
-
-<div class="exposure-filters">
-
-  <div class="exposure-filter-heading">
-    Filter by Position
+    <button id="playersOptions" type="button" class="players-options" aria-label="Sort and filter" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h7M15 6h3M2 14h3M11 14h7"></path><circle cx="12" cy="6" r="2.5"></circle><circle cx="8" cy="14" r="2.5"></circle></svg><span id="playersOptionsCount" class="players-options-count" hidden></span></button>
   </div>
-
-  <!-- Position filters: all selected by default -->
-  <div class="position-filter-grid">
-
-    <label class="filter-tile filter-qb">
-      <input
-        type="checkbox"
-        class="position-filter"
-        value="QB"
-        checked>
-      <span>QB</span>
-    </label>
-
-    <label class="filter-tile filter-rb">
-      <input
-        type="checkbox"
-        class="position-filter"
-        value="RB"
-        checked>
-      <span>RB</span>
-    </label>
-
-    <label class="filter-tile filter-wr">
-      <input
-        type="checkbox"
-        class="position-filter"
-        value="WR"
-        checked>
-      <span>WR</span>
-    </label>
-
-    <label class="filter-tile filter-te">
-      <input
-        type="checkbox"
-        class="position-filter"
-        value="TE"
-        checked>
-      <span>TE</span>
-    </label>
-
+  <div class="rankings-positions players-positions" role="group" aria-label="Position">
+      <button type="button" data-players-position="All" aria-pressed="false">All</button>
+      <button type="button" class="pos-qb" data-players-position="QB" aria-pressed="false">QB</button>
+      <button type="button" class="pos-rb" data-players-position="RB" aria-pressed="false">RB</button>
+      <button type="button" class="pos-wr" data-players-position="WR" aria-pressed="false">WR</button>
+      <button type="button" class="pos-te" data-players-position="TE" aria-pressed="false">TE</button>
+      <button type="button" class="pos-k" data-players-position="PICK" aria-pressed="false">Picks</button>
   </div>
-
-  <!-- Secondary filters -->
-  <div class="exposure-secondary-grid">
-
-    <label class="filter-tile filter-alerts">
-      <input
-        id="lineupAlertsOnly"
-        type="checkbox">
-              <span>Current Lineup Alerts Only</span>
-    </label>
-
-    <label class="filter-tile filter-starters">
-      <input
-        id="startersOnly"
-        type="checkbox">
-      <span>Starters Only</span>
-    </label>
-
+  <div class="players-views" role="group" aria-label="What to show">
+      <button type="button" data-players-view="shares" aria-pressed="false">Shares</button>
+      <button type="button" data-players-view="season" aria-pressed="false">Season</button>
+      <button type="button" data-players-view="market" aria-pressed="false">Market</button>
+      <button type="button" data-players-view="week" id="playersWeekButton" aria-pressed="false">Week</button>
   </div>
-
-</div>
-
-        <p class="status">
-      Current Lineup Alerts Only filters players using
-      alerts from your latest loaded starting lineups,
-      regardless of the week or roster source selected.
-      Starters Only follows the selected roster source.
-    </p>
-
-    <div id="exposureSort" class="playoff-sort exposure-sort" role="group" aria-label="Sort players">
-      <span class="playoff-sort-label" aria-hidden="true">Sort</span>
-      <button type="button" class="playoff-sort-button" data-exposure-sort="count" title="Total count (most rostered)" aria-pressed="true">Total</button>
-      <button type="button" class="playoff-sort-button" data-exposure-sort="starters" title="Number of starters" aria-pressed="false">Starters</button>
-      <button type="button" class="playoff-sort-button" data-exposure-sort="last" title="Last name" aria-pressed="false">Last name</button>
-      <button type="button" class="playoff-sort-button" data-exposure-sort="points" title="This week's points" aria-pressed="false">Week pts</button>
-      <button type="button" class="playoff-sort-button" data-exposure-sort="rank" title="Position rank (season, full PPR)" aria-pressed="false">Pos rank</button>
+  <div class="players-scope-row">
+    <div class="players-scope" role="group" aria-label="Whose players">
+      <button type="button" data-players-scope="mine" aria-pressed="false">My players</button>
+      <button type="button" data-players-scope="everyone" aria-pressed="false">Everyone</button>
     </div>
-    <p id="playerStatus" class="status"></p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Player</th>
-            <th>Position / Team</th>
-            <th>Rostered</th>
-            <th>Start</th>
-            <th id="benchHeading">Bench</th>
-            <th>IR</th>
-            <th>Taxi</th>
-            <th>Current injury</th>
-            <th>Opponent</th>
-            <th>Avg Pts</th>
-            <th>Game</th>
-          </tr>
-        </thead>
-        <tbody id="playerTableBody"></tbody>
-      </table>
-    </div>
-    <div id="mobilePlayerCards"></div>
+    <button id="playersSortButton" type="button" class="players-sort-button" aria-haspopup="dialog"><span id="playersSortLabel">Sort: </span><strong id="playersSortValue"></strong></button>
   </div>
-</details>
-
-<!-- RANKINGS.1 / PERFORMANCE.1: every player by position rank -->
-<details id="rankingsSection" class="dashboard-section">
-  <summary class="section-toggle">
-    <div>
-      <span class="section-title">Player Performance</span>
-      <span id="rankingsSectionSummary" class="section-description">Load leagues to see every player's season by position rank.</span>
-    </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
-  </summary>
-  <div class="section-content">
-    <div class="exposure-search-input-row rankings-search">
-      <input id="rankingsSearch" class="search" type="search" placeholder="Name, position or team" aria-label="Find a player by name, position or NFL team" autocomplete="off" spellcheck="false">
-      <button id="rankingsSearchClear" class="exposure-search-clear" type="button">Clear</button>
-    </div>
-    <div class="rankings-trades">
-      <span><strong id="rankingsTradesLabel">Trades open only</strong><small id="rankingsTradesHelp">Hide leagues past their trade deadline</small></span>
-      <button id="rankingsTradesToggle" type="button" class="bestball-switch" role="switch" aria-checked="false" aria-labelledby="rankingsTradesLabel" aria-describedby="rankingsTradesHelp"><span class="bestball-word" aria-hidden="true">OFF</span><span class="bestball-knob" aria-hidden="true"></span></button>
-    </div>
-    <div class="rankings-positions" role="group" aria-label="Position">
-      <button type="button" data-rankings-position="All" aria-pressed="true">All</button>
-      <button type="button" class="pos-qb" data-rankings-position="QB" aria-pressed="false">QB</button>
-      <button type="button" class="pos-rb" data-rankings-position="RB" aria-pressed="false">RB</button>
-      <button type="button" class="pos-wr" data-rankings-position="WR" aria-pressed="false">WR</button>
-      <button type="button" class="pos-te" data-rankings-position="TE" aria-pressed="false">TE</button>
-    </div>
-    <div class="rankings-sorts" role="group" aria-label="Sort players">
-      <button type="button" data-rankings-sort="rank" title="Position rank (season, full PPR)" aria-pressed="true">Rank</button>
-      <button type="button" data-rankings-sort="first" aria-pressed="false">First name</button>
-      <button type="button" data-rankings-sort="last" aria-pressed="false">Last name</button>
-    </div>
-    <p id="rankingsStatus" class="status" role="status"></p>
-    <button type="button" id="rankingsRetry" class="rankings-more" hidden>Try again</button>
-    <div id="rankingsList"></div>
-  </div>
-</details>
-
-<!-- MARKET.1: values from completed trades, the same for every account -->
-<details id="marketSection" class="dashboard-section">
-  <summary class="section-toggle">
-    <div>
-      <span class="section-title">Player Market Values</span>
-      <span id="marketSectionSummary" class="section-description">What dynasty players and picks go for in real trades.</span>
-    </div>
-    <span class="section-chevron" aria-hidden="true">⌄</span>
-  </summary>
-  <div class="section-content">
-    <div class="exposure-search-input-row rankings-search">
-      <input id="marketSearch" class="search" type="search" placeholder="Name, position, team or pick" aria-label="Find a player by name, position or NFL team, or a draft pick" autocomplete="off" spellcheck="false">
-      <button id="marketSearchClear" class="exposure-search-clear" type="button">Clear</button>
-    </div>
-    <div class="rankings-positions market-positions" role="group" aria-label="Position">
-      <button type="button" data-market-position="All" aria-pressed="true">All</button>
-      <button type="button" class="pos-qb" data-market-position="QB" aria-pressed="false">QB</button>
-      <button type="button" class="pos-rb" data-market-position="RB" aria-pressed="false">RB</button>
-      <button type="button" class="pos-wr" data-market-position="WR" aria-pressed="false">WR</button>
-      <button type="button" class="pos-te" data-market-position="TE" aria-pressed="false">TE</button>
-      <button type="button" class="pos-k" data-market-position="PICK" aria-pressed="false">Picks</button>
-    </div>
-    <div class="rankings-sorts market-views" role="group" aria-label="View">
-      <button type="button" data-market-view="everyone" aria-pressed="true">Everyone</button>
+  <div id="marketViews" class="rankings-sorts market-views" role="group" aria-label="Market view" hidden>
+      <button type="button" data-market-view="everyone" aria-pressed="false">Tiers</button>
       <button type="button" data-market-view="rookies" aria-pressed="false">Rookies</button>
       <button type="button" data-market-view="trending" aria-pressed="false">Trending</button>
       <button type="button" data-market-view="volume" aria-pressed="false">Volume</button>
       <button type="button" data-market-view="board" aria-pressed="false">Board</button>
-    </div>
-    <div class="market-period">
-      <span id="marketPeriodLabel">Trades from the last</span>
-      <div class="rankings-sorts market-periods" role="group" aria-labelledby="marketPeriodLabel">
-        <button type="button" data-market-period="14" aria-pressed="false">2 weeks</button>
-        <button type="button" data-market-period="28" aria-pressed="true">4 weeks</button>
-        <button type="button" data-market-period="56" aria-pressed="false">8 weeks</button>
-      </div>
-    </div>
-    <p id="marketAbout" class="market-about"></p>
-    <p id="marketStatus" class="status" role="status"></p>
-    <button type="button" id="marketRetry" class="rankings-more" hidden>Try again</button>
-    <div id="marketList"></div>
   </div>
-</details>
+  <div class="players-info">
+    <span id="playersCount" role="status"></span>
+    <span id="playersLegend" class="players-legend"><span class="players-legend-starting">Start</span><span class="players-legend-bench" id="playersBenchLabel">Bench</span><span class="players-legend-reserve">IR</span><span class="players-legend-taxi">Taxi</span></span>
+  </div>
+  <p id="playersStatus" class="status" role="status"></p>
+  <button type="button" id="playersRetry" class="rankings-more" hidden>Try again</button>
+  <div id="playersList"></div>
+</section>
+
+<dialog id="playersSheet" class="players-sheet" aria-labelledby="playersSheetTitle">
+  <div class="players-sheet-card">
+    <div class="players-sheet-head"><h2 id="playersSheetTitle">Sort and filter</h2><button type="button" class="players-done" data-players-done>Done</button></div>
+    <h3 id="playersSortHeading">Sort by</h3>
+    <div class="players-chips" data-players-sorts="shares" role="group" aria-labelledby="playersSortHeading" hidden>
+      <button type="button" data-players-sort="count" aria-pressed="false">Most shares</button>
+      <button type="button" data-players-sort="starters" aria-pressed="false">Most starts</button>
+      <button type="button" data-players-sort="last" aria-pressed="false">Last name</button>
+    </div>
+    <div class="players-chips" data-players-sorts="season" role="group" aria-labelledby="playersSortHeading" hidden>
+      <button type="button" data-players-sort="rank" aria-pressed="false">Position rank</button>
+      <button type="button" data-players-sort="ppg" aria-pressed="false">Points per game</button>
+      <button type="button" data-players-sort="first" aria-pressed="false">First name</button>
+      <button type="button" data-players-sort="last" aria-pressed="false">Last name</button>
+    </div>
+    <div class="players-chips" data-players-sorts="week" role="group" aria-labelledby="playersSortHeading" hidden>
+      <button type="button" data-players-sort="points" aria-pressed="false">Points</button>
+      <button type="button" data-players-sort="starters" aria-pressed="false">Most starts</button>
+      <button type="button" data-players-sort="last" aria-pressed="false">Last name</button>
+    </div>
+    <h3 id="playersOnlyHeading">Only show</h3>
+    <div class="players-chips" role="group" aria-labelledby="playersOnlyHeading">
+      <button type="button" data-players-only="starters" aria-pressed="false">My starters</button>
+      <button type="button" data-players-only="alerts" aria-pressed="false">Lineup alerts</button>
+      <button type="button" data-players-only="trades" aria-pressed="false"><span class="trade-indicator trade-open" aria-hidden="true"></span> Trades open</button>
+      <button type="button" data-players-only="injured" aria-pressed="false">Injured</button>
+      <button type="button" data-players-only="rookies" aria-pressed="false">Rookies</button>
+    </div>
+    <p class="players-sheet-note">Trades open counts only leagues that can still trade. Lineup alerts use your current lineups.</p>
+    <h3 id="marketPeriodLabel">Market prices from the last</h3>
+    <div class="rankings-sorts market-periods" role="group" aria-labelledby="marketPeriodLabel">
+      <button type="button" data-market-period="14" aria-pressed="false">2 weeks</button>
+      <button type="button" data-market-period="28" aria-pressed="true">4 weeks</button>
+      <button type="button" data-market-period="56" aria-pressed="false">8 weeks</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- UX.1: coming-soon placeholders stay at the bottom of the tab -->
 <section class="placeholder-section" aria-labelledby="waiverSuggestionsPlaceholderTitle">
@@ -5070,7 +4494,7 @@ button.nfl-week-return:focus-visible {
     </button>
   </div>
 
-  <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Friday, Saturday, Auto Subs, Player Exposure, Portfolio, Monday Night Miracles and GameDay.</p>
+  <p class="filter-note">Tap a box to show or hide those leagues. Filters apply across Command Center: Lineup Alerts, Suggestions, Thursday Night, Friday, Saturday, Auto Subs, Players, Portfolio, Monday Night Miracles and GameDay.</p>
   <div class="filter-empty-row">
     <label class="filter-empty-label"><input id="excludeEmptyLeagues" type="checkbox" checked> Hide empty leagues</label>
     <span id="emptyLeagueStatus" class="status"></span>
@@ -5113,7 +4537,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>

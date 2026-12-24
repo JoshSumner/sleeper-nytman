@@ -1,14 +1,11 @@
-/* Player Market Values on the Players tab (MARKET.1). Search, buttons, badge,
-   logo and stacked names come from player_rankings.css. */
-.market-positions{grid-template-columns:repeat(6,minmax(0,1fr))}
+/* Market view on the Players tab (MARKET.1): tiers, board and trades. Buttons, badge
+   and logo come from player_rankings.css, names from players_list.css. */
 .market-views{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .rankings-sorts.market-views button{padding:0;font-size:12px;letter-spacing:-.1px}
-.market-period{display:flex;align-items:center;gap:10px;margin:0 0 8px}
-.market-period > span{flex:none;width:72px;font-size:12px;line-height:15px;color:var(--muted)}
-.market-periods{flex:1;margin:0}
+.market-periods{margin:0}
 .market-periods button:disabled{opacity:.4;cursor:default}
 .rankings-positions button.pos-k[aria-pressed="true"]{background:var(--theme-surface-39334e, #39334e);color:var(--theme-ink-a99ad9, #a99ad9);border-color:currentColor}
-.market-about{margin:0 0 10px;font-size:12px;line-height:17px;color:var(--muted)}
+.market-about{margin:10px 0;font-size:12px;line-height:17px;color:var(--muted)}
 .market-tier{
   --tier-ink:var(--tier);margin:0 0 10px;border:1px solid color-mix(in srgb,var(--border) 60%,var(--tier));border-radius:12px;
   background:color-mix(in srgb,var(--panel) 95%,var(--tier));overflow:hidden;
@@ -26,8 +23,6 @@
 .market-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .market-value{font-size:17px;font-weight:800;text-align:right;color:var(--tier-ink)}
 .market-trend{font-size:12px;font-weight:700;white-space:nowrap}
-.market-last{display:flex;align-items:center;gap:5px;min-width:0}
-.market-last > .rankings-last{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* Rising bars: trading is picking up. */
 .market-busy{
   display:inline-block;flex:none;width:12px;height:12px;vertical-align:-1px;color:var(--theme-ink-9b91f6, #9b91f6);
@@ -50,10 +45,9 @@
 .market-columns .rankings-last{font-size:13px}
 .market-columns .market-value{font-size:15px}
 .market-columns .market-trend{font-size:11px}
-.player-card.market-card{margin:0;border-width:1px 0 0;border-radius:0;padding:12px 10px}
-.market-columns + .market-card{position:sticky;left:0;max-width:min(560px,calc(100vw - 48px))}
-.market-card .rankings-year strong{font-variant-numeric:tabular-nums}
-.market-card .market-range{font-size:13px}
+.market-tier > .player-card{margin:0;border-width:1px 0 0;border-radius:0;padding:12px 10px}
+.market-columns + .player-card{position:sticky;left:0;max-width:min(560px,calc(100vw - 48px))}
+.rankings-year strong{font-variant-numeric:tabular-nums}
 .market-trades{margin-top:12px}
 .market-trades h4{margin:0 0 4px;font-size:14px}
 .market-trade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 16px;padding:9px 0;border-top:1px solid var(--border);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
@@ -65,12 +59,12 @@
 @media (max-width:350px){
   .market-row{grid-template-columns:42px 24px minmax(0,1fr) auto minmax(50px,auto);column-gap:5px;padding:5px 7px}
   .market-row .rankings-logo,.market-row .rankings-logo img{width:24px;height:24px}
-  .market-positions button{font-size:12px}
+  .players-positions button{font-size:12px}
   .rankings-sorts.market-views button{font-size:11px;letter-spacing:-.3px}
   .market-views{gap:3px}
   .market-periods button{padding:0;font-size:12px;white-space:nowrap}
   .market-row .market-value{font-size:16px}
   .market-row .rankings-rank{padding-inline:0;font-size:11.5px;letter-spacing:-.3px}
-  #marketCard .rankings-year strong{font-size:14px}
+  .players-market .rankings-year strong{font-size:14px}
   .market-trade{column-gap:10px}
 }

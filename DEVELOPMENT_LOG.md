@@ -1,3 +1,14 @@
+### PLAYERS.1 — One Players list with four views and one player card (2026-12-24)
+
+- **Objective (owner request):** reorganize the Players tab so it is easier to use and navigate. The owner chose design A, "One list", from four mockups, with design C's portfolio map to follow as a second batch. Added requests: league glyphs beside league names, symbols instead of words for trades open and closed, the playoff glyph (title, 5th place, consolation, out, bye) for the owner and the other manager, and the Market Value board stays available.
+- **Branch / baseline:** `main` at `8b5c12c` (#160, ONE-DAY.1), rebuilt from `860c628`; suggested branch `feature/players-one-list`, created from `main`.
+- **What changed:** Player Exposure, Player Performance and Player Market Values are one list with the views Shares, Season, Market and Week, one search, one row of position buttons, one Sort and filter sheet and one player card. The market tiers, Rookies, Trending, Volume and Board are in the Market view.
+- **Decisions (assistant, changeable):** Shares and Week start with My players, Season and Market with Everyone; a search always covers everyone; one position at a time (Player Exposure allowed several); the Week view shows Sleeper's full-PPR projection before kickoff; recent trades need a tap outside the Market view; the words for the symbols are behind "What the symbols mean"; from 901px the Shares rows have the old table's columns. Saved sort, position and trades-open choices of the three old sections start over once.
+- **Files:** Added: `players_list.js`, `players_list.css`, `test_players_list.js`. Modified: `app.js`, `index.html`, `nav.js`, `player_rankings.js`, `player_rankings.css`, `player_market_values.css`, `ui_polish.css`, `exposure_sort.js`, `prepare_command_center_pages.js`, `.github/workflows/test-command-center-browser.yml`, `test_command_center_browser.js`, `test_player_rankings.js`, `help/navigation.html`, `help/filters.html`, `help/data-controls.html`, `help/lineup-alerts.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1021/1021 (7 new). Playwright 1.63.0 with local Google Chrome (CI uses 1.51.1): 246/247. The one failure is the older test "bench injury monitoring includes reported players", which sometimes fails (2 of 10 repeats here, 3 of 12 on the unchanged baseline): it repaints before the browser reports the opened report; not changed here. Owner's recorded Week 15 leagues at 320, 390 and 1280px, with a light theme check at 320px: no page errors or sideways page overflow.
+- **Limitations:** not tried on a real iPhone. Practice reports were not in the recorded data, so they were checked only with test data. In the Week view, players nobody has in the owner's leagues show no points until the week is over.
+- **Rollback:** revert the commit; no stored data changes format.
+
 ### ONE-DAY.1 — One day's suggestions at a time (2026-12-24)
 
 - **Objective (owner request):** on Thursday show only Thursday suggestions. When all its games lock, show Friday if there are Friday games, otherwise Saturday. Saturday waits until the Friday games lock.
@@ -8,6 +19,7 @@
 - **Tests (locally run by the assistant):** Node suites 1014/1014 (one new, three weekday-window tests removed or replaced). Playwright 1.51.1 with local Google Chrome 243/243. Owner's current leagues, week 16, 390px: Thursday morning shows only Thursday; clock set to Friday noon shows only Friday; Saturday morning only Saturday; no page errors.
 - **Limitations:** the handoff follows the scheduled kickoff time and is checked once a minute.
 - **Rollback:** revert the commit.
+
 - **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
 
 ### MARKET.1 — Player Market Values from real Sleeper trades (2026-12-24)
