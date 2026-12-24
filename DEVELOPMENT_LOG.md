@@ -1,3 +1,14 @@
+### WORKFLOW.1 — Branches and pull requests replace ZIP delivery (2026-12-24)
+
+- **Objective (owner request):** fit the development process to an assistant that works directly in the local clone.
+- **Branch / baseline:** `docs/local-workflow` from `main` at `17dedf3`.
+- **Decisions (owner approved):** ZIP delivery is retired except on request; "open the PR" authorizes commit, push and pull request for one batch; the owner merges; the standards file is public in the repository; `main` gets branch protection.
+- **Files:** Added: `COMMAND_CENTER_DEVELOPMENT_STANDARDS.md` (previously kept outside the repository), `LOCAL_TESTING.md`, `.gitignore`. Modified: `AGENTS.md`, `README.md`, `DEVELOPMENT_LOG.md`. No application, test or workflow changes.
+- **Tests (locally run by the assistant, on the baseline):** Node 1031/1031, Python 699/699, Playwright 1.51.1 with its own Chromium 255/255 using three workers, packaging completed. Not repeated for these documentation changes.
+- **Known limitation:** `docs/architecture/check_architecture.py` already fails; the architecture catalog needs a separate refresh.
+- **Next:** run browser tests on every pull request; consider archiving older log entries.
+- **Status:** Drafted. Commit, CI and owner acceptance pending.
+
 ### SHARES.1 — Share bars sized by number of shares (2026-12-24)
 
 - **Objective (owner request):** in the Players tab's Shares view, the bar's size changes with the number of shares, as in the approved mockup. Before, every bar had the same length.
