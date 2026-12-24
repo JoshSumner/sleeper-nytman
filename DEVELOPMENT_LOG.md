@@ -1,3 +1,14 @@
+### WORKFLOW.2 — Browser tests on every pull request (2026-12-24)
+
+- **Objective (owner request):** give every branch browser test coverage, whatever its name.
+- **Branch / baseline:** `chore/browser-tests-on-prs` from `main` at `837aad9`.
+- **What changed:** the browser workflow now runs on pull requests to `main` and on pushes to `main`. Before, it ran on pushes to `feature/`, `fix/` and `hotfix/` branches, so `docs/` and `chore/` pull requests had no browser tests.
+- **Decisions (assistant, changeable):** branch pushes no longer start it, which avoids running the same tests twice per pull request; three old branch names were removed from the trigger. It can still be started by hand for any branch.
+- **Files:** Modified: `.github/workflows/test-command-center-browser.yml`, `DEVELOPMENT_LOG.md`. Test steps are unchanged.
+- **Tests:** workflow YAML parsed locally. The pull request itself is the real test of the new trigger.
+- **Rollback:** revert the commit.
+- **Status:** Drafted. Commit, CI and owner acceptance pending.
+
 ### WORKFLOW.1 — Branches and pull requests replace ZIP delivery (2026-12-24)
 
 - **Objective (owner request):** fit the development process to an assistant that works directly in the local clone.
@@ -6,8 +17,8 @@
 - **Files:** Added: `COMMAND_CENTER_DEVELOPMENT_STANDARDS.md` (previously kept outside the repository), `LOCAL_TESTING.md`, `.gitignore`. Modified: `AGENTS.md`, `README.md`, `DEVELOPMENT_LOG.md`. No application, test or workflow changes.
 - **Tests (locally run by the assistant, on the baseline):** Node 1031/1031, Python 699/699, Playwright 1.51.1 with its own Chromium 255/255 using three workers, packaging completed. Not repeated for these documentation changes.
 - **Known limitation:** `docs/architecture/check_architecture.py` already fails; the architecture catalog needs a separate refresh.
-- **Next:** run browser tests on every pull request; consider archiving older log entries.
-- **Status:** Drafted. Commit, CI and owner acceptance pending.
+- **Next:** run browser tests on every pull request (WORKFLOW.2); consider archiving older log entries.
+- **Status:** Merged by the owner as `837aad9` (#164). CI passed on the pull request and on `main`, including browser tests on `main`. Deployment succeeded; the signed-out live page loaded at 390 and 1280px without errors.
 
 ### SHARES.1 — Share bars sized by number of shares (2026-12-24)
 
