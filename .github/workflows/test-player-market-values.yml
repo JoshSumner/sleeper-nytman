@@ -1,0 +1,48 @@
+name: Test Player Market Values
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+      - 'fix/**'
+      - 'hotfix/**'
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-market-values-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player-market-values:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Test the app module and the published files
+        run: |
+          node --check player_market_values.js
+          node --test test_player_market_values.js
+
+      - name: Test the calculations
+        run: |
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+          python -m unittest test_market_values.py
