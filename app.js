@@ -13254,6 +13254,7 @@ function renderPlayerRow(host, row, view, weekly) {
   appendPlayerName(button,row,view === "season" && row.owned ? `×${row.owned}` : "");
   if (view === "shares") {
     const bar = append(button,"span","","players-bar");
+    bar.style.setProperty("--shares",String(row.owned));
     for (const [kind,count] of globalThis.SCCPlayersList.shareParts(row)) {
       append(bar,"span","",`players-bar-${kind}`).style.flexGrow = String(count);
     }
@@ -13665,6 +13666,9 @@ function renderPlayers() {
   }));
   const byId = new Map(all.map(row => [row.id,row]));
   const mineCount = all.filter(row => row.owned).length;
+  // The player with the most shares has the full share bar. Search, position and
+  // the other filters do not change the scale, so a bar keeps its length.
+  list.style.setProperty("--most-shares",String(Math.max(1,...all.map(row => row.owned))));
   if (loadedUsername) {
     text("exposureSectionSummary",
       `${mineCount} ${mineCount === 1 ? "player" : "players"} · ${items.length} ${items.length === 1 ? "league" : "leagues"}` +
