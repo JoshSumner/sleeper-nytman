@@ -2720,9 +2720,8 @@ for (const scenario of [
       await expect(thursday.locator(".suggestion-name")).toHaveCount(1);
       await expect(thursday.locator(".suggestion-name")).toHaveText(await card.locator(".suggestion-name").textContent());
     } else {
-      await expect(thursday).toBeVisible();
-      await expect(thursday).not.toHaveClass(/thursday-action-needed/);
-      await expect(thursday.locator(".suggestion-name")).toHaveCount(0);
+      // ONE-DAY.1: without a Thursday game the next day to play is Saturday.
+      await expect(thursday).toBeHidden();
       // SATURDAY.1: the Saturday section mirrors Thursday for a Saturday starter.
       const saturday = page.locator("#saturdaySuggestionsSection");
       await expect(saturday).toBeVisible();
@@ -8138,13 +8137,17 @@ test("UX.1 Playoffs Players sort buttons reorder and are remembered; live points
   expect(diagnostics.errors).toEqual([]);
 });
 
-// FRIDAY.1: the Friday section opens at local midnight on Friday, stays through
-// the last Friday kickoff, then locks and moves to Live.
+// FRIDAY.1 / ONE-DAY.1: Friday opens when the last Thursday game locks, stays
+// through the last Friday kickoff, then locks, moves to Live and Saturday opens.
 for (const width of [320, 390]) {
-  test(`FRIDAY.1 Friday Suggestions run from midnight Friday to kickoff at ${width}px`, async ({ page }) => {
+  test(`ONE-DAY.1 suggestions show one day at a time, Thursday to Saturday, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const laterGame = seasonSchedule().find(game => game.week === 13 &&
       !["PHI","DAL"].includes(game.home) && !["PHI","DAL"].includes(game.away));
+    // Two more games, without rostered players, on Thursday and Saturday.
+    const free = seasonSchedule().filter(game => game.week === 13 && game !== laterGame && game.game_id !== laterGame.game_id &&
+      game.game_id !== "2026-13-0");
+    const otherDays = { [free[0].game_id]:"2026-12-03", [free[1].game_id]:"2026-12-05" };
     const healthy = (id, first, last, team) => ({ ...player, player_id:id, full_name:`${first} ${last}`,
       first_name:first, last_name:last, team, injury_status:null });
     const diagnostics = await prepare(page, {
@@ -8152,24 +8155,33 @@ for (const width of [320, 390]) {
       roster:{ ...roster, players:["123","124"], starters:["124","123"] },
       players:{ "123":healthy("123","Tee","Higgins",player.team), "124":healthy("124","Chris","Godwin",laterGame.home) },
       projections:{ "123":15, "124":15 },
-      gameDateOverrides:{ "2026-13-0":"2026-12-04" }
+      gameDateOverrides:{ "2026-13-0":"2026-12-04", ...otherDays }
     });
     const at = async time => {
       await page.clock.setFixedTime(new Date(time));
       await page.evaluate(() => refreshThursdaySuggestionWindow());
     };
-    // Thursday 11:59 PM Central: not yet.
-    await page.clock.setFixedTime(new Date("2026-12-04T05:59:00Z"));
+    const thursday = page.locator("#thursdaySuggestionsSection");
+    const saturday = page.locator("#saturdaySuggestionsSection");
+    // Thursday 11:59 AM Central, a minute before kickoff: only Thursday.
+    await page.clock.setFixedTime(new Date("2026-12-03T17:59:00Z"));
     await loadRecommendationDashboard(page);
     const friday = page.locator("#fridaySuggestionsSection");
-    await expect(friday).toBeHidden();
-    // Friday 12:00 AM Central: shown and highlighted, without a reload.
-    await at("2026-12-04T06:00:00Z");
     await page.locator("#tabbtn-lineups").click();
+    await expect(thursday).toBeVisible();
+    await expect(friday).toBeHidden();
+    await expect(saturday).toBeHidden();
+    // Thursday locks: Friday takes its place without a reload; Saturday still waits.
+    await at("2026-12-03T18:00:00Z");
+    await expect(page.locator("#tab-live #thursdaySuggestionsSection")).toHaveCount(1);
+    await expect(friday).toBeVisible();
+    await expect(saturday).toBeHidden();
+    // Friday 12:00 AM Central: Thursday's locked copy is gone.
+    await at("2026-12-04T06:00:00Z");
     await expect(friday).toBeVisible();
     await expect(friday).toHaveClass(/friday-action-needed/);
-    await expect(page.locator("#thursdaySuggestionsSection")).toBeHidden();
-    await expect(page.locator("#saturdaySuggestionsSection")).toBeHidden();
+    await expect(thursday).toBeHidden();
+    await expect(saturday).toBeHidden();
     await expect(page.locator("#fridaySuggestionsSectionSummary")).toHaveText("Week 13 · 1 league · 1 suggestion");
     await expect(page.locator("#fridaySuggestionsSectionCountdown")).toHaveText(/^First game Fri 12:00\sPM · starts in 12h 00m 00s$/);
     await expect(page.locator("#fridaySuggestionsSectionDots .section-suggestion-dot")).toHaveCount(1);
@@ -8188,8 +8200,10 @@ for (const width of [320, 390]) {
     await expect(page.locator("#tab-live #fridaySuggestionsSection")).toHaveCount(1);
     await expect(page.locator("#fridaySuggestionsSectionSummary")).toHaveText("Locked · all Friday games underway · 1 suggestion");
     await expect(page.locator("#fridaySuggestionsSectionCountdown")).toBeHidden();
+    await expect(page.locator("#todaySummary .today-shortcut", { hasText:"Saturday Suggestions" })).toHaveCount(1);
+    await expect(page.locator("#todaySummary .today-shortcut", { hasText:"Thursday Night" })).toHaveCount(0);
     await expect(row.locator(".today-shortcut-text")).toHaveText("Locked · see them on Live");
-    // Saturday 12:00 AM Central: gone, back in its place on Lineups.
+    // Saturday 12:00 AM Central: Friday is gone, back in its place on Lineups.
     await at("2026-12-05T06:00:00Z");
     await expect(friday).toBeHidden();
     // nav.js moves it a frame after it unlocks, so wait for the move.
