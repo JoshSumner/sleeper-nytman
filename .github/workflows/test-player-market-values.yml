@@ -40,7 +40,7 @@ jobs:
       - name: Test the app module and the published files
         run: |
           node --check player_market_values.js
-          node --test test_player_market_values.js
+          node --test test_player_market_values.js test_trade_calculator.js
 
       - name: Test the calculations
         run: |
