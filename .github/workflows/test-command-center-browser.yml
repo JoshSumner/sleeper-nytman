@@ -3,12 +3,9 @@ name: Test Command Center Browser
 on:
   push:
     branches:
-      - injury-report-testing
-      - sunday-gameday-testing
-      - portfolio-health-indicator
-      - 'fix/**'
-      - 'hotfix/**'
-      - 'feature/**'
+      - main
+  pull_request:
+    branches:
       - main
   workflow_dispatch:
 
