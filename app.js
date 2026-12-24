@@ -11347,24 +11347,6 @@ function flexKickoffDifferenceEligible(difference) {
   return Number.isFinite(difference) && difference > 60 * 60 * 1000;
 }
 
-// Each deadline section is visible on its own local-day window. Friday
-// and Saturday games are exceptions, so those sections also need a game.
-function slateVisibilityWindow(key, now = new Date()) {
-  return deadlineSlate(key).windowDays.includes(now.getDay());
-}
-
-function thursdayVisibilityWindow(now = new Date()) {
-  return slateVisibilityWindow("thursday",now);
-}
-
-function fridayVisibilityWindow(now = new Date()) {
-  return slateVisibilityWindow("friday",now);
-}
-
-function saturdayVisibilityWindow(now = new Date()) {
-  return slateVisibilityWindow("saturday",now);
-}
-
 // A loaded player record explicitly reporting no team is not a schedule failure.
 // Missing records or unrecognized nonblank team codes remain unverified.
 function confirmedTeamlessPlayer(id) {
@@ -11382,12 +11364,13 @@ function isVerifiedLineupReplacement(id) {
 
 // Pre-Sunday lineup deadlines. Thursday night, Friday (such as Christmas or
 // Black Friday) and late-season Saturday games share one review pipeline; game
-// weekdays use Eastern time. Friday shows only on Friday itself (owner request).
+// weekdays use Eastern time. Only the next day still to play shows (owner request);
+// see activeDeadlineSlate().
 function deadlineSlate(key) {
   return {
-    thursday:{key:"thursday",label:"Thursday",weekday:"Thu",windowDays:[2,3,4],requiresGames:false},
-    friday:{key:"friday",label:"Friday",weekday:"Fri",windowDays:[5],requiresGames:true},
-    saturday:{key:"saturday",label:"Saturday",weekday:"Sat",windowDays:[4,5,6],requiresGames:true}
+    thursday:{key:"thursday",label:"Thursday",weekday:"Thu"},
+    friday:{key:"friday",label:"Friday",weekday:"Fri"},
+    saturday:{key:"saturday",label:"Saturday",weekday:"Sat"}
   }[key];
 }
 
@@ -11635,9 +11618,36 @@ function slateScheduledGames(key) {
   return [...(currentSchedule?.values?.() || [])].filter(game => slateGame(key,game));
 }
 
+// A slate game whose players can still be changed.
+function slateGameUpcoming(game, now = new Date()) {
+  return !["Live","Final"].includes(game.state) && Date.parse(game.date) > now.getTime();
+}
+
+// ONE-DAY.1 (owner request): one day's suggestions at a time, Tuesday through
+// Saturday local time. The earliest day with a game still to kick off is the
+// active one, so the next day appears only once every earlier game has locked,
+// and a day without games is skipped. With no game on any of these days,
+// Thursday stays through Thursday to say so (or that the schedule is missing).
+function activeDeadlineSlate(now = new Date()) {
+  const day = now.getDay();
+  if (day < 2) return null;
+  const next = deadlineSlateKeys().find(key =>
+    slateScheduledGames(key).some(game => slateGameUpcoming(game,now)));
+  if (next) return next;
+  const anyGames = deadlineSlateKeys().some(key => slateScheduledGames(key).length);
+  return !anyGames && day <= 4 ? "thursday" : null;
+}
+
+// Every game underway: the read-only copy stays on Live until local midnight.
+function slateLockedToday(key, now = new Date()) {
+  const games = slateScheduledGames(key);
+  if (!games.length || games.some(game => slateGameUpcoming(game,now))) return false;
+  const last = Math.max(...games.map(game => Date.parse(game.date)));
+  return new Date(last).toDateString() === now.toDateString();
+}
+
 function deadlineSectionVisible(key, now = new Date()) {
-  const slate = deadlineSlate(key);
-  return slateVisibilityWindow(key,now) && (!slate.requiresGames || slateScheduledGames(key).length > 0);
+  return activeDeadlineSlate(now) === key || slateLockedToday(key,now);
 }
 
 // One deadline view (Thursday Night, Friday or Saturday) filtering the weekly cards.
@@ -11646,7 +11656,7 @@ function renderDeadlineSection(key, cards) {
   const inWindow = deadlineSectionVisible(key);
   const verified = hasVerifiedNFLSchedule(currentNFLWeek,currentSchedule);
   const games = verified ? slateScheduledGames(key) : [];
-  const upcoming = games.some(game => !["Live","Final"].includes(game.state) && Date.parse(game.date) > Date.now());
+  const upcoming = games.some(game => slateGameUpcoming(game));
   const evaluated = inWindow ? cards.map(card => {
     const suggestions = card.suggestions.filter(s => isSlateSuggestion(key,s));
     const coverage = getSlateCoverage(key,card.item,suggestions,verified,upcoming,card.suggestions);

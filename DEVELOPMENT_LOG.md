@@ -1,3 +1,15 @@
+### ONE-DAY.1 — One day's suggestions at a time (2026-12-24)
+
+- **Objective (owner request):** on Thursday show only Thursday suggestions. When all its games lock, show Friday if there are Friday games, otherwise Saturday. Saturday waits until the Friday games lock.
+- **Branch / baseline:** `main` at `860c628` (archive "sleeper-nytman-main 12"); suggested branch `feature/one-day-suggestions`, created from `main`.
+- **Change:** `activeDeadlineSlate()` in `app.js` replaces the fixed weekday windows. This supersedes FRIDAY.1 (Friday from midnight Friday) and SATURDAY.1 (Saturday from Thursday).
+- **Decisions (assistant, changeable):** a week without Thursday games starts with its next game day from Tuesday; the locked day keeps its "Locked · see them on Live" line and read-only copy until midnight. Lineup Suggestions still lists every change.
+- **Files:** Modified: `app.js`, `help/lineup-suggestions.html`, `help/navigation.html`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
+- **Tests (locally run by the assistant):** Node suites 1014/1014 (one new, three weekday-window tests removed or replaced). Playwright 1.51.1 with local Google Chrome 243/243. Owner's current leagues, week 16, 390px: Thursday morning shows only Thursday; clock set to Friday noon shows only Friday; Saturday morning only Saturday; no page errors.
+- **Limitations:** the handoff follows the scheduled kickoff time and is checked once a minute.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### MARKET.1 — Player Market Values from real Sleeper trades (2026-12-24)
 
 - **Objective (owner requests):** build the trade market values into the Players tab as "Player Market Values": tiers, calmer tier colors, trend arrows; show when a player's trade volume is rising and let the user list players traded a lot recently; a date selector that chooses the weeks that values and trade counts cover.
