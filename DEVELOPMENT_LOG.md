@@ -1,3 +1,15 @@
+### PICK-HISTORY.1 — Past rookie picks and a price for every slot (2026-12-24)
+
+- **Objective (owner request):** show what past rookie picks turned into, and split the generic pick values into 1.01 to 4.12. Second of three batches; the screens follow.
+- **Branch / baseline:** `feature/pick-history` from `main` at `b7472af`.
+- **What changed:** a yearly collector, the file it writes (`rookie_draft_history.json`), and the app-side calculations for slot prices, percentages, gainers, busts, Sankey shares and a player's draft slot. No screen uses them yet.
+- **Decisions (owner approved with the mockup):** "about the same" is within 15%; results compare with today's slot price; 12-team drafts; classes 2021 to 2025. Percentages give each year the same weight (owner, 2026-12-24): 2025 has 628 drafts and 2021 has 61, and counting every pick made results look better than they were. **(Assistant, changeable):** the 2026 class is saved but counts from February 15, 2027; run by hand once a year.
+- **Files:** Added: `collect_rookie_drafts.py`, `rookie_drafts.py`, `rookie_draft_history.json`, `pick_history.js`, `test_rookie_drafts.py`, `test_pick_history.js`. Modified: `collect_market_trades.py` (finding managers is now shared), `.github/workflows/test-player-market-values.yml`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1041/1041, Python 717/717, browser 260/260, packaging OK (neither new file is deployed). The collector ran in full on December 24: 10,117 requests, 15.5 minutes, 2,448 drafts (61 in 2021 to 721 in 2026) and 21,494 spring trades. Slot prices run from 584 at 1.01 to 93 at 4.12.
+- **Known limitation:** five classes, so one star can move a slot. "No market value" means fewer than four trades in the period. Slot prices assume the shape of the last two springs.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### VALUE-HISTORY.1 — Save every player and pick value each day (2026-12-24)
 
 - **Objective (owner request):** start tracking values over time, for a later chart on the player cards. First of three planned batches; pick history with a price for each slot, then the screens, follow.
@@ -8,7 +20,7 @@
 - **Tests (locally run by the assistant):** Node 1031/1031, Python 706/706 (7 new), Playwright 1.51.1 260/260 with three workers, packaging completed. Published values are identical before and after the code change on the test data. December 24 rebuilt from saved trades: the same assets as the published file, largest difference 4.8%.
 - **Known limitation:** rebuilt dates use today's age and search rank, which matters only for thinly traded players. The job's commit step runs only on GitHub, so its first nightly run after the merge needs a check.
 - **Rollback:** revert the commit; the job then stops adding lines.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `b7472af` (#170). CI passed on the pull request (browser tests 260/260) and on `main`. Deployment succeeded. First nightly save pending.
 
 ### ROSTER-MARKET.1 — Market ranks on dynasty rosters only, whole league arrow (2026-12-24)
 
