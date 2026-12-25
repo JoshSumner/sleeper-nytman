@@ -2099,13 +2099,13 @@ function scheduleInfo(team,schedule) {
 
   const time = Number.isNaN(date.getTime())
     ? "Time unavailable"
-    : new Intl.DateTimeFormat(undefined,{
+    : kickoffText("full",date,undefined,{
         weekday:"short",
         month:"short",
         day:"numeric",
         hour:"numeric",
         minute:"2-digit"
-      }).format(date);
+      });
 
   return {
     ...game,
@@ -2125,11 +2125,11 @@ function shortTime(team,schedule) {
     return "Time unavailable";
   }
 
-  return new Intl.DateTimeFormat(undefined,{
+  return kickoffText("short",date,undefined,{
     weekday:"short",
     hour:"numeric",
     minute:"2-digit"
-  }).format(date);
+  });
 }
 
 function timing(team,schedule) {
@@ -11392,11 +11392,26 @@ function deadlineSlateKeys() {
   return ["thursday","friday","saturday"];
 }
 
+// KICKOFF-SPEED.1: formatting a date is slow, and one load asks for the same few
+// kickoffs many thousands of times. Only the wording of one exact moment is kept,
+// never whether a game has started. A moved kickoff is a new moment, and so is a
+// device that changes time zone, so neither can reuse an old answer.
+const kickoffTexts = new Map();
+function kickoffText(style, date, locale, options) {
+  const key = `${style}|${date.getTime()}|${date.getTimezoneOffset()}`;
+  let text = kickoffTexts.get(key);
+  if (text === undefined) {
+    text = new Intl.DateTimeFormat(locale,options).format(date);
+    kickoffTexts.set(key,text);
+  }
+  return text;
+}
+
 function kickoffWeekday(date) {
   if (!date || !Number.isFinite(Date.parse(date))) return null;
-  return new Intl.DateTimeFormat("en-US", {
+  return kickoffText("eastern-weekday",new Date(date),"en-US",{
     weekday:"short", timeZone:"America/New_York"
-  }).format(new Date(date));
+  });
 }
 
 function slateGame(key, game) {
