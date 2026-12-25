@@ -6,12 +6,12 @@ const path = require("node:path");
 const market = require("./player_market_values.js");
 
 const row = (id, name, position, value, tier, more = {}) =>
-  ({ id, name, position, positionRank: 1, team: "CHI", age: 25, rookie: false, value, low: value - 5, high: value + 5, trades: 20, tier, trend: 0, ...more });
+  ({ id, name, position, positionRank: 1, team: "CHI", age: 25, rookie: false, value, low: value - 5, high: value + 5, trades: 20, tier, trend: 0, move: 0, points: value - 100, ...more });
 const rows = [
-  row("1", "Caleb Williams", "QB", 800, 1, { trend: 12 }),
-  row("2", "Jeremiyah Love", "RB", 500, 2, { rookie: true, team: "ARI", trend: null }),
+  row("1", "Caleb Williams", "QB", 800, 1, { move: 86 }),
+  row("2", "Jeremiyah Love", "RB", 500, 2, { rookie: true, team: "ARI", trend: null, move: null }),
   row("2027 R1 early", "2027 early 1st", "PICK", 370, 2, { team: null, age: null }),
-  row("3", "Tyler Shough", "QB", 190, 3, { team: "NO", trend: -48 })
+  row("3", "Tyler Shough", "QB", 190, 3, { team: "NO", move: -90 })
 ];
 
 test("filters by position, view and search", () => {
@@ -27,7 +27,7 @@ test("filters by position, view and search", () => {
 
 test("groups by tier and orders the movers", () => {
   assert.deepEqual(market.groupByTier(rows).map(group => [group.tier, group.rows.length]), [[1, 1], [2, 2], [3, 1]]);
-  const { up, down } = market.movers([...rows, row("4", "A B", "WR", 10, 4, { trend: 90 })]);
+  const { up, down } = market.movers([...rows, row("4", "A B", "WR", 10, 4, { move: 90 })]);
   assert.deepEqual([up.map(item => item.id), down.map(item => item.id)], [["4", "1"], ["3"]]);
 });
 
@@ -48,6 +48,22 @@ test("a missing period falls back to the nearest one, and rows get names and ran
   assert.deepEqual([null, "28", "30"].map(market.isPeriod), [false, true, false]);
 });
 
+test("values show as points above waiver level, always from the 4-week cost", () => {
+  const priced = (id, value, trend) => ({ id, value, low: value - 30, high: value + 30, trend });
+  const data = { assets: rows.map(({ id, name, position }) => ({ id, name, position })), periods: [
+    { days: 14, spotCost: 150, rows: [priced("1", 330, 10), priced("2", 121, 10), priced("2027 R1 early", 110, -50), priced("3", 90, null)] },
+    { days: 28, spotCost: 110, rows: [priced("1", 300, 0)] }] };
+  assert.equal(market.waiverLevel(data), 110);
+  assert.deepEqual(market.periodRows(data, data.periods[0]).map(item => [item.value, item.points, item.lowPoints, item.highPoints, item.move]), [
+    [330, 220, 190, 250, 30],       // 300 before, so 30 points up
+    [121, 11, 0, 41, 11],           // up from waiver level
+    [110, 0, 0, 30, -110],          // 220 before
+    [90, 0, 0, 10, null]            // unknown stays unknown
+  ]);
+  // A file from before the trade calculator shows values as they are.
+  assert.equal(market.waiverLevel({ periods: [{ days: 28, rows: [] }] }), 0);
+});
+
 test("volume lists rising players first and picks only when asked", () => {
   const list = [row("a", "A A", "QB", 9, 1, { trades: 60 }), row("b", "B B", "RB", 8, 1, { trades: 30, busy: true }),
     row("2027 R3", "2027 3rd", "PICK", 7, 1, { trades: 600 })];
@@ -62,7 +78,7 @@ test("trades put the player's side first; unlisted players are not counted as ze
   assert.deepEqual(found.map(trade => trade.time), [200, 100]);
   assert.equal(market.tradesFor(data, "1", new Map(), 150).length, 1);
   assert.equal(found[1].mine.assets[0].id, "1");
-  assert.deepEqual(found[1].other, { assets: [{ id: "2", name: "Jeremiyah Love", value: 500 }, { id: "9", name: "Deep Bench", value: null }], total: 500, partial: true });
+  assert.deepEqual(found[1].other, { assets: [{ id: "2", name: "Jeremiyah Love", value: 400 }, { id: "9", name: "Deep Bench", value: null }], total: 400, partial: true });
 });
 
 test("rejects damaged files and notices an old one", () => {

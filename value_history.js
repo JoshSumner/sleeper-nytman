@@ -20,20 +20,22 @@
       day.values && typeof day.values === "object" && Object.values(day.values).every(value => Number.isFinite(value) && value > 0));
   }
 
-  // From his first saved value to the last saved day. A day without a value for
-  // him is null, not zero.
-  function series(days, id) {
-    const points = days.map(day => ({ date: day.date, time: Date.parse(day.date), value: day.values[id] ?? null }));
+  // From his first saved value to the last saved day, in points above waiver
+  // level: today's level for every day, so the line moves only with his value.
+  // A day without a value for him is null, not zero.
+  function series(days, id, level = 0) {
+    const points = days.map(day => ({ date: day.date, time: Date.parse(day.date),
+      value: day.values[id] === undefined ? null : Math.max(0, Math.round(day.values[id] - level)) }));
     const first = points.findIndex(point => point.value !== null);
     return first < 0 ? [] : points.slice(first);
   }
 
-  // {change, from, to}: last value against the first one, or null below two values.
+  // {change, from, to}: points gained or lost, last value against the first one, or null below two values.
   function change(points) {
     const known = points.filter(point => point.value !== null);
     if (known.length < 2) return null;
     const from = known[0], to = known[known.length - 1];
-    return { change: Math.round((to.value / from.value - 1) * 100), from, to };
+    return { change: to.value - from.value, from, to };
   }
 
   // Coordinates for the chart, or null below two values. The line breaks where
@@ -41,7 +43,7 @@
   function chart(points, { left, right, top, bottom, mark = 0 }) {
     const known = points.filter(point => point.value !== null);
     if (known.length < 2) return null;
-    const most = Math.max(mark, ...known.map(point => point.value));
+    const most = Math.max(25, mark, ...known.map(point => point.value));
     const step = [25, 50, 100, 200, 250, 500, 1000].find(size => most / size <= 4) || Math.ceil(most / 4000) * 1000;
     const max = Math.ceil(most / step) * step;
     const start = points[0].time, span = Math.max(DAY, points[points.length - 1].time - start);

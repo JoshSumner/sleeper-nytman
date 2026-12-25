@@ -22,6 +22,10 @@
 }
 .market-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .market-value{font-size:17px;font-weight:800;text-align:right;color:var(--tier-ink)}
+/* "Waiver level" in place of a number. */
+.market-waiver,.market-columns .market-waiver{font-size:12px;line-height:14px;color:var(--muted)}
+.market-row .market-waiver{max-width:56px}
+.market-asset .market-waiver{flex:none;text-align:right}
 .market-trend{font-size:12px;font-weight:700;white-space:nowrap}
 /* Rising bars: trading is picking up. */
 .market-busy{

@@ -9024,7 +9024,7 @@ for (const width of [320, 390, 1280]) {
     await expect(rows.locator(".rankings-last")).toHaveText(["Player", "Irving", "Stroud", "early 1st", "Zed"]);
     await expect(rows.locator(".rankings-rank")).toHaveText(["WR1", "RB1", "QB1", "Pick", "TE1"]);
     await expect(rows.locator(".market-value")).toHaveText(["1,200*", "700", "540", "370", "300"]);
-    await expect(rows.locator(".market-trend")).toHaveText(["", "▲ 31%", "▼ 22%", "", ""]);
+    await expect(rows.locator(".market-trend")).toHaveText(["", "▲ 166", "▼ 152", "", ""]);
     // Age by position: WR 25, RB 24, QB 25 and TE 22. A pick has no age.
     const ages = rows.locator(".player-age");
     await expect(ages).toHaveText(["25", "24", "25", "22"]);
@@ -9050,7 +9050,7 @@ for (const width of [320, 390, 1280]) {
     // The same card as in the other views, with the market first.
     await expect(card.locator(".players-tiles .rankings-year strong").nth(1)).toHaveText("RB9");
     await expect(card.locator(".rankings-mine .league-item")).toHaveCount(1);
-    await expect(market.locator(".rankings-year strong")).toHaveText(["2", "700", "680–720", "▲ 31%"]);
+    await expect(market.locator(".rankings-year strong")).toHaveText(["2", "700", "680–720", "▲ 166"]);
     await expect(market.locator(".market-count")).toHaveText("Trading is picking up: 58 trades in the last 4 weeks, 40 in the 4 weeks before. All trading was down 31%.");
     await expect(irving.locator(".market-busy")).toHaveCount(1);
     await expect(market.locator(".market-trade")).toHaveCount(5);
@@ -9236,10 +9236,10 @@ for (const width of [320, 390, 1280]) {
     await expect(card).toHaveAttribute("aria-label", "2027 1.01 pick history");
     // Each draft year counts the same, although 2024 has twice the drafts.
     await expect(card.locator(".pick-stats strong")).toHaveText(["30%", "20%", "0%", "50%"]);
-    await expect(card.locator(".pick-player")).toHaveText(["Example PlayerWR · 2023 · here in 60% of drafts1,200+150%", "Gone EarlyRB · 2024 · here in 100% of drafts–No value"]);
+    await expect(card.locator(".pick-player")).toHaveText(["Example PlayerWR · 2023 · here in 60% of drafts1,200+720", "Gone EarlyRB · 2024 · here in 100% of drafts–No value"]);
     await expect(card.locator(".pick-parent")).toHaveText("Until the draft order is set, a 1.01 trades as a 2027 early 1st.");
     await expect(card.locator(".players-market .rankings-year strong").nth(1)).toHaveText("440");
-    await expect(card.locator(".value-chart-head span")).toHaveText("▲ 10% since Nov 5");
+    await expect(card.locator(".value-chart-head span")).toHaveText("▲ 40 points since Nov 5");
     await expect(card.locator(".players-add-trade > span")).toHaveText("Add a 2027 early 1st to trade:");
     await first.click();
     await expect(card).toHaveCount(0);
@@ -9272,7 +9272,7 @@ test("PICK-SCREENS.1 the player card charts value over time; missing days stay g
   await expect(chart.locator(".rankings-none")).toHaveText("The value history did not load.");
   pickFiles.past = valueHistory;
   await chart.getByRole("button", { name: "Try again" }).click();
-  await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 33% since Nov 5");
+  await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 300 points since Nov 5");
   await expect(chart.locator("svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900, highest 1200\. A 2027 1\.01 today: 480\.$/);
   await expect(chart.locator(".pick-origin")).toHaveText("2023 rookie · drafted around 1.01");
   await expect(chart.locator(".value-dot")).toHaveCount(3);
@@ -9365,6 +9365,37 @@ const noSideways = page => page.evaluate(() => {
   return document.documentElement.scrollWidth <= innerWidth && view.scrollWidth <= view.clientWidth;
 });
 
+test("WAIVER-LEVEL.1 a player at waiver level says so everywhere, and adds nothing to a trade", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const values = structuredClone(tradeValues);
+  for (const period of values.periods) {
+    period.spotCost = 310;
+    for (const row of period.rows) if (row.id === "8") Object.assign(row, { trades: 6 });
+  }
+  const diagnostics = await openTrade(page, { values });
+  await page.locator('[data-players-view="market"]').click();
+  const rows = page.locator("#playersList .market-row");
+  await expect(rows.locator(".market-value")).toHaveText(["890*", "390", "230", "60", "Waiver level*"]);
+  await expect(page.locator(".market-tier-head").last()).toHaveText("Tier 5Waiver level");
+  await expect(rows.last()).toHaveAttribute("aria-label", /waiver level/);
+  await expect(page.locator(".market-about")).toContainText("Values are points above waiver level");
+  await rows.last().click();
+  await expect(page.locator("#playerCard .players-market .rankings-year strong").nth(1)).toHaveText("Waiver level");
+  await expect(page.locator("#playerCard .players-market .market-range")).toHaveText("Up to 10");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.locator('[data-players-view="trade"]').click();
+  await page.getByRole("button", { name: "Custom trade" }).click();
+  await addToSide(page, 0, "Bucky Irving");
+  await addToSide(page, 0, "Aaron Zed");
+  await addToSide(page, 1, "C.J. Stroud");
+  await expect(tradeSide(page, 0).locator(".trade-asset > strong")).toHaveText(["390", "Waiver level"]);
+  await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("390");
+  await expect(page.locator(".trade-verdict p")).toHaveText("The edge to Side 2 is 160 points.");
+  expect(await noSideways(page)).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 for (const width of [320, 390, 1280]) {
   test(`TRADE.1 a custom trade: verdict, roster-spot cost, elite bonus and a suggestion at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -9379,22 +9410,20 @@ for (const width of [320, 390, 1280]) {
 
     await addToSide(page, 0, "Bucky Irving");
     await addToSide(page, 1, "C.J. Stroud");
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("700");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("600");
     await expect(verdict.locator("h3")).toHaveText("Leans toward Side 2");
-    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 160 points (23%).");
+    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 160 points.");
     const fixes = page.locator(".trade-fixes");
     await expect(fixes.locator("h3")).toHaveText("Side 2 is 160 short. For example:");
-    await fixes.getByRole("button", { name: "Apply: Add Aaron Zed (300)" }).click();
+    await fixes.getByRole("button", { name: "Apply: Add Aaron Zed (200)" }).click();
     await expect(verdict.locator("h3")).toHaveText("Fair trade");
-    // 540 + (300 - 100).
-    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("740");
-    await expect(tradeSide(page, 1).locator(".trade-charge")).toHaveText("1 extra roster spot−100");
+    // Points above a waiver level of 100: 440 + 200.
+    await expect(tradeSide(page, 1).locator(".trade-asset > strong")).toHaveText(["440", "200"]);
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("640");
+    await expect(verdict.locator("p")).toHaveText("The sides are 40 points apart.");
     await expect(fixes).toHaveCount(0);
-    // The same number of pieces on both sides: nobody pays for a roster spot.
     await addToSide(page, 0, "2027 early 1st");
-    await expect(page.locator(".trade-charge")).toHaveCount(0);
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,070");
-    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("840");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("870");
     expect(await noSideways(page)).toBe(true);
 
     await page.getByRole("button", { name: "Clear trade" }).click();
@@ -9402,9 +9431,9 @@ for (const width of [320, 390, 1280]) {
     await addToSide(page, 1, "Bucky Irving");
     await addToSide(page, 1, "C.J. Stroud");
     await expect(tradeSide(page, 0).locator(".trade-bonus")).toHaveText("Only elite asset in the trade+156");
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,356");
-    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("1,140");
-    await expect(verdict.locator("p")).toContainText("Only one side gets an elite asset. Extra pieces also take up roster spots.");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,256");
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("1,040");
+    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 216 points. Only one side gets an elite asset.");
     await expect(page.locator("#tradeAnnounce")).toContainText("Leans toward Side 2");
     await tradeSide(page, 1).getByRole("button", { name: "Remove C.J. Stroud" }).click();
     await expect(tradeSide(page, 1).locator(".trade-asset")).toHaveCount(1);

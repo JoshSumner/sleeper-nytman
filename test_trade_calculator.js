@@ -5,47 +5,43 @@ const trade = require("./trade_calculator.js");
 const published = require("./player_market_values.json");
 const market = require("./player_market_values.js");
 
-const config = { spotCost: 100, eliteBonus: .13, eliteRank: 24 };
+const config = { level: 100, eliteBonus: .13, eliteRank: 24 };
 const item = (key, value, overall = 100) => ({ key, value, overall });
 
-test("several small pieces are not worth their sum", () => {
-  const star = item("star", 600, 40);
+test("sides add up in points above waiver level, so small pieces do not make a star", () => {
   const nickels = [1, 2, 3, 4].map(n => item(`n${n}`, 150));
-  const result = trade.evaluate([[star], nickels], config);
-  assert.equal(result.sides[1].raw, 600);
-  assert.equal(result.sides[1].total, 300);
-  assert.deepEqual([result.sides[1].charge, result.sides[1].extra, result.level, result.favors], [300, 3, "lopsided", 1]);
+  const result = trade.evaluate([[item("star", 600, 40)], nickels], config);
+  assert.deepEqual(result.sides.map(side => side.total), [500, 200]);
+  assert.deepEqual([result.diff, result.level, result.favors], [300, "lopsided", 1]);
 });
 
-test("an extra piece never lowers a side, even one under the roster-spot cost", () => {
-  const before = trade.side([item("a", 300)], config).total;
-  assert.equal(trade.side([item("a", 300), item("b", 50)], config).total, before + 10);
+test("a piece at or below waiver level adds nothing and costs nothing", () => {
+  const total = (...values) => trade.side(values.map((value, i) => item(`x${i}`, value)), config).total;
+  assert.deepEqual([total(300), total(300, 100), total(300, 50), total(50)], [200, 200, 200, 0]);
 });
 
-test("only the side with more pieces pays for roster spots", () => {
-  const charges = (a, b) => trade.evaluate([a.map((v, i) => item(`a${i}`, v)), b.map((v, i) => item(`b${i}`, v))], config)
-    .sides.map(side => [side.extra, side.charge, side.total]);
-  assert.deepEqual(charges([300, 200], [260, 240]), [[0, 0, 500], [0, 0, 500]]);
-  // Three for two: one spot, off the smallest piece.
-  assert.deepEqual(charges([300, 200, 150], [400, 200]), [[1, 100, 550], [0, 0, 600]]);
-  assert.deepEqual(charges([300, 50], [320]), [[1, 40, 310], [0, 0, 320]]);
-  // One side still empty: a single piece is not an extra one.
-  assert.deepEqual(charges([300], []), [[0, 0, 300], [0, 0, 0]]);
-  // A piece without a value still fills a spot, and is never charged as zero.
-  const missing = trade.evaluate([[item("a", 300), item("x", null)], [item("b", 300), item("c", 100)]], config);
-  assert.deepEqual([missing.sides[1].charge, missing.level], [0, "incomplete"]);
+test("equal counts compare in full; an extra piece pays for its roster spot", () => {
+  const sides = (a, b) => trade.evaluate([a.map((v, i) => item(`a${i}`, v)), b.map((v, i) => item(`b${i}`, v))], config);
+  // 500 against 500 in full values.
+  assert.deepEqual([sides([300, 200], [260, 240]).diff, sides([300, 200], [260, 240]).pct], [0, 0]);
+  // 650 less one spot of 100, against 600.
+  const uneven = sides([300, 200, 150], [400, 200]);
+  assert.equal(uneven.diff, 50);
+  assert.equal(uneven.pct, 50 / 600);
 });
 
 test("a top asset on one side only counts extra; on both sides it does not", () => {
   const one = trade.evaluate([[item("a", 500, 24)], [item("b", 500, 25)]], config);
-  assert.deepEqual([one.sides[0].bonus, one.sides[0].total, one.sides[1].bonus, one.level, one.favors], [65, 565, 0, "leans", 1]);
+  assert.deepEqual([one.sides[0].bonus, one.sides[0].total, one.sides[1].bonus, one.level, one.favors], [65, 465, 0, "leans", 1]);
   const both = trade.evaluate([[item("a", 500, 1)], [item("b", 500, 2)]], config);
   assert.deepEqual([both.sides[0].bonus, both.sides[1].bonus, both.level, both.favors], [0, 0, "fair", null]);
 });
 
-test("verdict limits, an empty side and a missing value", () => {
+test("verdict limits use full values; an empty side and a missing value have no verdict", () => {
   const level = (a, b) => trade.evaluate([[item("a", a)], [item("b", b)]], config).level;
-  assert.deepEqual([level(100, 90), level(100, 89), level(100, 75), level(100, 74)], ["fair", "leans", "leans", "lopsided"]);
+  assert.deepEqual([level(200, 180), level(200, 178), level(200, 150), level(200, 148)], ["fair", "leans", "leans", "lopsided"]);
+  // 30 points against 14 is a small gap between two small pieces.
+  assert.equal(level(130, 118), "fair");
   assert.equal(trade.evaluate([[item("a", 5)], []], config).level, "empty");
   const missing = trade.evaluate([[item("a", 300)], [item("b", 300), item("c", null)]], config);
   assert.deepEqual([missing.level, missing.favors, missing.sides[1].missing], ["incomplete", null, 1]);
@@ -58,7 +54,8 @@ test("suggestions come from the short side and bring the trade into the fair ran
   assert.equal(found.short, 1);
   assert.ok(found.moves.length);
   for (const move of found.moves) {
-    assert.equal(trade.evaluate([sends[0], move.next], config).level, "fair");
+    const after = trade.evaluate([sends[0], move.next], config);
+    assert.deepEqual([after.level, after.diff], ["fair", move.diff]);
     assert.ok(!["a", "b", "f", "g"].includes(move.add.key));
   }
   assert.ok(found.moves.some(move => move.kind === "swap" && move.add.key === "e" && move.drop.key === "b"));
@@ -109,7 +106,7 @@ test("lineup impact compares best lineups and counts who must be cut", () => {
 test("the published values carry the calculator's settings", () => {
   for (const period of published.periods) {
     const found = trade.settings(published, period);
-    assert.ok(found && found.spotCost > 0 && found.spotCost < 300, `${period.days} days`);
+    assert.ok(found && found.level > 0 && found.level < 300, `${period.days} days`);
   }
   assert.equal(trade.settings({ periods: [] }, { days: 28 }), null);
   assert.ok(market.validValues(published));

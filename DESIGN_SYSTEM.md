@@ -261,3 +261,6 @@ Built from the owner-approved mockup (2026-12-24). Four result colors, always wi
 
 ### AGE-TRADE.1 — Age colors and the player in Recent trades
 Owner request (2026-12-25). Ages are colored by the owner's 0 to 5 rating for age and position, with the six record colors (5 = first place green, 0 = last place red), in bold; the number itself always shows. In Recent trades the player or pick being looked at is bold in the accent color; totals stay bold in the text color.
+
+### WAIVER-LEVEL.1 — Points above waiver level
+Owner decisions (2026-12-25): market values, trends, value charts, pick gainers and trade gaps are points, not percentages. Anything at or below the line reads "Waiver level", small and muted, in place of the number; a dash still means no market value. The Trade view has no roster-spot line.

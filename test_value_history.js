@@ -19,6 +19,13 @@ test("a day without a value is a gap, never zero", () => {
   assert.equal(chart.points.length, 3);
 });
 
+test("values count from waiver level, and below it is zero, not a gap", () => {
+  assert.deepEqual(history.series(days, "a", 120).map(point => point.value), [0, 80, null, 30]);
+  assert.equal(history.change(history.series(days, "a", 120)).change, 30);
+  const flat = history.chart(history.series(days, "a", 500), box);
+  assert.deepEqual(flat.points.map(point => point.y), [100, 100, 100]);
+});
+
 test("the change compares the first and last known values", () => {
   assert.equal(history.change(history.series(days, "a")).change, 50);
   assert.equal(history.change(history.series(days, "late")), null);

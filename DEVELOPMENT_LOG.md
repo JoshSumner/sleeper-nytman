@@ -1,3 +1,17 @@
+### WAIVER-LEVEL.1 — Market values in points above waiver level (2026-12-25)
+
+- **Objective (owner request):** low-end values felt too high. Show every value above what a free agent is worth.
+- **Branch / baseline:** `feature/waiver-level` from `main` at `e99dc09`.
+- **What changed:** the app subtracts the 4-week roster-spot cost (110 today) from every value it shows; at or below it, "Waiver level". Trends, charts, pick gainers and trade gaps are in points. Trade sides add up with no roster-spot line. The data files and the nightly job do not change.
+- **Decisions (owner):** points instead of percentages; the words "Waiver level". **(Assistant, changeable):** the 4-week level for every period and for past days; verdict limits stay 10% and 25% of full values, because on shown points small trades would look lopsided over tiny gaps.
+- **Evidence:** in 241 leagues the five best unrostered players with a value averaged 129 to 132 in full values, against 140 for a 2027 3rd. The 4-week level was 104 to 126 on 12 dates since October and moved about a point a day in the last week.
+- **Behavior change:** 90.6% of 2,608 real 4-week trades keep their verdict. The rest change mostly because a throw-in at waiver level now adds nothing instead of a fifth of its value. Both rules fit held-out trades about equally (median gap 10.4% against 10.3%, 6 random splits).
+- **Files:** Modified: `player_market_values.js`, `player_market_values.css`, `trade_calculator.js`, `trade_view.js`, `trade_view.css`, `value_history.js`, `pick_history.js`, `pick_view.js`, `app.js`, `help/navigation.html`, five test files, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1052/1052, Python 717/717, browser 266/266 (1 new), packaging OK. Checked by eye with real values, signed out: 390px dark and light, 320px dark.
+- **Known limitation:** the level is one number for all leagues; free agents are worth less in deep leagues. It moves with the nightly fit, so all shown values can shift by a point or two together.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### AGE-TRADE.1 — Age colors, roster spots in trades, and the player in Recent trades (2026-12-25)
 
 - **Objective (owner request):** color every player age by the owner's age-by-position table; stop charging both sides of an even trade for roster spots; make the player stand out in Recent trades.
@@ -9,7 +23,7 @@
 - **Files:** Modified: `player_rankings.js`, `player_rankings.css`, `player_market_values.css`, `app.js`, `trade_calculator.js`, `help/navigation.html`, `test_player_rankings.js`, `test_trade_calculator.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** Node 1050/1050, Python 717/717, browser 265/265, packaging OK. Checked by eye with real values at 390px, dark and light.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `e99dc09` (#173). CI passed on the pull request (browser tests 265/265). Deployment succeeded; live files matched and the signed-out live page loaded without errors.
 
 ### PICK-SCREENS.1 — Picks by slot, past pick results and value over time (2026-12-25)
 

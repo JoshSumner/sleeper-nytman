@@ -102,6 +102,7 @@ test("the market list names the next draft's picks by slot, in the right tiers",
   const parents = ["1.01", "1.04", "1.05", "1.12", "2.01", "3.07"].map(slot => market.rows.find(item => item.id === `slot ${slot}`).parent.id);
   assert.deepEqual(parents, ["2027 R1 early", "2027 R1 early", "2027 R1 mid", "2027 R1 late", "2027 R2 late", "2027 R3"]);
   assert.equal(history.slotIndex("3.07"), 30);
+  assert.equal(history.withSlots(fixture(), rows, NOW, value => value - 100).rows.find(item => item.id === "slot 1.01").points, 380);
   const missing = rows.filter(item => item.id !== "2027 R4");
   assert.deepEqual(history.withSlots(fixture(), missing, NOW), { rows: missing, prices: null, season: null });
 });

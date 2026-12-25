@@ -122,7 +122,7 @@ function tradeAllAssets(market) {
 
 function priced(entry, market) {
   const row = market?.byId.get(entry.id);
-  return {...entry,value:row ? row.value : null,overall:row ? row.overall : Infinity};
+  return {...entry,value:row ? row.value : null,points:row ? row.points : null,overall:row ? row.overall : Infinity};
 }
 
 function byTradeValue(a, b) {
@@ -203,6 +203,15 @@ function tradeButton(host, label, focus, className, change) {
 
 function tradeNumber(value) {
   return value === null ? "–" : Math.round(value).toLocaleString("en-US");
+}
+
+// Points above waiver level; a dash when he has no market value.
+function tradePoints(entry) {
+  return entry.points === null || entry.points === undefined ? "–" : marketPointsText(entry.points);
+}
+
+function tradeCount(points) {
+  return `${tradeNumber(points)} ${Math.round(points) === 1 ? "point" : "points"}`;
 }
 
 function appendTradePosition(host, position) {
@@ -295,7 +304,7 @@ function appendTradePicker(card, side, pool) {
       const name = append(button,"span","","trade-name");
       append(name,"span",entry.name);
       append(name,"small",entry.meta);
-      append(button,"strong",tradeNumber(entry.value));
+      append(button,"strong",tradePoints(entry),entry.points === 0 ? "market-waiver" : "");
     }
     if (!shown.length) append(list,"li",words.length ? "Nothing matches." : "Nothing left to add.","rankings-none");
     else if (shown.length < found.length) append(list,"li",`Search to see the other ${found.length - shown.length}.`,"rankings-none");
@@ -317,7 +326,7 @@ function appendTradeSide(host, side, {title,entries,result,pool}) {
     const name = append(row,"span","","trade-name");
     append(name,"span",entry.name);
     append(name,"small",entry.meta);
-    append(row,"strong",tradeNumber(entry.value));
+    append(row,"strong",tradePoints(entry),entry.points === 0 ? "market-waiver" : "");
     const remove = tradeButton(row,"×",`trade-remove-${entry.key}`,"trade-remove",() => changeTrade(() => {
       const sides = tradeSides();
       sides[side] = sides[side].filter(item => item.key !== entry.key);
@@ -329,11 +338,6 @@ function appendTradeSide(host, side, {title,entries,result,pool}) {
     append(line,"span","Only elite asset in the trade");
     append(line,"strong",`+${tradeNumber(result.bonus)}`);
   }
-  if (result?.charge) {
-    const line = append(card,"div","","trade-line trade-charge");
-    append(line,"span",`${result.extra} extra roster ${result.extra === 1 ? "spot" : "spots"}`);
-    append(line,"strong",`−${tradeNumber(result.charge)}`);
-  }
   const open = tradeState.picker === side;
   const add = tradeButton(card,open ? "Close" : "+ Add player or pick",`trade-picker-${side}`,"trade-add",() => changeTrade(() => {
     tradeState.picker = open ? null : side;
@@ -344,7 +348,6 @@ function appendTradeSide(host, side, {title,entries,result,pool}) {
 }
 
 function appendTradeVerdict(host, result, names) {
-  const percent = `${Math.round(result.pct * 100)}%`;
   const who = result.favors === null ? "" : names[result.favors];
   const uncounted = tradeSides().flat().filter(entry => !currentMarket()?.byId.has(entry.id)).map(entry => entry.name);
   let title = "Add to both sides", body = "Put at least one player or pick on each side.";
@@ -353,13 +356,12 @@ function appendTradeVerdict(host, result, names) {
     body = `${uncounted.join(", ")} ${uncounted.length === 1 ? "has" : "have"} no market value, so this trade cannot be judged.`;
   } else if (result.level === "fair") {
     title = "Fair trade";
-    body = `The sides are within ${percent}.`;
+    body = result.diff ? `The sides are ${tradeCount(result.diff)} apart.` : "The sides are even.";
   } else if (result.level !== "empty") {
     title = `${result.level === "lopsided" ? "Lopsided toward" : "Leans toward"} ${who}`;
     const [a,b] = result.sides;
-    body = `The edge to ${who} is ${tradeNumber(result.diff)} points (${percent}).` +
-      (a.bonus || b.bonus ? " Only one side gets an elite asset." : "") +
-      (a.extra !== b.extra ? " Extra pieces also take up roster spots." : "");
+    body = `The edge to ${who} is ${tradeCount(result.diff)}.` +
+      (a.bonus || b.bonus ? " Only one side gets an elite asset." : "");
   }
   const box = append(host,"section",undefined,`trade-box trade-verdict trade-verdict-${result.level}`);
   box.textContent = "";
@@ -399,10 +401,10 @@ function appendTradeFixes(host, {mode,sends,pools,config,names}) {
   for (const move of found.moves) {
     const row = append(box,"div","","trade-fix");
     const label = append(row,"span","","trade-name");
-    const added = item => `${item.name} (${tradeNumber(item.value)})`;
+    const added = item => `${item.name} (${tradePoints(item).toLowerCase()})`;
     append(label,"span",move.drop ? `Swap ${move.drop.name} for ${move.add.name}`
       : move.also ? `Add ${added(move.add)} and ${added(move.also)}` : `Add ${added(move.add)}`);
-    append(label,"small",`Gap becomes ${Math.round(move.pct * 100)}%`);
+    append(label,"small",move.diff ? `Gap becomes ${tradeCount(move.diff)}` : "Even trade");
     const apply = tradeButton(row,"Apply",`trade-apply-${move.kind}-${move.add.key}-${move.drop?.key || move.also?.key || ""}`,"trade-apply",() => changeTrade(() => {
       const sides = tradeSides();
       if (move.drop) sides[found.short] = sides[found.short].filter(entry => entry.key !== move.drop.key);
