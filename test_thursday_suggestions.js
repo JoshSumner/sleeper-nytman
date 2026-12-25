@@ -844,3 +844,44 @@ test('an empty or questionable kicker slot is suggested only when kickers are on
   assert.deepEqual(twoStep(doubtful).all.map(s=>s.type),['points']);
   assert.ok(twoStep({...doubtful,kickers:true}).all.some(s=>s.affectedPlayerId==='OutKicker'));
 });
+
+// KICKOFF-SPEED.1: remembered kickoff wording must equal formatting it fresh.
+function kickoffContext(){
+  const ctx=vm.createContext({normalizeTeam:team=>team});
+  vm.runInContext(source.slice(source.indexOf('function deadlineSlate('),source.indexOf('// Coverage for one deadline')),ctx);
+  vm.runInContext(source.slice(source.indexOf('function scheduleInfo('),source.indexOf('function timing(')),ctx);
+  return ctx;
+}
+const atZone=(zone,run)=>{const before=process.env.TZ;process.env.TZ=zone;try{return run();}finally{if(before===undefined)delete process.env.TZ;else process.env.TZ=before;}};
+test('remembered kickoff days and times equal a fresh answer all season in every zone',()=>{
+  const ctx=kickoffContext();
+  const full={weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}, short={weekday:'short',hour:'numeric',minute:'2-digit'};
+  const eastern=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'America/New_York'});
+  for(const zone of ['America/New_York','America/Chicago','America/Phoenix','America/Los_Angeles','Europe/London','Asia/Tokyo','UTC']) atZone(zone,()=>{
+    const local=new Intl.DateTimeFormat(undefined,full), localShort=new Intl.DateTimeFormat(undefined,short);
+    // Every 2h45, so times drift across Eastern midnight and the November clock change.
+    for(let pass=0;pass<2;pass++) for(let time=Date.UTC(2026,8,8);time<Date.UTC(2027,0,12);time+=9900000){
+      const date=new Date(time).toISOString(), schedule=new Map([['PHI',{date,home:true,opponent:'DAL'}]]);
+      const weekday=eastern.format(time);
+      assert.equal(ctx.kickoffWeekday(date),weekday);
+      assert.equal(ctx.deadlineGameSlate({date}),{Thu:'thursday',Fri:'friday',Sat:'saturday'}[weekday]||null);
+      assert.equal(ctx.scheduleInfo('PHI',schedule).text,`vs DAL · ${local.format(time)}`);
+      assert.equal(ctx.shortTime('PHI',schedule),localShort.format(time));
+    }
+  });
+});
+test('a moved kickoff, a changed time zone and a missing date never reuse an old answer',()=>{
+  const ctx=kickoffContext(), game={date:'2026-12-27T01:15:00Z',home:false,opponent:'DAL'}, schedule=new Map([['PHI',game]]);
+  atZone('America/Chicago',()=>{
+    assert.equal(ctx.deadlineGameSlate(game),'saturday');
+    assert.match(ctx.shortTime('PHI',schedule),/^Sat 7:15/);
+    game.date='2026-12-27T18:00:00Z';
+    assert.equal(ctx.deadlineGameSlate(game),null);
+    assert.match(ctx.shortTime('PHI',schedule),/^Sun 12:00/);
+  });
+  atZone('America/Los_Angeles',()=>assert.match(ctx.shortTime('PHI',schedule),/^Sun 10:00/));
+  for(const date of [null,undefined,'','TBD']) assert.equal(ctx.kickoffWeekday(date),null);
+  game.date='TBD';
+  assert.equal(ctx.shortTime('PHI',schedule),'Time unavailable');
+  assert.match(ctx.scheduleInfo('PHI',schedule).text,/Time unavailable$/);
+});

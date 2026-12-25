@@ -1,3 +1,18 @@
+### KICKOFF-SPEED.1 — Format each kickoff once (2026-12-25)
+
+- **Objective (owner request):** the site takes a while to load, noticed on Players. Speed it up without changing any Thursday, Friday or Saturday suggestion.
+- **Branch / baseline:** `fix/kickoff-speed` from `main` at `2e9ac17`.
+- **Root cause:** not market values. Lineup suggestions asked for the same few kickoff days and times many thousands of times per load, and every request built a new date formatter.
+- **What changed:** `kickoffText()` in `app.js` keeps the wording of each exact moment for `kickoffWeekday()`, `scheduleInfo()` and `shortTime()`. Suggestion rules, schedule checks and locked/upcoming checks are untouched.
+- **Safeguards:** the key is the exact kickoff moment, the wording style and the device's time offset, so a moved kickoff or a changed time zone gets a fresh answer. Whether a game has started is never kept.
+- **Evidence (29 leagues, same saved Sleeper answers, laptop speed, one run each):** ready in 2.7 s instead of 25.1 s; page frozen 1.7 s instead of 16.0 s.
+- **Same results:** old and new code gave identical suggestions and identical suggestion sections in 14 of 14 comparisons with those leagues: Tuesday to Sunday of week 16, four reshuffled Thursday to Monday schedules, in Central and Tokyo time.
+- **Files:** Modified: `app.js`, `test_thursday_suggestions.js`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1054/1054 (2 new), Python 717/717, browser 266/266, packaging OK. The new tests compare remembered and fresh answers all season in seven time zones.
+- **Known limitation:** load time still depends on Sleeper. The remaining work is mostly schedule checks and league scoring.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### WAIVER-LEVEL.1 — Market values in points above waiver level (2026-12-25)
 
 - **Objective (owner request):** low-end values felt too high. Show every value above what a free agent is worth.
@@ -10,7 +25,7 @@
 - **Tests (locally run by the assistant):** Node 1052/1052, Python 717/717, browser 266/266 (1 new), packaging OK. Checked by eye with real values, signed out: 390px dark and light, 320px dark.
 - **Known limitation:** the level is one number for all leagues; free agents are worth less in deep leagues. It moves with the nightly fit, so all shown values can shift by a point or two together.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `2e9ac17` (#174). CI passed on the pull request and on `main` (pull request browser tests 266/266). Deployment succeeded; live files matched and the signed-out live page loaded at 390 and 1280px without errors. Owner check with real leagues pending.
 
 ### AGE-TRADE.1 — Age colors, roster spots in trades, and the player in Recent trades (2026-12-25)
 
