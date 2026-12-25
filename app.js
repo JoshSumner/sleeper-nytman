@@ -3024,7 +3024,9 @@ function renderWeeklyFantasyData() {
         rosterStatus = "Current Rosters Loaded";
 
         if (!hasVerifiedNFLSchedule(currentNFLWeek, currentSchedule)) {
-          rosterStatus += " · NFL schedule unverified";
+          rosterStatus += currentDataError
+            ? " · NFL schedule unverified · trying again"
+            : " · NFL schedule unverified";
         } else if (!currentDataReady) {
           rosterStatus += " · Current-week projections unavailable";
         } else if (!defaultView) {
@@ -14478,19 +14480,31 @@ initializeNFLWeek();
 const NFL_WEEK_CHECK_INTERVAL = 5 * 60 * 1000;
 const NFL_WEEK_CHECK_COOLDOWN = 60 * 1000;
 
+// SCHEDULE-RECOVERY.1: when the schedule or projections did not load, look again
+// every 30 seconds for the first five minutes, then at the normal pace.
+const CURRENT_DATA_RETRY_INTERVAL = 30 * 1000;
+const CURRENT_DATA_QUICK_RETRIES = 10;
+
 let nflWeekCheckInProgress = false;
 let nflWeekLastCheckAt = null;
+let currentDataRetries = 0;
+
+// The error is set only once a load has finished without usable data.
+function currentDataFailed() {
+  return !currentDataReady && Boolean(currentDataError);
+}
 
 
 
 
-async function checkNFLWeekRollover() {
+async function checkNFLWeekRollover({ skipCooldown = false } = {}) {
   const now = Date.now();
 
   if (
     document.hidden ||
     nflWeekCheckInProgress ||
     (
+      !skipCooldown &&
       nflWeekLastCheckAt !== null &&
       now - nflWeekLastCheckAt <
         NFL_WEEK_CHECK_COOLDOWN
@@ -14582,6 +14596,10 @@ async function checkNFLWeekRollover() {
     );
 
     if (nextWeek === previousWeek) {
+      // The week's own schedule usually failed together with the current one.
+      if (needsCurrentData && currentDataReady && selectedScheduleWeek === null) {
+        await loadSelectedSchedule(historyVersion);
+      }
       return false;
     }
 
@@ -14617,6 +14635,16 @@ setInterval(
   checkNFLWeekAndPracticeReports,
   NFL_WEEK_CHECK_INTERVAL
 );
+
+async function retryCurrentData() {
+  if (currentDataReady) currentDataRetries = 0;
+  if (!currentDataFailed() || document.hidden || nflWeekCheckInProgress ||
+      currentDataRetries >= CURRENT_DATA_QUICK_RETRIES) return;
+  currentDataRetries++;
+  await checkNFLWeekRollover({ skipCooldown:true });
+}
+
+setInterval(retryCurrentData, CURRENT_DATA_RETRY_INTERVAL);
 
 document.addEventListener(
   "visibilitychange",

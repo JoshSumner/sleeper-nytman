@@ -110,7 +110,8 @@ function normalizeGameState(game) {
     metadata.has_started === true &&
     metadata.is_in_progress === true &&
     metadata.is_over === false &&
-    ["inprogress", "in_progress", "live", "halftime"]
+    // Sleeper sends "in_game" for a few seconds at a time (seen 2026-12-25).
+    ["inprogress", "in_progress", "in_game", "live", "halftime"]
       .includes(metadata.status)
   ) {
     return "LIVE";
@@ -619,18 +620,27 @@ function adaptSleeperWeeklySchedule(
   );
 }
 
-// Refetch both endpoints on status-only disagreement. Only after bounded
-// retries may the browser accept a coherent, forward weekly state.
+// Problems that a second look a moment later often solves: the two endpoints
+// disagree, or a game's own state flags do.
+const PASSING_ERRORS = new Set(["CROSS_ENDPOINT_STATUS_MISMATCH", "UNVERIFIED_WEEKLY_GAME_STATE"]);
+
+// Refetch both endpoints, at most three times, on those problems or when a
+// request fails. A retry never accepts more than the first try, except that
+// after the last one the browser may accept a coherent, forward weekly state.
 async function loadBrowserWeeklySchedule(fetchSeason, fetchWeekly, period, {
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = () => Date.now()
 } = {}) {
   let season, weekly, result;
   for (let attempt = 0; attempt < 3; attempt++) {
-    [season, weekly] = await Promise.all([fetchSeason(), fetchWeekly()]);
-    result = adaptSleeperWeeklySchedule(season, weekly, period);
-    if (result.valid || !result.errors.length ||
-        !result.errors.every(e => e.code === "CROSS_ENDPOINT_STATUS_MISMATCH")) return result;
+    try {
+      [season, weekly] = await Promise.all([fetchSeason(), fetchWeekly()]);
+      result = adaptSleeperWeeklySchedule(season, weekly, period);
+      if (result.valid || !result.errors.length ||
+          !result.errors.every(e => PASSING_ERRORS.has(e.code))) return result;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
     if (attempt < 2) await sleep(1000 * (attempt + 1));
   }
   return adaptSleeperWeeklySchedule(season, weekly, period, {

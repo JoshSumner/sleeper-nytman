@@ -1,3 +1,17 @@
+### SCHEDULE-RECOVERY.1 — Recover from "NFL schedule unverified" (2026-12-25)
+
+- **Objective (owner report, screenshot at 3:02 PM Central):** the page said "NFL schedule unverified" during GB at CHI and showed no suggestions.
+- **Branch / baseline:** `fix/schedule-recovery` from `main` at `92a03b2`.
+- **Root cause:** one live game with an unknown status word rejects the whole week. At 21:05:59Z a 10-second recorder caught Sleeper sending `metadata.status` `in_game` instead of `inprogress`, gone at the next check, while every other flag said live. That error was never retried at once, and the page looks again only every 5 minutes. The owner's own load was a few minutes earlier and was not captured, so the same cause is likely, not proven.
+- **What changed:** `in_game` counts as live when all other flags agree. An unclear game state or a failed request now gets up to three tries, 1 and 2 seconds apart. While the schedule or projections are missing, the page looks again every 30 seconds, ten times, then at the normal pace; the week's own schedule is reloaded too. The message adds "trying again".
+- **Safeguards:** canceled, contradictory and unknown states are still rejected after the retries, and suggestions stay hidden. The collectors share the accepted word but not the retries.
+- **Evidence:** in about 40 minutes of recording, one check every 10 seconds, the old code failed four times: once late in GB at CHI and three times in the first minutes of BUF at DEN, always on the same word. All four captures fail on `main` and pass on this branch. The end of the first game and the second kickoff brought nothing else new.
+- **Files:** Modified: `nfl_sleeper_weekly_schedule.js`, `app.js`, `test_nfl_sleeper_weekly_schedule.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1058/1058 (3 new), Python 717/717, browser 269/269 (3 new), packaging OK.
+- **Known limitation:** another unknown word would still hide the schedule until Sleeper changes it back. GameDay gets the three tries, but not the 30-second rechecks.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### TOP-VALUES.1 — Higher top values, sorted trades, no trade inbox (2026-12-25)
 
 - **Objective (owner request):** the best players closer to 1,000 than 800, with the low end about as it is; each side of a recent trade sorted by value; no "Trades in your Inbox", which is not possible.
@@ -9,7 +23,7 @@
 - **Files:** Modified: `player_market_values.js`, `value_history.js`, `trade_calculator.js`, `trade_view.js`, `trade_view.css`, `app.js`, `nav.js`, `index.html`, `ux_improvements.css`, `help/navigation.html`, four test files, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** Node 1055/1055 (1 new), Python 717/717, browser 266/266, packaging OK.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `66c156a` (#176). CI passed on the pull request and on `main` (pull request browser tests 266/266). Deployment succeeded; ten live files matched, and values, sorted trades and a trade were checked on the live site, signed out. Owner check pending.
 
 ### KICKOFF-SPEED.1 — Format each kickoff once (2026-12-25)
 
