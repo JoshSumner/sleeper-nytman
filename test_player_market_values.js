@@ -55,13 +55,19 @@ test("values show as points above waiver level, always from the 4-week cost", ()
     { days: 28, spotCost: 110, rows: [priced("1", 300, 0)] }] };
   assert.equal(market.waiverLevel(data), 110);
   assert.deepEqual(market.periodRows(data, data.periods[0]).map(item => [item.value, item.points, item.lowPoints, item.highPoints, item.move]), [
-    [330, 220, 190, 250, 30],       // 300 before, so 30 points up
+    [330, 234, 200, 268, 34],       // 300 before, which is 200 points
     [121, 11, 0, 41, 11],           // up from waiver level
-    [110, 0, 0, 30, -110],          // 220 before
+    [110, 0, 0, 30, -113],          // 220 before
     [90, 0, 0, 10, null]            // unknown stays unknown
   ]);
   // A file from before the trade calculator shows values as they are.
   assert.equal(market.waiverLevel({ periods: [{ days: 28, rows: [] }] }), 0);
+});
+
+test("the top is raised the most, small pieces hardly move, and order never changes", () => {
+  assert.deepEqual([0, 30, 100, 200, 400, 600, 809].map(points => market.above(110 + points, 110)), [0, 30, 103, 211, 446, 703, 996]);
+  assert.deepEqual([market.above(50, 110), market.above(919, 0)], [0, 919]);
+  for (let value = 1; value < 1500; value++) assert.ok(market.above(value + 1, 110) >= market.above(value, 110));
 });
 
 test("volume lists rising players first and picks only when asked", () => {
@@ -78,6 +84,11 @@ test("trades put the player's side first; unlisted players are not counted as ze
   assert.deepEqual(found.map(trade => trade.time), [200, 100]);
   assert.equal(market.tradesFor(data, "1", new Map(), 150).length, 1);
   assert.equal(found[1].mine.assets[0].id, "1");
+  // Each side runs from most to least valuable, with unlisted players last.
+  const mixed = { ...data, trades: [[100, ["9", "3", "2", "1"], ["2027 R1 early"]]] };
+  assert.deepEqual(market.tradesFor(mixed, "3", new Map(rows.map(item => [item.id, item])))[0].mine.assets.map(asset => asset.id),
+    [...rows].filter(item => ["1", "2", "3"].includes(item.id)).sort((a, b) => b.value - a.value).map(item => item.id).concat("9"));
+  assert.deepEqual(mixed.trades[0][1], ["9", "3", "2", "1"]);     // the loaded file is not reordered
   assert.deepEqual(found[1].other, { assets: [{ id: "2", name: "Jeremiyah Love", value: 400 }, { id: "9", name: "Deep Bench", value: null }], total: 400, partial: true });
 });
 

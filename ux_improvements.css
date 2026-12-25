@@ -15,9 +15,6 @@
   flex:none;padding:3px 9px;border:1px solid var(--theme-border-4a5160, #4a5160);border-radius:999px;
   font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;
 }
-.placeholder-link{cursor:pointer;min-height:44px}
-.placeholder-link:hover{border-color:var(--theme-border-8b93a3, #8b93a3)}
-.placeholder-link:focus-visible,.placeholder-section:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* One-line league names: cut with "…", full name in the tooltip. */
 .league-name-clip{display:inline-block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}

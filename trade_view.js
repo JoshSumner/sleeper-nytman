@@ -333,11 +333,6 @@ function appendTradeSide(host, side, {title,entries,result,pool}) {
     }));
     remove.setAttribute("aria-label",`Remove ${entry.name}`);
   }
-  if (result?.bonus) {
-    const line = append(card,"div","","trade-line trade-bonus");
-    append(line,"span","Only elite asset in the trade");
-    append(line,"strong",`+${tradeNumber(result.bonus)}`);
-  }
   const open = tradeState.picker === side;
   const add = tradeButton(card,open ? "Close" : "+ Add player or pick",`trade-picker-${side}`,"trade-add",() => changeTrade(() => {
     tradeState.picker = open ? null : side;
@@ -359,9 +354,7 @@ function appendTradeVerdict(host, result, names) {
     body = result.diff ? `The sides are ${tradeCount(result.diff)} apart.` : "The sides are even.";
   } else if (result.level !== "empty") {
     title = `${result.level === "lopsided" ? "Lopsided toward" : "Leans toward"} ${who}`;
-    const [a,b] = result.sides;
-    body = `The edge to ${who} is ${tradeCount(result.diff)}.` +
-      (a.bonus || b.bonus ? " Only one side gets an elite asset." : "");
+    body = `The edge to ${who} is ${tradeCount(result.diff)}.`;
   }
   const box = append(host,"section",undefined,`trade-box trade-verdict trade-verdict-${result.level}`);
   box.textContent = "";

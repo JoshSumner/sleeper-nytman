@@ -4,6 +4,7 @@
 // Pure functions so Node tests can run them. player_value_history.jsonl has one
 // line per day, written by the nightly market job.
 (function (root) {
+  const market = () => typeof module === "object" && module.exports ? require("./player_market_values.js") : root.SCCMarketValues;
   const DAY = 86400000;
   const DOTS = 20;                 // more points than this: only the last gets a dot
 
@@ -25,7 +26,7 @@
   // A day without a value for him is null, not zero.
   function series(days, id, level = 0) {
     const points = days.map(day => ({ date: day.date, time: Date.parse(day.date),
-      value: day.values[id] === undefined ? null : Math.max(0, Math.round(day.values[id] - level)) }));
+      value: day.values[id] === undefined ? null : market().above(day.values[id], level) }));
     const first = points.findIndex(point => point.value !== null);
     return first < 0 ? [] : points.slice(first);
   }

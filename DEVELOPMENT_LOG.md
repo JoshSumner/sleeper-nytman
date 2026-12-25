@@ -1,3 +1,16 @@
+### TOP-VALUES.1 — Higher top values, sorted trades, no trade inbox (2026-12-25)
+
+- **Objective (owner request):** the best players closer to 1,000 than 800, with the low end about as it is; each side of a recent trade sorted by value; no "Trades in your Inbox", which is not possible.
+- **Branch / baseline:** `feature/top-values` from `main` at `c9f9af1`.
+- **What changed:** shown points are `p + p * p / 3500`, where `p` is the value above waiver level. Recent trades sort each side by value. The trade calculator adds nothing for a star. Both inbox placeholders, their link code and styles, and the help text are gone.
+- **Decisions (assistant, changeable):** a rising curve instead of raising everything by the same share, which would also lift the low end by 24%; a fixed amount, so one player's rise never lowers the others; the player being looked at is sorted with the rest.
+- **Evidence:** first place 809 to 996; tier 2 527-582 to 606-679; tier 3 437-499 to 492-570; tier 4 347-404 to 381-451; from tier 10 down, at most 4 points. With the 13% rule removed as well, 93.7% of 2,608 real 4-week trades keep their verdict; the favored side changes in 59.
+- **Decision (owner):** the 13% extra for a side with the only top-24 asset is gone, because top values are already raised. In 254 such real trades the elite side comes out a median 12.1% ahead, against 19.3% before this batch and 21.9% with both. The typical gap over all trades is 9.4% (9.8% with the 13%).
+- **Files:** Modified: `player_market_values.js`, `value_history.js`, `trade_calculator.js`, `trade_view.js`, `trade_view.css`, `app.js`, `nav.js`, `index.html`, `ux_improvements.css`, `help/navigation.html`, four test files, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1055/1055 (1 new), Python 717/717, browser 266/266, packaging OK.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### KICKOFF-SPEED.1 — Format each kickoff once (2026-12-25)
 
 - **Objective (owner request):** the site takes a while to load, noticed on Players. Speed it up without changing any Thursday, Friday or Saturday suggestion.
@@ -11,7 +24,7 @@
 - **Tests (locally run by the assistant):** Node 1054/1054 (2 new), Python 717/717, browser 266/266, packaging OK. The new tests compare remembered and fresh answers all season in seven time zones.
 - **Known limitation:** load time still depends on Sleeper. The remaining work is mostly schedule checks and league scoring.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `c9f9af1` (#175). CI passed on the pull request (browser tests 266/266). Deployment succeeded; the live file matched, the signed-out live page had no errors, and 29 leagues loaded on the live site in 4.3 s (one run, laptop speed). Owner check pending.
 
 ### WAIVER-LEVEL.1 — Market values in points above waiver level (2026-12-25)
 

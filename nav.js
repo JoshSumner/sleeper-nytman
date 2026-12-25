@@ -576,9 +576,6 @@
       }
     });
 
-    for (const button of document.querySelectorAll("[data-goto-section]")) {
-      button.addEventListener("click", () => goToSection(button.dataset.gotoSection));
-    }
     initSections();
     placeSlateSections();
     observe();

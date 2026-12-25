@@ -10,7 +10,8 @@
  *   A piece counts for its points above waiver level, and nothing below it
  *   (WAIVER-LEVEL.1, 2026-12-25). So sides simply add up: a side with more
  *   pieces already pays for the roster spots they take.
- *   When only one side has a top-24 asset, that asset counts 13% more.
+ *   Nothing is added for a star: the shown values are already raised at the top
+ *   (TOP-VALUES.1, 2026-12-25, instead of 13% more for the only top-24 asset).
  *   Within 10% is fair, within 25% leans, more is lopsided, measured on full
  *   values, so that a few points between two small pieces stay a small gap.
  *   An asset without a value is never counted as zero.
@@ -30,19 +31,16 @@
 
   // Null when the values file predates the calculator.
   function settings(data, period) {
-    const eliteBonus = data?.trade?.eliteBonus, eliteRank = data?.trade?.eliteRank;
-    return [period?.spotCost, eliteBonus, eliteRank].every(n => Number.isFinite(n) && n >= 0)
-      ? { level: market().waiverLevel(data), eliteBonus, eliteRank } : null;
+    return Number.isFinite(period?.spotCost) && period.spotCost >= 0 ? { level: market().waiverLevel(data) } : null;
   }
 
   const sum = list => list.reduce((total, n) => total + n, 0);
 
-  // items: [{value, overall}]. value null = not traded often enough to price.
+  // items: [{value}]. value null = not traded often enough to price.
   function side(items, config) {
     const known = items.filter(item => Number.isFinite(item.value));
     return {
-      elite: sum(known.filter(item => item.overall <= config.eliteRank).map(item => item.value)),
-      bonus: 0, total: sum(known.map(item => market().above(item.value, config.level))),
+      total: sum(known.map(item => market().above(item.value, config.level))),
       priced: known.length, missing: items.length - known.length
     };
   }
@@ -51,12 +49,6 @@
   // ahead, which is the one sending less.
   function evaluate(sends, config) {
     const sides = sends.map(items => side(items, config));
-    for (const [i, own] of sides.entries()) {
-      if (own.elite && !sides[1 - i].elite) {
-        own.bonus = Math.round(config.eliteBonus * own.elite);
-        own.total += own.bonus;
-      }
-    }
     const [a, b] = sides;
     const diff = Math.abs(a.total - b.total);
     const largest = Math.max(a.total, b.total) + config.level * Math.max(1, Math.min(sends[0].length, sends[1].length));
