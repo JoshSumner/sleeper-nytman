@@ -134,6 +134,8 @@ function append(parent,tag,value="",className="") {
 let leagueData = [];
 let playerDatabase = null;
 let seasonPprRanks = new Map();
+// Sleeper's full season stats by player, from the same response (TEAM-OUTLOOK.1).
+let seasonStats = new Map();
 let seasonRanksStatus = "Not loaded";
 const weeklyPprCache = new Map();
 
@@ -1953,6 +1955,7 @@ async function loadSeasonPprRanks(request) {
   // This is an optional enhancement: a stats failure must not
   // interrupt league loading, alerts or the optimizer.
   seasonPprRanks = new Map();
+  seasonStats = new Map();
   seasonRanksStatus = "Loading";
   const url = `${STATS_API}/${SEASON}?season_type=regular` +
     `&position[]=QB&position[]=RB&position[]=WR` +
@@ -1964,10 +1967,11 @@ async function loadSeasonPprRanks(request) {
     const rows = Array.isArray(data) ? data :
       (Array.isArray(data?.data) ? data.data :
       (data && typeof data === "object" ? Object.values(data) : []));
-    const next = new Map();
+    const next = new Map(), stats = new Map();
     for (const row of rows) {
       if (!row || typeof row !== "object") continue;
       const id = row.player_id ?? row.player?.player_id;
+      if (id != null && row.stats && typeof row.stats === "object") stats.set(String(id),row.stats);
       const position = String(
         row.player?.position || row.position ||
         playerDatabase?.[String(id)]?.position || ""
@@ -1984,6 +1988,7 @@ async function loadSeasonPprRanks(request) {
       next.set(String(id),{position,value:rank,ppg});
     }
     seasonPprRanks = next;
+    seasonStats = stats;
     seasonRanksStatus = `${next.size} PPR ranks loaded`;
     updatePlayersTabPick();
     renderPlayers();
@@ -3827,12 +3832,16 @@ function renderPortfolioStandings(items) {
   const header = append(
     container,"div","","portfolio-standing-row"
   );
+  // TEAM-OUTLOOK.1: the Score column is there only with dynasty leagues.
+  const scores = ranked.some(league => leagueType(league.item.league) === "Dynasty");
+  container.classList.toggle("has-scores",scores);
 
   for (const [label,title] of [
     ["League",""],
     ["Place*","Estimated place"],
     ["PF","Points for rank"],
-    ["Max","Reverse Max PF rank (Dynasty leagues)"]
+    ["Max","Reverse Max PF rank (Dynasty leagues)"],
+    ...(scores ? [["Score","Team Outlook score, 0 to 100 (Dynasty leagues)"]] : [])
   ]) {
     const cell = append(
       header,"span",label,
@@ -3881,6 +3890,7 @@ function renderPortfolioStandings(items) {
         Number.isInteger(rank) && rank > 0 ? "portfolio-rank-chip" : "portfolio-rank-empty"
       );
     }
+    if (scores && !(isChoppedRow && league.chop?.status === "alive")) appendOutlookScore(row,league.item);
 
     if (expanded) {
       const detail = append(container,"div","","portfolio-league-detail");
@@ -3891,6 +3901,7 @@ function renderPortfolioStandings(items) {
 
   paintCommissionerDots();
   void loadPortfolioCommissioners();
+  void fillOutlookScores();
   renderTrophyCase();
   renderAllPicks();
   if (!ranked.length && !chopped.length) {
@@ -3963,7 +3974,9 @@ function portfolioRankSummary(league) {
 }
 
 $("portfolioSection").addEventListener("toggle", () => {
-  if ($("portfolioSection").open) void loadPortfolioCommissioners();
+  if (!$("portfolioSection").open) return;
+  void loadPortfolioCommissioners();
+  void fillOutlookScores();
 });
 
 // ----------------------------------
@@ -4013,6 +4026,7 @@ function renderPortfolioLeagueDetail(host, item) {
     renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
     return;
   }
+  appendTeamOutlook(host, item);
   renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
   const history = append(host,"section","","portfolio-history");
   history.dataset.portfolioHistory = String(item.league.league_id);
@@ -5945,6 +5959,7 @@ function resetDashboard() {
   // Preserve them when switching/resetting Sleeper accounts; refreshCurrentWeek
   // owns their freshness and clears them only while a refresh is in progress.
   seasonPprRanks = new Map();
+  seasonStats = new Map();
   seasonRanksStatus = "Not loaded";
   resetPlayers();
     ++weeklyPprGeneration;

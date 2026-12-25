@@ -35,6 +35,7 @@ function preparePages(root, destination) {
     "pick_view.css",
     "players_list.css",
     "trade_view.css",
+    "team_outlook.css",
     "help/navigation.html",
     "help/portfolio-summary.html",
     "nfl_injuries_combined.json",

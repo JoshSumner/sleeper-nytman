@@ -158,13 +158,15 @@
   // The record and place colors, worst to best.
   const AGE_COLORS = ["bottom", "low", "middle", "good", "strong", "elite"].map(name => `portfolio-rank-${name}`);
 
-  // "" when the age is unknown or the position has no table. 25.9 is still 25.
-  function ageColor(position, age) {
+  // Null when the age is unknown or the position has no table. 25.9 is still 25.
+  function ageRating(position, age) {
     const years = age == null || age === "" ? NaN : Math.floor(Number(age)), ratings = AGE_RATINGS[position];
-    return ratings && years > 0 ? AGE_COLORS[ratings[Math.min(40, Math.max(20, years)) - 20]] : "";
+    return ratings && years > 0 ? Number(ratings[Math.min(40, Math.max(20, years)) - 20]) : null;
   }
 
-  const api = { ageColor, POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
+  const ageColor = (position, age) => AGE_COLORS[ageRating(position, age)] || "";
+
+  const api = { ageRating, ageColor, POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerRankings = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
