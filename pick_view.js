@@ -1,0 +1,264 @@
+"use strict";
+
+// PICK-SCREENS.1: what past rookie picks turned into (Players > Market > Picks),
+// the card of a slot, and the value chart on every player card. The math is in
+// pick_history.js and value_history.js. It runs after app.js and uses its
+// market files, state and helpers.
+
+const PICK_RESULTS = {more:"Worth more",same:"About the same",less:"Worth less",none:"No value"};
+const PICK_ROUNDS = ["1st","2nd","3rd","4th"];
+const PICK_WORTH = {top:"More than 1.01","1":"A 1st","2":"A 2nd","3":"A 3rd","4":"A 4th",none:"Below a 4th"};
+// Best first; an object would put the number-like keys ahead of "top".
+const PICK_WORTH_ORDER = ["top","1","2","3","4","none"];
+const pickFlowsState = {open:false,round:0};
+let pickMarketCache = null;
+
+const pickPercent = share => share > 0 && share < .01 ? "under 1%" : `${Math.round(share * 100)}%`;
+
+function pickSharesLabel(shares) {
+  return Object.entries(PICK_RESULTS).map(([key,label]) => `${pickPercent(shares[key])} ${label.toLowerCase()}`).join(", ");
+}
+
+function loadPickHistory() {
+  return loadMarketFile("picks","./rookie_draft_history.json",globalThis.SCCPickHistory.validHistory);
+}
+
+function loadValueHistory() {
+  return loadMarketFile("history","./player_value_history.jsonl",globalThis.SCCValueHistory.valid,async file => {
+    const response = await fetch(file,{cache:"no-store"});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return globalThis.SCCValueHistory.parse(await response.text());
+  });
+}
+
+// Slot prices follow the values on screen, so they change with the period.
+function pickMarket(assets, period) {
+  const data = marketFiles.picks.data;
+  if (pickMarketCache?.period !== period || pickMarketCache.data !== data) {
+    pickMarketCache = {period,data,...globalThis.SCCPickHistory.withSlots(data,assets,Date.now()),
+      values:new Map(assets.map(row => [row.id,row.value]))};
+  }
+  return pickMarketCache;
+}
+
+function svgNode(host, tag, attributes, content = "") {
+  const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for (const [name,value] of Object.entries(attributes)) node.setAttribute(name,String(value));
+  if (content) node.textContent = content;
+  host.append(node);
+  return node;
+}
+
+function appendPickBar(host, shares) {
+  const bar = append(host,"span","","pick-bar");
+  bar.setAttribute("aria-hidden","true");
+  for (const key of Object.keys(PICK_RESULTS)) {
+    if (shares[key]) append(bar,"span","",`pick-${key}`).style.flexGrow = String(shares[key]);
+  }
+}
+
+function appendPickStats(host, shares, labels = PICK_RESULTS) {
+  const grid = append(host,"div","","pick-stats");
+  for (const [key,label] of Object.entries(labels)) {
+    const box = append(grid,"div");
+    append(box,"strong",pickPercent(shares[key]));
+    const text = append(box,"span");
+    append(text,"i","",`pick-${key}`).setAttribute("aria-hidden","true");
+    text.append(label);
+  }
+}
+
+// ---- One slot ----
+
+function pickClasses(data) {
+  const seasons = globalThis.SCCPickHistory.finishedClasses(data,Date.now()).map(item => item.season);
+  return `${seasons[0]}–${seasons[seasons.length - 1]}`;
+}
+
+function appendPickHistory(card, row, priced) {
+  const data = marketFiles.picks.data, number = value => value.toLocaleString("en-US");
+  const slot = globalThis.SCCPickHistory.slotHistory(data,priced.values,priced.prices,row.slot,Date.now());
+  const section = append(card,"section","","pick-history");
+  append(section,"h4",`What a ${slot.slot} turned into`);
+  append(section,"p",`${number(slot.picks)} real picks, ${number(slot.players)} different players, ${pickClasses(data)}. Worth today, against ${number(slot.price)} for a ${priced.season} ${slot.slot}.`,"pick-note");
+  appendPickStats(section,slot.shares);
+  for (const [title,players,tone] of [["Biggest gainers",slot.gainers,"market-up"],["Biggest busts",slot.busts,"market-down"]]) {
+    append(section,"h5",title);
+    if (!players.length) append(section,"p","None taken here often enough to list.","pick-note");
+    for (const player of players) {
+      const line = append(section,"div","","pick-player");
+      const name = append(line,"span");
+      append(name,"strong",player.name);
+      append(name,"small",`${player.position} · ${player.season} · here in ${pickPercent(player.share)} of drafts`);
+      append(line,"b",player.value === null ? "–" : number(player.value));
+      append(line,"span",player.value === null ? "No value" : `${player.change > 0 ? "+" : "−"}${Math.abs(Math.round(player.change * 100))}%`,tone);
+    }
+  }
+  append(section,"p","About the same = within 15% of the slot's price. Every draft year counts the same. No value = traded too rarely lately. Lists show players taken at this exact slot in at least 8% of a year's drafts.","pick-note");
+}
+
+// ---- The Sankey ----
+
+function pickResultOf(round, worth) {
+  if (worth === "none") return "none";
+  if (worth === "top" || Number(worth) < round) return "more";
+  return Number(worth) === round ? "same" : "less";
+}
+
+function drawPickFlows(host, flows, round) {
+  const width = 358, height = 440, gap = 30, outGap = 24, keys = PICK_WORTH_ORDER;
+  const leftHeight = (height - 3 * gap) / 4, scale = (height - 5 * outGap) / 4;
+  const chosen = round ? [flows[round - 1]] : flows;
+  const share = key => chosen.reduce((sum,flow) => sum + flow.shares[key],0) / chosen.length;
+  const out = keys.map(key => flows.reduce((sum,flow) => sum + flow.shares[key],0) * scale);
+  const svg = svgNode(host,"svg",{viewBox:`0 -12 ${width} ${height + 24}`,class:"pick-flows",role:"img",
+    "aria-label":flows.map(flow => `Drafted in the ${PICK_ROUNDS[flow.round - 1]} round, worth today: ` +
+      keys.map(key => `${PICK_WORTH[key].toLowerCase()} ${pickPercent(flow.shares[key])}`).join(", ")).join(". ")});
+  const tops = [];
+  out.reduce((at,size,i) => { tops[i] = at; return at + size + outGap; },0);
+  const fill = [...tops], bands = [];
+  for (const flow of flows) {
+    let left = (flow.round - 1) * (leftHeight + gap);
+    keys.forEach((key,i) => {
+      if (!flow.shares[key]) return;
+      const h1 = flow.shares[key] * leftHeight, h2 = flow.shares[key] * scale, a = left, b = fill[i];
+      left += h1;
+      fill[i] += h2;
+      bands.push({flow,key,on:!round || flow.round === round,
+        d:`M48 ${a}C140 ${a} 150 ${b} 240 ${b}V${b + h2}C150 ${b + h2} 140 ${a + h1} 48 ${a + h1}Z`});
+    });
+  }
+  // The chosen round is drawn last, over the faded ones.
+  for (const band of bands.sort((a,b) => a.on - b.on)) {
+    const path = svgNode(svg,"path",{d:band.d,class:`pick-${pickResultOf(band.flow.round,band.key)}${band.on ? "" : " pick-off"}`});
+    svgNode(path,"title",{},`${PICK_ROUNDS[band.flow.round - 1]} round to ${PICK_WORTH[band.key].toLowerCase()}: ${pickPercent(band.flow.shares[band.key])}`);
+  }
+  for (const flow of flows) {
+    const y = (flow.round - 1) * (leftHeight + gap);
+    svgNode(svg,"rect",{x:42,y,width:6,height:leftHeight,rx:2,class:"pick-node"});
+    svgNode(svg,"text",{x:0,y:y + leftHeight / 2 + 4,class:"pick-node-name"},PICK_ROUNDS[flow.round - 1]);
+  }
+  keys.forEach((key,i) => {
+    const middle = tops[i] + out[i] / 2;
+    svgNode(svg,"rect",{x:240,y:tops[i],width:6,height:Math.max(2,out[i]),rx:2,class:"pick-node"});
+    svgNode(svg,"text",{x:252,y:middle - 1,class:"pick-node-name"},PICK_WORTH[key]);
+    svgNode(svg,"text",{x:252,y:middle + 14,class:"pick-node-share"},pickPercent(share(key)));
+  });
+  const totals = {more:0,same:0,less:0,none:0};
+  for (const flow of chosen) for (const key of keys) totals[pickResultOf(flow.round,key)] += flow.shares[key] / chosen.length;
+  return totals;
+}
+
+function appendPickFlows(list, priced) {
+  const host = append(list,"section","","pick-panel");
+  if (!priced?.prices) {
+    const failed = marketFiles.picks.status === "failed";
+    append(host,"p",failed ? "Past rookie drafts did not load, so picks are shown without slots."
+      : "Prices by slot need a value for all four rounds of the next draft.","pick-note");
+    if (failed) appendPlayersButton(host,"Try again","picks-retry",() => { marketFiles.picks.status = ""; });
+    return;
+  }
+  const toggle = appendPlayersButton(host,"What rookie picks turned into","pick-flows",() => {
+    pickFlowsState.open = !pickFlowsState.open;
+    playersPainted = null;
+    if (pickFlowsState.open) trackEvent("open_pick_history");
+  });
+  toggle.classList.add("pick-toggle");
+  toggle.setAttribute("aria-expanded",String(pickFlowsState.open));
+  if (!pickFlowsState.open) {
+    const legend = append(host,"p","","pick-legend");
+    append(legend,"span",`What each slot turned into, ${pickClasses(marketFiles.picks.data)}:`);
+    for (const [key,label] of Object.entries(PICK_RESULTS)) {
+      const entry = append(legend,"span");
+      append(entry,"i","",`pick-${key}`).setAttribute("aria-hidden","true");
+      entry.append(label);
+    }
+    return;
+  }
+  const data = marketFiles.picks.data;
+  append(host,"p",`${pickClasses(data)} rookie drafts. Left: the round a player was drafted in. Right: the ${priced.season} pick that player is worth today.`,"pick-note");
+  const rounds = append(host,"div","","rankings-sorts pick-rounds");
+  rounds.setAttribute("role","group");
+  rounds.setAttribute("aria-label","Round drafted");
+  ["All",...PICK_ROUNDS.map(name => `${name}s`)].forEach((label,round) => {
+    const button = append(rounds,"button",label);
+    button.type = "button";
+    button.dataset.focus = `pick-round-${round}`;
+    button.setAttribute("aria-pressed",String(round === pickFlowsState.round));
+    button.addEventListener("click",() => { pickFlowsState.round = round; playersPainted = null; renderPlayers(); });
+  });
+  const heads = append(host,"div","","pick-heads");
+  append(heads,"span","Drafted");
+  append(heads,"span","Worth today");
+  const flows = globalThis.SCCPickHistory.roundFlows(data,priced.values,priced.prices,Date.now());
+  const totals = drawPickFlows(host,flows,pickFlowsState.round);
+  appendPickStats(host,totals,{more:"Rose",same:"Held",less:"Fell",none:"Below a 4th"});
+  const drafts = globalThis.SCCPickHistory.finishedClasses(data,Date.now()).reduce((sum,item) => sum + item.drafts,0);
+  append(host,"p",`${drafts.toLocaleString("en-US")} 12-team superflex, tight end premium drafts; every draft year counts the same. Rose, held and fell compare rounds. Below a 4th = worth less than 4.12, or traded too rarely for a value.`,"pick-note");
+}
+
+// ---- Value over time ----
+
+// The slot most drafts took him at, and what that slot costs now.
+function appendDraftOrigin(host, id, priced) {
+  const file = marketFiles.picks;
+  const origin = file.status === "ready" ? globalThis.SCCPickHistory.draftOrigin(file.data,id) : null;
+  if (!origin?.slot) return null;
+  append(host,"p",`${origin.season} rookie · drafted around ${origin.slot}`,"pick-origin");
+  return priced?.prices ? {label:`A ${priced.season} ${origin.slot} today`,value:priced.prices[globalThis.SCCPickHistory.slotIndex(origin.slot)]} : null;
+}
+
+function appendValueChart(host, row, priced) {
+  const file = marketFiles.history, module = globalThis.SCCValueHistory;
+  if (!file.status) void loadValueHistory();
+  const box = append(host,"div","","value-chart");
+  const mark = appendDraftOrigin(box,row.id,priced);
+  if (file.status !== "ready") {
+    append(box,"p",file.status === "failed" ? "The value history did not load." : "Loading value history…","rankings-none");
+    if (file.status === "failed") appendPlayersButton(box,"Try again","history-retry",() => { file.status = ""; });
+    return;
+  }
+  const points = module.series(file.data,row.id), moved = module.change(points);
+  const left = 34, right = 322, top = 14, bottom = 170;
+  const chart = module.chart(points,{left,right,top,bottom,mark:mark?.value || 0});
+  if (!chart) {
+    if (!box.childElementCount) box.remove();
+    return;
+  }
+  const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000);
+  const head = append(box,"div","","value-chart-head");
+  append(head,"h4","Value over time");
+  append(head,"span",moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)}% since ${day(moved.from.date)}` : `Same as on ${day(moved.from.date)}`,
+    moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
+  const values = points.filter(point => point.value !== null).map(point => point.value);
+  const svg = svgNode(box,"svg",{viewBox:"0 0 328 192",role:"img",
+    "aria-label":`Value from ${moved.from.value} on ${day(moved.from.date)} to ${moved.to.value} on ${day(moved.to.date)}, lowest ${Math.min(...values)}, highest ${Math.max(...values)}.` +
+      (mark ? ` ${mark.label}: ${mark.value}.` : "")});
+  for (const line of chart.grid) {
+    svgNode(svg,"line",{x1:left,x2:right,y1:line.y,y2:line.y,class:"value-grid"});
+    svgNode(svg,"text",{x:left - 6,y:line.y + 4,"text-anchor":"end"},line.value.toLocaleString("en-US"));
+  }
+  for (const line of chart.lines) {
+    const path = line.map((point,i) => `${i ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join("");
+    if (line.length > 1) {
+      svgNode(svg,"path",{d:`${path}L${line[line.length - 1].x.toFixed(1)} ${bottom}L${line[0].x.toFixed(1)} ${bottom}Z`,class:"value-area"});
+      svgNode(svg,"path",{d:path,class:"value-line"});
+    }
+  }
+  const last = chart.points[chart.points.length - 1];
+  for (const point of chart.dots) svgNode(svg,"circle",{cx:point.x,cy:point.y,r:point === last ? 5 : 3,class:"value-dot"});
+  if (mark) {
+    const y = chart.y(mark.value);
+    svgNode(svg,"line",{x1:left,x2:right,y1:y,y2:y,class:"value-mark"});
+    // Beside the end of the line his own value leaves free.
+    svgNode(svg,"text",{x:right,y:mark.value >= last.value ? y - 6 : y + 14,"text-anchor":"end",class:"value-mark-text"},`${mark.label}: ${mark.value}`);
+  }
+  chart.points.forEach((point,i) => {
+    const from = i ? (chart.points[i - 1].x + point.x) / 2 : left - 6, to = i < chart.points.length - 1 ? (chart.points[i + 1].x + point.x) / 2 : right + 6;
+    const hit = svgNode(svg,"rect",{x:from,y:top,width:Math.max(0,to - from),height:bottom - top,class:"value-hit"});
+    svgNode(hit,"title",{},`${day(point.date)}: ${point.value}`);
+  });
+  svgNode(svg,"text",{x:left,y:188},day(points[0].date));
+  svgNode(svg,"text",{x:right,y:188,"text-anchor":"end"},day(points[points.length - 1].date));
+  append(box,"p","Each point uses the 4 weeks of trades before it.","pick-note");
+}

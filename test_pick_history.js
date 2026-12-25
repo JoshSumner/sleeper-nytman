@@ -90,6 +90,22 @@ test("round flows show which pick each player is worth now", () => {
   assert.deepEqual(third.shares, { top: .05, 1: .1, 2: 0, 3: 0, 4: 0, none: .85 });
 });
 
+test("the market list names the next draft's picks by slot, in the right tiers", () => {
+  const row = (id, value, tier) => ({ id, name: id, position: "PICK", value, tier });
+  const rows = [row("star", 800, 1), row("2027 R1 early", 440, 2), row("2027 R1 mid", 425, 2), row("2027 R1 late", 410, 3),
+    row("2027 R2 late", 305, 4), row("2028 R1", 300, 4), row("2027 R3", 185, 5), row("2027 R4", 65, 6), row("2027 R5", 60, 6)];
+  const market = history.withSlots(fixture(), rows, NOW), ids = market.rows.map(item => item.id);
+  assert.equal(market.season, 2027);
+  assert.equal(market.rows.filter(item => item.slot !== undefined).length, 48);
+  assert.deepEqual(ids.filter(id => id.startsWith("20")), ["2028 R1", "2027 R5"]);
+  assert.ok(market.rows.every((item, i, all) => !i || (item.value <= all[i - 1].value && item.tier >= all[i - 1].tier)));
+  const parents = ["1.01", "1.04", "1.05", "1.12", "2.01", "3.07"].map(slot => market.rows.find(item => item.id === `slot ${slot}`).parent.id);
+  assert.deepEqual(parents, ["2027 R1 early", "2027 R1 early", "2027 R1 mid", "2027 R1 late", "2027 R2 late", "2027 R3"]);
+  assert.equal(history.slotIndex("3.07"), 30);
+  const missing = rows.filter(item => item.id !== "2027 R4");
+  assert.deepEqual(history.withSlots(fixture(), missing, NOW), { rows: missing, prices: null, season: null });
+});
+
 test("a class counts after its first season", () => {
   const seasons = now => history.finishedClasses(fixture(), now).map(item => item.season);
   assert.deepEqual(seasons(NOW), [2024, 2025]);

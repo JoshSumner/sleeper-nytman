@@ -1,3 +1,16 @@
+### PICK-SCREENS.1 — Picks by slot, past pick results and value over time (2026-12-25)
+
+- **Objective (owner request):** the screens from the approved mockup: market values broken out from 1.01 to 4.12, what a pick turned into, a Sankey, and a value chart on player cards. Last of three batches.
+- **Branch / baseline:** `feature/pick-screens` from `main` at `9158f27`.
+- **What changed:** Players > Market lists the next rookie draft by slot in Tiers and Board; a slot opens to percentages, gainers and busts; the Picks button adds the Sankey; the market part of a card shows Value over time, with the player's draft slot when most drafts took him.
+- **Decisions (assistant, changeable):** slots replace the generic 2027 picks inside the tiers instead of a separate list; Trending, Volume and the trade calculator keep early, mid and late, which is how trades name them; the Sankey starts collapsed; result bars only with the Picks button.
+- **Files:** Added: `pick_view.js`, `pick_view.css`, `value_history.js`, `test_value_history.js`. Modified: `app.js`, `index.html`, `pick_history.js`, `prepare_command_center_pages.js`, `test_pick_history.js`, `test_command_center_browser.js`, two test workflows, `help/navigation.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Root cause noted:** objects list number-like keys first, which put "More than 1.01" below "A 4th"; the order is now an array.
+- **Tests (locally run by the assistant):** Node 1048/1048, Python 717/717, browser 265/265 (5 new), packaging OK. Checked by eye with the real data at 320, 390 and 1280px, dark and light, signed out.
+- **Known limitation:** the value history grows by about 3.5 KB a day and is downloaded whole when a card opens. Before December 24 it has weekly points only.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### PICK-HISTORY.1 — Past rookie picks and a price for every slot (2026-12-24)
 
 - **Objective (owner request):** show what past rookie picks turned into, and split the generic pick values into 1.01 to 4.12. Second of three batches; the screens follow.
@@ -8,7 +21,7 @@
 - **Tests (locally run by the assistant):** Node 1041/1041, Python 717/717, browser 260/260, packaging OK (neither new file is deployed). The collector ran in full on December 24: 10,117 requests, 15.5 minutes, 2,448 drafts (61 in 2021 to 721 in 2026) and 21,494 spring trades. Slot prices run from 584 at 1.01 to 93 at 4.12.
 - **Known limitation:** five classes, so one star can move a slot. "No market value" means fewer than four trades in the period. Slot prices assume the shape of the last two springs.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `9158f27` (#171). CI passed on the pull request and on `main` (browser tests 260/260). Deployment succeeded; the signed-out live page loaded at 390 and 1280px without errors. First nightly run with the shared manager lookup pending.
 
 ### VALUE-HISTORY.1 — Save every player and pick value each day (2026-12-24)
 

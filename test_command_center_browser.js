@@ -8995,7 +8995,7 @@ const marketTrades = {
   trades: [...Array(7).keys(), 40].map(day => [Date.parse(fixedDate) / 1000 - 7200 - day * 86400, ["7", "77"], ["9"]])
 };
 
-async function openMarket(page, { values = marketValues, trades = marketTrades } = {}) {
+async function openMarket(page, { values = marketValues, trades = marketTrades, routes = async () => {} } = {}) {
   const files = { values, trades }, requests = [];
   const diagnostics = await prepare(page, rankingsFixture().options);
   await page.route("**/player_market_*.json", route => {
@@ -9004,6 +9004,7 @@ async function openMarket(page, { values = marketValues, trades = marketTrades }
     return files[name] === "FAIL" ? route.fulfill({ status: 503, body: "" })
       : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(files[name]) });
   });
+  await routes();
   await page.goto(base + "/?injuryPreview=1");
   await page.locator("#sleeperUsername").fill("browser-test");
   await page.locator("#loadButton").click();
@@ -9167,6 +9168,139 @@ test("MARKET.1 a file that fails can be tried again and an old one says so", asy
   files.trades = marketTrades;
   await page.locator("#playerCard .market-trades .rankings-more").click();
   await expect(page.locator("#playerCard .market-trade")).toHaveCount(5);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+// ---- PICK-SCREENS.1: picks by slot, what past picks turned into, and value over time ----------------
+
+const pickAssets = [["2027 R1 early", "2027 early 1st", 440], ["2027 R1 mid", "2027 mid 1st", 425], ["2027 R1 late", "2027 late 1st", 410],
+  ["2027 R2", "2027 2nd", 305], ["2027 R3", "2027 3rd", 185], ["2027 R4", "2027 4th", 65], ["2028 R1", "2028 1st", 280]];
+const pickValues = {
+  ...marketValues,
+  assets: [...marketAssets.filter(asset => asset.position !== "PICK"),
+    ...pickAssets.map(([id, name]) => ({ id, name, position: "PICK", team: null, age: null, rookie: false }))],
+  periods: [{ ...marketValues.periods[0], rows: [
+    ...marketValues.periods[0].rows.filter(row => !row.id.includes(" ")),
+    ...pickAssets.map(([id, , value], i) => marketRow(id, value, 4 + i))].sort((a, b) => b.value - a.value)
+    .map((row, i) => ({ ...row, tier: i + 1 })) }]
+};
+const pickSlots = first => Array.from({ length: 48 }, (_, i) => i === 0 ? first : i === 24 ? { "8": 60, gone: 40 } : {});
+const pickHistory = {
+  schemaVersion: 1, generatedAt: 1, teams: 12, curve: { seasons: [2025, 2026], trades: 1, values: Array.from({ length: 48 }, (_, i) => 480 - i * 10) },
+  classes: [{ season: 2023, drafts: 100, slots: pickSlots({ "123": 60, "7": 40 }) }, { season: 2024, drafts: 200, slots: pickSlots({ gone: 200 }) }],
+  players: { "123": ["Example Player", "WR"], "7": ["C.J. Stroud", "QB"], "8": ["Aaron Zed", "TE"], gone: ["Gone Early", "RB"] }
+};
+const valueHistory = [["2026-11-05", { "123": 900, "2027 R1 early": 400 }], ["2026-11-12", { "123": 1000 }], ["2026-11-19", { "2027 R1 early": 420 }],
+  ["2026-11-26", { "123": 1200, "2027 R1 early": 440 }]].map(([date, values]) => JSON.stringify({ date, values })).join("\n") + "\n";
+
+async function openPicks(page, { history = pickHistory, past = valueHistory } = {}) {
+  const files = { history, past };
+  const routes = async () => {
+    await page.route("**/rookie_draft_history.json", route => files.history === "FAIL" ? route.fulfill({ status: 503, body: "" })
+      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(files.history) }));
+    await page.route("**/player_value_history.jsonl", route => files.past === "FAIL" ? route.fulfill({ status: 503, body: "" })
+      : route.fulfill({ status: 200, contentType: "application/octet-stream", body: files.past }));
+  };
+  return { ...await openMarket(page, { values: pickValues, routes }), pickFiles: files };
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`PICK-SCREENS.1 lists slots, opens a slot's history and draws the flows at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { diagnostics } = await openPicks(page);
+    const rows = page.locator("#playersList .market-row"), slots = page.locator(".market-row-slot");
+    // 48 slots replace the six generic 2027 picks; 2028 stays; players keep their place.
+    await expect(slots).toHaveCount(48);
+    await expect(rows).toHaveCount(4 + 48 + 1);
+    await expect(page.locator(".pick-bar, .pick-panel")).toHaveCount(0);
+    await page.locator('[data-players-position="PICK"]').click();
+    await expect(rows).toHaveCount(49);
+    await expect(page.locator(".pick-bar")).toHaveCount(48);
+    await expect(page.locator(".pick-legend")).toContainText("What each slot turned into, 2023–2024:");
+    const first = page.locator('[data-player-id="slot 1.01"]');
+    await expect(first.locator(".market-value")).toHaveText("480");
+    await expect(first).toHaveAttribute("aria-label", "2027 1.01, draft pick, value 480, 30% worth more, 20% about the same, 0% worth less, 50% no value");
+
+    await first.focus();
+    await page.keyboard.press("Enter");
+    const card = page.locator("#playerCard");
+    await expect(first).toBeFocused();
+    await expect(card).toHaveAttribute("aria-label", "2027 1.01 pick history");
+    // Each draft year counts the same, although 2024 has twice the drafts.
+    await expect(card.locator(".pick-stats strong")).toHaveText(["30%", "20%", "0%", "50%"]);
+    await expect(card.locator(".pick-player")).toHaveText(["Example PlayerWR · 2023 · here in 60% of drafts1,200+150%", "Gone EarlyRB · 2024 · here in 100% of drafts–No value"]);
+    await expect(card.locator(".pick-parent")).toHaveText("Until the draft order is set, a 1.01 trades as a 2027 early 1st.");
+    await expect(card.locator(".players-market .rankings-year strong").nth(1)).toHaveText("440");
+    await expect(card.locator(".value-chart-head span")).toHaveText("▲ 10% since Nov 5");
+    await expect(card.locator(".players-add-trade > span")).toHaveText("Add a 2027 early 1st to trade:");
+    await first.click();
+    await expect(card).toHaveCount(0);
+
+    const toggle = page.getByRole("button", { name: "What rookie picks turned into" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect(page.locator(".pick-node-name")).toHaveText(["1st", "2nd", "3rd", "4th", "More than 1.01", "A 1st", "A 2nd", "A 3rd", "A 4th", "Below a 4th"]);
+    const firsts = page.getByRole("button", { name: "1sts" });
+    await firsts.click();
+    await expect(firsts).toHaveAttribute("aria-pressed", "true");
+    await expect(firsts).toBeFocused();
+    await expect(page.locator(".pick-node-share")).toHaveText(["50%", "0%", "0%", "0%", "0%", "50%"]);
+    await expect(page.locator(".pick-panel .pick-stats strong")).toHaveText(["50%", "0%", "0%", "50%"]);
+    expect(await page.evaluate(() => {
+      const list = document.querySelector("#playersList");
+      return [document.documentElement.scrollWidth <= innerWidth, list.scrollWidth <= list.clientWidth];
+    })).toEqual([true, true]);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("PICK-SCREENS.1 the player card charts value over time; missing days stay gaps", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics, pickFiles } = await openPicks(page, { past: "FAIL" });
+  await page.locator('.market-row[data-player-id="123"]').click();
+  const chart = page.locator("#playerCard .value-chart");
+  await expect(chart.locator(".rankings-none")).toHaveText("The value history did not load.");
+  pickFiles.past = valueHistory;
+  await chart.getByRole("button", { name: "Try again" }).click();
+  await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 33% since Nov 5");
+  await expect(chart.locator("svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900, highest 1200\. A 2027 1\.01 today: 480\.$/);
+  await expect(chart.locator(".pick-origin")).toHaveText("2023 rookie · drafted around 1.01");
+  await expect(chart.locator(".value-dot")).toHaveCount(3);
+  // One line for the first two days; the last day stands alone after the gap.
+  await expect(chart.locator(".value-line")).toHaveCount(1);
+  // A player without any saved value has no chart, and no empty box.
+  await page.locator('.market-row[data-player-id="9"]').click();
+  await expect(page.locator("#playerCard .market-trades h4")).toBeVisible();
+  await expect(page.locator("#playerCard .value-chart")).toHaveCount(0);
+  // Other views show the same chart.
+  await page.locator('[data-players-view="shares"]').click();
+  await page.locator('.players-row[data-player-id="123"]').click();
+  await expect(chart.locator("svg")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("PICK-SCREENS.1 Volume and the Board, and picks without slots when past drafts fail", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics, pickFiles } = await openPicks(page, { history: "FAIL" });
+  await page.locator('[data-players-position="PICK"]').click();
+  const rows = page.locator("#playersList .market-row");
+  await expect(rows).toHaveCount(7);
+  await expect(page.locator(".pick-panel")).toContainText("Past rookie drafts did not load, so picks are shown without slots.");
+  pickFiles.history = pickHistory;
+  await page.locator(".pick-panel").getByRole("button", { name: "Try again" }).click();
+  await expect(rows).toHaveCount(49);
+  // Real trades name picks only as early, mid or late.
+  await page.locator('[data-market-view="volume"]').click();
+  await expect(rows).toHaveCount(7);
+  await page.locator('[data-players-position="All"]').click();
+  await page.locator('[data-market-view="board"]').click();
+  await expect(page.locator(".market-row-slot")).toHaveCount(48);
+  await page.locator("#playerSearch").fill("3.07");
+  await expect(rows).toHaveCount(1);
+  await rows.click();
+  await expect(page.locator("#playerCard")).toHaveAttribute("aria-label", "2027 3.07 pick history");
   expect(diagnostics.errors).toEqual([]);
 });
 

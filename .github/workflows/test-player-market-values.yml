@@ -41,7 +41,8 @@ jobs:
         run: |
           node --check player_market_values.js
           node --check pick_history.js
-          node --test test_player_market_values.js test_trade_calculator.js test_pick_history.js
+          node --check value_history.js
+          node --test test_player_market_values.js test_trade_calculator.js test_pick_history.js test_value_history.js
 
       - name: Test the calculations
         run: |
