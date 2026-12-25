@@ -389,6 +389,7 @@
   }
 
   const api = {
+    roundName,
     allPicksBoard,
     ownedPicks,
     bracketRanges,

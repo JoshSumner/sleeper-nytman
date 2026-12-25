@@ -7262,7 +7262,7 @@ test("production package includes the Portfolio Summary guide and styles", () =>
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pages-"));
   try {
     const files = preparePages(__dirname, path.join(temporary, "site"));
-    for (const name of ["help/portfolio-summary.html", "portfolio.css", "portfolio_history.js"]) {
+    for (const name of ["help/portfolio-summary.html", "portfolio.css", "portfolio_history.js", "team_outlook.js", "team_outlook_view.js", "team_outlook.css"]) {
       expect(files).toContain(name);
     }
   } finally {
@@ -7523,7 +7523,8 @@ test("all dynasty picks loads on open with a dot per pick and slot details", asy
   // UX.1: its own Teams section, right after the Trophy Case.
   expect(await page.evaluate(() => [document.querySelector("#portfolioAllPicks").previousElementSibling?.id,
     !!document.querySelector("#portfolioAllPicks").closest("#portfolioSection")])).toEqual(["portfolioTrophyCase", false]);
-  expect(pickRequests).toBe(0);
+  // TEAM-OUTLOOK.1: the open list already asked for the picks, for its scores.
+  await expect.poll(() => pickRequests).toBe(1);
   // UX.1: tap the header's left edge (its centre is the "?" guide link).
   await box.locator("summary").click({ position: { x: 12, y: 18 } });
   await expect(page.locator("#portfolioAllPicksMeta")).toHaveText("2027 · 2 picks");
@@ -7847,7 +7848,7 @@ for (const width of [320, 390, 1440]) {
     await page.locator("#portfolioSection > summary").click();
 
     await expect(page.locator("#portfolioStandings .portfolio-standing-header"))
-      .toHaveText(["League", "Place*", "PF", "Max"]);
+      .toHaveText(["League", "Place*", "PF", "Max", "Score"]);
     const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
     const name = row.locator(".portfolio-standing-name");
     await expect(name).toHaveText(shortName);
@@ -7855,7 +7856,9 @@ for (const width of [320, 390, 1440]) {
     await expect(row).toHaveAttribute("aria-label", new RegExp(`^${fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\. Place `));
     // Plain numbers (no ordinal suffix) in chips, or a dash when unknown.
     const cells = row.locator(".portfolio-standing-place");
-    await expect(cells).toHaveCount(3);
+    await expect(cells).toHaveCount(4);
+    // Nobody to compare with here, so there is no Team Outlook score.
+    await expect(cells.last()).toHaveText("—");
     for (const text of await cells.allTextContents()) expect(text).toMatch(/^(\d+|—)$/);
     await expect(row.locator(".portfolio-rank-chip").first()).toBeVisible();
     // One line: the name never wraps; a long name is cut off with an ellipsis.
@@ -9669,3 +9672,235 @@ for (const [name, type] of [["Redraft", 0], ["Keeper", 1], ["unknown type", unde
     expect(diagnostics.errors).toEqual([]);
   });
 }
+
+// TEAM-OUTLOOK.1 — one score for every team in a dynasty league.
+// Four teams with one QB, RB, WR, TE and second QB each; team 1 is mine.
+function outlookFixture({ slots = ["QB", "RB", "WR", "TE", "SUPER_FLEX", "BN"], type = 2 } = {}) {
+  const fixture = portfolioFixture(), positions = ["QB", "RB", "WR", "TE", "QB"];
+  const points = { 1: 12, 2: 18, 3: 9, 4: 6 }, values = { 1: 700, 2: 200, 3: 400, 4: 150 };
+  const players = {}, seasonStats = [], assets = [], rows = [];
+  const add = (id, name, position, ppg, value, extra = {}) => {
+    players[id] = { player_id: id, full_name: name, position, fantasy_positions: [position], team: "DAL", age: 25, ...extra };
+    if (ppg) seasonStats.push({ player_id: id, stats: { pos_rank_ppr: 5, pts_ppr: 1, gp: 10, rec: ppg * 10 } });
+    if (value) { assets.push({ id, name, position, team: "DAL", age: 25, rookie: false }); rows.push(marketRow(id, value, 5)); }
+  };
+  const ids = {};
+  for (const team of [1, 2, 3, 4]) ids[team] = positions.map((position, i) => {
+    add(`${team}0${i}`, `Team${team} Player${i}`, position, points[team], values[team]);
+    return `${team}0${i}`;
+  });
+  add("150", "Spare Quarterback", "QB", 11, 300); ids[1].push("150");
+  add("151", "Hurt Runner", "RB", 50, 300, { injury_status: "IR" }); ids[1].push("151");
+  add("152", "Valuable Rookie", "WR", 0, 500); ids[1].push("152");
+  // Prices for all four rounds, so that next year's picks go by their slot.
+  for (const [round, value] of [[1, 350], [2, 200], [3, 150], [4, 120]]) {
+    assets.push({ id: `2027 R${round}`, name: `2027 round ${round}`, position: "PICK", team: null, age: null, rookie: false });
+    rows.push(marketRow(`2027 R${round}`, value, 4));
+  }
+  rows.sort((a, b) => b.value - a.value);
+  const inner = fixture.sleeperRoute;
+  return {
+    ...fixture, players, seasonStats,
+    league: { ...fixture.league, roster_positions: slots, settings: { ...fixture.league.settings, type, draft_rounds: 1, playoff_teams: 2 } },
+    rosters: [1, 2, 3, 4].map(id => ({ roster_id: id, owner_id: id === 1 ? "200" : `o${id}`, players: ids[id], starters: ids[id].slice(0, 5), reserve: [], taxi: [],
+      settings: { wins: 8 - id, losses: 4 + id, ties: 0, fpts: 1200 - id, ppts: 1400 - id } })),
+    sleeperRoute: path => /^\/v1\/league\/100\/(traded_picks|drafts)$/.test(path) ? []
+      : path === "/v1/league/100/users" ? [{ user_id: "o2", display_name: "VeteranManagerWithALongName" }, { user_id: "o3", display_name: "Third" }]
+      : inner(path),
+    market: { schemaVersion: 1, generatedAt: Date.parse(fixedDate) / 1000 - 3600, leagueCount: 5, assets, periods: [{ days: 28, spotCost: 100, tradeCount: 900, previousCount: null, rows }] }
+  };
+}
+
+async function openOutlook(page, fixture, serveValues) {
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", serveValues || (route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) })));
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  return { diagnostics, outlook: page.locator("#portfolio-detail-100 .team-outlook") };
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TEAM-OUTLOOK.1 my score, positions, picks and the league table at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, outlook } = await openOutlook(page, outlookFixture());
+    // Second lineup today, first at full strength, most value.
+    await expect(outlook.locator(".outlook-head .outlook-label")).toHaveText("Contending");
+    await expect(outlook.locator(".outlook-head .outlook-place")).toHaveText("1st of 4");
+    await expect(outlook.locator(".outlook-head")).toHaveAttribute("aria-label", /^Score \d+ of 100, Contending, 1st of 4$/);
+    const mine = outlook.locator(":scope > .outlook-parts > li");
+    await expect(mine.locator(".outlook-part-name")).toHaveText(["Lineup", "Value", "Depth", "Prime*"]);
+    await expect(mine.last()).toHaveAttribute("aria-label", /^Prime: \d(st|nd|rd|th) of 4, \d+ out of 100$/);
+    await expect(outlook.locator(".outlook-footnote")).toHaveText(/^\* Prime: how close .* Score: 50 is an average team in this league\.$/);
+    await expect(mine.locator(".outlook-part-rank").nth(0)).toHaveText("2nd");
+    await expect(mine.locator(".outlook-part-rank").nth(1)).toHaveText("1st");
+    await expect(mine.first()).toHaveAttribute("aria-label", /^Lineup: 2nd of 4, \d+ out of 100$/);
+    // Every bar ends with its number.
+    for (const value of await mine.locator(".outlook-part-score").allTextContents()) expect(value).toMatch(/^\d+$/);
+    await expect(mine.locator(".outlook-part-score")).toHaveCount(4);
+    await expect(outlook.locator(":scope > .outlook-positions > li")).toHaveText(["QB2nd", "RB2nd", "WR2nd", "TE2nd", "Picks4th"]);
+    await expect(outlook.locator(":scope > .outlook-note:not(.outlook-footnote)")).toHaveText([
+      "With everyone healthy, this lineup ranks 1st.",
+      "Left out of Lineup, under 3 games: Valuable Rookie."
+    ]);
+
+    // A position opens every team at that position, by keyboard too.
+    const panel = outlook.locator(":scope > .outlook-league-panel"), quarterbacks = outlook.locator(":scope > .outlook-positions button").first();
+    await expect(panel).toBeEmpty();
+    await quarterbacks.focus();
+    await page.keyboard.press("Enter");
+    await expect(quarterbacks).toHaveAttribute("aria-expanded", "true");
+    await expect(quarterbacks).toBeFocused();
+    await expect(panel.locator(".outlook-note")).toHaveText("Points per game at QB. The rank adds up the best 2, in bold.");
+    await expect(panel.locator(".outlook-team-name")).toHaveText(["VeteranManagerWithALongName", "You", "Third", "Team 4"]);
+    const mineRow = panel.locator("li.is-mine");
+    await expect(mineRow.locator(".counts")).toHaveText(["Team1 Player0 12.0", "Team1 Player4 12.0"]);
+    await expect(mineRow.locator("p")).toContainText("Spare Quarterback 11.0");
+    await outlook.locator(":scope > .outlook-positions button").nth(1).click();
+    await expect(panel.locator("li.is-mine p")).toContainText("Hurt Runner 50.0 out");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await outlook.locator(":scope > .outlook-positions button").last().click();
+    await expect(panel.locator(".outlook-team-name").first()).toHaveText("Team 4");
+    await expect(panel.locator(".outlook-note")).toContainText("Next year's slots are estimates.");
+    await expect(panel.locator("li").first()).toContainText(/2027: 1\.01–1\.03 \d+ \+2 more$/);
+    // The open list survives a refresh, and a second tap closes it.
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    await expect(panel.locator("li")).toHaveCount(4);
+    await outlook.locator(":scope > .outlook-positions button").last().click();
+    await expect(panel).toBeEmpty();
+
+    // The table is closed at first, and works by keyboard.
+    const table = outlook.locator(".outlook-table"), rows = table.locator(".outlook-team");
+    await expect(rows.first()).toBeHidden();
+    await table.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first()).toContainText("You");
+    const veteran = table.getByRole("button", { name: /VeteranManagerWithALongName, score \d+/ });
+    await veteran.focus();
+    await page.keyboard.press("Enter");
+    await expect(veteran).toHaveAttribute("aria-expanded", "true");
+    await expect(veteran).toBeFocused();
+    await expect(table.locator(".outlook-team-detail")).toHaveCount(1);
+    await expect(table.locator(".outlook-team-detail .outlook-part-rank").first()).toHaveText("1st");
+    // A manager without a known name is a team number. Last place has the best picks.
+    const last = table.getByRole("button", { name: /: Team 4, score/ });
+    await last.click();
+    await expect(table.locator(".outlook-team-detail .outlook-position").last()).toHaveText("Picks1st");
+    await veteran.click();
+    expect((await rows.first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await outlook.locator(".outlook-position").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true);
+
+    // The open table and team survive a dashboard refresh.
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    await expect(page.locator("#portfolio-detail-100 .outlook-team-detail")).toBeVisible();
+    await page.locator("#portfolio-detail-100").getByRole("button", { name: /VeteranManagerWithALongName/ }).click();
+    await expect(page.locator("#portfolio-detail-100 .outlook-team-detail")).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TEAM-OUTLOOK.1 closed league rows show the score, loaded only once the list is open", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const fixture = outlookFixture(), inner = fixture.sleeperRoute, asked = [];
+  fixture.sleeperRoute = path => { if (/traded_picks$/.test(path)) asked.push(path); return inner(path); };
+  let values = 0;
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", route => {
+    values++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) });
+  });
+  await loadRecommendationDashboard(page);
+  expect(asked).toEqual([]);
+  await page.locator("#portfolioSection > summary").click();
+  const row = page.locator('#portfolioStandings [data-portfolio-league="100"]'), score = row.locator(".outlook-row-score");
+  await expect(page.locator("#portfolioStandings .portfolio-standing-header").last()).toHaveText("Score");
+  await expect(score).toHaveText(/^\d+$/);
+  await expect(row).toHaveAttribute("aria-label", /, Team Outlook score \d+, Contending$/);
+  const shown = await score.textContent();
+  // The same score as inside, from the same single request.
+  await row.click();
+  await expect(page.locator("#portfolio-detail-100 .outlook-score")).toHaveText(shown);
+  await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+  await expect(score).toHaveText(shown);
+  await expect(row).toHaveAttribute("aria-label", /^(?!.*score.*score).*Team Outlook score \d+, Contending$/);
+  expect([asked.length, values]).toEqual([1, 1]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await row.evaluate(node => node.lastElementChild.getBoundingClientRect().right <= node.getBoundingClientRect().right + 1)).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("TEAM-OUTLOOK.1 waits for late market values and never shows a partial score", async ({ page }) => {
+  const fixture = outlookFixture();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const { diagnostics, outlook } = await openOutlook(page, fixture, async route => {
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) });
+  });
+  await expect(outlook).toContainText("Loading Team Outlook…");
+  await expect(outlook.locator(".outlook-part")).toHaveCount(0);
+  release();
+  await expect(outlook.locator(".outlook-score")).toBeVisible();
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const failing of ["values", "picks", "stats"]) {
+  test(`TEAM-OUTLOOK.1 says it is unavailable when ${failing} cannot load`, async ({ page }) => {
+    const fixture = outlookFixture(), inner = fixture.sleeperRoute;
+    if (failing === "picks") fixture.sleeperRoute = path => path === "/v1/league/100/traded_picks" ? "FAIL" : inner(path);
+    if (failing === "stats") fixture.seasonStats = [];
+    const { outlook } = await openOutlook(page, fixture, failing === "values" ? route => route.fulfill({ status: 500, body: "" }) : undefined);
+    await expect(outlook).toContainText("Team Outlook is unavailable right now.");
+    await expect(outlook.locator(".outlook-score, .outlook-part, .outlook-table")).toHaveCount(0);
+    // The roster below is not affected.
+    await expect(page.locator("#portfolio-detail-100 .portfolio-player-list").first()).toBeVisible();
+  });
+}
+
+test("TEAM-OUTLOOK.1 slot prices that cannot load leave picks at their round's price", async ({ page }) => {
+  const fixture = outlookFixture();
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/rookie_draft_history.json", route => route.fulfill({ status: 503, body: "" }));
+  await page.route("**/player_market_values.json", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  const outlook = page.locator("#portfolio-detail-100 .team-outlook");
+  await expect(outlook.locator(".outlook-score")).toBeVisible();
+  // Every team has one 1st, all at the same price.
+  await expect(outlook.locator(":scope > .outlook-positions > li").last()).toHaveText("Picks1st");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TEAM-OUTLOOK.1 a league with one quarterback gets ranks but no score", async ({ page }) => {
+  const { diagnostics, outlook } = await openOutlook(page, outlookFixture({ slots: ["QB", "RB", "WR", "TE", "BN"] }));
+  await expect(outlook.locator(":scope > .outlook-parts .outlook-part-name")).toHaveText(["Lineup", "Depth"]);
+  await expect(outlook).toContainText("No score here: market values come from superflex leagues");
+  await expect(outlook.locator(".outlook-score, .outlook-team-score, .outlook-footnote")).toHaveCount(0);
+  await outlook.locator(".outlook-table > summary").click();
+  await expect(outlook.locator(".outlook-team")).toHaveCount(4);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TEAM-OUTLOOK.1 redraft and Chopped leagues have no outlook", async ({ page }) => {
+  const { diagnostics } = await openOutlook(page, outlookFixture({ type: 0 }));
+  await expect(page.locator("#portfolio-detail-100 .portfolio-player-list").first()).toBeVisible();
+  await expect(page.locator(".team-outlook, .outlook-row-score")).toHaveCount(0);
+  await expect(page.locator("#portfolioStandings .portfolio-standing-header")).toHaveText(["League", "Place*", "PF", "Max"]);
+  for (const type of [1, 3]) {
+    expect(await page.evaluate(kind => {
+      const host = document.createElement("div");
+      appendTeamOutlook(host, { ...leagueData[0], league: { ...leagueData[0].league, settings: { type: kind } } });
+      return host.childElementCount;
+    }, type)).toBe(0);
+  }
+  expect(diagnostics.errors).toEqual([]);
+});

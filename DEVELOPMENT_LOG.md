@@ -1,3 +1,19 @@
+### TEAM-OUTLOOK.1 — One score for every team in a dynasty league (2026-12-25)
+
+- **Objective (owner request):** evaluate my team and leaguemates' teams (points now, value, depth, age, strength by position, contending or rebuilding), as the base for later trade ideas and partners (#30, #50, #108).
+- **Branch / baseline:** `feature/team-outlook` from `main` at `c6d93e4`.
+- **What changed:** an open dynasty league starts with Team Outlook: a 0 to 100 score, a label, four parts, position ranks, a draft capital rank, and every team in the league.
+- **Decisions (owner):** one score; the name; my team plus the league table; "now" is healthy today, with full strength when it differs. **(Assistant, approved in the plan, changeable):** weights 45/35/10/10; labels by thirds of the league; no score without superflex, because the market values come from such leagues.
+- **Owner review:** keeps the name "Prime", with an asterisk and a note at the bottom of the section; asked for a number at the end of each bar, for a list of every team's players when a position is tapped (built for Picks too), and for the score on the closed league rows: a Score column after Max. "Looking really good" otherwise. Removed the line naming bench players other teams would start; added a Picks rank beside the positions. Next year's picks now count at their estimated slot's price: a projected 1.01 was priced as an early 1st (300 points) and is 514.
+- **Evidence:** 21 dynasty leagues, 250 teams. League scoring from season stats matched Sleeper exactly (120 of 120 players in each of three leagues). Best lineup by points per game follows Max PF (0.90) and wins (0.87); both cover the same season, so this is agreement, not prediction. Lineup and value follow each other only partly (0.62). Scores ran from 14 to 86 before slot prices; those then moved no score by more than 3 points and changed the label of one of the owner's 21 teams (38 Rebuilding to 41 On the rise, picks 3rd to 1st).
+- **Speed:** on a phone profile slowed six times, a league's first outlook took 157 to 198 ms and a redraw 3 to 4 ms. With all 21 leagues, the Score column fills in 0.6 seconds at normal speed and 3.9 seconds on that slow phone, longest single task 0.25 seconds. Opening Portfolio Summary now makes the three pick requests per dynasty league that opening a league or Dynasty Draft Picks made before (shared, four leagues at a time), and loads the draft history file (106 KB).
+- **Files:** Added: `team_outlook.js`, `team_outlook_view.js`, `team_outlook.css`, `test_team_outlook.js`. Modified: `app.js`, `player_rankings.js`, `portfolio_picks.js`, `index.html`, `prepare_command_center_pages.js`, `help/portfolio-summary.html`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1081/1081 (17 new), Python 717/717, browser 280/280 (11 new), packaging OK. Checked by eye with three real leagues at 320, 390 and 1280px, dark and light; no page errors, no sideways scrolling.
+- **Known limitations:** at 320px league names are cut shorter to make room for the Score column; points per game cover the whole season; a season-ending injury looks like a short one in "with everyone healthy"; a label can't know a manager's plan.
+- **Next (owner ideas, each needs its own plan):** trade partners from score, direction, strengths, value, depth and lineup (#30); record, mostly in the regular season; a projected final record and whether a trade raises the chance to win games or make the playoffs; for tanking teams, how much a trade improves the draft pick and the team next year and the year after.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### VALUE-CHART.1 — Pick lines, round shading, high and low on the value chart (2026-12-25)
 
 - **Objective (owner request):** show a second draft pick as a full line, more dates, and a green high and red low with their values.
@@ -9,7 +25,7 @@
 - **Owner review:** the first version had a dark outline around the labels, which looked heavy, and one low label sat on the dates. Labels are now plain, smaller and placed clear of lines. Checked for all 278 players with a chart: none touches a pick line, another label or the edge; in 7 his own line still crosses a label slightly.
 - **Known limitation:** the shading and pick lines are today's prices, also behind past days. A reading disappears when the card redraws.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `0ff4472` (#178). CI passed on the pull request (browser tests 269/269) and on `main`. Deployment succeeded; five live files matched and the signed-out page had no errors. The chart itself was not opened on the live site. Owner check pending.
 
 ### SCHEDULE-RECOVERY.1 — Recover from "NFL schedule unverified" (2026-12-25)
 
