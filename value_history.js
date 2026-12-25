@@ -39,6 +39,85 @@
     return { change: to.value - from.value, from, to };
   }
 
+  // The highest and lowest day, the latest of equals; null when they are the same.
+  function extremes(points) {
+    const known = points.filter(point => point.value !== null);
+    if (!known.length) return null;
+    const high = known.reduce((best, point) => point.value >= best.value ? point : best);
+    const low = known.reduce((best, point) => point.value <= best.value ? point : best);
+    return high.value === low.value ? null : { high, low };
+  }
+
+  // Days for the axis: the first and last, and whole weeks between them, as close
+  // together as `most` labels allow. The last gap may be a little longer.
+  function ticks(points, most = 7) {
+    if (points.length < 2) return points.map(point => point.time);
+    const first = points[0].time, last = points[points.length - 1].time;
+    for (let weeks = 1; ; weeks++) {
+      const step = weeks * 7 * DAY, times = [];
+      for (let time = first; time <= last - .6 * step; time += step) times.push(time);
+      if (times.length < most) return [...(times.length ? times : [first]), last];
+    }
+  }
+
+  // The NFL week a day belongs to: Tuesday to Monday, from the Tuesday after Labor
+  // Day. Null outside the 18 regular-season weeks.
+  function nflWeek(date) {
+    const time = Date.parse(date), year = new Date(time).getUTCMonth() < 2 ? new Date(time).getUTCFullYear() - 1 : new Date(time).getUTCFullYear();
+    const september = new Date(Date.UTC(year, 8, 1)), start = Date.UTC(year, 8, 2 + (8 - september.getUTCDay()) % 7);
+    const week = Math.floor((time - start) / (7 * DAY)) + 1;
+    return week >= 1 && week <= 18 ? week : null;
+  }
+
+  // Where the high, low and pick labels go so that they cover neither his line, a
+  // pick line nor each other, and stay inside the chart. Labels have no outline, so
+  // every overlap would show.
+  // marks: [{key, text, x, y, above}], lines: [{key, text, y}], dots: [{x, y}].
+  const LETTER = 6.1, RISE = 9;        // label width per letter, and height above its baseline
+  function placeLabels({ marks, lines, dots, left, right, bottom }) {
+    const placed = [], path = dots.slice(0, 1);
+    for (const [i, dot] of dots.slice(1).entries()) {
+      const from = dots[i], steps = Math.max(1, Math.ceil(Math.hypot(dot.x - from.x, dot.y - from.y) / 3));
+      for (let n = 1; n <= steps; n++) path.push({ x: from.x + (dot.x - from.x) * n / steps, y: from.y + (dot.y - from.y) * n / steps });
+    }
+    // How bad a spot is: struck by a pick line, over another label, off the chart, or on his line.
+    const cost = (x, y, size, own) =>
+      lines.filter(line => line !== own && line.y > y - RISE - 2 && line.y < y + 3).length * 60 +
+      placed.filter(label => x < label.x + label.size + 4 && x + size > label.x - 4 && Math.abs(label.y - y) < RISE + 3).length * 80 +
+      (y > bottom - 3 || y < RISE ? 100 : 0) +
+      Math.min(40, path.filter(dot => dot.x > x - 2 && dot.x < x + size + 2 && dot.y > y - RISE - 2 && dot.y < y + 4).length * 5);
+    const inside = (x, size) => Math.min(right - size, Math.max(left + 3, x));
+    for (const mark of marks) {
+      const size = mark.text.length * LETTER, middle = inside(mark.x - size / 2, size);
+      const over = mark.y - 9, under = mark.y + 17;
+      const spots = [[middle, mark.above ? over : under]];
+      // Next choices: past a pick line that is in the way, beside the dot, then its other side.
+      for (const line of lines) spots.push([middle, mark.above ? line.y - 4 : line.y + 12]);
+      for (const y of [mark.y + 4, mark.y - 4, mark.y + 11]) for (const x of [mark.x + 9, mark.x - size - 9]) if (x === inside(x, size)) spots.push([x, y]);
+      for (const y of [mark.above ? under : over, over - 6, over - 12]) {
+        for (const x of [mark.x - size / 2, mark.x - 4, mark.x - size + 4]) spots.push([inside(x, size), y]);
+      }
+      const near = ([x, y]) => Math.abs(y - (mark.above ? over : under)) < 40;
+      const [x, y] = spots.filter((spot, i) => !i || near(spot)).map((spot, i) => ({ spot, cost: cost(...spot, size) + i }))
+        .reduce((best, item) => item.cost < best.cost ? item : best).spot;
+      placed.push({ key: mark.key, text: mark.text, x, y, size });
+    }
+    for (const line of lines) {
+      const size = line.text.length * LETTER;
+      let best = null;
+      for (const y of [line.y - 4, line.y + 12]) {
+        for (let x = left + 5; x <= right - size; x += 6) {
+          const away = Math.min(25, ...path.filter(dot => dot.x > x - 8 && dot.x < x + size + 8).map(dot => Math.abs(dot.y - y + 4)));
+          // Among equally free spots, above the line and furthest right.
+          const score = away + x / right * 3 - (y > line.y ? 2 : 0) - cost(x, y, size, line);
+          if (!best || score > best.score) best = { x, y, score };
+        }
+      }
+      if (best) placed.push({ key: line.key, text: line.text, x: best.x, y: best.y, size });
+    }
+    return placed;
+  }
+
   // Coordinates for the chart, or null below two values. The line breaks where
   // he had no value. `mark` is one more value the scale has to fit.
   function chart(points, { left, right, top, bottom, mark = 0 }) {
@@ -62,7 +141,7 @@
     };
   }
 
-  const api = { parse, valid, series, change, chart };
+  const api = { parse, valid, series, change, extremes, ticks, nflWeek, placeLabels, chart };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCValueHistory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

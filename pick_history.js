@@ -170,7 +170,38 @@
     return { ...priced, rows: [...rows.filter(row => !generic.test(row.id)), ...slots].sort((a, b) => b.value - a.value) };
   }
 
-  const api = { SLOTS, RESULTS, WORTH, slotName, slotIndex, withSlots, validHistory, finishedClasses, slotPrices, slotHistory, roundFlows, draftOrigin };
+  // VALUE-CHART.1: `points` are the 48 slot prices above waiver level, best first.
+
+  // The slot whose price today is closest to a value; null for nothing to compare.
+  function closestSlot(points, value) {
+    const known = points.map((price, index) => ({ price, index })).filter(slot => slot.price > 0);
+    if (!(value > 0) || !known.length) return null;
+    return slotName(known.reduce((best, slot) => Math.abs(slot.price - value) < Math.abs(best.price - value) ? slot : best).index);
+  }
+
+  // The pick lines on a value chart: the slot he was drafted at, and the same slot
+  // in whichever other round is closest to his value today. Without a slot, the
+  // closest first pick of a round. A pick too cheap to tell from zero is left out.
+  const LEAST_PRICE = 10;
+  function referenceSlots(points, slot, value) {
+    const line = index => ({ slot: slotName(index), value: points[index] });
+    const own = slot ? slotIndex(slot) : null, column = own === null ? 0 : own % TEAMS;
+    const others = Array.from({ length: SLOTS / TEAMS }, (_, round) => round * TEAMS + column)
+      .filter(index => index !== own && points[index] >= LEAST_PRICE)
+      .sort((a, b) => Math.abs(points[a] - value) - Math.abs(points[b] - value) || a - b);
+    return { own: own === null ? null : line(own), other: others.length ? line(others[0]) : null };
+  }
+
+  // What each round's picks cost, from its first pick down to the next round's.
+  function roundBands(points) {
+    return [
+      { name: "1st round", top: points[0], bottom: points[TEAMS - 1] },
+      { name: "2nd round", top: points[TEAMS - 1], bottom: points[2 * TEAMS - 1] },
+      { name: "3rd and 4th", top: points[2 * TEAMS - 1], bottom: 0 }
+    ];
+  }
+
+  const api = { closestSlot, referenceSlots, roundBands, SLOTS, RESULTS, WORTH, slotName, slotIndex, withSlots, validHistory, finishedClasses, slotPrices, slotHistory, roundFlows, draftOrigin };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPickHistory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

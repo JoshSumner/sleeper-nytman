@@ -9318,15 +9318,33 @@ test("PICK-SCREENS.1 the player card charts value over time; missing days stay g
   pickFiles.past = valueHistory;
   await chart.getByRole("button", { name: "Try again" }).click();
   await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 300 points since Nov 5");
-  await expect(chart.locator("svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900, highest 1200\. A 2027 1\.01 today: 480\.$/);
-  await expect(chart.locator(".pick-origin")).toHaveText("2023 rookie · drafted around 1.01");
+  await expect(chart.locator("svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900 on Nov 5, highest 1200 on Nov 26\. 2027 1\.01: 480\. 2027 2\.01: 360\. /);
+  await expect(chart.locator(".pick-origin")).toHaveText("2023 rookie, drafted around 1.01. Worth more than a 1.01 today");
   await expect(chart.locator(".value-dot")).toHaveCount(3);
   // One line for the first two days; the last day stands alone after the gap.
   await expect(chart.locator(".value-line")).toHaveCount(1);
-  // A player without any saved value has no chart, and no empty box.
+  // VALUE-CHART.1: both pick lines, the high and low, more dates and round shading.
+  await expect(chart.locator(".value-label")).toHaveText(["High 1200", "Low 900", "2027 1.01: 480", "2027 2.01: 360"]);
+  await expect(chart.locator(".value-dot-high, .value-dot-low")).toHaveCount(2);
+  await expect(chart.locator(".value-day")).toHaveText(["Nov 5", "Nov 12", "Nov 19", "Nov 26"]);
+  await expect(chart.locator(".value-band")).toHaveCount(3);
+  // A tap reads the closest day, and the arrow keys move on from there.
+  const read = chart.locator(".value-read");
+  await expect(read).toHaveText("Tap the chart to read a day.");
+  const frame = await chart.locator("svg").boundingBox();
+  await chart.locator("svg").click({ position: { x: frame.width * .4, y: frame.height * .5 } });
+  await expect(read).toHaveText("Nov 12 (Wk 10): 1000, up 100 since Nov 5");
+  await chart.locator("svg").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(read).toHaveText("Nov 26 (Wk 12): 1200, up 200 since Nov 12");
+  await page.keyboard.press("ArrowRight");
+  await expect(read).toHaveText("Nov 26 (Wk 12): 1200, up 200 since Nov 12");
+  await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+  // A player without any saved value has no chart, only what he is worth in picks.
   await page.locator('.market-row[data-player-id="9"]').click();
   await expect(page.locator("#playerCard .market-trades h4")).toBeVisible();
-  await expect(page.locator("#playerCard .value-chart")).toHaveCount(0);
+  await expect(page.locator("#playerCard .value-chart svg")).toHaveCount(0);
+  await expect(page.locator("#playerCard .value-chart")).toHaveText("Worth more than a 1.01 today");
   // Other views show the same chart.
   await page.locator('[data-players-view="shares"]').click();
   await page.locator('.players-row[data-player-id="123"]').click();
