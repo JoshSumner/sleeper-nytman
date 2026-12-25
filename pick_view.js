@@ -35,7 +35,7 @@ function loadValueHistory() {
 function pickMarket(assets, period) {
   const data = marketFiles.picks.data;
   if (pickMarketCache?.period !== period || pickMarketCache.data !== data) {
-    pickMarketCache = {period,data,...globalThis.SCCPickHistory.withSlots(data,assets,Date.now()),
+    pickMarketCache = {period,data,...globalThis.SCCPickHistory.withSlots(data,assets,Date.now(),marketPoints),
       values:new Map(assets.map(row => [row.id,row.value]))};
   }
   return pickMarketCache;
@@ -80,7 +80,7 @@ function appendPickHistory(card, row, priced) {
   const slot = globalThis.SCCPickHistory.slotHistory(data,priced.values,priced.prices,row.slot,Date.now());
   const section = append(card,"section","","pick-history");
   append(section,"h4",`What a ${slot.slot} turned into`);
-  append(section,"p",`${number(slot.picks)} real picks, ${number(slot.players)} different players, ${pickClasses(data)}. Worth today, against ${number(slot.price)} for a ${priced.season} ${slot.slot}.`,"pick-note");
+  append(section,"p",`${number(slot.picks)} real picks, ${number(slot.players)} different players, ${pickClasses(data)}. Worth today, against ${marketPointsText(marketPoints(slot.price)).toLowerCase()} for a ${priced.season} ${slot.slot}.`,"pick-note");
   appendPickStats(section,slot.shares);
   for (const [title,players,tone] of [["Biggest gainers",slot.gainers,"market-up"],["Biggest busts",slot.busts,"market-down"]]) {
     append(section,"h5",title);
@@ -90,11 +90,13 @@ function appendPickHistory(card, row, priced) {
       const name = append(line,"span");
       append(name,"strong",player.name);
       append(name,"small",`${player.position} · ${player.season} · here in ${pickPercent(player.share)} of drafts`);
-      append(line,"b",player.value === null ? "–" : number(player.value));
-      append(line,"span",player.value === null ? "No value" : `${player.change > 0 ? "+" : "−"}${Math.abs(Math.round(player.change * 100))}%`,tone);
+      const points = player.value === null ? null : marketPoints(player.value);
+      append(line,"b",points === null ? "–" : marketPointsText(points),points === 0 ? "market-waiver" : "");
+      const gap = points === null ? null : points - marketPoints(slot.price);
+      append(line,"span",gap === null ? "No value" : gap ? `${gap > 0 ? "+" : "−"}${Math.abs(gap)}` : "Same",tone);
     }
   }
-  append(section,"p","About the same = within 15% of the slot's price. Every draft year counts the same. No value = traded too rarely lately. Lists show players taken at this exact slot in at least 8% of a year's drafts.","pick-note");
+  append(section,"p",`About the same = within ${Math.round(slot.price * .15)} points of the slot's price. Every draft year counts the same. No value = traded too rarely lately. Lists show players taken at this exact slot in at least 8% of a year's drafts.`,"pick-note");
 }
 
 // ---- The Sankey ----
@@ -205,7 +207,7 @@ function appendDraftOrigin(host, id, priced) {
   const origin = file.status === "ready" ? globalThis.SCCPickHistory.draftOrigin(file.data,id) : null;
   if (!origin?.slot) return null;
   append(host,"p",`${origin.season} rookie · drafted around ${origin.slot}`,"pick-origin");
-  return priced?.prices ? {label:`A ${priced.season} ${origin.slot} today`,value:priced.prices[globalThis.SCCPickHistory.slotIndex(origin.slot)]} : null;
+  return priced?.prices ? {label:`A ${priced.season} ${origin.slot} today`,value:marketPoints(priced.prices[globalThis.SCCPickHistory.slotIndex(origin.slot)])} : null;
 }
 
 function appendValueChart(host, row, priced) {
@@ -218,7 +220,7 @@ function appendValueChart(host, row, priced) {
     if (file.status === "failed") appendPlayersButton(box,"Try again","history-retry",() => { file.status = ""; });
     return;
   }
-  const points = module.series(file.data,row.id), moved = module.change(points);
+  const points = module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data)), moved = module.change(points);
   const left = 34, right = 322, top = 14, bottom = 170;
   const chart = module.chart(points,{left,right,top,bottom,mark:mark?.value || 0});
   if (!chart) {
@@ -228,7 +230,7 @@ function appendValueChart(host, row, priced) {
   const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000);
   const head = append(box,"div","","value-chart-head");
   append(head,"h4","Value over time");
-  append(head,"span",moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)}% since ${day(moved.from.date)}` : `Same as on ${day(moved.from.date)}`,
+  append(head,"span",moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)} ${Math.abs(moved.change) === 1 ? "point" : "points"} since ${day(moved.from.date)}` : `Same as on ${day(moved.from.date)}`,
     moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
   const values = points.filter(point => point.value !== null).map(point => point.value);
   const svg = svgNode(box,"svg",{viewBox:"0 0 328 192",role:"img",
@@ -260,5 +262,5 @@ function appendValueChart(host, row, priced) {
   });
   svgNode(svg,"text",{x:left,y:188},day(points[0].date));
   svgNode(svg,"text",{x:right,y:188,"text-anchor":"end"},day(points[points.length - 1].date));
-  append(box,"p","Each point uses the 4 weeks of trades before it.","pick-note");
+  append(box,"p","Points above waiver level. Each dot uses the 4 weeks of trades before it.","pick-note");
 }

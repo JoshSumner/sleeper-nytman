@@ -13179,7 +13179,21 @@ function appendMarketBusy(host) {
 }
 
 function marketTrendLabel(row) {
-  return row.trend ? `${row.trend > 0 ? "▲" : "▼"} ${Math.abs(row.trend)}%` : "";
+  return row.move ? `${row.move > 0 ? "▲" : "▼"} ${Math.abs(row.move)}` : "";
+}
+
+// WAIVER-LEVEL.1: every market value on screen is in points above waiver level.
+function marketPoints(value) {
+  return globalThis.SCCMarketValues.above(value,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data));
+}
+
+function marketPointsText(points) {
+  return points > 0 ? points.toLocaleString("en-US") : "Waiver level";
+}
+
+function marketRangeText(low, high) {
+  const number = value => value.toLocaleString("en-US");
+  return !high ? "Waiver level" : low ? `${number(low)}–${number(high)}` : `Up to ${number(high)}`;
 }
 
 function plainShares(count) {
@@ -13279,7 +13293,7 @@ function renderMarketRow(host, row, byTrades, bars) {
   bindPlayerRow(button,row.id);
   button.setAttribute("aria-label",[
     row.name,pick ? "draft pick" : `${row.position}${row.positionRank}`,pick ? "" : row.team || "free agent",
-    `value ${row.value}`,row.trend ? `${row.trend > 0 ? "up" : "down"} ${Math.abs(row.trend)} percent` : "",
+    row.points ? `value ${row.points}` : "waiver level",row.move ? `${row.move > 0 ? "up" : "down"} ${Math.abs(row.move)} points` : "",
     row.slot === undefined ? `${row.trades} trades` : globalThis.pickSharesLabel(row.shares),row.busy ? "trading is picking up" : "",row.owned ? plainShares(row.owned) : ""
   ].filter(Boolean).join(", "));
   append(button,"span",pick ? "Pick" : `${row.position}${row.positionRank}`,
@@ -13295,10 +13309,10 @@ function renderMarketRow(host, row, byTrades, bars) {
     // The bars and their legend belong to the Picks button.
     if (bars) globalThis.appendPickBar(button,row.shares);
     else append(button,"span");
-    append(button,"span",row.value.toLocaleString("en-US"),"market-value");
+    append(button,"span",marketPointsText(row.points),`market-value${row.points ? "" : " market-waiver"}`);
   } else {
-    append(button,"span",marketTrendLabel(row),`market-trend ${row.trend > 0 ? "market-up" : "market-down"}`);
-    append(button,"span",`${row.value.toLocaleString("en-US")}${row.trades < module.FEW_TRADES ? "*" : ""}`,"market-value");
+    append(button,"span",marketTrendLabel(row),`market-trend ${row.move > 0 ? "market-up" : "market-down"}`);
+    append(button,"span",`${marketPointsText(row.points)}${row.trades < module.FEW_TRADES ? "*" : ""}`,`market-value${row.points ? "" : " market-waiver"}`);
   }
 }
 
@@ -13339,9 +13353,9 @@ function renderMarketList(list, rows, {period,view,position,appendCard}) {
     for (const label of ["QB","RB","WR","TE","Picks"]) append(head,"span",label);
   }
   for (const {tier,rows:group} of module.groupByTier(rows)) {
-    const high = group[0].value, low = group[group.length - 1].value;
+    const high = group[0].points, low = group[group.length - 1].points;
     renderMarketTier(host,module.tierColor(tier),`Tier ${tier}`,
-      high === low ? high.toLocaleString("en-US") : `${high.toLocaleString("en-US")} to ${low.toLocaleString("en-US")}`,
+      high === low ? marketPointsText(high) : `${marketPointsText(high)} to ${marketPointsText(low).toLowerCase()}`,
       group,{...shared,board});
   }
 }
@@ -13369,7 +13383,7 @@ function appendCardTiles(card, row, market, {items,week}) {
   const rankings = globalThis.SCCPlayerRankings, list = globalThis.SCCPlayersList;
   const share = list.percent(row.owned,items.length);
   const status = marketFiles.values.status;
-  const value = market ? [market.value.toLocaleString("en-US"),
+  const value = market ? [marketPointsText(market.points),
     [`${market.position}${market.positionRank}`,marketTrendLabel(market)].filter(Boolean).join(" ")]
     : status === "ready" ? ["–","Few trades"] : status === "failed" ? ["?","Unavailable"] : ["…","Loading"];
   appendCardBoxes(card,[
@@ -13477,12 +13491,12 @@ function appendCardMarket(card, row, market, {period,byId,view,priced}) {
     if (status === "failed") appendPlayersButton(section,"Try again","market-retry",() => { marketFiles.values.status = ""; });
     return;
   }
-  const trend = market.trend === null ? ["–","Too few trades"] : market.trend ? [marketTrendLabel(market),"Clear move"] : ["Steady","No clear move"];
+  const trend = market.move === null ? ["–","Too few trades"] : market.move ? [marketTrendLabel(market),"Clear move"] : ["Steady","No clear move"];
   appendCardBoxes(section,[
     ["Overall",String(market.overall),`Tier ${market.tier}`],
-    ["Value",number(market.value),pick ? "Pick" : `${market.position}${market.positionRank}`],
-    ["Likely range",`${number(market.low)}–${number(market.high)}`,`${market.trades} trades`,"market-range"],
-    ["Trend",trend[0],trend[1],market.trend > 0 ? "market-up" : market.trend < 0 ? "market-down" : ""]
+    ["Value",marketPointsText(market.points),pick ? "Pick" : `${market.position}${market.positionRank}`],
+    ["Likely range",marketRangeText(market.lowPoints,market.highPoints),`${market.trades} trades`,"market-range"],
+    ["Trend",trend[0],trend[1],market.move > 0 ? "market-up" : market.move < 0 ? "market-down" : ""]
   ]);
 
   const weeks = period.days / 7;
@@ -13519,7 +13533,7 @@ function appendCardMarket(card, row, market, {period,byId,view,priced}) {
       for (const asset of side.assets) {
         const item = append(list,"div","",`market-asset${asset.id === market.id ? " market-asset-this" : ""}`);
         append(item,"span",asset.name);
-        append(item,"span",asset.value === null ? "–" : number(asset.value));
+        append(item,"span",asset.value === null ? "–" : marketPointsText(asset.value),asset.value === 0 ? "market-waiver" : "");
       }
       const total = append(list,"div","","market-asset market-total");
       append(total,"span","Total");
@@ -13831,7 +13845,7 @@ function renderPlayers() {
     renderMarketList(list,marketRows,{period,view:marketView,position,appendCard});
     append(list,"p",
       `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${period.days / 7} weeks, ` +
-      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Several small pieces are worth less than their sum: use Trade to compare two sides. ` +
+      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. ${markets.waiverLevel(values.data) ? "Values are points above waiver level, about what a good free agent is worth, so the two sides of a trade simply add up. " : ""}` +
       `${bySlot !== assets && marketRows.some(row => row.slot !== undefined) ? "Picks 1.01 to 4.12 show the price if a pick lands on that slot. " : ""}* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
   } else if (rows.length) {
     const head = append(list,"div","",`players-head players-head-${view}`);

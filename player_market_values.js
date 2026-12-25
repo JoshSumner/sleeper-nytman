@@ -35,13 +35,28 @@
     return [...data.periods].sort((a, b) => Math.abs(a.days - days) - Math.abs(b.days - days) || b.days - a.days)[0];
   }
 
-  // Rows with name, position and position rank, highest value first.
+  // WAIVER-LEVEL.1: what a roster spot costs in real trades, which is about what
+  // a good free agent is worth. Always from the 4-week period, the steadiest.
+  // 0 for a file without it, which shows values as they are.
+  function waiverLevel(data) {
+    const cost = pickPeriod(data, DEFAULT_PERIOD).spotCost;
+    return Number.isFinite(cost) && cost > 0 ? cost : 0;
+  }
+
+  // Points above waiver level. The screens show these; order, tiers and pick
+  // results use the values themselves.
+  const above = (value, level) => Math.max(0, Math.round(value - level));
+
+  // Rows with name, position and position rank, highest value first. `points`,
+  // `lowPoints` and `highPoints` are above waiver level; `move` is the trend in
+  // points: 0 without a clear one, null when unknown.
   function periodRows(data, period) {
-    const assets = new Map(data.assets.map(asset => [asset.id, asset])), ranks = {};
+    const assets = new Map(data.assets.map(asset => [asset.id, asset])), ranks = {}, level = waiverLevel(data);
     return period.rows.filter(row => assets.has(row.id)).sort((a, b) => b.value - a.value).map((row, index) => {
       const asset = assets.get(row.id);
       ranks[asset.position] = (ranks[asset.position] || 0) + 1;
-      return { ...asset, ...row, overall: index + 1, positionRank: ranks[asset.position] };
+      const move = row.trend === null ? null : above(row.value, level) - above(row.value / (1 + row.trend / 100), level);
+      return { ...asset, ...row, points: above(row.value, level), lowPoints: above(row.low, level), highPoints: above(row.high, level), move, overall: index + 1, positionRank: ranks[asset.position] };
     });
   }
 
@@ -65,7 +80,7 @@
 
   function select(rows, { position = "All", view = "everyone", query = "" } = {}) {
     return rows.filter(row => (position === "All" || row.position === position) &&
-      (view !== "rookies" || row.rookie === true) && (view !== "trending" || Boolean(row.trend)) && matches(row, query));
+      (view !== "rookies" || row.rookie === true) && (view !== "trending" || Boolean(row.move)) && matches(row, query));
   }
 
   function groupByTier(rows) {
@@ -79,8 +94,8 @@
 
   function movers(rows) {
     return {
-      up: rows.filter(row => row.trend > 0).sort((a, b) => b.trend - a.trend),
-      down: rows.filter(row => row.trend < 0).sort((a, b) => a.trend - b.trend)
+      up: rows.filter(row => row.move > 0).sort((a, b) => b.move - a.move),
+      down: rows.filter(row => row.move < 0).sort((a, b) => a.move - b.move)
     };
   }
 
@@ -95,7 +110,7 @@
   // below the value list has a null value and is not part of the total.
   function tradesFor(data, id, rowsById, since = 0) {
     const side = ids => {
-      const assets = ids.map(key => ({ id: key, name: rowsById.get(key)?.name || data.names?.[key] || key, value: rowsById.get(key)?.value ?? null }));
+      const assets = ids.map(key => ({ id: key, name: rowsById.get(key)?.name || data.names?.[key] || key, value: rowsById.get(key)?.points ?? null }));
       return { assets, total: assets.reduce((sum, asset) => sum + (asset.value || 0), 0), partial: assets.some(asset => asset.value === null) };
     };
     return data.trades.filter(row => row[0] > since && (row[1].includes(id) || row[2].includes(id)))
@@ -110,7 +125,7 @@
 
   const isStale = (data, now) => now / 1000 - data.generatedAt > STALE_DAYS * 86400;
 
-  const api = { POSITIONS, VIEWS, PERIODS, DEFAULT_PERIOD, FEW_TRADES, isPosition, isView, isPeriod, pickPeriod, periodRows, byVolume, validValues, validTrades, tierColor, matches, select, groupByTier, movers, tradesFor, splitName, isStale };
+  const api = { POSITIONS, VIEWS, PERIODS, DEFAULT_PERIOD, FEW_TRADES, isPosition, isView, isPeriod, pickPeriod, waiverLevel, above, periodRows, byVolume, validValues, validTrades, tierColor, matches, select, groupByTier, movers, tradesFor, splitName, isStale };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCMarketValues = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

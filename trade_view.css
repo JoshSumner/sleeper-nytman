@@ -29,7 +29,6 @@
 .trade-remove{flex:none;width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:22px!important}
 .trade-line{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px dashed var(--border);font-size:13px}
 .trade-bonus{color:var(--theme-ink-f0c568, #f0c568)}
-.trade-charge{color:var(--theme-ink-ffb56b, #ffb56b)}
 .trade-add{width:100%;min-height:44px;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;color:var(--theme-ink-b2a2f9, #b2a2f9);font-size:14px!important;font-weight:800}
 
 .trade-picker{padding:8px 10px 10px;border-top:1px solid var(--border)}
