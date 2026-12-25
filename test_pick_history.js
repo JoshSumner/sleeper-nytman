@@ -120,6 +120,21 @@ test("draft origin gives a slot only for players most drafts took", () => {
   assert.equal(history.draftOrigin(fixture(), "veteran"), null);
 });
 
+test("the second pick line is the same slot in the round closest to his value", () => {
+  const points = Array.from({ length: 48 }, (_, i) => i < 12 ? 500 - i * 30 : i < 24 ? 130 - (i - 12) * 5 : i < 36 ? 45 - (i - 24) * 3 : 0);
+  const lines = (slot, value) => { const { own, other } = history.referenceSlots(points, slot, value); return [own?.slot, own?.value, other?.slot, other?.value]; };
+  assert.deepEqual(lines("1.01", 469), ["1.01", 500, "2.01", 130]);
+  assert.deepEqual(lines("2.02", 401), ["2.02", 125, "1.02", 470]);
+  assert.deepEqual(lines("3.10", 260), ["3.10", 18, "1.10", 230]);     // more than one round above
+  assert.deepEqual(lines("2.05", 60), ["2.05", 110, "3.05", 33]);
+  assert.deepEqual(lines("2.12", 0), ["2.12", 75, "3.12", 12]);
+  assert.deepEqual(lines("4.01", 0), ["4.01", 0, "3.01", 45]);
+  assert.deepEqual(lines(null, 141), [undefined, undefined, "2.01", 130]);     // a veteran
+  assert.deepEqual(history.referenceSlots(points.map(() => 0), null, 50), { own: null, other: null });
+  assert.deepEqual([469, 130, 1, 0, null, 900].map(value => history.closestSlot(points, value)), ["1.02", "2.01", "3.12", null, null, "1.01"]);
+  assert.deepEqual(history.roundBands(points).map(band => [band.top, band.bottom]), [[500, 170], [170, 75], [75, 0]]);
+});
+
 test("damaged files are refused", () => {
   assert.equal(history.validHistory(fixture()), true);
   const damaged = change => { const data = fixture(); change(data); return history.validHistory(data); };

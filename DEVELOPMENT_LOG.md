@@ -1,3 +1,16 @@
+### VALUE-CHART.1 — Pick lines, round shading, high and low on the value chart (2026-12-25)
+
+- **Objective (owner request):** show a second draft pick as a full line, more dates, and a green high and red low with their values.
+- **Branch / baseline:** `feature/value-chart` from `main` at `44cb77f`.
+- **What changed:** the value chart follows mockup option C: shading for what each round's picks cost today, a dashed line for his draft slot, a solid line for a second pick, up to seven dates, and marked high and low. Tapping, hovering or the arrow keys read a day; before, the numbers needed a mouse. A line above says "Worth about a 1.02 today".
+- **Decisions (owner):** option C as shown in the mockup. **(Assistant, changeable):** the second pick is the same slot in whichever other round is closest to his value today, which can be more than one round away; players without a draft slot get the closest of 1.01, 2.01, 3.01 and 4.01; picks under 10 points get no second line; pick cards get the shading only.
+- **Files:** Modified: `pick_history.js`, `value_history.js`, `pick_view.js`, `pick_view.css`, `help/navigation.html`, `test_pick_history.js`, `test_value_history.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1064/1064 (6 new), Python 717/717, browser 269/269, packaging OK. Checked by eye with eight real players, signed out: 390px dark and 320px light.
+- **Owner review:** the first version had a dark outline around the labels, which looked heavy, and one low label sat on the dates. Labels are now plain, smaller and placed clear of lines. Checked for all 278 players with a chart: none touches a pick line, another label or the edge; in 7 his own line still crosses a label slightly.
+- **Known limitation:** the shading and pick lines are today's prices, also behind past days. A reading disappears when the card redraws.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### SCHEDULE-RECOVERY.1 — Recover from "NFL schedule unverified" (2026-12-25)
 
 - **Objective (owner report, screenshot at 3:02 PM Central):** the page said "NFL schedule unverified" during GB at CHI and showed no suggestions.
@@ -10,7 +23,7 @@
 - **Tests (locally run by the assistant):** Node 1058/1058 (3 new), Python 717/717, browser 269/269 (3 new), packaging OK.
 - **Known limitation:** another unknown word would still hide the schedule until Sleeper changes it back. GameDay gets the three tries, but not the 30-second rechecks.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `44cb77f` (#177). CI passed on the pull request (browser tests 269/269) and the schedule checks passed on `main`. Deployment succeeded; live files matched, the signed-out page had no errors, and 29 leagues loaded on the live site during a game. Owner check pending.
 
 ### TOP-VALUES.1 — Higher top values, sorted trades, no trade inbox (2026-12-25)
 

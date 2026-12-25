@@ -201,66 +201,125 @@ function appendPickFlows(list, priced) {
 
 // ---- Value over time ----
 
-// The slot most drafts took him at, and what that slot costs now.
-function appendDraftOrigin(host, id, priced) {
-  const file = marketFiles.picks;
-  const origin = file.status === "ready" ? globalThis.SCCPickHistory.draftOrigin(file.data,id) : null;
-  if (!origin?.slot) return null;
-  append(host,"p",`${origin.season} rookie · drafted around ${origin.slot}`,"pick-origin");
-  return priced?.prices ? {label:`A ${priced.season} ${origin.slot} today`,value:marketPoints(priced.prices[globalThis.SCCPickHistory.slotIndex(origin.slot)])} : null;
+// Where he was drafted, what he is worth in picks, and the pick lines and round
+// bands for his chart. Picks have only the bands.
+function appendPickContext(host, row, priced) {
+  const file = marketFiles.picks, module = globalThis.SCCPickHistory;
+  const origin = file.status === "ready" ? module.draftOrigin(file.data,row.id) : null, prices = priced?.prices?.map(marketPoints);
+  const player = row.position !== "PICK", parts = [];
+  if (origin?.slot) parts.push(`${origin.season} rookie, drafted around ${origin.slot}.`);
+  const closest = prices && player ? module.closestSlot(prices,row.points) : null;
+  // Clearly above the best pick, there is no pick to name.
+  if (closest) parts.push(row.points > prices[0] * 1.05 ? "Worth more than a 1.01 today" : `Worth about a ${closest} today`);
+  if (parts.length) append(host,"p",parts.join(" "),"pick-origin");
+  if (!prices) return {lines:[],bands:[]};
+  const {own,other} = player ? module.referenceSlots(prices,origin?.slot || null,row.points) : {};
+  return {
+    lines:[["own",own],["other",other]].filter(([,line]) => line).map(([key,line]) => ({key,value:line.value,text:`${priced.season} ${line.slot}: ${line.value}`})),
+    bands:module.roundBands(prices)
+  };
+}
+
+const VALUE_BOX = {left:38,right:309,top:20,bottom:176};
+
+function drawPickBands(svg, bands, chart, busy) {
+  const {left,right,top,bottom} = VALUE_BOX, y = value => Math.max(top,Math.min(bottom,chart.y(value)));
+  bands.forEach((band,i) => {
+    const from = y(band.top), to = y(band.bottom);
+    if (to - from < 2) return;
+    svgNode(svg,"rect",{x:left,y:from,width:right - left,height:to - from,class:`value-band value-band-${i + 1}`});
+    if (to - from < 13) return;
+    // The name goes where his line and the pick lines leave room at the left edge.
+    const room = at => Math.min(...busy.map(other => Math.abs(other - at + 4)));
+    const spots = [from + 11];
+    while (spots[spots.length - 1] + 4 <= to - 4) spots.push(spots[spots.length - 1] + 4);
+    const at = spots.reduce((best,spot) => Math.min(20,room(spot)) > Math.min(20,room(best)) ? spot : best);
+    if (room(at) > 8) svgNode(svg,"text",{x:left + 5,y:at,class:"value-band-name"},band.name);
+  });
 }
 
 function appendValueChart(host, row, priced) {
   const file = marketFiles.history, module = globalThis.SCCValueHistory;
   if (!file.status) void loadValueHistory();
   const box = append(host,"div","","value-chart");
-  const mark = appendDraftOrigin(box,row.id,priced);
+  const picks = appendPickContext(box,row,priced);
   if (file.status !== "ready") {
     append(box,"p",file.status === "failed" ? "The value history did not load." : "Loading value history…","rankings-none");
     if (file.status === "failed") appendPlayersButton(box,"Try again","history-retry",() => { file.status = ""; });
     return;
   }
   const points = module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data)), moved = module.change(points);
-  const left = 34, right = 322, top = 14, bottom = 170;
-  const chart = module.chart(points,{left,right,top,bottom,mark:mark?.value || 0});
+  const {left,right,top,bottom} = VALUE_BOX;
+  const chart = module.chart(points,{left,right,top,bottom,mark:Math.max(0,...picks.lines.map(line => line.value))});
   if (!chart) {
     if (!box.childElementCount) box.remove();
     return;
   }
-  const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000);
+  const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000), dayOf = time => day(new Date(time).toISOString().slice(0,10));
   const head = append(box,"div","","value-chart-head");
   append(head,"h4","Value over time");
   append(head,"span",moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)} ${Math.abs(moved.change) === 1 ? "point" : "points"} since ${day(moved.from.date)}` : `Same as on ${day(moved.from.date)}`,
     moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
-  const values = points.filter(point => point.value !== null).map(point => point.value);
-  const svg = svgNode(box,"svg",{viewBox:"0 0 328 192",role:"img",
-    "aria-label":`Value from ${moved.from.value} on ${day(moved.from.date)} to ${moved.to.value} on ${day(moved.to.date)}, lowest ${Math.min(...values)}, highest ${Math.max(...values)}.` +
-      (mark ? ` ${mark.label}: ${mark.value}.` : "")});
+  const read = append(box,"p","Tap the chart to read a day.","value-read");
+  read.setAttribute("aria-live","polite");
+
+  const known = chart.points, last = known[known.length - 1], ends = module.extremes(points);
+  const at = point => known.find(item => item.date === point.date);
+  const high = ends && at(ends.high), low = ends && at(ends.low);
+  const lines = picks.lines.map(line => ({...line,y:chart.y(line.value)}));
+  const svg = svgNode(box,"svg",{viewBox:"0 0 328 200",role:"img",tabindex:0,
+    "aria-label":`Value from ${moved.from.value} on ${day(moved.from.date)} to ${moved.to.value} on ${day(moved.to.date)}` +
+      (ends ? `, lowest ${low.value} on ${day(low.date)}, highest ${high.value} on ${day(high.date)}.` : ".") +
+      picks.lines.map(line => ` ${line.text}.`).join("") + " Left and right arrow keys read each day."});
+  drawPickBands(svg,picks.bands,chart,[...lines.map(line => line.y),...chart.grid.map(line => line.y),...known.filter(point => point.x < left + 70).flatMap(point => [point.y,...(point === high ? [point.y - 14] : point === low ? [point.y + 15] : [])])]);
   for (const line of chart.grid) {
     svgNode(svg,"line",{x1:left,x2:right,y1:line.y,y2:line.y,class:"value-grid"});
-    svgNode(svg,"text",{x:left - 6,y:line.y + 4,"text-anchor":"end"},line.value.toLocaleString("en-US"));
+    svgNode(svg,"text",{x:left - 5,y:line.y + 4,"text-anchor":"end"},line.value.toLocaleString("en-US"));
   }
+  const first = points[0].time, span = Math.max(1,points[points.length - 1].time - first);
+  for (const time of module.ticks(points)) {
+    const x = left + (time - first) / span * (right - left);
+    svgNode(svg,"line",{x1:x,x2:x,y1:bottom,y2:bottom + 4,class:"value-grid"});
+    svgNode(svg,"text",{x,y:bottom + 17,"text-anchor":"middle",class:"value-day"},dayOf(time));
+  }
+  for (const line of lines) svgNode(svg,"line",{x1:left,x2:right,y1:line.y,y2:line.y,class:`value-mark value-mark-${line.key}`});
   for (const line of chart.lines) {
-    const path = line.map((point,i) => `${i ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join("");
-    if (line.length > 1) {
-      svgNode(svg,"path",{d:`${path}L${line[line.length - 1].x.toFixed(1)} ${bottom}L${line[0].x.toFixed(1)} ${bottom}Z`,class:"value-area"});
-      svgNode(svg,"path",{d:path,class:"value-line"});
-    }
+    if (line.length > 1) svgNode(svg,"path",{d:line.map((point,i) => `${i ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(""),class:"value-line"});
   }
-  const last = chart.points[chart.points.length - 1];
-  for (const point of chart.dots) svgNode(svg,"circle",{cx:point.x,cy:point.y,r:point === last ? 5 : 3,class:"value-dot"});
-  if (mark) {
-    const y = chart.y(mark.value);
-    svgNode(svg,"line",{x1:left,x2:right,y1:y,y2:y,class:"value-mark"});
-    // Beside the end of the line his own value leaves free.
-    svgNode(svg,"text",{x:right,y:mark.value >= last.value ? y - 6 : y + 14,"text-anchor":"end",class:"value-mark-text"},`${mark.label}: ${mark.value}`);
+  const guide = svgNode(svg,"line",{x1:left,x2:left,y1:top,y2:bottom,class:"value-guide",visibility:"hidden"});
+  // High and low are drawn last, so today's dot never hides them.
+  const dots = [...chart.dots.filter(point => point !== high && point !== low),...(ends ? [high,low] : [])];
+  for (const point of dots) {
+    const kind = point === high ? " value-dot-high" : point === low ? " value-dot-low" : "";
+    svgNode(svg,"circle",{cx:point.x,cy:point.y,r:kind ? 5.5 : point === last ? 5 : 3,class:`value-dot${kind}`});
   }
-  chart.points.forEach((point,i) => {
-    const from = i ? (chart.points[i - 1].x + point.x) / 2 : left - 6, to = i < chart.points.length - 1 ? (chart.points[i + 1].x + point.x) / 2 : right + 6;
-    const hit = svgNode(svg,"rect",{x:from,y:top,width:Math.max(0,to - from),height:bottom - top,class:"value-hit"});
-    svgNode(hit,"title",{},`${day(point.date)}: ${point.value}`);
+  const marks = ends ? [{key:"high",text:`High ${high.value}`,x:high.x,y:high.y,above:true},{key:"low",text:`Low ${low.value}`,x:low.x,y:low.y,above:false}] : [];
+  for (const label of module.placeLabels({marks,lines,dots:known,left,right,bottom})) {
+    svgNode(svg,"text",{x:label.x.toFixed(1),y:label.y.toFixed(1),class:`value-label value-label-${label.key}`},label.text);
+  }
+
+  let shown = known.length;
+  const show = index => {
+    shown = Math.max(0,Math.min(known.length - 1,index));
+    const point = known[shown], before = known[shown - 1], gap = before ? point.value - before.value : 0, week = module.nflWeek(point.date);
+    guide.setAttribute("x1",point.x);
+    guide.setAttribute("x2",point.x);
+    guide.setAttribute("visibility","visible");
+    read.textContent = `${day(point.date)}${week ? ` (Wk ${week})` : ""}: ${point.value}` +
+      (before ? `, ${gap ? `${gap > 0 ? "up" : "down"} ${Math.abs(gap)}` : "no change"} since ${day(before.date)}` : "");
+  };
+  const point = event => {
+    const frame = svg.getBoundingClientRect(), x = (event.clientX - frame.left) / frame.width * 328;
+    show(known.reduce((best,item,i) => Math.abs(item.x - x) < Math.abs(known[best].x - x) ? i : best,0));
+  };
+  svg.addEventListener("pointermove",point);
+  svg.addEventListener("pointerdown",point);
+  svg.addEventListener("keydown",event => {
+    const step = {ArrowLeft:-1,ArrowRight:1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    show(shown + step);
   });
-  svgNode(svg,"text",{x:left,y:188},day(points[0].date));
-  svgNode(svg,"text",{x:right,y:188,"text-anchor":"end"},day(points[points.length - 1].date));
-  append(box,"p","Points above waiver level. Each dot uses the 4 weeks of trades before it.","pick-note");
+  append(box,"p","Points above waiver level. Each dot uses the 4 weeks of trades before it." + (picks.bands.length ? " Shading shows what each round's picks cost today." : ""),"pick-note");
 }

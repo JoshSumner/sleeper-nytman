@@ -267,3 +267,6 @@ Owner decisions (2026-12-25): market values, trends, value charts, pick gainers 
 
 ### TOP-VALUES.1 — Higher top values, sorted trades, no trade inbox
 Owner request (2026-12-25). The best player shows near 1,000; small pieces hardly change. In Recent trades each side runs from most to least valuable, pieces without a value last; the player being looked at is sorted too, not pinned. The "Trades in your Inbox" placeholders are removed: the feature is not possible. The Trade view has no elite line any more: a side is the sum of the values shown.
+
+### VALUE-CHART.1 — Pick lines, round shading, high and low
+Owner chose mockup option C (2026-12-25). Behind the line, three shades show what 1st-round, 2nd-round, and 3rd and 4th-round picks cost today. Dashed text-color line: his draft slot. Solid yellow line: the same slot in the round closest to his value. High is green above its dot, low is red below, always with the word. Up to seven dates. Tapping, hovering or the arrow keys read one day above the chart. Labels are 10.5px semibold without an outline or shadow (owner), so they are placed clear of his line, the pick lines and each other. Pick cards have the shading but no pick lines.
