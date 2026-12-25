@@ -45,7 +45,15 @@
 
   // Points above waiver level. The screens show these; order, tiers and pick
   // results use the values themselves.
-  const above = (value, level) => Math.max(0, Math.round(value - level));
+  // TOP-VALUES.1 (owner request): the higher the value, the more it is raised, so
+  // the best player is near 1,000 and small pieces hardly move (30 stays 30, 400
+  // is 446, 800 is 983). A fixed amount, not a share of today's best player, so
+  // one player's rise never lowers everybody else.
+  const LIFT = 3500;
+  const above = (value, level) => {
+    const points = Math.max(0, value - level);
+    return Math.round(level ? points + points * points / LIFT : points);
+  };
 
   // Rows with name, position and position rank, highest value first. `points`,
   // `lowPoints` and `highPoints` are above waiver level; `move` is the trend in
@@ -106,11 +114,13 @@
     return { rising: list.filter(row => row.busy), most: list.filter(row => !row.busy).slice(0, VOLUME_SHOWN) };
   }
 
-  // Trades with this player or pick, newest first, his side first. Someone
-  // below the value list has a null value and is not part of the total.
+  // Trades with this player or pick, newest first, his side first, each side's
+  // most valuable piece on top. Someone below the value list has a null value,
+  // comes last and is not part of the total.
   function tradesFor(data, id, rowsById, since = 0) {
     const side = ids => {
-      const assets = ids.map(key => ({ id: key, name: rowsById.get(key)?.name || data.names?.[key] || key, value: rowsById.get(key)?.points ?? null }));
+      const worth = key => rowsById.get(key)?.value ?? -1;
+      const assets = [...ids].sort((a, b) => worth(b) - worth(a)).map(key => ({ id: key, name: rowsById.get(key)?.name || data.names?.[key] || key, value: rowsById.get(key)?.points ?? null }));
       return { assets, total: assets.reduce((sum, asset) => sum + (asset.value || 0), 0), partial: assets.some(asset => asset.value === null) };
     };
     return data.trades.filter(row => row[0] > since && (row[1].includes(id) || row[2].includes(id)))

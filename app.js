@@ -13860,7 +13860,7 @@ function renderPlayers() {
     renderMarketList(list,marketRows,{period,view:marketView,position,appendCard});
     append(list,"p",
       `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${period.days / 7} weeks, ` +
-      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. ${markets.waiverLevel(values.data) ? "Values are points above waiver level, about what a good free agent is worth, so the two sides of a trade simply add up. " : ""}` +
+      `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. ${markets.waiverLevel(values.data) ? "Values are points above waiver level, about what a good free agent is worth, raised a little more the higher they go. The two sides of a trade simply add up. " : ""}` +
       `${bySlot !== assets && marketRows.some(row => row.slot !== undefined) ? "Picks 1.01 to 4.12 show the price if a pick lands on that slot. " : ""}* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
   } else if (rows.length) {
     const head = append(list,"div","",`players-head players-head-${view}`);

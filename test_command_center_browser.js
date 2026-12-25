@@ -8073,26 +8073,22 @@ test("NAV.1A player card league names drop a trailing Dynasty League and keep th
 // UX.1: placeholders, Trophy/Picks sections, sort, live colors, locked slates
 // ----------------------------------
 
-test("UX.1 coming-soon placeholders sit at the bottom of Teams, Players and Today", async ({ page }) => {
+test("UX.1 coming-soon placeholders sit at the bottom of Teams and Players", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
   await loadDashboard(page, base);
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
-  expect(await tail("teams")).toEqual(["tradeInboxPlaceholder", "Trade Suggestions", "Team Health Score"]);
+  expect(await tail("teams")).toEqual(["portfolioAllPicks", "Trade Suggestions", "Team Health Score"]);
   expect((await tail("players")).slice(-3)).toEqual(["exposureSection", "playersSheet", "Waiver Suggestions"]);
-  expect((await tail("today")).slice(-1)).toEqual(["todayTradeInbox"]);
+  // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
+  await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
   // Teams order: Portfolio Summary, Trophy Case, Dynasty Draft Picks, then placeholders.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
     .toEqual(["portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
-  const box = page.locator("#tradeInboxPlaceholder");
+  const box = page.locator("#tab-teams .placeholder-section").first();
   expect(await box.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("dotted");
   await expect(box.locator(".placeholder-tag")).toHaveText("Coming soon");
-  // The Today call-out jumps to the Teams placeholder.
-  await page.locator("#tabbtn-today").click();
-  await page.locator("#todayTradeInbox").click();
-  await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
-  await expect(box).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(diagnostics.errors).toEqual([]);
 });
@@ -9314,10 +9310,8 @@ test("PICK-SCREENS.1 Volume and the Board, and picks without slots when past dra
 
 // ---- TRADE.1: the Trade view, and market ranks on Portfolio rosters -------------------------------
 
-// Elite here means the single top asset, so the small fixture can show the rule.
 const tradeValues = {
   ...marketValues,
-  trade: { eliteRank: 1, eliteBonus: .13 },
   periods: marketValues.periods.map(period => ({ ...period, spotCost: 100 }))
 };
 
@@ -9375,7 +9369,7 @@ test("WAIVER-LEVEL.1 a player at waiver level says so everywhere, and adds nothi
   const diagnostics = await openTrade(page, { values });
   await page.locator('[data-players-view="market"]').click();
   const rows = page.locator("#playersList .market-row");
-  await expect(rows.locator(".market-value")).toHaveText(["890*", "390", "230", "60", "Waiver level*"]);
+  await expect(rows.locator(".market-value")).toHaveText(["1,116*", "433", "245", "61", "Waiver level*"]);
   await expect(page.locator(".market-tier-head").last()).toHaveText("Tier 5Waiver level");
   await expect(rows.last()).toHaveAttribute("aria-label", /waiver level/);
   await expect(page.locator(".market-about")).toContainText("Values are points above waiver level");
@@ -9389,15 +9383,15 @@ test("WAIVER-LEVEL.1 a player at waiver level says so everywhere, and adds nothi
   await addToSide(page, 0, "Bucky Irving");
   await addToSide(page, 0, "Aaron Zed");
   await addToSide(page, 1, "C.J. Stroud");
-  await expect(tradeSide(page, 0).locator(".trade-asset > strong")).toHaveText(["390", "Waiver level"]);
-  await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("390");
-  await expect(page.locator(".trade-verdict p")).toHaveText("The edge to Side 2 is 160 points.");
+  await expect(tradeSide(page, 0).locator(".trade-asset > strong")).toHaveText(["433", "Waiver level"]);
+  await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("433");
+  await expect(page.locator(".trade-verdict p")).toHaveText("The edge to Side 2 is 188 points.");
   expect(await noSideways(page)).toBe(true);
   expect(diagnostics.errors).toEqual([]);
 });
 
 for (const width of [320, 390, 1280]) {
-  test(`TRADE.1 a custom trade: verdict, roster-spot cost, elite bonus and a suggestion at ${width}px`, async ({ page }) => {
+  test(`TRADE.1 a custom trade: verdict, plain sums and a suggestion at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const diagnostics = await openTrade(page);
     await page.locator('[data-players-view="trade"]').click();
@@ -9410,30 +9404,29 @@ for (const width of [320, 390, 1280]) {
 
     await addToSide(page, 0, "Bucky Irving");
     await addToSide(page, 1, "C.J. Stroud");
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("600");
-    await expect(verdict.locator("h3")).toHaveText("Leans toward Side 2");
-    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 160 points.");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("703");
+    await expect(verdict.locator("h3")).toHaveText("Lopsided toward Side 2");
+    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 208 points.");
     const fixes = page.locator(".trade-fixes");
-    await expect(fixes.locator("h3")).toHaveText("Side 2 is 160 short. For example:");
-    await fixes.getByRole("button", { name: "Apply: Add Aaron Zed (200)" }).click();
+    await expect(fixes.locator("h3")).toHaveText("Side 2 is 208 short. For example:");
+    await fixes.getByRole("button", { name: "Apply: Add Aaron Zed (211)" }).click();
     await expect(verdict.locator("h3")).toHaveText("Fair trade");
-    // Points above a waiver level of 100: 440 + 200.
-    await expect(tradeSide(page, 1).locator(".trade-asset > strong")).toHaveText(["440", "200"]);
-    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("640");
-    await expect(verdict.locator("p")).toHaveText("The sides are 40 points apart.");
+    // 440 and 200 above a waiver level of 100, each raised a little.
+    await expect(tradeSide(page, 1).locator(".trade-asset > strong")).toHaveText(["495", "211"]);
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("706");
+    await expect(verdict.locator("p")).toHaveText("The sides are 3 points apart.");
     await expect(fixes).toHaveCount(0);
     await addToSide(page, 0, "2027 early 1st");
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("870");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("994");
     expect(await noSideways(page)).toBe(true);
 
     await page.getByRole("button", { name: "Clear trade" }).click();
     await addToSide(page, 0, "Example Player");
     await addToSide(page, 1, "Bucky Irving");
     await addToSide(page, 1, "C.J. Stroud");
-    await expect(tradeSide(page, 0).locator(".trade-bonus")).toHaveText("Only elite asset in the trade+156");
-    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,256");
-    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("1,040");
-    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 216 points. Only one side gets an elite asset.");
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,446");
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("1,198");
+    await expect(verdict.locator("p")).toHaveText("The edge to Side 2 is 248 points.");
     await expect(page.locator("#tradeAnnounce")).toContainText("Leans toward Side 2");
     await tradeSide(page, 1).getByRole("button", { name: "Remove C.J. Stroud" }).click();
     await expect(tradeSide(page, 1).locator(".trade-asset")).toHaveCount(1);
