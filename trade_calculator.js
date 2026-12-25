@@ -7,9 +7,11 @@
  * Read-only. No Sleeper changes.
  *
  * Owner rules (2026-12-24):
- *   A side is its best piece in full plus each other piece less the roster-spot
- *   cost (never under a fifth of that piece). The cost comes from the nightly
- *   market fit, one per trade period.
+ *   Only the side with more pieces pays for roster spots: one roster-spot cost
+ *   for each piece it has more than the other side, taken off its smallest
+ *   pieces (never under a fifth of a piece). Equal counts pay nothing (owner,
+ *   2026-12-25). Picks count as pieces: a test on real trades fits far worse
+ *   when they do not. The cost comes from the nightly market fit.
  *   When only one side has a top-24 asset, that asset counts 13% more.
  *   Within 10% is fair, within 25% leans, more is lopsided.
  *   An asset without a value is never counted as zero.
@@ -37,14 +39,16 @@
   const sum = list => list.reduce((total, n) => total + n, 0);
 
   // items: [{value, overall}]. value null = not traded often enough to price.
-  function side(items, config) {
+  // against: how many pieces the other side has; an empty side counts as one.
+  function side(items, config, against = 1) {
     const values = items.map(item => item.value).filter(Number.isFinite).sort((a, b) => b - a);
     const raw = sum(values);
-    const counted = values.length ? values[0] + sum(values.slice(1).map(v => Math.max(v - config.spotCost, FLOOR * v))) : 0;
+    const extra = Math.max(0, Math.min(values.length - 1, items.length - Math.max(1, against)));
+    const charge = Math.round(sum(values.slice(values.length - extra).map(v => Math.min(config.spotCost, (1 - FLOOR) * v))));
     const elite = sum(items.filter(item => Number.isFinite(item.value) && item.overall <= config.eliteRank).map(item => item.value));
     return {
-      raw, charge: Math.round(raw - counted), extra: Math.max(0, values.length - 1),
-      elite, bonus: 0, total: raw - Math.round(raw - counted),
+      raw, charge, extra,
+      elite, bonus: 0, total: raw - charge,
       priced: values.length, missing: items.length - values.length
     };
   }
@@ -52,7 +56,7 @@
   // sends: what each of the two teams gives up. favors: the team that comes out
   // ahead, which is the one sending less.
   function evaluate(sends, config) {
-    const sides = sends.map(items => side(items, config));
+    const sides = sends.map((items, i) => side(items, config, sends[1 - i].length));
     for (const [i, own] of sides.entries()) {
       if (own.elite && !sides[1 - i].elite) {
         own.bonus = Math.round(config.eliteBonus * own.elite);

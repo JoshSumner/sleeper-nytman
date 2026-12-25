@@ -22,6 +22,20 @@ test("an extra piece never lowers a side, even one under the roster-spot cost", 
   assert.equal(trade.side([item("a", 300), item("b", 50)], config).total, before + 10);
 });
 
+test("only the side with more pieces pays for roster spots", () => {
+  const charges = (a, b) => trade.evaluate([a.map((v, i) => item(`a${i}`, v)), b.map((v, i) => item(`b${i}`, v))], config)
+    .sides.map(side => [side.extra, side.charge, side.total]);
+  assert.deepEqual(charges([300, 200], [260, 240]), [[0, 0, 500], [0, 0, 500]]);
+  // Three for two: one spot, off the smallest piece.
+  assert.deepEqual(charges([300, 200, 150], [400, 200]), [[1, 100, 550], [0, 0, 600]]);
+  assert.deepEqual(charges([300, 50], [320]), [[1, 40, 310], [0, 0, 320]]);
+  // One side still empty: a single piece is not an extra one.
+  assert.deepEqual(charges([300], []), [[0, 0, 300], [0, 0, 0]]);
+  // A piece without a value still fills a spot, and is never charged as zero.
+  const missing = trade.evaluate([[item("a", 300), item("x", null)], [item("b", 300), item("c", 100)]], config);
+  assert.deepEqual([missing.sides[1].charge, missing.level], [0, "incomplete"]);
+});
+
 test("a top asset on one side only counts extra; on both sides it does not", () => {
   const one = trade.evaluate([[item("a", 500, 24)], [item("b", 500, 25)]], config);
   assert.deepEqual([one.sides[0].bonus, one.sides[0].total, one.sides[1].bonus, one.level, one.favors], [65, 565, 0, "leans", 1]);

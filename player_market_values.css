@@ -55,6 +55,7 @@
 .market-asset{display:flex;justify-content:space-between;gap:6px}
 .market-asset span:first-child{min-width:0;overflow-wrap:anywhere}
 .market-asset-this,.market-total{font-weight:700}
+.market-asset-this{color:var(--accent)}
 .market-total{margin-top:3px;padding-top:2px;border-top:1px solid var(--border)}
 @media (max-width:350px){
   .market-row{grid-template-columns:42px 24px minmax(0,1fr) auto minmax(50px,auto);column-gap:5px;padding:5px 7px}

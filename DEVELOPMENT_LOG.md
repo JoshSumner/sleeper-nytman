@@ -1,3 +1,16 @@
+### AGE-TRADE.1 — Age colors, roster spots in trades, and the player in Recent trades (2026-12-25)
+
+- **Objective (owner request):** color every player age by the owner's age-by-position table; stop charging both sides of an even trade for roster spots; make the player stand out in Recent trades.
+- **Branch / baseline:** `feature/age-colors-trade-rule` from `main` at `dace4aa`.
+- **What changed:** ages on Portfolio rosters and in the Players list use the six record colors; only the side with more pieces pays, one roster-spot cost per extra piece, off its smallest pieces; the player in Recent trades is in the accent color.
+- **Decisions (owner):** the table; equal counts pay nothing; purple. **(Assistant, changeable):** picks count as pieces; ages under 20 and over 40 use the ends of the table.
+- **Evidence:** 4 random splits of 8 weeks of trades, values fitted on 80% and tested on about 1,340 others. In even trades of two or more pieces the median gap fell from 10.1% to 7.6%; over all trades it went from 11.3% to 10.3%, with a slightly worse fit score (2.261 against 2.246) that is expected because the values were fitted with the old rule. Counting only players, not picks, fitted much worse (2.713; median gap 25.8%).
+- **Open question for the owner:** the bottom of the value scale. In 241 leagues the five best unrostered players with a value average about 130 (owner's 21 leagues: 132), against 140 for a 2027 3rd and a roster-spot cost of 110. Prices match real trades; the scale just does not start at waiver level. Not changed here.
+- **Files:** Modified: `player_rankings.js`, `player_rankings.css`, `player_market_values.css`, `app.js`, `trade_calculator.js`, `help/navigation.html`, `test_player_rankings.js`, `test_trade_calculator.js`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1050/1050, Python 717/717, browser 265/265, packaging OK. Checked by eye with real values at 390px, dark and light.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### PICK-SCREENS.1 — Picks by slot, past pick results and value over time (2026-12-25)
 
 - **Objective (owner request):** the screens from the approved mockup: market values broken out from 1.01 to 4.12, what a pick turned into, a Sankey, and a value chart on player cards. Last of three batches.
@@ -9,7 +22,7 @@
 - **Tests (locally run by the assistant):** Node 1048/1048, Python 717/717, browser 265/265 (5 new), packaging OK. Checked by eye with the real data at 320, 390 and 1280px, dark and light, signed out.
 - **Known limitation:** the value history grows by about 3.5 KB a day and is downloaded whole when a card opens. Before December 24 it has weekly points only.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `7db00d2` (#172). CI passed on the pull request and on `main` (browser tests 265/265). Deployment succeeded; pick slots, Sankey, a slot's history and the value chart were checked on the live site, signed out, at 320, 390 and 1280px. Owner check with real leagues pending.
 
 ### PICK-HISTORY.1 — Past rookie picks and a price for every slot (2026-12-24)
 
