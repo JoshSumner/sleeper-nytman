@@ -40,9 +40,10 @@ jobs:
       - name: Test the app module and the published files
         run: |
           node --check player_market_values.js
-          node --test test_player_market_values.js test_trade_calculator.js
+          node --check pick_history.js
+          node --test test_player_market_values.js test_trade_calculator.js test_pick_history.js
 
       - name: Test the calculations
         run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3
-          python -m unittest test_market_values.py
+          python -m unittest test_market_values.py test_rookie_drafts.py

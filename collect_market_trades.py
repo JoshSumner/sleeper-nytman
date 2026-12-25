@@ -105,18 +105,24 @@ def legs_to_read(league, state, back):
     return [week for week in legs if week <= last]
 
 
-def find_leagues(api, user, state):
+def find_managers(api, user, seasons):
+    """The account and every manager in its dynasty leagues."""
     account = api.get(f"/user/{user}")
     if not account:
         raise RuntimeError("Sleeper account not found")
-    seasons = seasons_to_read(state)
-    managers, leagues = {account["user_id"]}, {}
+    managers = {account["user_id"]}
     mine = {l["league_id"]: l for found in api.many(
         [f"/user/{account['user_id']}/leagues/nfl/{season}" for season in seasons]) for l in found or []}
     dynasty = [i for i, l in mine.items() if (l.get("settings") or {}).get("type") == 2]
     for rosters in api.many([f"/league/{i}/rosters" for i in dynasty]):
         for roster in rosters or []:
             managers.update(x for x in [roster.get("owner_id"), *(roster.get("co_owners") or [])] if x)
+    return managers
+
+
+def find_leagues(api, user, state):
+    seasons, leagues = seasons_to_read(state), {}
+    managers = find_managers(api, user, seasons)
     for found in api.many([f"/user/{m}/leagues/nfl/{season}" for m in sorted(managers) for season in seasons]):
         leagues.update({l["league_id"]: l for l in found or [] if qualifies(l)})
     return leagues
