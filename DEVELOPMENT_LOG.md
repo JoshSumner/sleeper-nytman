@@ -1,3 +1,15 @@
+### VALUE-HISTORY.1 — Save every player and pick value each day (2026-12-24)
+
+- **Objective (owner request):** start tracking values over time, for a later chart on the player cards. First of three planned batches; pick history with a price for each slot, then the screens, follow.
+- **Branch / baseline:** `feature/value-history` from `main` at `65f0e96`.
+- **What changed:** the nightly market job adds one line a day to a new file, `player_value_history.jsonl`, with every 28-day value. It starts with 12 weekly dates rebuilt from saved trades (October 1 to December 17) and the published values of December 24. No screen changes, and the file is not deployed.
+- **Decisions (assistant, changeable):** daily lines; the 28-day period only, the app's default; a day without enough trades is left out; rebuilt dates are marked; a damaged file stops the job and keeps the last good files.
+- **Files:** Added: `player_value_history.jsonl`. Modified: `market_values.py`, `collect_market_trades.py`, `test_market_values.py`, `.github/workflows/refresh-player-market-values.yml`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1031/1031, Python 706/706 (7 new), Playwright 1.51.1 260/260 with three workers, packaging completed. Published values are identical before and after the code change on the test data. December 24 rebuilt from saved trades: the same assets as the published file, largest difference 4.8%.
+- **Known limitation:** rebuilt dates use today's age and search rank, which matters only for thinly traded players. The job's commit step runs only on GitHub, so its first nightly run after the merge needs a check.
+- **Rollback:** revert the commit; the job then stops adding lines.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### ROSTER-MARKET.1 — Market ranks on dynasty rosters only, whole league arrow (2026-12-24)
 
 - **Objective (owner request):** the Market position rank on Portfolio Summary rosters only matters in dynasty leagues; remove it for other league types. Also fix the cut-off arrow beside an open league in the Portfolio list.
@@ -7,7 +19,7 @@
 - **Files:** Modified: `app.js`, `portfolio.css`, `test_command_center_browser.js`, `help/portfolio-summary.html`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. No additions, deletions or renames.
 - **Tests (locally run by the assistant):** Node 1031/1031, Python 699/699, Playwright 1.51.1 260/260 with three workers (5 new, all failing on the baseline: Redraft, Keeper and unknown type at 320px, and the arrow at 320 and 1440px). The existing market rank test now uses a dynasty league. Packaging completed. Fixture screenshots checked at 390px in the light theme; not checked with the owner's leagues.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `6ae692f` (#167). CI passed on the pull request (browser tests 260/260) and on `main`. Deployment succeeded; the signed-out live page loaded at 390 and 1280px without errors. Owner check with real leagues pending.
 
 ### WORKFLOW.2 — Browser tests on every pull request (2026-12-24)
 
