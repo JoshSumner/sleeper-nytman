@@ -1000,6 +1000,28 @@ test("accepts captured halftime state as LIVE", () => {
   const result = assertValid(f);
   assert.ok(result.schedule.games.some(game => game.game_state === "LIVE"));
 });
+// GB at CHI as captured on 2026-12-25 at 21:05:59Z, for at most 20 seconds.
+const inGameMetadata = {
+  "status": "in_game",
+  "quarter": "4",
+  "quarter_num": 4,
+  "time_remaining": "1:16",
+  "has_started": true,
+  "is_in_progress": true,
+  "is_over": false,
+  "canceled": false,
+  "closed": false
+};
+test("accepts the captured in_game wording as LIVE only when every flag agrees", () => {
+  const f = fixtures();
+  setStatus(f, "in_game", inGameMetadata);
+  assert.ok(assertValid(f).schedule.games.some(game => game.game_state === "LIVE"));
+  for (const flags of [{canceled:true},{has_started:false},{is_in_progress:false},{is_over:true},{status:"mystery"}]) {
+    const bad = fixtures();
+    setStatus(bad, "in_game", {...inGameMetadata,...flags});
+    assertInvalid(bad, "UNVERIFIED_WEEKLY_GAME_STATE");
+  }
+});
 for (const flags of [{canceled:true},{has_started:false},{is_in_progress:false},{is_over:true}]) {
   test("rejects contradictory halftime flags " + JSON.stringify(flags), () => {
     const f = fixtures();
@@ -1048,7 +1070,26 @@ test('browser rejects unknown season status and skipped transition',async()=>{
   for(const f of [lagFixture('postponed'),lagFixture('pre_game','complete'),lagFixture('complete')]) {const r=await browserLoad(f);assert.equal(r.result.valid,false);}
 });
 test('browser rejects other validation errors without retry or reconciliation',async()=>{
-  for(const mutate of [f=>f.weekly[0].metadata.canceled=true,f=>f.weekly[0].metadata.is_over=true,f=>f.weekly[0].metadata.home_team='ZZZ',f=>f.weekly[0].metadata.date_time='invalid',f=>f.weekly.pop(),f=>f.weekly[0].metadata.week=99]){
+  for(const mutate of [f=>f.weekly[0].metadata.home_team='ZZZ',f=>f.weekly[0].metadata.date_time='invalid',f=>f.weekly.pop(),f=>f.weekly[0].metadata.week=99]){
     const f=lagFixture();mutate(f);const r=await browserLoad(f);assert.equal(r.result.valid,false);assert.equal(r.calls,1);assert.equal(r.result.schedule,null);
   }
+});
+test('browser retries an unclear game state, but never accepts one',async()=>{
+  for(const mutate of [f=>f.weekly[0].metadata.canceled=true,f=>f.weekly[0].metadata.is_over=true,f=>f.weekly[0].metadata.status='mystery']){
+    const f=lagFixture('in_game','in_game');mutate(f);const r=await browserLoad(f);
+    assert.equal(r.result.valid,false);assert.equal(r.calls,3);assert.deepEqual(r.waits,[1000,2000]);assert.equal(r.result.schedule,null);
+  }
+});
+test('browser recovers when the game state clears up or a request fails once',async()=>{
+  const good=lagFixture('in_game','in_game'), waits=[];
+  const load=(season,weekly)=>loadBrowserWeeklySchedule(season,weekly,good.period,{now:()=>good.weekly[0].start_time+1000,sleep:async ms=>waits.push(ms)});
+  let n=0;
+  const cleared=await load(async()=>good.season,async()=>{n++;if(n>1)return good.weekly;const bad=structuredClone(good.weekly);bad[0].metadata.status='mystery';return bad;});
+  assert.equal(cleared.valid,true);assert.deepEqual([n,waits.splice(0)],[2,[1000]]);
+  n=0;
+  const network=await load(async()=>good.season,async()=>{if(++n<3)throw new Error('Load failed');return good.weekly;});
+  assert.equal(network.valid,true);assert.deepEqual([n,waits.splice(0)],[3,[1000,2000]]);
+  n=0;
+  await assert.rejects(load(async()=>good.season,async()=>{n++;throw new Error('HTTP 503');}),/HTTP 503/);
+  assert.equal(n,3);
 });

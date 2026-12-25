@@ -6052,6 +6052,55 @@ test('dashboard reconciles persistent live status lag and keeps kickoff locked',
   expect(diagnostics.errors).toEqual([]);
 });
 
+for (const width of [320, 1280]) {
+  test(`an unclear live game hides the schedule, says so and recovers by itself at ${width}px`, async ({page}) => {
+    let wording = 'mystery', requests = 0;
+    const diagnostics = await prepare(page,{getWeeklySchedule:week => {
+      requests++;
+      const rows = liveLagWeekly(week);
+      if (week === 13) Object.assign(rows[0].metadata,{status:wording});
+      return rows;
+    }});
+    await page.setViewportSize({width,height:844});
+    await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
+    await page.goto(base);
+    await page.locator('#sleeperUsername').fill('browser-test');
+    await page.locator('#loadButton').click();
+    const summary = page.locator('#weeklyFantasyDataSummary');
+    await expect(summary).toHaveText(/NFL schedule unverified · trying again$/,{timeout:20000});
+    expect(await page.evaluate(() => [currentDataReady,currentSchedule.size])).toEqual([false,0]);
+    await expect.poll(() => page.evaluate(() => $('scheduleStatus').textContent),{timeout:20000}).toContain('Schedule unavailable');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // The wording Sleeper really sent, with every other sign saying live.
+    wording = 'in_game';
+    await page.evaluate(() => retryCurrentData());
+    await expect(summary).not.toContainText('unverified');
+    expect(await page.evaluate(() => [currentDataReady,hasVerifiedNFLSchedule(13,currentSchedule),selectedScheduleWeek])).toEqual([true,true,13]);
+    // Nothing left to retry.
+    const before = requests;
+    await page.evaluate(() => retryCurrentData());
+    expect(requests).toBe(before);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test('quick schedule retries stop after five minutes', async ({page}) => {
+  await prepare(page);
+  await page.goto(base);
+  await expect(page.locator('#currentWeekStatus')).toContainText('Current NFL week: 13');
+  const tries = await page.evaluate(async () => {
+    let count = 0;
+    const original = getData;
+    getData = async url => { if (url.endsWith('/state/nfl')) { count++; throw new Error('offline'); } return original(url); };
+    currentDataReady = false;
+    currentDataError = 'Current schedule or projections unavailable.';
+    for (let i = 0; i < 14; i++) await retryCurrentData();
+    return count;
+  });
+  expect(tries).toBe(10);
+});
+
 test('GameDay loads live game after persistent season status lag',async ({page})=>{
   const diagnostics = await prepare(page,{getWeeklySchedule:liveLagWeekly,exposureFixtures:true});
   await page.clock.setFixedTime(new Date('2026-12-07T23:00:00Z'));
