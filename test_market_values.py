@@ -97,6 +97,23 @@ class Values(unittest.TestCase):
         others = [r for i, r in self.rows.items() if i != "20" and r["trend"]]
         self.assertLessEqual(len(others), 6)
 
+    def test_a_rebuilt_day_matches_the_nightly_values(self):
+        saved = mv.history_day(self.values)
+        rebuilt = mv.rebuild_day(self.current + self.previous, self.players, NOW)
+        self.assertEqual(saved, {"date": "2027-01-15", "values": {i: row["value"] for i, row in self.rows.items()}})
+        self.assertEqual(rebuilt, {**saved, "rebuilt": True})
+        # Trades made later must not leak into a past day.
+        earlier = NOW - 28 * mv.DAY
+        self.assertEqual(mv.rebuild_day(self.current + self.previous, self.players, earlier),
+                         mv.rebuild_day(self.previous, self.players, earlier))
+
+    def test_a_day_without_enough_trades_is_a_gap(self):
+        self.assertIsNone(mv.rebuild_day(self.current[:300], self.players, NOW))
+        without = {"generatedAt": NOW, "periods": [{"days": 56, "rows": [{"id": "1", "value": 9}]}]}
+        self.assertIsNone(mv.history_day(without))
+        self.assertEqual(mv.add_day([{"date": "2027-01-14", "values": {"1": 5}}], None),
+                         [{"date": "2027-01-14", "values": {"1": 5}}])
+
     def test_too_few_trades(self):
         with self.assertRaises(ValueError):
             mv.build(self.current[:300], self.players, NOW, 1)
@@ -113,6 +130,81 @@ class Values(unittest.TestCase):
         self.assertEqual(mv.volume(12, 7, 1000, 1000)[1], False)           # could be chance
         self.assertEqual(mv.volume(15, 0, 1000, 1000)[1], True)
         self.assertEqual(mv.volume(15, 0, 1000, 0), (None, False))
+
+
+class History(unittest.TestCase):
+    def test_a_second_run_on_one_day_replaces_the_first(self):
+        days = [{"date": "2027-01-13", "values": {"1": 4}}, {"date": "2027-01-14", "values": {"1": 5}}]
+        self.assertEqual(mv.add_day(days, {"date": "2027-01-14", "values": {"1": 6}}),
+                         [days[0], {"date": "2027-01-14", "values": {"1": 6}}])
+        self.assertEqual(mv.add_day(days, {"date": "2027-01-15", "values": {"1": 7}})[:2], days)
+
+    def test_rebuilt_weeks_need_a_whole_period_of_saved_trades(self):
+        trades = [{"id": str(n), "t": NOW - n * mv.DAY, "a": ["1"], "b": ["2"]} for n in range(50)]
+        asked = []
+
+        def pool(work, trades, players, times):
+            asked.extend((NOW - at) // mv.DAY for at in times)
+            return [{"date": mv._date(at), "values": {"1": 1}} for at in times]
+        days = mv.rebuild_history(trades, {}, NOW, pool)
+        self.assertEqual(asked, [7, 14, 21])               # day 28 would need trades 56 days old
+        self.assertEqual([day["date"] for day in days], ["2026-12-25", "2027-01-01", "2027-01-08"])
+        self.assertEqual(mv.rebuild_history([], {}, NOW, pool), [])
+
+    def test_file_round_trip_and_damage(self):
+        days = [{"date": "2027-01-08", "rebuilt": True, "values": {"1": 4, "2027 R1 mid": 317}},
+                {"date": "2027-01-15", "values": {"1": 5}}]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "history.jsonl"
+            self.assertIsNone(collect.read_history(path))
+            collect.write_history(path, days)
+            self.assertEqual(collect.read_history(path), days)
+            self.assertEqual(path.read_text().count("\n"), 2)
+            collect.write_history(path, days[::-1])
+            with self.assertRaises(RuntimeError):
+                collect.read_history(path)
+            path.write_text("")
+            with self.assertRaises(RuntimeError):
+                collect.read_history(path)
+
+    def test_nightly_run_adds_a_day_starts_a_missing_file_and_stops_on_a_damaged_one(self):
+        values = {"generatedAt": NOW, "periods": [{"days": 28, "tradeCount": 1, "rows": [
+            {"id": "1", "value": 9, "trend": None, "busy": False}]}]}
+        old = {"date": "2027-01-14", "values": {"1": 8}}
+        rebuilt = {"date": "2027-01-08", "rebuilt": True, "values": {"1": 7}}
+        today = {"date": "2027-01-15", "values": {"1": 9}}
+
+        class Api:
+            calls = 0
+
+            def get(self, path):
+                return {"1": {"position": "QB"}}
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("sys.argv", ["collect", "--dir", folder]), mock.patch("builtins.print"), \
+                mock.patch.object(collect, "Sleeper", Api), mock.patch.object(collect, "ProcessPoolExecutor"), \
+                mock.patch.object(collect, "collect", return_value=([], 1)), \
+                mock.patch.object(mv, "build", return_value=(values, {})), \
+                mock.patch.object(mv, "rebuild_history", return_value=[rebuilt]) as rebuild:
+            path = pathlib.Path(folder) / collect.HISTORY
+            collect.main()
+            self.assertEqual(collect.read_history(path), [rebuilt, today])
+            collect.write_history(path, [old])
+            collect.main()
+            self.assertEqual(collect.read_history(path), [old, today])
+            self.assertEqual(rebuild.call_count, 1)
+            path.write_text("[]\n")
+            (pathlib.Path(folder) / collect.VALUES).write_text("last good")
+            with self.assertRaises(Exception):
+                collect.main()
+            self.assertEqual((pathlib.Path(folder) / collect.VALUES).read_text(), "last good")
+
+    def test_saved_history(self):
+        days = collect.read_history(pathlib.Path(__file__).with_name(collect.HISTORY))
+        self.assertGreaterEqual(len(days), 12)
+        for day in days:
+            self.assertRegex(day["date"], r"^\d{4}-\d\d-\d\d$")
+            self.assertGreater(len(day["values"]), 100)
+            self.assertTrue(all(isinstance(value, int) and value > 0 for value in day["values"].values()))
 
 
 class RosterSpotCost(unittest.TestCase):

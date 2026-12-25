@@ -8,6 +8,9 @@ and give tight ends more than 1 point per catch, with 10, 12 or 14 teams.
 Trades of the last 16 weeks are kept in market_trades_state.jsonl, without league or
 manager, so a normal night only reads the current and previous week.
 
+player_value_history.jsonl gains one line a day with every 4-week value. When
+the file is missing it starts with weekly values rebuilt from the saved trades.
+
 Usage: python collect_market_trades.py [--user nytman] [--dir .]
 """
 import argparse
@@ -28,6 +31,7 @@ BACKFILL_WEEKS = 16
 STATE = "market_trades_state.jsonl"
 VALUES = "player_market_values.json"
 TRADES = "player_market_trades.json"
+HISTORY = "player_value_history.jsonl"
 
 
 class Sleeper:
@@ -163,6 +167,21 @@ def write_state(path, trades, now):
                             for t in kept), encoding="utf-8")
 
 
+def read_history(path):
+    """Saved days, oldest first, or None without a file. A damaged file stops the run."""
+    if not path.exists():
+        return None
+    days = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    dates = [day["date"] for day in days]
+    if not days or dates != sorted(set(dates)) or not all(day["values"] for day in days):
+        raise RuntimeError("The value history file is damaged")
+    return days
+
+
+def write_history(path, days):
+    path.write_text("".join(json.dumps(day, separators=(",", ":")) + "\n" for day in days), encoding="utf-8")
+
+
 def compact_players(raw):
     result = {}
     for i, p in raw.items():
@@ -182,15 +201,20 @@ def main():
     if not state or not raw:
         raise RuntimeError("Sleeper state or player directory unavailable")
     players, known = compact_players(raw), read_state(folder / STATE)
+    history = read_history(folder / HISTORY)
     # Last night's file: two weeks are enough. An old or missing one: read 16 weeks back.
     fresh = known and now - max(t["t"] for t in known) < 5 * mv.DAY
     trades, leagues = collect(api, options.user, state, players, known, 1 if fresh else BACKFILL_WEEKS)
     with ProcessPoolExecutor(len(mv.PERIODS)) as pool:
         values, recent = mv.build(trades, players, now, leagues, pool.map)
+        if history is None:
+            history = mv.rebuild_history(trades, players, now, pool.map)
+    history = mv.add_day(history, mv.history_day(values))
     # Written only after everything above worked, so a bad night keeps the old files.
     write_state(folder / STATE, trades, now)
     (folder / VALUES).write_text(mv.dump_lines(values), encoding="utf-8")
     (folder / TRADES).write_text(mv.dump_lines(recent), encoding="utf-8")
+    write_history(folder / HISTORY, history)
     print(f"{api.calls} requests, {leagues} leagues, {len(trades) - len(known)} new trades")
     for period in values["periods"]:
         rows = period["rows"]

@@ -13,6 +13,7 @@ other trades. Assets with few trades lean on a rough starting point (position,
 age and Sleeper's search rank; round and year for picks).
 """
 import collections
+import datetime
 import json
 import math
 
@@ -23,6 +24,7 @@ from scipy.optimize import minimize
 POSITIONS = ("QB", "RB", "WR", "TE")
 DAY = 86400
 PERIODS = (14, 28, 56)     # the app's 2, 4 and 8 weeks
+HISTORY_PERIOD = 28        # the value saved for each day, the app's default period
 FLOOR_TRADES = 500         # leave a period out below this
 MIN_ASSET_TRADES = 4       # leave out assets seen less often
 ANCHOR = slice(4, 60)      # the 5th to 60th values ...
@@ -196,6 +198,18 @@ def trade_counts(trades):
     return collections.Counter(asset for trade in trades for asset in trade["a"] + trade["b"])
 
 
+def current_values(current, previous, players):
+    """(assets, log values, roster-spot cost, trade counts, positions that set the scale)."""
+    now = trade_counts(current)
+    assets = sorted(set(now) | set(trade_counts(previous))) if len(previous) >= FLOOR_TRADES else sorted(now)
+    logs, cost = fit(current, assets, players, others=STEADY_SAMPLES)
+    order = [i for i in np.argsort(-logs) if now[assets[i]] >= MIN_ASSET_TRADES][ANCHOR]
+    if len(order) < 20 or not np.isfinite(logs).all():
+        raise ValueError("Values did not converge")
+    shift = logs[order].mean()
+    return assets, logs - shift, cost * math.exp(-shift), now, order
+
+
 def compare(current, previous, players, rounds=40):
     """Fit both periods and resample them.
 
@@ -204,15 +218,8 @@ def compare(current, previous, players, rounds=40):
     The change is 0 when it is within normal noise; assets with too few trades
     in either period have no entry (unknown, not steady).
     """
-    now, before = trade_counts(current), trade_counts(previous)
-    usable = len(previous) >= FLOOR_TRADES
-    assets = sorted(set(now) | set(before)) if usable else sorted(now)
-    logs, cost = fit(current, assets, players, others=STEADY_SAMPLES)
-    order = [i for i in np.argsort(-logs) if now[assets[i]] >= MIN_ASSET_TRADES][ANCHOR]
-    if len(order) < 20 or not np.isfinite(logs).all():
-        raise ValueError("Values did not converge")
-    shift = logs[order].mean()
-    logs, cost = logs - shift, cost * math.exp(-shift)
+    assets, logs, cost, now, order = current_values(current, previous, players)
+    before, usable = trade_counts(previous), len(previous) >= FLOOR_TRADES
     rng = np.random.default_rng(5)
     again = [fit(_resample(current, rng), assets, players, i, 150)[0] for i in range(rounds)]
     error = np.std([x - x[order].mean() for x in again], axis=0)
@@ -294,12 +301,67 @@ def build_period(trades, players, now, days):
             "spotCost": round(ANCHOR_VALUE * cost), "rows": rows}
 
 
-def build(trades, players, now, leagues, pool=map):
-    """The two files the app reads: (values, trades)."""
+def _usable(trades, players, now):
     players = {k: v for k, v in players.items() if v.get("position") in POSITIONS}
     # A fixed order, so the same trades always give the same values.
-    trades = sorted((t for t in trades if t["t"] <= now and all(is_pick(x) or x in players for x in t["a"] + t["b"])),
-                    key=lambda t: (-t["t"], t["id"]))
+    return sorted((t for t in trades if t["t"] <= now and all(is_pick(x) or x in players for x in t["a"] + t["b"])),
+                  key=lambda t: (-t["t"], t["id"])), players
+
+
+def _date(now):
+    return datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date().isoformat()
+
+
+def history_day(values):
+    """Today's line of the history file, or None without the 4-week period."""
+    for period in values["periods"]:
+        if period["days"] == HISTORY_PERIOD:
+            return {"date": _date(values["generatedAt"]), "values": {row["id"]: row["value"] for row in period["rows"]}}
+    return None
+
+
+def add_day(history, day):
+    """History with this day added; a second run on one day replaces the first."""
+    if not day:
+        return history
+    return sorted([old for old in history if old["date"] != day["date"]] + [day], key=lambda old: old["date"])
+
+
+def rebuild_day(trades, players, now):
+    """A past day's line from saved trades, by the nightly method, or None with too few.
+
+    Age and search rank are today's: Sleeper does not keep old ones. They only
+    steer players with few trades.
+    """
+    trades, players = _usable(trades, players, now)
+    span = HISTORY_PERIOD * DAY
+    current = [t for t in trades if now - t["t"] < span]
+    if len(current) < FLOOR_TRADES:
+        return None
+    previous = [t for t in trades if span <= now - t["t"] < 2 * span]
+    assets, logs, _, counts, _ = current_values(current, previous, players)
+    return {"date": _date(now), "rebuilt": True,
+            "values": {assets[i]: max(1, round(ANCHOR_VALUE * math.exp(logs[i])))
+                       for i in np.argsort(-logs) if counts[assets[i]] >= MIN_ASSET_TRADES}}
+
+
+def rebuild_history(trades, players, now, pool=map):
+    """Weekly lines before today, as far back as the saved trades fill a whole period."""
+    if not trades:
+        return []
+    first, times, at = min(t["t"] for t in trades), [], now - 7 * DAY
+    # The oldest trades start a little after the edge of the saved window.
+    while at - HISTORY_PERIOD * DAY >= first - DAY:
+        times.append(at)
+        at -= 7 * DAY
+    count = len(times)
+    return sorted((day for day in pool(rebuild_day, [trades] * count, [players] * count, times) if day),
+                  key=lambda day: day["date"])
+
+
+def build(trades, players, now, leagues, pool=map):
+    """The two files the app reads: (values, trades)."""
+    trades, players = _usable(trades, players, now)
     count = len(PERIODS)
     periods = [p for p in pool(build_period, [trades] * count, [players] * count, [now] * count, PERIODS) if p]
     if not periods:

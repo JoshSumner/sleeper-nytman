@@ -33,7 +33,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add player_market_values.json player_market_trades.json market_trades_state.jsonl
+          git add player_market_values.json player_market_trades.json market_trades_state.jsonl player_value_history.jsonl
           if git diff --cached --quiet; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             exit 0
