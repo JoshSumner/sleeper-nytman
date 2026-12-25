@@ -24,6 +24,7 @@
 .rankings-logo img{width:28px;height:28px;object-fit:contain}
 .rankings-name{min-width:0;text-align:left}
 .rankings-first{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-age{font-weight:700}
 .rankings-first{font-size:11px;line-height:14px;color:var(--muted)}
 .rankings-last{font-size:15px;line-height:18px;font-weight:700}
 .rankings-past{font-size:13px;font-weight:700}

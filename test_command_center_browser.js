@@ -9025,6 +9025,11 @@ for (const width of [320, 390, 1280]) {
     await expect(rows.locator(".rankings-rank")).toHaveText(["WR1", "RB1", "QB1", "Pick", "TE1"]);
     await expect(rows.locator(".market-value")).toHaveText(["1,200*", "700", "540", "370", "300"]);
     await expect(rows.locator(".market-trend")).toHaveText(["", "▲ 31%", "▼ 22%", "", ""]);
+    // Age by position: WR 25, RB 24, QB 25 and TE 22. A pick has no age.
+    const ages = rows.locator(".player-age");
+    await expect(ages).toHaveText(["25", "24", "25", "22"]);
+    expect(await ages.evaluateAll(list => list.map(item => item.classList[1]))).toEqual(
+      ["portfolio-rank-elite", "portfolio-rank-strong", "portfolio-rank-elite", "portfolio-rank-strong"]);
     // My shares, on the two players I have.
     await expect(rows.locator(".players-mine")).toHaveText(["×3", "×1"]);
     await expect(page.locator(".market-tier-head").first()).toHaveText("Tier 11,200");
@@ -9052,6 +9057,9 @@ for (const width of [320, 390, 1280]) {
     const first = market.locator(".market-trade").first();
     // His side first; a player below the list shows a dash and a "+" total.
     await expect(first.locator(".market-asset")).toHaveText(["Bucky Irving700", "Total700", "C.J. Stroud540", "Deep Bench–", "Total540+"]);
+    // The player being looked at stands out in the accent color, not only in bold.
+    expect(await first.locator(".market-asset").evaluateAll(list => list.map(item => getComputedStyle(item).color === getComputedStyle(list[2]).color)))
+      .toEqual([false, true, true, true, true]);
     await market.locator(".rankings-more").click();
     await expect(market.locator(".market-trade")).toHaveCount(7);
     expect(requests).toEqual(["values", "trades"]);
@@ -9382,6 +9390,11 @@ for (const width of [320, 390, 1280]) {
     await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("740");
     await expect(tradeSide(page, 1).locator(".trade-charge")).toHaveText("1 extra roster spot−100");
     await expect(fixes).toHaveCount(0);
+    // The same number of pieces on both sides: nobody pays for a roster spot.
+    await addToSide(page, 0, "2027 early 1st");
+    await expect(page.locator(".trade-charge")).toHaveCount(0);
+    await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("1,070");
+    await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("840");
     expect(await noSideways(page)).toBe(true);
 
     await page.getByRole("button", { name: "Clear trade" }).click();
@@ -9492,6 +9505,15 @@ for (const width of [320, 390]) {
     const detail = page.locator("#portfolio-detail-100");
     const wr = detail.locator('ul[aria-label="Wide Receivers"] > li').first();
     await expect(wr.locator(".portfolio-player-market")).toHaveText("WR1");
+    // Ages use the age-by-position colors.
+    const wrongAges = await detail.locator("ul[aria-label] > li").evaluateAll(list => list.flatMap(row => {
+      const age = row.querySelector('.portfolio-player-stat[aria-label^="Age"]');
+      const position = { Quarterbacks: "QB", "Running Backs": "RB", "Wide Receivers": "WR", "Tight Ends": "TE" }[row.parentElement.getAttribute("aria-label")];
+      if (!age || !position) return [];
+      const color = globalThis.SCCPlayerRankings.ageColor(position, Number(age.textContent) || null);
+      return age.className === `portfolio-player-stat ${color}`.trim() ? [] : [age.className];
+    }));
+    expect(wrongAges).toEqual([]);
     await expect(wr.locator(".portfolio-player-market")).toHaveAttribute("aria-label", "WR market rank 1");
     // Nobody traded him often enough: a dash, not a number.
     await expect(detail.locator('ul[aria-label="Quarterbacks"] > li .portfolio-player-market').first()).toHaveText("—");

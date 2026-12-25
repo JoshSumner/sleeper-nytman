@@ -4082,7 +4082,8 @@ function renderPortfolioRoster(host, item) {
       append(name,"span",player.name,"portfolio-player-text");
       appendTeamLogo(name, player.team);
       if (player.tag) append(name,"span",player.tag,"portfolio-player-tag");
-      const age = append(row,"span",player.age == null ? "—" : String(player.age),"portfolio-player-stat");
+      const age = append(row,"span",player.age == null ? "—" : String(player.age),
+        `portfolio-player-stat ${globalThis.SCCPlayerRankings.ageColor(player.position,player.age)}`.trim());
       age.setAttribute("aria-label",player.age == null ? "Age unknown" : `Age ${player.age}`);
       const ppg = append(row,"span",player.ppg == null ? "—" : player.ppg.toFixed(1),"portfolio-player-stat");
       ppg.setAttribute("aria-label",player.ppg == null ? "Points per game unavailable" : `${player.ppg.toFixed(1)} PPR points per game`);
@@ -13152,7 +13153,11 @@ function playerInjuryTag(injury) {
 // First name, age and injury over the last name, which wraps rather than being cut.
 function appendPlayerName(host, row, note = "") {
   const name = append(host,"span","","rankings-name");
-  const first = append(name,"span",[row.first,row.age].filter(value => value != null && value !== "").join(" · "),"rankings-first");
+  const first = append(name,"span",row.first || "","rankings-first");
+  if (row.age != null && row.age !== "") {
+    if (first.textContent) first.append(" · ");
+    append(first,"span",String(row.age),`player-age ${globalThis.SCCPlayerRankings.ageColor(row.position,row.age)}`.trim());
+  }
   if (row.tag) {
     if (first.textContent) first.append(" · ");
     append(first,"b",row.tag,injuryClass(row.injury));
@@ -13281,7 +13286,7 @@ function renderMarketRow(host, row, byTrades, bars) {
     `exposure-position rankings-rank pos-${pick ? "k" : row.position.toLowerCase()}`);
   if (pick) append(button,"span","","rankings-logo");
   else appendRowLogo(button,row.team);
-  const last = appendPlayerName(button,{...module.splitName(row.name),age:row.age,tag:row.tag,injury:row.injury},row.owned ? `×${row.owned}` : "");
+  const last = appendPlayerName(button,{...module.splitName(row.name),position:row.position,age:row.age,tag:row.tag,injury:row.injury},row.owned ? `×${row.owned}` : "");
   if (row.busy) appendMarketBusy(last);
   if (byTrades) {
     append(button,"span",row.busy ? row.volume < 10 ? `${row.volume}x` : "10x+" : "","market-trend market-busy-text");

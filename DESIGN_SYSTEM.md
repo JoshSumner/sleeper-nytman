@@ -258,3 +258,6 @@ Owner approved the trade mockups (2026-12-24). The view switch has five buttons 
 
 ### PICK-SCREENS.1 — Picks by slot and value over time
 Built from the owner-approved mockup (2026-12-24). Four result colors, always with a word: green more, blue about the same, orange less, gray no value (`--pick-*` in `pick_view.css`). With the Picks button, slot rows have a thin result bar where players have their trend, and a legend above the list; in other lists the bar is left out. The Sankey is collapsed behind "What rookie picks turned into": rounds left, today's worth right, best on top; a round button fades the other rounds. A slot's card: four percentages, gainers, busts, then the generic pick's market part. Value over time sits in the card's market part: one accent line from zero, dots up to 20 points, a dashed line for the slot's price today.
+
+### AGE-TRADE.1 — Age colors and the player in Recent trades
+Owner request (2026-12-25). Ages are colored by the owner's 0 to 5 rating for age and position, with the six record colors (5 = first place green, 0 = last place red), in bold; the number itself always shows. In Recent trades the player or pick being looked at is bold in the accent color; totals stay bold in the text color.

@@ -89,3 +89,16 @@ test("search matches name, position or team like Player Exposure", () => {
   for (const query of ["", "  ", "irv", "BUCKY i", "rb", "tb", " Irving "]) assert.equal(R.matches(irving, query), true, query);
   for (const query of ["cook", "qb", "kc"]) assert.equal(R.matches(irving, query), false, query);
 });
+
+test("age colors follow the owner's table by position", () => {
+  const rating = (position, age) => ["bottom", "low", "middle", "good", "strong", "elite"].indexOf(R.ageColor(position, age).replace("portfolio-rank-", ""));
+  const table = { QB: [5,5,5,5,5,5,5,5,5,5,4,4,4,3,3,3,2,1,1,1,0], RB: [5,5,5,5,4,4,3,2,1,1,1,0,0,0,0,0,0,0,0,0,0],
+    WR: [5,5,5,5,5,5,4,4,4,3,2,2,1,1,0,0,0,0,0,0,0], TE: [4,4,4,5,5,5,5,4,4,4,3,3,3,2,2,1,1,0,0,0,0] };
+  for (const [position, ratings] of Object.entries(table)) {
+    assert.deepEqual(ratings.map((_, i) => rating(position, 20 + i)), ratings, position);
+  }
+  assert.equal(rating("RB", "26.9"), 3);
+  assert.equal(rating("QB", 44), 0);
+  assert.equal(rating("WR", 19), 5);
+  for (const [position, age] of [["K", 30], ["PICK", 22], ["QB", null], ["QB", ""], ["QB", undefined]]) assert.equal(R.ageColor(position, age), "");
+});
