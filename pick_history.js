@@ -145,7 +145,32 @@
     return null;
   }
 
-  const api = { SLOTS, RESULTS, WORTH, slotName, validHistory, finishedClasses, slotPrices, slotHistory, roundFlows, draftOrigin };
+  const slotIndex = name => { const [round, slot] = name.split(".").map(Number); return (round - 1) * TEAMS + slot - 1; };
+
+  // The pick a slot trades as until the draft order is known.
+  function genericPick(season, index, has) {
+    const round = `${season} R${Math.floor(index / TEAMS) + 1}`, third = ["early", "mid", "late"][Math.floor(index % TEAMS / 4)];
+    return [`${round} ${third}`, round, `${round} mid`, `${round} late`, `${round} early`].find(has) || null;
+  }
+
+  // The market list with the next draft's generic picks replaced by its 48 slots.
+  // A slot sits in the tier of the last row worth at least as much. Unchanged
+  // when a round has no price today.
+  function withSlots(data, rows, now) {
+    const values = new Map(rows.map(row => [row.id, row.value])), priced = slotPrices(data, values);
+    if (!priced) return { rows, prices: null, season: null };
+    const ranked = [...rows].sort((a, b) => b.value - a.value), byId = new Map(rows.map(row => [row.id, row]));
+    const generic = new RegExp(`^${priced.season} R[1-4]( |$)`);
+    const slots = priced.prices.map((value, index) => ({
+      id: `slot ${slotName(index)}`, name: `${priced.season} ${slotName(index)}`, position: "PICK", team: null, age: null, rookie: false,
+      value, tier: ranked.filter(row => row.value >= value).pop()?.tier ?? ranked[0].tier,
+      trend: null, busy: false, slot: index, parent: byId.get(genericPick(priced.season, index, id => byId.has(id))) || null,
+      shares: slotHistory(data, values, priced.prices, index, now).shares
+    }));
+    return { ...priced, rows: [...rows.filter(row => !generic.test(row.id)), ...slots].sort((a, b) => b.value - a.value) };
+  }
+
+  const api = { SLOTS, RESULTS, WORTH, slotName, slotIndex, withSlots, validHistory, finishedClasses, slotPrices, slotHistory, roundFlows, draftOrigin };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPickHistory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

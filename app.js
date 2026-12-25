@@ -12892,7 +12892,8 @@ const rankingsSeasons = new Map();
 // league id -> {status, users:Map user id -> display name}
 let rankingsUsers = new Map();
 // status: "" | "loading" | "ready" | "failed"
-const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null}};
+const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null},
+  picks:{status:"",data:null},history:{status:"",data:null}};
 // Full-PPR numbers for the selected week: projections and, once the week is
 // over, points for players I do not have. {week, status, projected, actual}
 let playersWeek = {week:null,status:"",projected:null,actual:null};
@@ -12989,14 +12990,14 @@ function loadRankingsUsers(leagueIds) {
   })).then(() => { if (cache === rankingsUsers) renderPlayers(); });
 }
 
-function loadMarketFile(name, file, valid) {
+function loadMarketFile(name, file, valid, read = getData) {
   const entry = marketFiles[name];
   if (entry.status === "ready") return Promise.resolve();
   if (entry.status === "loading") return entry.promise;
   entry.status = "loading";
   entry.promise = (async () => {
     try {
-      const data = await getData(file);
+      const data = await read(file);
       if (!valid(data)) throw new Error("Invalid market file");
       Object.assign(entry,{status:"ready",data});
     } catch (error) {
@@ -13267,14 +13268,14 @@ function renderPlayerRow(host, row, view, weekly) {
 }
 
 // byTrades: the Volume view shows trades, not value, on the right.
-function renderMarketRow(host, row, byTrades) {
+function renderMarketRow(host, row, byTrades, bars) {
   const module = globalThis.SCCMarketValues, pick = row.position === "PICK";
-  const button = append(host,"button","","market-row");
+  const button = append(host,"button","",`market-row${row.slot === undefined ? "" : " market-row-slot"}`);
   bindPlayerRow(button,row.id);
   button.setAttribute("aria-label",[
     row.name,pick ? "draft pick" : `${row.position}${row.positionRank}`,pick ? "" : row.team || "free agent",
     `value ${row.value}`,row.trend ? `${row.trend > 0 ? "up" : "down"} ${Math.abs(row.trend)} percent` : "",
-    `${row.trades} trades`,row.busy ? "trading is picking up" : "",row.owned ? plainShares(row.owned) : ""
+    row.slot === undefined ? `${row.trades} trades` : globalThis.pickSharesLabel(row.shares),row.busy ? "trading is picking up" : "",row.owned ? plainShares(row.owned) : ""
   ].filter(Boolean).join(", "));
   append(button,"span",pick ? "Pick" : `${row.position}${row.positionRank}`,
     `exposure-position rankings-rank pos-${pick ? "k" : row.position.toLowerCase()}`);
@@ -13285,13 +13286,18 @@ function renderMarketRow(host, row, byTrades) {
   if (byTrades) {
     append(button,"span",row.busy ? row.volume < 10 ? `${row.volume}x` : "10x+" : "","market-trend market-busy-text");
     append(button,"span",row.trades.toLocaleString("en-US"),"market-value");
+  } else if (row.slot !== undefined) {
+    // The bars and their legend belong to the Picks button.
+    if (bars) globalThis.appendPickBar(button,row.shares);
+    else append(button,"span");
+    append(button,"span",row.value.toLocaleString("en-US"),"market-value");
   } else {
     append(button,"span",marketTrendLabel(row),`market-trend ${row.trend > 0 ? "market-up" : "market-down"}`);
     append(button,"span",`${row.value.toLocaleString("en-US")}${row.trades < module.FEW_TRADES ? "*" : ""}`,"market-value");
   }
 }
 
-function renderMarketTier(host, color, title, note, rows, {board = false,byTrades = false,appendCard}) {
+function renderMarketTier(host, color, title, note, rows, {board = false,byTrades = false,bars = false,appendCard}) {
   const tier = append(host,"section","","market-tier");
   tier.style.setProperty("--tier",color);
   const head = append(tier,"h3","","market-tier-head");
@@ -13300,7 +13306,7 @@ function renderMarketTier(host, color, title, note, rows, {board = false,byTrade
   const columns = board ? append(tier,"div","","market-columns") : null;
   const hosts = new Map(board ? globalThis.SCCMarketValues.POSITIONS.map(position => [position,append(columns,"div")]) : []);
   for (const row of rows) {
-    renderMarketRow(hosts.get(row.position) || tier,row,byTrades);
+    renderMarketRow(hosts.get(row.position) || tier,row,byTrades,bars);
     if (!board && row.id === playersState.open) appendCard(tier);
   }
   // The board's card spans the tier, under its five columns.
@@ -13308,7 +13314,7 @@ function renderMarketTier(host, color, title, note, rows, {board = false,byTrade
 }
 
 function renderMarketList(list, rows, {period,view,position,appendCard}) {
-  const module = globalThis.SCCMarketValues, weeks = period.days / 7, shared = {appendCard};
+  const module = globalThis.SCCMarketValues, weeks = period.days / 7, shared = {appendCard,bars:position === "PICK"};
   if (view === "trending") {
     const {up,down} = module.movers(rows);
     if (up.length) renderMarketTier(list,"#5dd6a0","Moving up",`vs. the ${weeks} weeks before`,up,shared);
@@ -13454,13 +13460,14 @@ function appendCardSeasons(card, row) {
   ]));
 }
 
-function appendCardMarket(card, market, {period,byId,view}) {
+function appendCardMarket(card, row, market, {period,byId,view,priced}) {
   const module = globalThis.SCCMarketValues, number = value => value.toLocaleString("en-US");
   const section = append(card,"section","","players-block players-market");
   const pick = market?.position === "PICK";
   appendCardHeading(section,"Market price",period ? `Trades from the last ${period.days / 7} weeks` : "");
   if (!market) {
     const status = marketFiles.values.status;
+    if (status === "ready") globalThis.appendValueChart(section,row,null);
     append(section,"p",status === "ready" ? "Traded too rarely for a value." : status === "failed" ? "Market values did not load." : "Loading market values…","rankings-none");
     if (status === "failed") appendPlayersButton(section,"Try again","market-retry",() => { marketFiles.values.status = ""; });
     return;
@@ -13481,6 +13488,8 @@ function appendCardMarket(card, market, {period,byId,view}) {
   count.append(`${market.busy ? "Trading is picking up: " : ""}${number(market.trades)} trades in the last ${weeks} weeks` +
     (market.before === null ? "." : `, ${number(market.before)} in the ${weeks} weeks before.`) +
     (overall === null || Math.abs(overall) < 5 ? "" : ` All trading was ${overall > 0 ? "up" : "down"} ${Math.abs(overall)}%.`));
+
+  globalThis.appendValueChart(section,market,priced);
 
   // The trades are a separate, larger file: loaded here in the Market view, on request elsewhere.
   if (view !== "market" && !playersState.showTrades) {
@@ -13521,9 +13530,9 @@ function appendCardMarket(card, market, {period,byId,view}) {
 }
 
 // TRADE.1: start a trade from the player being looked at.
-function appendCardTrade(card, row) {
+function appendCardTrade(card, row, label = "Add to trade:") {
   const box = append(card,"div","","players-add-trade");
-  append(box,"span","Add to trade:");
+  append(box,"span",label);
   for (const [side,label] of [[0,"You send"],[1,"You get"]]) {
     const button = append(box,"button",label);
     button.type = "button";
@@ -13538,22 +13547,31 @@ function buildPlayerCard(row, market, context) {
   const card = document.createElement("section");
   card.className = `player-card rankings-card position-${pick ? "k" : row.position.toLowerCase()}`;
   card.id = "playerCard";
-  card.setAttribute("aria-label",`${row.name} ${pick ? "market value" : "player card"}`);
+  card.setAttribute("aria-label",`${row.name} ${market?.slot !== undefined ? "pick history" : pick ? "market value" : "player card"}`);
+  if (market?.slot !== undefined) {
+    globalThis.appendPickHistory(card,market,context.priced);
+    if (market.parent) {
+      append(card,"p",`Until the draft order is set, a ${row.name.split(" ")[1]} trades as a ${market.parent.name}.`,"pick-parent");
+      appendCardMarket(card,market.parent,market.parent,context);
+      appendCardTrade(card,market.parent,`Add a ${market.parent.name} to trade:`);
+    }
+    return card;
+  }
   if (pick) {
-    appendCardMarket(card,market,context);
+    appendCardMarket(card,row,market,context);
     appendCardTrade(card,row);
     return card;
   }
   renderExposureProfile(card,row);
   appendCardTiles(card,row,market,context);
   appendCardTrade(card,row);
-  if (context.view === "market") appendCardMarket(card,market,context);
+  if (context.view === "market") appendCardMarket(card,row,market,context);
   if (context.view === "season") appendCardSeasons(card,row);
   appendCardLeagues(card,row,context);
   appendSymbolKey(card);
   if (context.view !== "season") appendCardSeasons(card,row);
   makePprChart(card,row);
-  if (context.view !== "market") appendCardMarket(card,market,context);
+  if (context.view !== "market") appendCardMarket(card,row,market,context);
   return card;
 }
 
@@ -13640,10 +13658,12 @@ function renderPlayers() {
     if ((view === "market" || opened || query) && !marketFiles.values.status) {
       void loadMarketFile("values","./player_market_values.json",markets.validValues);
     }
+    if ((view === "market" || opened || query) && !marketFiles.picks.status) globalThis.loadPickHistory();
   }
 
-  const values = marketFiles.values;
-  const period = values.status === "ready" ? markets.pickPeriod(values.data,
+  const values = marketFiles.values, picks = marketFiles.picks;
+  // The market list waits for the past drafts, so generic picks do not turn into slots on screen.
+  const period = values.status === "ready" && (view !== "market" || ["ready","failed"].includes(picks.status)) ? markets.pickPeriod(values.data,
     Number(savedChoice(MARKET_PERIOD_KEY,markets.isPeriod,markets.DEFAULT_PERIOD))) : null;
   paintPlayersControls({view,position,marketView,period,week,weekly});
 
@@ -13659,7 +13679,11 @@ function renderPlayers() {
       : null
   }) : [];
   const assets = period ? markets.periodRows(values.data,period) : [];
-  const byAsset = new Map(assets.map(row => [row.id,row]));
+  // Tiers and Board list the next draft by slot. Trending and Volume are about
+  // real trades, which name picks only as early, mid or late.
+  const priced = period && picks.status === "ready" ? globalThis.pickMarket(assets,period) : null;
+  const bySlot = priced && (view !== "market" || ["everyone","board"].includes(marketView)) ? priced.rows : assets;
+  const byAsset = new Map([...assets,...bySlot].map(row => [row.id,row]));
   const all = module.joinPlayers(listed,owned).map(row => ({
     ...row,
     ppg:seasonPprRanks.get(row.id)?.ppg ?? null,
@@ -13691,7 +13715,7 @@ function renderPlayers() {
   if (view === "market") {
     const narrowed = !everyone || Object.values(playersState.only).some(Boolean);
     const allowed = new Set(module.matching(all,{...options,query:""}).map(row => row.id));
-    const pool = assets.filter(row => position === "PICK" || !narrowed || allowed.has(row.id))
+    const pool = bySlot.filter(row => position === "PICK" || !narrowed || allowed.has(row.id))
       .map(row => {
         const player = byId.get(row.id);
         return {...row,owned:player?.owned || 0,tag:player?.tag || "",injury:player?.injury || ""};
@@ -13710,7 +13734,7 @@ function renderPlayers() {
   }
   // Someone the search finds only in the market: a pick, or a player nobody ranks.
   const inMarket = view !== "market" && query && !total && !elsewhere
-    ? markets.select(assets,{query}).length : 0;
+    ? markets.select(bySlot,{query}).length : 0;
 
   const failed = RANKINGS_PAST_SEASONS.filter(season => rankingsSeasons.get(season)?.status === "failed");
   const seasonProblem = view === "season" && failed.length > 0;
@@ -13758,12 +13782,12 @@ function renderPlayers() {
     const row = full(openRow.leagues ? openRow
       : {...module.joinPlayers([{...openRow,...markets.splitName(openRow.name)}],[])[0],rank:null,ppg:null});
     cardRow = row;
-    const context = {items,week,view,period,byId:byAsset,
+    const context = {items,week,view,period,byId:byAsset,priced,
       ...rankings.otherManagers(items,row.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,teamStake)};
     cardKey = JSON.stringify([
       row,asset,view,week,context.managers,context.freeAgent,items.length,period?.days,
       playersState.allManagers,playersState.showTrades,playersState.trades,
-      values.status,marketFiles.trades.status,weeklyPprGeneration,practiceSnapshotGeneration,lastCompletedNFLWeek(),currentNFLWeek,
+      values.status,marketFiles.trades.status,picks.status,marketFiles.history.status,weeklyPprGeneration,practiceSnapshotGeneration,lastCompletedNFLWeek(),currentNFLWeek,
       row.leagues.map(league => scoreForPlayer(league.id,row.id)),
       items.filter(item => row.leagues.some(league => league.id === String(item.league.league_id)))
         .map(item => [teamStake(item,item.myRoster),rankings.tradeStatus(item.league,currentNFLWeek).state]),
@@ -13777,7 +13801,7 @@ function renderPlayers() {
 
   // Scores and refreshes repaint the dashboard often; repaint the list only
   // when something it shows changed.
-  const painted = JSON.stringify([view,marketView,position,weekly,status,countText,total,elsewhere,inMarket,playersState,rows,marketRows,cardKey]);
+  const painted = JSON.stringify([view,marketView,position,weekly,status,countText,total,elsewhere,inMarket,playersState,picks.status,rows,marketRows,cardKey]);
   if (painted === playersPainted) return;
   playersPainted = painted;
 
@@ -13797,12 +13821,13 @@ function renderPlayers() {
   };
   list.replaceChildren();
 
+  if (view === "market" && period && position === "PICK") globalThis.appendPickFlows(list,priced);
   if (view === "market" && total) {
     renderMarketList(list,marketRows,{period,view:marketView,position,appendCard});
     append(list,"p",
       `Dynasty, superflex, tight end premium. ${period.tradeCount.toLocaleString("en-US")} trades from the last ${period.days / 7} weeks, ` +
       `found in ${values.data.leagueCount.toLocaleString("en-US")} Sleeper leagues. Several small pieces are worth less than their sum: use Trade to compare two sides. ` +
-      `* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
+      `${bySlot !== assets && marketRows.some(row => row.slot !== undefined) ? "Picks 1.01 to 4.12 show the price if a pick lands on that slot. " : ""}* = fewer than ${markets.FEW_TRADES} trades. ×2 = your shares.`,"market-about");
   } else if (rows.length) {
     const head = append(list,"div","",`players-head players-head-${view}`);
     head.setAttribute("aria-hidden","true");

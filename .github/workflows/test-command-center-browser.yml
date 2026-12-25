@@ -76,6 +76,7 @@ jobs:
           node --check players_list.js
           node --check trade_calculator.js
           node --check trade_view.js
+          node --check pick_view.js
           node --test test_thursday_suggestions.js test_ui_improvements.js test_ux_improvements.js test_ui_polish.js test_player_rankings.js test_players_list.js test_trade_calculator.js
 
       - name: Install Playwright test package
