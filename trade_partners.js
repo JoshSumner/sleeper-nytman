@@ -1,0 +1,190 @@
+/*
+ * Trade partners (TRADE-PARTNERS.1)
+ * Pure helpers: which leaguemates to trade with, why, and fair trades of up to
+ * two pieces a side that help both teams.
+ *
+ * Read-only. No Sleeper changes.
+ *
+ * Owner rules (2026-12-25):
+ *   Win now wants a better best lineup, Build wants value in picks and players
+ *   in their prime, Both takes either. Other teams always go by their label.
+ *   Only trades the calculator calls fair, and only when both teams gain.
+ *   A team that is out of the title race, or can no longer trade, goes by next
+ *   season's points, and gets a player past his prime only when it is a player
+ *   away, one at most (2026-12-25).
+ *   Running backs are the last piece: a team that builds gets none, only
+ *   quarterbacks, receivers, elite tight ends and picks; any other team adds one
+ *   only where two must start and it has no weak spot elsewhere (2026-12-25).
+ *   Every player must be of use to the team getting him, and a team with
+ *   quarterbacks to spare does not get another (2026-12-25).
+ *   A piece without a value or a player under three games is never offered.
+ */
+(function (root) {
+  "use strict";
+
+  const node = typeof module === "object" && module.exports;
+  const lineups = () => node ? require("./best_ball.js") : root.SCCBestBall;
+  const trades = () => node ? require("./trade_calculator.js") : root.SCCTrade;
+
+  const GOALS = { now: "Win now", build: "Build", both: "Both" };
+  const LABEL_GOALS = { contending: "now", allIn: "now", rising: "build", rebuilding: "build", middle: "both" };
+  const MIN_PIECE = 40;       // market points; less is a throw-in
+  const POOL = 24;            // pieces per team, most valuable first
+  const SECOND = .15;         // the smaller of two pieces, as a share of the larger
+  const LINEUP_GAIN = 1;      // points a week
+  const PRIME_GAIN = 100;     // market points in picks and players in their prime
+  const GOOD_AGE = 4;         // of the owner's 0 to 5
+  const LINEUPS = 300;        // trades per partner whose lineups are worked out
+  const PARTNERS = 5, IDEAS = 3;
+  const CLOSE = 3;            // lineup rank of a team that is a player away
+  const OLD_BACK = 27;        // a running back's age from which every other position must be good
+  const ELITE_TE = 6;         // market rank among tight ends
+  const PAST = 1;             // age rating next season of a player past his prime
+
+  const sum = list => list.reduce((total, n) => total + n, 0);
+  const goalOf = label => LABEL_GOALS[label] || "both";
+  // My starting goal is always one or the other: a team in the middle goes by
+  // its stronger side, today's lineup or total value.
+  function suggest({ label, parts }) {
+    const goal = goalOf(label);
+    return goal !== "both" || !parts ? goal : Math.max(parts.lineup, parts.full) >= parts.value ? "now" : "build";
+  }
+  const inPrime = piece => piece.position === "PICK" || piece.rating >= GOOD_AGE;
+
+  // One or two pieces a team could send, by total points.
+  function bundles(pieces) {
+    const pool = pieces.filter(piece => Number.isFinite(piece.value) && piece.points >= MIN_PIECE &&
+      (piece.position === "PICK" || Number.isFinite(piece.average)))
+      .sort((a, b) => b.points - a.points || String(a.key).localeCompare(String(b.key))).slice(0, POOL);
+    const sets = pool.flatMap((first, i) => [[first],
+      ...pool.slice(i + 1).filter(second => second.points >= SECOND * first.points).map(second => [first, second])]);
+    return sets.map(set => ({
+      set, points: sum(set.map(piece => piece.points)),
+      prime: sum(set.filter(inPrime).map(piece => piece.points)),
+      average: sum(set.map(piece => piece.average || 0)), next: sum(set.map(piece => piece.next || 0))
+    })).sort((a, b) => a.points - b.points);
+  }
+
+  // How much a team gains by its goal, 1 = just worth it; null when it does not.
+  function gain(goal, lineup, prime) {
+    const now = lineup / LINEUP_GAIN, later = prime / PRIME_GAIN;
+    if (goal === "now") return now >= 1 ? now : null;
+    if (goal === "build") return later >= 1 ? later : null;
+    const best = Math.max(now, lineup >= -LINEUP_GAIN ? later : 0);
+    return best >= 1 ? best : null;
+  }
+
+  // Does this team want these players at all? team.positions: league ranks by
+  // position, of team.teams teams; without them there is no opinion on backs.
+  function welcome(team, wants, out, into, slots) {
+    const back = piece => piece.position === "RB", backs = into.filter(back);
+    if (wants === "build") return !backs.length && into.every(piece => piece.position !== "TE" || piece.elite);
+    if (!backs.length || !team.positions) return true;
+    const others = ["QB", "WR", "TE"].map(position => team.positions[position]);
+    const old = backs.some(piece => piece.age >= OLD_BACK);
+    // One back for another is not adding one, unless he is older.
+    if (!old && backs.length <= out.filter(back).length) return true;
+    return slots.filter(slot => slot === "RB").length >= 2 &&
+      others.every(rank => rank <= team.teams * (old ? 1 / 2 : 2 / 3));
+  }
+
+  /*
+   * Fair trades between two teams that help both, best first.
+   * team: {rosterId, active, pieces}. active: players who can start, as
+   * {id, eligible, points per game}. pieces: {key, id, name, position, value,
+   * points, rating, average, eligible, out}; value and points are the market's,
+   * average is points per game this season, next what is expected next season.
+   * team.next: this team goes by next season; its active points already do.
+   * team.close: a player away, its lineup is among the league's best.
+   * team.positions and team.teams: see welcome(). piece.elite: a top tight end.
+   * piece.past: past his prime next season.
+   */
+  function between({ slots, mine, theirs, goal, theirGoal, config }) {
+    const { evaluate, FAIR } = trades(), { bestLineup, canFill } = lineups();
+    const sends = bundles(mine.pieces), gets = bundles(theirs.pieces), found = [];
+    // A first look without lineups: the promising ones, most first.
+    const promise = (kind, points, prime) => Math.max(kind === "build" ? -Infinity : points, kind === "now" ? -Infinity : prime / PRIME_GAIN);
+    // A team with more quarterbacks worth trading than spots for them only gets
+    // one when it sends one. Other positions can fill in at flex.
+    const isQB = piece => piece.position === "QB", spots = slots.filter(slot => canFill(["QB"], slot)).length;
+    const full = team => team.pieces.filter(piece => isQB(piece) && piece.points >= MIN_PIECE).length > spots;
+    const mineFull = full(mine), theirsFull = full(theirs);
+    let from = 0;
+    for (const send of sends) {
+      while (from < gets.length && gets[from].points < send.points * (1 - 2 * FAIR)) from++;
+      for (let i = from; i < gets.length && gets[i].points <= send.points * (1 + 2 * FAIR); i++) {
+        const get = gets[i], prime = get.prime - send.prime;
+        const change = team => team.next ? get.next - send.next : get.average - send.average;
+        // A pick for an equal pick is no trade at all.
+        if (send.set.some(a => a.position === "PICK" && get.set.some(b => b.position === "PICK" && b.points === a.points))) continue;
+        if (mineFull && get.set.some(isQB) && !send.set.some(isQB) || theirsFull && send.set.some(isQB) && !get.set.some(isQB)) continue;
+        if (!welcome(mine, goal, send.set, get.set, slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
+        if (goal === "build" && prime < PRIME_GAIN || theirGoal === "build" && -prime < PRIME_GAIN) continue;
+        const score = Math.min(promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime)) - send.set.length - get.set.length;
+        found.push({ send, get, prime, score });
+      }
+    }
+    found.sort((a, b) => b.score - a.score);
+
+    // Only players who could start, even after losing two pieces: the best at
+    // the same positions, as many as the spots they fit plus two.
+    const useful = team => {
+      const seen = new Map();
+      return team.active.filter(player => Number.isFinite(player.points)).sort((a, b) => b.points - a.points).filter(player => {
+        const key = player.eligible.join(), before = seen.get(key) || 0;
+        seen.set(key, before + 1);
+        return before < slots.filter(slot => canFill(player.eligible, slot)).length + 2;
+      });
+    };
+    const could = new Map([[mine, useful(mine)], [theirs, useful(theirs)]]);
+    const total = (team, out, into) => bestLineup(slots, could.get(team).filter(player => !out.some(piece => piece.id === player.id))
+      .concat(into.filter(piece => piece.position !== "PICK" && (team.next || !piece.out))
+        .map(piece => ({ id: piece.id, eligible: piece.eligible, points: team.next ? piece.next : piece.average })))).total;
+    // Nobody is there to even out the values: each player adds to the lineup of
+    // the team getting him, or is in his prime for a team not set on winning now.
+    const tooOld = (team, into) => team.next && into.filter(piece => piece.past).length > (team.close ? 1 : 0);
+    const needs = (team, wants, out, into, after) => !tooOld(team, into) && into.every(piece => piece.position === "PICK" || wants !== "now" && inPrime(piece) ||
+      after - total(team, out, into.filter(other => other !== piece)) >= LINEUP_GAIN - 1e-9);
+    const myLineup = total(mine, [], []), theirLineup = total(theirs, [], []), ideas = [];
+    let looked = 0;
+    for (const { send, get, prime } of found) {
+      if (looked === LINEUPS) break;
+      if (evaluate([send.set, get.set], config).level !== "fair") continue;
+      looked++;
+      const lineup = total(mine, send.set, get.set) - myLineup, my = gain(goal, lineup, prime);
+      if (my === null) continue;
+      const theirChange = total(theirs, get.set, send.set) - theirLineup, their = gain(theirGoal, theirChange, -prime);
+      if (their === null) continue;
+      if (!needs(mine, goal, send.set, get.set, myLineup + lineup) || !needs(theirs, theirGoal, get.set, send.set, theirLineup + theirChange)) continue;
+      ideas.push({ sends: send.set, gets: get.set, lineup, theirLineup: theirChange, prime,
+        score: Math.min(my, their) / (send.set.length + get.set.length) });
+    }
+    ideas.sort((a, b) => b.score - a.score);
+    // Different trades: no piece is in two of them.
+    const kept = [], used = new Set();
+    for (const idea of ideas) {
+      const keys = [...idea.sends, ...idea.gets].map(piece => piece.key);
+      if (keys.some(key => used.has(key))) continue;
+      keys.forEach(key => used.add(key));
+      kept.push(idea);
+      if (kept.length === IDEAS) break;
+    }
+    return kept;
+  }
+
+  // Best and worst position by league rank: a top-third one is strong, a
+  // bottom-third one thin.
+  function reasons(positions, teams) {
+    const list = Object.entries(positions).map(([position, rank]) => ({ position, rank })).sort((a, b) => a.rank - b.rank);
+    const best = list[0], worst = list[list.length - 1];
+    return { strong: best.rank <= teams / 3 ? best : null, thin: worst.rank > teams * 2 / 3 ? worst : null };
+  }
+
+  // partners: [{ideas}]. Those with an idea, by their best one.
+  const rank = partners => partners.filter(partner => partner.ideas.length)
+    .sort((a, b) => b.ideas[0].score - a.ideas[0].score).slice(0, PARTNERS);
+
+  const api = { GOALS, CLOSE, PAST, ELITE_TE, welcome, MIN_PIECE, PARTNERS, IDEAS, LINEUP_GAIN, PRIME_GAIN, goalOf, suggest, bundles, gain, between, reasons, rank };
+  if (node) module.exports = api;
+  else root.SCCTradePartners = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

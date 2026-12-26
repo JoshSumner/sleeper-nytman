@@ -1,0 +1,376 @@
+"use strict";
+
+// Trade Suggestions (TRADE-PARTNERS.1): the first section on the Teams tab. One
+// row per dynasty league with my goal and how many trades there are; an open row
+// lists the leaguemates to trade with. Loads after trade_view.js and
+// team_outlook_view.js; the math is in trade_partners.js.
+// Read-only: nothing is sent to Sleeper.
+
+const TRADE_GOALS_KEY = "scc_trade_goals_v1";
+const tradePartnerResults = new WeakMap();   // item -> {inputs, partners, failed}
+// open: league ids; more: "2 more ideas" lists; from: the idea last opened.
+const tradeSuggestions = {open:new Set(),more:new Set(),from:null};
+
+function savedTradeGoals() {
+  try {
+    const goals = JSON.parse(savedChoice(TRADE_GOALS_KEY,Boolean,"{}"));
+    return goals && typeof goals === "object" ? goals : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+// A team still playing for the title wants to win now, whatever its label.
+function suggestedTradeGoal(item, mine) {
+  return tradeSeason(item).racing(mine.rosterId) ? "now" : globalThis.SCCTradePartners.suggest(mine);
+}
+
+function tradePartnerGoal(item, mine) {
+  const saved = savedTradeGoals()[item.league.league_id];
+  return Object.hasOwn(globalThis.SCCTradePartners.GOALS,saved) ? saved : suggestedTradeGoal(item,mine);
+}
+
+const tradeGoalName = (goal, next) => goal === "now" && next ? `Win in ${NEXT_SEASON}` : globalThis.SCCTradePartners.GOALS[goal];
+
+function tradeSuggestionLeagues() {
+  if (!loadedUsername) return [];
+  const closed = item => globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed";
+  return selectedLeagues().filter(item => item.myRoster && leagueType(item.league) === "Dynasty")
+    .sort((a,b) => Number(closed(a)) - Number(closed(b)) || String(a.league.name || "").localeCompare(String(b.league.name || "")));
+}
+
+// The calculator's own pieces for a team, with what the search needs to know.
+// team: from this season's outlook. nextTeam: the same team in next season's, when
+// it goes by that one. teams: how many the league has.
+function tradePartnerTeam(item, team, teams, market, nextTeam = null) {
+  const module = globalThis.SCCTeamOutlook, partners = globalThis.SCCTradePartners, inSeason = tradeInSeason(item), next = Boolean(nextTeam);
+  const later = player => module.nextSeason(player.points,player.position,player.age);
+  const past = player => {
+    const rating = player.age ? globalThis.SCCPlayerRankings.ageRating(player.position,Number(player.age) + 1) : null;
+    return rating !== null && rating <= partners.PAST;
+  };
+  const players = new Map(team.players.map(player => [player.id,player])), out = player => inSeason && player.out;
+  return {
+    rosterId:team.rosterId, next, positions:(nextTeam || team).positions, teams, close:next && nextTeam.ranks.lineup <= partners.CLOSE,
+    active:team.players.filter(player => !player.taxi && (next || !out(player)))
+      .map(player => next ? {...player,points:later(player)} : player),
+    pieces:tradeTeamAssets(item,team.rosterId,market).map(entry => {
+      const {value,points} = priced(entry,market), player = players.get(entry.id);
+      return {key:entry.key,id:entry.id,name:entry.name,position:entry.position,entry,value,points,
+        average:player?.points ?? null,next:player ? later(player) : null,
+        rating:player?.rating ?? null,past:Boolean(player && past(player)),age:Number(player?.age) || null,
+        elite:entry.position === "TE" && market.byId.get(entry.id)?.positionRank <= partners.ELITE_TE,eligible:player?.eligible,out:Boolean(player && out(player))};
+    })
+  };
+}
+
+// What is known about a league now. Works nothing out unless asked to.
+// status: "loading", "failed", "none" (with why) or "ready" (with partners).
+function tradeSuggestion(item, savedOnly = true) {
+  const season = tradeSeason(item), next = season.next(Number(item.myRoster.roster_id));
+  const {status,outlook} = (next ? nextTeamOutlook : teamOutlook)(item,savedOnly);
+  if (status !== "ready") return {status};
+  const mine = outlook?.teams.find(team => team.rosterId === Number(item.myRoster.roster_id));
+  if (!mine) return {status:"none",why:`Suggestions need teams with players who have ${globalThis.SCCTeamOutlook.MIN_GAMES} games.`};
+  if (!outlook.scored) return {status:"none",why:"No suggestions here: market values come from superflex leagues, and this league starts one quarterback."};
+  const market = currentMarket(), config = globalThis.SCCTrade.settings(marketFiles.values.data,market.period);
+  if (!config) return {status:"failed"};
+  const goal = tradePartnerGoal(item,mine), known = {outlook,mine,goal,market,config,season,next};
+  const inputs = [outlook,goal,market.period.days,marketFiles.values.data,tradePicks(item),tradeInSeason(item),season.key];
+  const saved = tradePartnerResults.get(item);
+  if (saved?.inputs.every((input,i) => input === inputs[i])) return {...known,status:saved.failed ? "failed" : "ready",partners:saved.partners};
+  return {...known,inputs,status:"loading"};
+}
+
+// One team per turn of the event loop, so the page stays responsive.
+async function findTradePartners(item, {mine,goal,market,config,inputs,season}) {
+  const module = globalThis.SCCTradePartners, found = [];
+  try {
+    // Labels and ranks are from the season each team goes by.
+    const now = teamOutlook(item).outlook, later = nextTeamOutlook(item).outlook;
+    const laterTeam = row => season.next(row.rosterId) ? later.teams.find(other => other.rosterId === row.rosterId) : null;
+    const team = row => tradePartnerTeam(item,row,now.teams.length,market,laterTeam(row));
+    const me = team(now.teams.find(row => row.rosterId === mine.rosterId));
+    for (const row of now.teams.filter(other => other.rosterId !== mine.rosterId)) {
+      await new Promise(resolve => setTimeout(resolve,0));
+      // Switched meanwhile: the next pass starts over with the new goal.
+      if (tradePartnerGoal(item,mine) !== goal) return;
+      const next = season.next(row.rosterId), racing = season.racing(row.rosterId);
+      const shown = laterTeam(row) || row;
+      found.push({team:shown,next,racing,ideas:module.between({
+        slots:now.slots, mine:me, theirs:team(row), goal, theirGoal:racing ? "now" : module.goalOf(shown.label), config
+      })});
+    }
+    tradePartnerResults.set(item,{inputs,partners:module.rank(found)});
+  } catch (error) {
+    console.warn("Trade suggestions unavailable",error);
+    tradePartnerResults.set(item,{inputs,partners:[],failed:true});
+  }
+}
+
+// Leagues one after another, open ones first, while the section shows. Picks
+// load four leagues at a time. A redraw during a pass is picked up by it.
+let tradeSuggestionsRunning = false;
+async function fillTradeSuggestions() {
+  const visible = () => $("tradeSuggestionsSection").open && document.body.dataset.activeTab === "teams";
+  if (tradeSuggestionsRunning || !visible() || !seasonStats.size || !playerDatabase) return;
+  const stuck = new Set();
+  const waiting = () => tradeSuggestionLeagues().filter(item => !stuck.has(item) && tradeSuggestion(item).status === "loading");
+  if (!waiting().length) return;
+  tradeSuggestionsRunning = true;
+  try {
+    await Promise.all([
+      marketFiles.values.status === "failed" || loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues),
+      marketFiles.picks.status === "failed" || loadPickHistory()
+    ]);
+    const queue = waiting().filter(portfolioHasPicks);
+    for (let i = 0; i < 4; i += 1) void (async () => { while (queue.length && visible()) await loadPortfolioPicks(queue.shift()); })();
+    while (visible()) {
+      const left = waiting(), item = left.find(row => tradeSuggestions.open.has(String(row.league.league_id))) || left[0];
+      if (!item) break;
+      if (portfolioHasPicks(item)) await loadPortfolioPicks(item);
+      await new Promise(resolve => setTimeout(resolve,0));
+      const known = tradeSuggestion(item,false);
+      if (known.inputs) await findTradePartners(item,known);
+      else if (known.status === "loading") stuck.add(item);
+      paintTradeSuggestion(item);
+    }
+  } finally {
+    tradeSuggestionsRunning = false;
+  }
+  paintTradeSuggestionsSummary();
+}
+
+// ---- Between this section and the calculator ----
+
+function openTradeIdea(item, rosterId, idea, focus) {
+  tradeSuggestions.from = {id:String(item.league.league_id),focus};
+  tradeState.mode = "league";
+  saveChoice(TRADE_MODE_KEY,"league");
+  syncTradeTeams(item);
+  Object.assign(tradeState,{teams:[Number(item.myRoster.roster_id),rosterId],league:[[],[]],picker:null,note:""});
+  idea.sends.forEach(piece => addTradeEntry(0,piece.entry));
+  idea.gets.forEach(piece => addTradeEntry(1,piece.entry));
+  setPlayersPrefs({view:"trade"});
+  globalThis.SCCNav.selectTab("players",{smooth:false});
+  renderPlayers();
+  $("exposureSection")?.scrollIntoView({block:"start"});
+  $("tradeView").querySelector('[data-focus="trade-suggestions"]')?.focus({preventScroll:true});
+}
+
+// Back to the idea that was opened, or to this league's row.
+function openTradeSuggestions(item) {
+  const id = String(item.league.league_id), from = tradeSuggestions.from?.id === id ? tradeSuggestions.from.focus : null;
+  tradeSuggestions.open.add(id);
+  $("tradeSuggestionsSection").open = true;
+  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  renderTradeSuggestions();
+  const row = tradeSuggestionRow(item);
+  const target = from && row?.querySelector(`[data-focus="${CSS.escape(from)}"]`) || row?.querySelector(".suggest-toggle");
+  target?.closest(".partner, .suggest-toggle").scrollIntoView({block:"center"});
+  target?.focus({preventScroll:true});
+}
+
+// The way here from a league trade in the calculator.
+function appendTradeSuggestionsLink(host, item) {
+  if (!tradeSuggestionLeagues().includes(item)) return;
+  const back = tradeSuggestions.from?.id === String(item.league.league_id);
+  tradeButton(host,back ? "‹ Back to Trade Suggestions" : "See Trade Suggestions for this league","trade-suggestions","suggest-link",() => openTradeSuggestions(item));
+}
+
+// ---- Drawing ----
+
+const tradeSigned = (n, digits = 0) => {
+  const text = Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits});
+  return Number(text.replace(/,/g,"")) ? `${n > 0 ? "+" : "−"}${text}` : text;
+};
+
+function appendTradeIdea(host, item, team, idea, index, mineNext, theirNext) {
+  const box = append(host,"li","","partner-idea");
+  for (const [label,pieces] of [["You send",idea.sends],["You get",idea.gets]]) {
+    const row = append(box,"p","","partner-pieces");
+    append(row,"span",label,"partner-side");
+    const list = append(row,"span");
+    pieces.forEach((piece,i) => {
+      if (i) list.append(" + ");
+      const name = append(list,"span","","partner-piece");
+      append(name,"strong",piece.entry.where ? `${piece.name}, ${piece.entry.where}` : piece.name);
+      name.append(" ");
+      append(name,"small",tradeNumber(piece.points));
+    });
+  }
+  for (const [label,lineup,prime,next] of [["You",idea.lineup,idea.prime,mineNext],["They",idea.theirLineup,-idea.prime,theirNext]]) {
+    append(box,"p",`${label}: ${tradeSigned(lineup,1)} points a week${next ? ` in ${NEXT_SEASON}` : ""}, ${tradeSigned(prime)} future value`,"partner-effect");
+  }
+  for (const [pieces,next,whose] of [[idea.gets,mineNext,"you are"],[idea.sends,theirNext,"they are"]]) {
+    for (const piece of next ? pieces.filter(entry => entry.past) : []) {
+      append(box,"p",`${piece.name} (${Math.floor(Number(playerInfo(piece.id).age))}) is past his prime. Here because ${whose} a player away: a top-${globalThis.SCCTradePartners.CLOSE} lineup for ${NEXT_SEASON}.`,"partner-effect partner-past");
+    }
+  }
+  const focus = `partner-open-${item.league.league_id}-${team.rosterId}-${index}`;
+  const open = tradeButton(box,"Open in calculator",focus,"trade-apply",() => openTradeIdea(item,team.rosterId,idea,focus));
+  open.setAttribute("aria-label",`Open in calculator: ${idea.sends.map(piece => piece.name).join(" and ")} for ${idea.gets.map(piece => piece.name).join(" and ")}`);
+}
+
+function appendTradeGoals(host, item, mine, goal, next) {
+  const module = globalThis.SCCTradePartners, suggested = suggestedTradeGoal(item,mine), id = String(item.league.league_id);
+  const goals = append(host,"div","","partner-goals");
+  goals.setAttribute("role","group");
+  goals.setAttribute("aria-label","My goal");
+  append(goals,"span","My goal","partner-goal-name");
+  for (const choice of Object.keys(module.GOALS)) {
+    const button = tradeButton(goals,tradeGoalName(choice,next),`partner-goal-${id}-${choice}`,"",() => {
+      const saved = savedTradeGoals();
+      if (choice === suggested) delete saved[id];
+      else saved[id] = choice;
+      saveChoice(TRADE_GOALS_KEY,JSON.stringify(saved));
+      paintTradeSuggestion(item);
+      void fillTradeSuggestions();
+    });
+    button.setAttribute("aria-pressed",String(choice === goal));
+  }
+  const because = tradeSeason(item).racing(mine.rosterId) ? "your team is still playing for the title" : mine.label === "middle"
+    ? `your team is in the middle, and ${suggested === "now" ? "its lineup" : "its total value"} is its stronger side`
+    : `your team is ${globalThis.SCCTeamOutlook.LABELS[mine.label]}${next ? ` for ${NEXT_SEASON}` : ""}`;
+  append(host,"p",goal === suggested ? `${tradeGoalName(goal,next)} is chosen because ${because}.`
+    : `You chose ${tradeGoalName(goal,next)}. We suggest ${tradeGoalName(suggested,next)} because ${because}.`,"partner-note");
+}
+
+// "Strong at TE (1st), thin at WR (10th)"
+function appendTradeReasons(host, team, teams) {
+  const {strong,thin} = globalThis.SCCTradePartners.reasons(team.positions,teams);
+  const parts = [strong && `strong at ${strong.position} (${ordinal(strong.rank)})`,thin && `thin at ${thin.position} (${ordinal(thin.rank)})`].filter(Boolean).join(", ");
+  if (parts) append(host,"p",`${parts[0].toUpperCase()}${parts.slice(1)}`,"partner-why");
+}
+
+function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,season,next}) {
+  const says = message => append(host,"p",message,"partner-note");
+  if (mine) {
+    // My team first: it is what the goal goes by.
+    const card = append(host,"section","","suggest-outlook");
+    append(card,"h3",next ? `${NEXT_SEASON} Outlook` : "Team Outlook","portfolio-detail-title");
+    appendOutlookHead(card,mine,outlook.teams.length);
+    appendOutlookParts(card,outlook,mine);
+    appendTradeReasons(card,mine,outlook.teams.length);
+    if (next) append(card,"p",`These trades are for ${NEXT_SEASON}: ${season.closed ? "this league can't trade any more this season" : season.over ? `the ${SEASON} season is over` : `your team is out of the ${SEASON} title race`}. ` +
+      `Points are ${SEASON}'s, lowered by what players of that position and age usually lose by the next season.`,"partner-note");
+    append(card,"p","* Prime: how close your players are to the best age for their position.","partner-note");
+    appendTradeGoals(host,item,mine,goal,next);
+  }
+  if (status === "failed") return says("Trade suggestions are unavailable right now.");
+  if (status === "none") return says(why);
+  if (status === "loading") return says("Looking for trades that help both teams…");
+  if (!partners.length) return says("No fair trade helps both teams right now. Try another goal.");
+  const list = append(host,"ol","","partner-list"), teams = outlook.teams.length;
+  for (const {team,ideas,next:theirNext,racing} of partners) {
+    const row = append(list,"li","","partner");
+    append(row,"h4",tradeTeamName(item,team.rosterId));
+    append(row,"p",`${globalThis.SCCTeamOutlook.LABELS[team.label]}, ${ordinal(team.rank)} of ${teams} ${theirNext ? `for ${NEXT_SEASON}` : "in Team Outlook"}${racing ? ", still playing for the title" : ""}`,"partner-note");
+    appendTradeReasons(row,team,teams);
+    const shown = append(row,"ul","","partner-ideas");
+    appendTradeIdea(shown,item,team,ideas[0],0,next,theirNext);
+    if (ideas.length === 1) continue;
+    const key = `${item.league.league_id}-${team.rosterId}`, more = append(row,"details","","partner-more");
+    more.open = tradeSuggestions.more.has(key);
+    more.addEventListener("toggle",() => tradeSuggestions.more[more.open ? "add" : "delete"](key));
+    append(more,"summary",`${ideas.length - 1} more ${ideas.length === 2 ? "trade" : "trades"} with this team`).dataset.focus = `partner-more-${key}`;
+    const rest = append(more,"ul","","partner-ideas");
+    ideas.slice(1).forEach((idea,i) => appendTradeIdea(rest,item,team,idea,i + 1,next,theirNext));
+  }
+  says("Every trade is fair by market value and helps both teams by their goal. Future value is market points in picks and players in their prime. A manager may still see it differently.");
+}
+
+const tradeSuggestionCount = known => known.status === "ready" ? known.partners.reduce((total,row) => total + row.ideas.length,0) : null;
+const tradeSuggestionRow = item => $("tradeSuggestionsBody").querySelector(`[data-suggest-league="${CSS.escape(String(item.league.league_id))}"]`);
+
+function drawTradeSuggestionRow(row, item) {
+  const id = String(item.league.league_id), known = tradeSuggestion(item), count = tradeSuggestionCount(known);
+  const open = tradeSuggestions.open.has(id), name = item.league.name || "Unnamed league";
+  row.replaceChildren();
+  row.classList.toggle("is-open",open);
+  const toggle = tradeButton(row,"",`suggest-${id}`,"suggest-toggle",() => {
+    tradeSuggestions.open[open ? "delete" : "add"](id);
+    paintTradeSuggestion(item);
+    void fillTradeSuggestions();
+  });
+  toggle.setAttribute("aria-expanded",String(open));
+  const text = append(toggle,"span","","suggest-text"), title = append(text,"span","","suggest-name league-name-row");
+  prependLeagueTypeIcon(title,id);
+  appendLeagueNameLabel(title,name);
+  const facts = [known.mine && globalThis.SCCTeamOutlook.LABELS[known.mine.label],
+    known.goal && `Goal: ${tradeGoalName(known.goal,known.next)}`,
+    globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed" && "Trading closed"].filter(Boolean);
+  append(text,"small",facts.join(" · "));
+  const total = append(toggle,"span","",`suggest-count${count ? " has-trades" : ""}`);
+  append(total,"strong",count === null ? known.status === "loading" ? "…" : "–" : String(count));
+  append(total,"small",count === 1 ? "trade" : "trades");
+  append(toggle,"span","⌄","suggest-chevron").setAttribute("aria-hidden","true");
+  if (!open) return;
+  const body = append(row,"div","","suggest-body");
+  body.id = `suggest-body-${id}`;
+  toggle.setAttribute("aria-controls",body.id);
+  drawTradeSuggestion(body,item,known);
+}
+
+// Redraw without losing the keyboard's place.
+function keepSuggestionFocus(host, draw) {
+  const focus = host.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  draw();
+  if (focus) host.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+}
+
+function paintTradeSuggestion(item) {
+  const row = tradeSuggestionRow(item);
+  if (row) keepSuggestionFocus(row,() => drawTradeSuggestionRow(row,item));
+  paintTradeSuggestionsSummary();
+}
+
+function paintTradeSuggestionsSummary() {
+  const counts = tradeSuggestionLeagues().map(item => tradeSuggestion(item)), ready = counts.filter(known => known.status === "ready");
+  const waiting = counts.filter(known => known.status === "loading").length;
+  const trades = ready.reduce((total,known) => total + tradeSuggestionCount(known),0);
+  text("tradeSuggestionsSummary",!ready.length ? "Fair trades that help both teams"
+    : waiting ? `Checked ${counts.length - waiting} of ${counts.length} leagues…`
+      : `${trades} fair ${trades === 1 ? "trade" : "trades"} in ${ready.length} ${ready.length === 1 ? "league" : "leagues"}`);
+}
+
+// Called with every redraw of the Teams tab.
+function renderTradeSuggestions() {
+  const body = $("tradeSuggestionsBody"), leagues = tradeSuggestionLeagues();
+  paintTradeSuggestionsSummary();
+  if (!$("tradeSuggestionsSection").open) return body.replaceChildren();
+  keepSuggestionFocus(body,() => {
+    body.replaceChildren();
+    if (!leagues.length) {
+      append(body,"p",loadedUsername ? "No dynasty leagues here. Trade Suggestions follows your league filters." : "Load your leagues to see trade suggestions.","status");
+      return;
+    }
+    const list = append(body,"ul","","suggest-list");
+    for (const item of leagues) {
+      const row = append(list,"li","","suggest-league");
+      row.dataset.suggestLeague = String(item.league.league_id);
+      drawTradeSuggestionRow(row,item);
+    }
+  });
+  void fillTradeSuggestions();
+}
+
+function resetTradeSuggestions() {
+  Object.assign(tradeSuggestions,{open:new Set(),more:new Set(),from:null});
+  $("tradeSuggestionsSection").open = false;
+  renderTradeSuggestions();
+}
+
+$("tradeSuggestionsSection").addEventListener("toggle",() => {
+  // Opening again retries leagues whose picks did not load.
+  if ($("tradeSuggestionsSection").open) {
+    for (const item of tradeSuggestionLeagues()) {
+      if (tradePicks(item)?.status === "failed") portfolioPicksCache.delete(String(item.league.league_id));
+    }
+  }
+  renderTradeSuggestions();
+});
+document.addEventListener("scc:tab",event => {
+  if (event.detail === "teams") void fillTradeSuggestions();
+});
+renderTradeSuggestions();

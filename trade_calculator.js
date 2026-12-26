@@ -125,14 +125,19 @@
 
   // What a trade does to one team's best lineup. points(id) is points per game,
   // or null when the player has not played: counted as not starting, and named.
-  function lineupImpact({ league, roster, sends, gets, player }) {
+  // out(id): players who can't start whichever team they are on. Without it,
+  // everyone on the reserve list is left out, as on the taxi squad.
+  function lineupImpact({ league, roster, sends, gets, player, out = null }) {
     const module = lineups();
     const slots = module.lineupSlots(league);
     const before = [...new Set((roster?.players || []).map(String))];
     if (!slots.length || !before.length) return null;
-    const away = new Set((roster.taxi || []).concat(roster.reserve || []).map(String));
-    const active = before.filter(id => !away.has(id));
-    const after = active.filter(id => !sends.includes(id)).concat(gets);
+    const away = new Set((roster.taxi || []).concat(out ? [] : roster.reserve || []).map(String));
+    const plays = id => !out?.(id);
+    // Players on a roster spot, for counting cuts; injured reserve is free.
+    const stashed = new Set((roster.taxi || []).concat(roster.reserve || []).map(String)), held = before.filter(id => !stashed.has(id));
+    const active = before.filter(id => !away.has(id) && plays(id));
+    const after = active.filter(id => !sends.includes(id)).concat(gets.filter(plays));
     const unknown = new Set();
     const lineup = ids => module.bestLineup(slots, ids.map(id => {
       const info = player(id);
@@ -145,7 +150,7 @@
       before: was.total, after: now.total,
       starts: now.ids.filter(id => id !== "0" && !was.ids.includes(id)),
       benched: was.ids.filter(id => id !== "0" && !now.ids.includes(id)),
-      cuts: spots ? Math.max(0, after.length - Math.max(spots, active.length)) : 0,
+      cuts: spots ? Math.max(0, held.length - held.filter(id => sends.includes(id)).length + gets.length - Math.max(spots, held.length)) : 0,
       unknown: [...unknown].filter(id => sends.includes(id) || gets.includes(id))
     };
   }

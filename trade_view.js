@@ -55,6 +55,38 @@ function syncTradeTeams(item) {
   }
 }
 
+// Before the playoffs a lineup is today's healthy one; after, full strength.
+function tradeInSeason(item) {
+  const playoffs = Number(item.league.settings?.playoff_week_start);
+  return Number.isInteger(currentNFLWeek) && (!(playoffs > 0) || currentNFLWeek < playoffs);
+}
+
+// Which season a trade is for. A team goes by this one only while its league can
+// trade and it can still win the title; otherwise by the next. When the bracket
+// can't tell, nobody is called out.
+const NEXT_SEASON = Number(SEASON) + 1;
+const tradeSeasons = new WeakMap();   // item -> {inputs, season}
+function tradeSeason(item) {
+  const inputs = [currentNFLWeek,item.playoff,item.rosters,item.league], saved = tradeSeasons.get(item);
+  if (saved?.inputs.every((input,i) => input === inputs[i])) return saved.season;
+  const closed = globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed";
+  const over = item.league.status === "complete", out = new Set(), racing = new Set();
+  for (const roster of item.rosters) {
+    const {status,titleAlive} = globalThis.SCCPlayoffStatus.classify({
+      league:item.league, rosters:item.rosters, myRoster:roster,
+      winners:item.playoff?.resolvedWinners || item.playoff?.winners, losers:item.playoff?.losers,
+      bracketError:!item.playoff || item.playoff.error, week:currentNFLWeek
+    });
+    const id = Number(roster.roster_id);
+    if (titleAlive) racing.add(id);
+    else if (["championship","consolation","eliminated"].includes(status)) out.add(id);
+  }
+  const season = {closed, over, next:id => closed || over || out.has(id), racing:id => !closed && !over && racing.has(id)};
+  season.key = item.rosters.map(roster => Number(roster.roster_id)).map(id => season.next(id) ? "n" : season.racing(id) ? "r" : "-").join("");
+  tradeSeasons.set(item,{inputs,season});
+  return season;
+}
+
 function tradeRoster(item, rosterId) {
   return item.rosters.find(roster => Number(roster.roster_id) === rosterId);
 }
@@ -105,7 +137,7 @@ function tradeTeamAssets(item, rosterId, market) {
       const where = pick.text ? `${pick.estimated ? "est. " : ""}${pick.text}` : "";
       assets.push({
         key:`pick:${pick.season}:${pick.round}:${pick.originalRosterId}`, id, position:"PICK",
-        name:`${pick.season} ${globalThis.SCCPortfolioHistory.ordinal(pick.round)}`,
+        name:`${pick.season} ${globalThis.SCCPortfolioHistory.ordinal(pick.round)}`, where,
         meta:[pick.from ? `from ${pick.from}` : "Own pick",where,
           tier && id.endsWith(tier) ? `priced as ${tier}` : ""].filter(Boolean).join(" · ")
       });
@@ -417,37 +449,46 @@ function appendTradeImpact(host, item, sends) {
   append(summary,"strong","Lineup impact, both teams");
   append(summary,"small","Who starts before and after");
   box.addEventListener("toggle",() => { tradeState.impactOpen = box.open; });
-  if (!seasonPprRanks.size) {
+  if (!seasonStats.size) {
     append(box,"p",`${SEASON} points per game are not loaded yet.`,"rankings-none");
     return;
   }
-  const player = id => ({
-    eligible:(playerDatabase?.[id]?.fantasy_positions || [playerDatabase?.[id]?.position]).filter(Boolean),
-    points:seasonPprRanks.get(id)?.ppg
-  });
+  // The same rules as Trade Suggestions, so both show the same change.
+  const season = tradeSeason(item), inSeason = tradeInSeason(item), nexts = tradeState.teams.map(season.next);
+  const player = next => id => {
+    const points = globalThis.SCCTeamOutlook.pointsPerGame(seasonStats.get(id),item.league.scoring_settings);
+    const skill = next && outlookPlayer(id,item.league,new Map(),false);
+    return {
+      eligible:(playerDatabase?.[id]?.fantasy_positions || [playerDatabase?.[id]?.position]).filter(Boolean),
+      points:skill ? globalThis.SCCTeamOutlook.nextSeason(points,skill.position,skill.age) : points
+    };
+  };
+  const hurt = id => inSeason && globalThis.SCCBestBall.isOut(playerInfo(id));
   const names = ids => ids.map(id => playerInfo(id).name || `Player ${id}`).join(", ");
   const players = sends.map(list => list.filter(entry => entry.position !== "PICK").map(entry => entry.id));
   for (const side of [0,1]) {
     const impact = globalThis.SCCTrade.lineupImpact({
       league:item.league, roster:tradeRoster(item,tradeState.teams[side]),
-      sends:players[side], gets:players[1 - side], player
+      sends:players[side], gets:players[1 - side], player:player(nexts[side]), out:nexts[side] ? () => false : hurt
     });
     const block = append(box,"div","","trade-impact-team");
-    append(block,"h4",tradeTeamName(item,tradeState.teams[side]));
+    append(block,"h4",`${tradeTeamName(item,tradeState.teams[side])}${nexts[side] ? `, ${NEXT_SEASON}` : ""}`);
     if (!impact) {
       append(block,"p","This lineup could not be worked out.");
       continue;
     }
-    const change = Math.round((impact.after - impact.before) * 10) / 10;
+    // Written by the same function as in Trade Suggestions, so both round alike.
+    const shown = tradeSigned(impact.after - impact.before,1), change = {"+":1,"−":-1}[shown[0]] || 0;
     append(block,"p",`${impact.before.toFixed(1)} → ${impact.after.toFixed(1)} points a week ` +
-      `(${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change).toFixed(1)})`,
+      `(${shown})`,
       change > 0 ? "trade-up" : change < 0 ? "trade-down" : "");
     if (impact.starts.length) append(block,"p",`Moves into the lineup: ${names(impact.starts)}`);
     if (impact.benched.length) append(block,"p",`Leaves the lineup: ${names(impact.benched)}`);
     if (impact.cuts) append(block,"p",`Would need to cut ${impact.cuts} ${impact.cuts === 1 ? "player" : "players"}.`);
-    if (impact.unknown.length) append(block,"p",`No ${SEASON} games, so not counted: ${names(impact.unknown)}`);
+    if (impact.unknown.length) append(block,"p",`Under ${globalThis.SCCTeamOutlook.MIN_GAMES} games in ${SEASON}, so not counted: ${names(impact.unknown)}`);
   }
-  append(box,"p",`Best lineup by ${SEASON} PPR points per game, not this league’s scoring. Injuries and byes are not considered.`,"rankings-none");
+  if (nexts.includes(false)) append(box,"p",`Best lineup by ${SEASON} points per game in this league’s scoring, ${inSeason ? "without players who are out today" : "with everyone healthy"}. Byes are not considered.`,"rankings-none");
+  if (nexts.includes(true)) append(box,"p",`${NEXT_SEASON} is for a team that ${season.closed ? "can't trade any more this season" : "is out of the title race"}: ${SEASON} points per game, lowered by what players of that position and age usually lose by the next season. Rookies you draft are not in it.`,"rankings-none");
 }
 
 function drawTrade(host, market, config, mode, item) {
@@ -477,7 +518,10 @@ function drawTrade(host, market, config, mode, item) {
     append(host,"p","The trade calculator needs the next nightly market update.","status");
     return;
   }
-  if (mode === "league") appendTradeLeague(host,item);
+  if (mode === "league") {
+    appendTradeLeague(host,item);
+    appendTradeSuggestionsLink(host,item);
+  }
 
   const data = marketFiles.values.data, module = globalThis.SCCMarketValues;
   const about = append(host,"div","","trade-about");
@@ -533,7 +577,7 @@ function renderTradeView() {
   // Scores and refreshes repaint often; redraw only when something shown changed.
   const painted = JSON.stringify([mode,tradeState.leagueId,tradeState.teams,tradeState.league,tradeState.custom,
     tradeState.picker,tradeState.note,marketFiles.values.status,market?.period.days,marketFiles.values.data?.generatedAt,
-    loadedUsername,accountVersion,currentNFLWeek,seasonPprRanks.size,Boolean(playerDatabase),
+    loadedUsername,accountVersion,currentNFLWeek,seasonStats.size,seasonRanksStatus,Boolean(playerDatabase),item && tradeSeason(item).key,
     tradeLeagues().map(other => other.league.league_id),
     item ? [tradePicks(item)?.status,tradeState.teams.map(rosterId => tradeRoster(item,rosterId)?.players)] : null]);
   if (painted === tradePainted && host.firstChild) return;
