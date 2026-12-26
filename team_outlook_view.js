@@ -1,6 +1,6 @@
 "use strict";
 
-// Team Outlook (TEAM-OUTLOOK.1): the section at the top of an open dynasty
+// Team Outlook (TEAM-OUTLOOK.1, TEAM-OUTLOOK.2): the section at the top of an open dynasty
 // league in Portfolio Summary. Loads after app.js and uses its data and
 // helpers; the math is in team_outlook.js.
 
@@ -13,17 +13,77 @@ function outlookOpenState(item) {
   return outlookOpen.get(item);
 }
 
+// Who played in the last five finished weeks, for all leagues: how long a player
+// has been out. If a week can't load there are none, and nobody has missed more
+// than a game that we know of.
+const OUTLOOK_WEEKS = 5;
+const outlookWeeks = {status:"",key:"",weeks:[],pending:null};
+const outlookWeekData = new Map();      // "season:week" -> promise
+
+function loadOutlookWeek(week) {
+  const key = `${SEASON}:${week}`;
+  if (!outlookWeekData.has(key)) {
+    const positions = globalThis.SCCTeamOutlook.POSITIONS.map(position => `position[]=${position}`).join("&");
+    outlookWeekData.set(key,getData(`${STATS_API}/${SEASON}/${week}?season_type=regular&${positions}`).then(rows => {
+      const played = (Array.isArray(rows) ? rows : []).filter(row => Number(row?.stats?.gp) > 0);
+      if (!played.length) throw new Error(`No stats for week ${week}`);
+      return {played:new Set(played.map(row => String(row.player_id))),teams:new Set(played.map(row => normalizeTeam(row.team)))};
+    }).catch(error => { outlookWeekData.delete(key); throw error; }));
+  }
+  return outlookWeekData.get(key);
+}
+
+function loadOutlookWeeks() {
+  const last = lastCompletedNFLWeek(), key = `${SEASON}:${last}`;
+  if (outlookWeeks.key === key) return outlookWeeks.pending;
+  outlookWeeks.key = key;
+  outlookWeeks.pending = Promise.all(Array.from({length:Math.min(OUTLOOK_WEEKS,last)},(_,i) => loadOutlookWeek(last - i)))
+    .then(weeks => ({status:"ready",weeks}),error => {
+      console.warn("Games missed unavailable",error);
+      return {status:"failed",weeks:[]};
+    }).then(result => { if (outlookWeeks.key === key) Object.assign(outlookWeeks,result); });
+  return outlookWeeks.pending;
+}
+
+const outlookMissed = id => globalThis.SCCTeamOutlook.gamesMissed(id,playerInfo(id).team,outlookWeeks.weeks);
+
+// Free agents who could start, best first by PPR points per game: on a team,
+// healthy, and in a game lately, so nobody who lost his job.
+let outlookAgents = {inputs:[],list:[]};
+function outlookFreeAgents(item, byId) {
+  const module = globalThis.SCCTeamOutlook, inputs = [playerDatabase,seasonStats,outlookWeeks.weeks];
+  if (!inputs.every((input,i) => input === outlookAgents.inputs[i])) {
+    const list = [];
+    for (const [id,stats] of seasonStats) {
+      const position = String(playerDatabase[id]?.position || "").toUpperCase(), games = Number(stats?.gp);
+      if (!playerDatabase[id]?.team || !module.POSITIONS.includes(position) || !(games >= module.MIN_GAMES)) continue;
+      if (globalThis.SCCBestBall.isOut(playerInfo(id)) || outlookMissed(id) > 1) continue;
+      list.push({id,position,average:(Number(stats.pts_ppr) || 0) / games});
+    }
+    outlookAgents = {inputs,list:list.sort((a,b) => b.average - a.average)};
+  }
+  const owned = new Set(item.rosters.flatMap(roster => (roster.players || []).map(String)));
+  // The league's own scoring decides between the best few.
+  return module.POSITIONS.map(position => outlookAgents.list.filter(agent => agent.position === position && !owned.has(agent.id)).slice(0,8)
+    .map(agent => outlookPlayer(agent.id,item.league,byId,false)).filter(player => player && player.points !== null)
+    .sort((a,b) => b.points - a.points)[0]).filter(Boolean);
+}
+
 function outlookPlayer(id, league, byId, taxi) {
   const info = playerInfo(id), module = globalThis.SCCTeamOutlook;
   const skill = position => module.POSITIONS.includes(position);
   const position = [String(info.position).toUpperCase(),...info.eligible].find(skill);
   if (!position) return null;
+  const out = globalThis.SCCBestBall.isOut(info), rate = years => globalThis.SCCPlayerRankings.ageRating(position,info.age + years);
   return {
     id, name:info.name, position, age:info.age, eligible:info.eligible.length ? info.eligible : [position],
     points:module.pointsPerGame(seasonStats.get(id),league.scoring_settings),
     value:byId.get(id)?.points ?? null,
+    tier:byId.get(id)?.tier ?? null,
     rating:globalThis.SCCPlayerRankings.ageRating(position,info.age),
-    out:globalThis.SCCBestBall.isOut(info), taxi
+    // This season, and one more than Prime looks at for next season's outlook.
+    ratings:Number(info.age) > 0 ? Array.from({length:module.YEARS + 1},(_,years) => rate(years)) : null,
+    injury:info.injury, out, share:out ? module.playShare(info.injury,outlookMissed(id)) : 1, taxi
   };
 }
 
@@ -38,8 +98,8 @@ function teamOutlook(item, savedOnly = false) {
   // Slot prices are a refinement: if they cannot load, picks keep their round's price.
   const history = marketFiles.picks;
   if (!playerDatabase || !seasonStats.size || values.status !== "ready" || picks?.status !== "ready" ||
-      !picks.none && !["ready","failed"].includes(history.status)) return {status:"loading"};
-  const inputs = [item.rosters,item.playoff?.winners,playerDatabase,seasonStats,values.data,picks.none || picks,history.data];
+      !picks.none && !["ready","failed"].includes(history.status) || !outlookWeeks.status) return {status:"loading"};
+  const inputs = [item.rosters,item.playoff?.winners,playerDatabase,seasonStats,values.data,picks.none || picks,history.data,outlookWeeks.weeks];
   const saved = outlookResults.get(item);
   if (saved && saved.inputs.every((input,i) => input === inputs[i])) return {status:"ready",outlook:saved.outlook};
   if (savedOnly) return {status:"loading"};
@@ -68,7 +128,7 @@ function teamOutlook(item, savedOnly = false) {
       picks:pickList.reduce((total,pick) => total + pick.points,0)
     };
   });
-  const outlook = globalThis.SCCTeamOutlook.evaluate({league:item.league,teams});
+  const outlook = globalThis.SCCTeamOutlook.evaluate({league:item.league,teams,wire:outlookFreeAgents(item,byId)});
   outlookResults.set(item,{inputs,outlook});
   return {status:"ready",outlook};
 }
@@ -81,9 +141,10 @@ function nextTeamOutlook(item, savedOnly = false) {
   if (!now.outlook) return now;
   if (!nextOutlooks.has(now.outlook)) {
     if (savedOnly) return {status:"loading"};
-    nextOutlooks.set(now.outlook,module.evaluate({league:item.league,teams:now.outlook.teams.map(team => ({
+    const later = player => ({...player,out:false,ratings:player.ratings?.slice(1) ?? null,points:module.nextSeason(player.points,player.position,player.age)});
+    nextOutlooks.set(now.outlook,module.evaluate({league:item.league,wire:now.outlook.wire.map(later),teams:now.outlook.teams.map(team => ({
       rosterId:team.rosterId, pickList:team.pickList, picks:team.raw.picks,
-      players:team.players.map(player => ({...player,out:false,points:module.nextSeason(player.points,player.position,player.age)}))
+      players:team.players.map(later)
     }))}));
   }
   return {status:"ready",outlook:nextOutlooks.get(now.outlook)};
@@ -120,19 +181,61 @@ function appendOutlookParts(host, outlook, team) {
   }
 }
 
-// Every team at one position (or its picks): who is behind the rank, in bold,
+const outlookNames = list => list.length < 3 ? list.join(" and ") : `${list.slice(0,-1).join(", ")} and ${list.at(-1)}`;
+
+// Which injuries lower which position scores, one line for the same players:
+// "Drake Maye (Out) lowers QB from 80 to 60."
+function outlookInjuries(outlook, team) {
+  const lines = new Map();
+  for (const group of outlook.groups) {
+    const {hurt,score,healthy} = team.groups[group];
+    if (!hurt.length) continue;
+    const names = outlookNames(hurt.map(player => `${player.name} (${player.injury})`));
+    if (!lines.has(names)) lines.set(names,{many:hurt.length > 1,drops:[]});
+    lines.get(names).drops.push(`${group} from ${Math.round(healthy)} to ${Math.round(score)}`);
+  }
+  return [...lines].map(([names,{many,drops}]) => `${names} ${many ? "lower" : "lowers"} ${outlookNames(drops)}.`);
+}
+
+// What is behind the parts, in words. season: the one this outlook is for.
+// brief: injuries and prime only, for the card in Trade Suggestions.
+function appendOutlookFacts(host, outlook, team, season, {brief = false, mine = true} = {}) {
+  const module = globalThis.SCCTeamOutlook, facts = outlookInjuries(outlook,team).map(line => ["Injuries",line]);
+  if (outlook.scored && team.primeOf) {
+    const years = team.prime.map((n,i) => i ? `${n} in ${season + i}` : `${n} of ${team.primeOf} ${season === Number(SEASON) ? "now" : `in ${season}`}`);
+    facts.push(["In prime",`${years.join(", ")}${team.shortWindow ? ". Short title window." : ""}`]);
+  }
+  if (!brief) {
+    if (outlook.scored) facts.push(["Top players",`${team.topTier} in market tiers 1 to ${module.TOP_TIER}`]);
+    const extra = Object.entries(team.surplus).map(([position,players]) =>
+      `${players.slice(0,3).map(player => player.name).join(", ")}${players.length > 3 ? ` and ${players.length - 3} more` : ""} (${position})`);
+    if (extra.length) facts.push(["Extra",`${extra.join("; ")}. ${mine ? "You could trade them for lineup points." : "They could trade them."}`]);
+    if (team.ranks.full !== team.ranks.lineup) facts.push(["Healthy",`Lineup would rank ${ordinal(team.ranks.full)} with nobody hurt in the league`]);
+    if (team.noPoints.length) facts.push(["Not counted",`Under ${module.MIN_GAMES} games: ${team.noPoints.join(", ")}`]);
+  }
+  if (!facts.length) return;
+  const list = append(host,"dl","","outlook-facts");
+  facts.forEach(([name,text],i) => {
+    // Two injury lines, one name.
+    append(list,"dt",i && facts[i - 1][0] === name ? "" : name);
+    append(list,"dd",text);
+  });
+}
+
+// Every team at one position (or its picks): who is behind the score, in bold,
 // and who else they have. Numbers are points per game, or a pick's points.
 function appendOutlookLeague(host, context, position) {
   const {outlook,mine,nameOf} = context, picks = position === "PICK";
   append(host,"p",picks ? "Each team's picks, and what each is worth in points." +
     (outlook.teams.some(team => team.pickList.some(pick => pick.estimated)) ? " Next year's slots are estimates." : "")
-    : `Points per game at ${position}. The rank adds up ${outlook.starts[position] === 1 ? "the best one" : `the best ${outlook.starts[position]}`}, in bold.`,"outlook-note");
+    : position === "FLEX" ? "Points per game. Flex starters are in bold, then the best of the bench."
+    : `Points per game at ${position}. The score counts the players in bold.`,"outlook-note");
   const list = append(host,"ol","","outlook-league");
   for (const {team,rank,counted,others,more} of globalThis.SCCTeamOutlook.leagueAt(outlook,position)) {
     const row = append(list,"li","",team === mine ? "is-mine" : "");
     append(row,"span",ordinal(rank),`outlook-league-rank ${portfolioRankColor(rank)}`);
     const body = append(row,"div");
-    append(body,"span",team === mine ? "You" : nameOf(team.rosterId),"outlook-team-name");
+    append(body,"span",`${team === mine ? "You" : nameOf(team.rosterId)}${picks ? "" : ` · ${Math.round(team.groups[position].score)}`}`,"outlook-team-name");
     // Name and number stay together on a line.
     const add = (line,entry,behindRank) => {
       const span = append(line,"span","",`outlook-entry${behindRank ? " counts" : ""}`);
@@ -167,35 +270,34 @@ function appendOutlookTeam(host, context, team, open) {
   const {outlook} = context, module = globalThis.SCCTeamOutlook, teams = outlook.teams.length;
   appendOutlookParts(host,outlook,team);
   const boxes = append(host,"ul","","outlook-positions");
-  boxes.setAttribute("aria-label",outlook.hasPicks ? "Position and draft pick ranks" : "Position ranks");
+  boxes.setAttribute("aria-label",outlook.hasPicks ? "Position scores and draft pick rank" : "Position scores");
   const panel = append(host,"div","","outlook-league-panel"), buttons = [];
   const paint = () => {
     panel.replaceChildren();
     for (const [position,button] of buttons) button.setAttribute("aria-expanded",String(open.position === position));
     if (open.position) appendOutlookLeague(panel,context,open.position);
   };
-  const box = (position,label,rank,ink) => {
+  // group: a position's score, rank and what it is with everyone healthy.
+  const box = (position,label,rank,ink,group) => {
     const button = append(append(boxes,"li"),"button","","outlook-position");
     button.type = "button";
     append(button,"span",label,ink);
+    if (group) append(button,"strong",String(Math.round(group.score)),portfolioRankColor(rank));
     append(button,"span",ordinal(rank),portfolioRankColor(rank));
-    button.setAttribute("aria-label",`${label}: ${ordinal(rank)} of ${teams}. Compare all teams`);
+    if (group?.hurt.length) append(button,"small",`${Math.round(group.healthy)} healthy`);
+    button.setAttribute("aria-label",`${label}: ${group ? `${Math.round(group.score)} out of 100, ` : ""}${ordinal(rank)} of ${teams}` +
+      `${group?.hurt.length ? `, ${Math.round(group.healthy)} when healthy` : ""}. Compare all teams`);
     button.addEventListener("click",() => {
       open.position = open.position === position ? null : position;
       paint();
     });
     buttons.push([position,button]);
   };
-  for (const position of module.POSITIONS) box(position,position,team.positions[position],`pos-ink-${position.toLowerCase()}`);
+  for (const group of outlook.groups) box(group,group,team.groups[group].rank,`pos-ink-${group.toLowerCase()}`,team.groups[group]);
   if (outlook.hasPicks) box("PICK","Picks",team.ranks.picks,"outlook-picks");
   if (buttons.every(([position]) => position !== open.position)) open.position = null;
   paint();
-  if (team.ranks.full !== team.ranks.lineup) {
-    append(host,"p",`With everyone healthy, this lineup ranks ${ordinal(team.ranks.full)}.`,"outlook-note");
-  }
-  if (team.noPoints.length) {
-    append(host,"p",`Left out of Lineup, under ${module.MIN_GAMES} games: ${team.noPoints.join(", ")}.`,"outlook-note");
-  }
+  appendOutlookFacts(host,outlook,team,Number(SEASON),{mine:team === context.mine});
 }
 
 function appendOutlookTable(host, context, state) {
@@ -264,8 +366,8 @@ function renderTeamOutlook(host, item) {
   }
   appendOutlookTable(host,context,state);
   if (outlook.scored) {
-    append(host,"p","* Prime: how close a team's players are to the best age for their position, with valuable players counting more. " +
-      "Score: 50 is an average team in this league.","outlook-note outlook-footnote");
+    append(host,"p","* Prime: how much of the lineup is at a good age for its position (rated 4 or 5) this year and the next two. " +
+      "For the score and the bars, 50 is an average team in this league. For a position, 100 is the league's best players in every spot.","outlook-note outlook-footnote");
   }
 }
 
@@ -309,7 +411,8 @@ async function fillOutlookScores() {
   try {
     await Promise.all([
       marketFiles.values.status === "failed" || loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues),
-      marketFiles.picks.status === "failed" || loadPickHistory()
+      marketFiles.picks.status === "failed" || loadPickHistory(),
+      loadOutlookWeeks()
     ]);
     const taken = new Set();
     await Promise.all(Array.from({length:4},async () => {
@@ -340,6 +443,7 @@ function appendTeamOutlook(host, item) {
   const draw = () => { if (section.isConnected) renderTeamOutlook(section,item); };
   renderTeamOutlook(section,item);
   if (teamOutlook(item).status !== "loading") return;
+  void loadOutlookWeeks().then(draw);
   void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues).then(draw);
   if (!portfolioHasPicks(item)) return;
   void loadPortfolioPicks(item).then(draw);

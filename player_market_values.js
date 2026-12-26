@@ -55,16 +55,39 @@
     return Math.round(level ? points + points * points / LIFT : points);
   };
 
+  // FUTURE-PICKS.1 (owner rule): nobody knows where a pick of the draft after next
+  // will fall, so it is worth an average pick of the next draft's same round, or
+  // its price in trades if that is higher. While a season has early, mid and late
+  // 1sts its slots can be estimated, so its own picks keep their prices; the
+  // year after gets the rule. `traded` keeps the price in trades.
+  const averagePick = list => Math.round(list.reduce((sum, row) => sum + row.value, 0) / list.length);
+  function futurePicks(rows) {
+    const seasons = rows.map(row => /^(\d{4}) R1 (?:early|mid|late)$/.exec(row.id)?.[1]).filter(Boolean).map(Number);
+    if (!seasons.length) return rows;
+    const next = Math.min(...seasons), ranked = [...rows].sort((a, b) => b.value - a.value);
+    return rows.map(row => {
+      const [, season, round] = /^(\d{4}) (R[1-4])$/.exec(row.id) || [];
+      if (Number(season) !== next + 1) return row;
+      const same = rows.filter(other => other.id === `${next} ${round}` || other.id.startsWith(`${next} ${round} `));
+      const value = same.length ? averagePick(same) : 0;
+      if (value <= row.value) return row;
+      // The tier of the last row worth at least as much.
+      return { ...row, value, traded: row.value, tier: Math.min(row.tier, ranked.filter(other => other.value >= value).pop()?.tier ?? row.tier) };
+    });
+  }
+
   // Rows with name, position and position rank, highest value first. `points`,
   // `lowPoints` and `highPoints` are above waiver level; `move` is the trend in
-  // points: 0 without a clear one, null when unknown.
+  // points: 0 without a clear one, null when unknown. `tradedPoints`: what a
+  // future pick goes for in trades when its value is set by futurePicks.
   function periodRows(data, period) {
     const assets = new Map(data.assets.map(asset => [asset.id, asset])), ranks = {}, level = waiverLevel(data);
-    return period.rows.filter(row => assets.has(row.id)).sort((a, b) => b.value - a.value).map((row, index) => {
+    return futurePicks(period.rows.filter(row => assets.has(row.id))).sort((a, b) => b.value - a.value).map((row, index) => {
       const asset = assets.get(row.id);
       ranks[asset.position] = (ranks[asset.position] || 0) + 1;
-      const move = row.trend === null ? null : above(row.value, level) - above(row.value / (1 + row.trend / 100), level);
-      return { ...asset, ...row, points: above(row.value, level), lowPoints: above(row.low, level), highPoints: above(row.high, level), move, overall: index + 1, positionRank: ranks[asset.position] };
+      const traded = row.traded ?? row.value;
+      const move = row.trend === null ? null : above(traded, level) - above(traded / (1 + row.trend / 100), level);
+      return { ...asset, ...row, ...(row.traded ? { tradedPoints: above(traded, level) } : {}), points: above(row.value, level), lowPoints: above(row.low, level), highPoints: above(row.high, level), move, overall: index + 1, positionRank: ranks[asset.position] };
     });
   }
 
