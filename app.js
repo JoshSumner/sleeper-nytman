@@ -4027,6 +4027,7 @@ function renderPortfolioLeagueDetail(host, item) {
     return;
   }
   appendTeamOutlook(host, item);
+  appendSeasonForecast(host, item);
   renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
   const history = append(host,"section","","portfolio-history");
   history.dataset.portfolioHistory = String(item.league.league_id);

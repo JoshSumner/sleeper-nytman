@@ -595,6 +595,8 @@
     losersBracketName,
     SEED_LAYOUTS,
     bracketEntrants,
+    scoreValue,
+    winValue,
     classify,
     countByStatus,
     compareStandings
