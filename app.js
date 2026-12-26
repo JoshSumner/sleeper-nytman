@@ -3902,6 +3902,7 @@ function renderPortfolioStandings(items) {
   paintCommissionerDots();
   void loadPortfolioCommissioners();
   void fillOutlookScores();
+  globalThis.renderTradeSuggestions?.();
   renderTrophyCase();
   renderAllPicks();
   if (!ranked.length && !chopped.length) {
@@ -12961,6 +12962,7 @@ function resetPlayers() {
   playersAlerted = new Set();
   playersPainted = null;
   globalThis.resetTradeView?.();
+  globalThis.resetTradeSuggestions?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");

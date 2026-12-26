@@ -91,6 +91,18 @@ test("a roster's picks cover three drafts and follow trades", () => {
   assert.equal(rows.find(row => row.season === "2029" && row.originalRosterId === 2).from, "bo");
 });
 
+test("lineup impact can leave out injured players on both sides", () => {
+  const points = { q: 20, r1: 15, r2: 10, w: 8, x: 12 };
+  const player = id => ({ eligible: [id === "q" ? "QB" : id.startsWith("r") ? "RB" : "WR"], points: points[id] });
+  const roster = { players: ["q", "r1", "r2", "w"], reserve: ["r1"] };
+  const impact = out => trade.lineupImpact({ league, roster, sends: ["w"], gets: ["x"], player, out });
+  // Without the rule the reserve list never starts.
+  assert.deepEqual([impact(null).before, impact(null).after], [38, 42]);
+  assert.deepEqual([impact(() => false).before, impact(() => false).after], [45, 47]);
+  assert.deepEqual([impact(id => id === "r1" || id === "x").before, impact(id => id === "r1" || id === "x").after], [38, 30]);
+  assert.equal(impact(() => false).cuts, 0);
+});
+
 test("lineup impact compares best lineups and counts who must be cut", () => {
   const points = { q: 20, r1: 15, r2: 10, w: 8, x: 12, y: 11, z: null };
   const player = id => ({ eligible: [id === "q" ? "QB" : id.startsWith("r") ? "RB" : "WR"], points: points[id] });

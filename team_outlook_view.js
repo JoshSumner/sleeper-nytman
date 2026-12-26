@@ -19,7 +19,7 @@ function outlookPlayer(id, league, byId, taxi) {
   const position = [String(info.position).toUpperCase(),...info.eligible].find(skill);
   if (!position) return null;
   return {
-    id, name:info.name, position, eligible:info.eligible.length ? info.eligible : [position],
+    id, name:info.name, position, age:info.age, eligible:info.eligible.length ? info.eligible : [position],
     points:module.pointsPerGame(seasonStats.get(id),league.scoring_settings),
     value:byId.get(id)?.points ?? null,
     rating:globalThis.SCCPlayerRankings.ageRating(position,info.age),
@@ -73,6 +73,22 @@ function teamOutlook(item, savedOnly = false) {
   return {status:"ready",outlook};
 }
 
+// The same teams as they look for next season: everyone healthy, and points per
+// game lowered by what players of that age keep. Kept with the outlook it is from.
+const nextOutlooks = new WeakMap();
+function nextTeamOutlook(item, savedOnly = false) {
+  const now = teamOutlook(item,savedOnly), module = globalThis.SCCTeamOutlook;
+  if (!now.outlook) return now;
+  if (!nextOutlooks.has(now.outlook)) {
+    if (savedOnly) return {status:"loading"};
+    nextOutlooks.set(now.outlook,module.evaluate({league:item.league,teams:now.outlook.teams.map(team => ({
+      rosterId:team.rosterId, pickList:team.pickList, picks:team.raw.picks,
+      players:team.players.map(player => ({...player,out:false,points:module.nextSeason(player.points,player.position,player.age)}))
+    }))}));
+  }
+  return {status:"ready",outlook:nextOutlooks.get(now.outlook)};
+}
+
 function appendOutlookPart(host, label, rank, teams, part) {
   const row = append(host,"li","","outlook-part");
   // The note at the bottom of the section explains Prime.
@@ -83,6 +99,25 @@ function appendOutlookPart(host, label, rank, teams, part) {
   append(bar,"span","",`outlook-bar-fill ${portfolioRankColor(rank)}`).style.width = `${Math.max(3,Math.round(part))}%`;
   append(row,"span",String(Math.round(part)),`outlook-part-score ${portfolioRankColor(rank)}`);
   row.setAttribute("aria-label",`${label}: ${ordinal(rank)} of ${teams}, ${Math.round(part)} out of 100`);
+}
+
+// The score line and the four bars. Trade Suggestions shows them too.
+function appendOutlookHead(host, team, teams) {
+  const label = globalThis.SCCTeamOutlook.LABELS[team.label], head = append(host,"p","","outlook-head");
+  append(head,"span",String(team.score),`outlook-score ${portfolioRankColor(team.rank)}`);
+  append(head,"span",label,"outlook-label");
+  append(head,"span",`${ordinal(team.rank)} of ${teams}`,"outlook-place");
+  head.setAttribute("aria-label",`Score ${team.score} of 100, ${label}, ${ordinal(team.rank)} of ${teams}`);
+  head.setAttribute("role","group");
+}
+
+function appendOutlookParts(host, outlook, team) {
+  const teams = outlook.teams.length;
+  const list = append(host,"ul","","outlook-parts");
+  for (const [key,label] of [["lineup","Lineup"],["value","Value"],["depth","Depth"],["prime","Prime"]]) {
+    if (!outlook.scored && (key === "value" || key === "prime")) continue;
+    appendOutlookPart(list,label,team.ranks[key],teams,team.parts[key]);
+  }
 }
 
 // Every team at one position (or its picks): who is behind the rank, in bold,
@@ -130,11 +165,7 @@ function appendOutlookLeague(host, context, position) {
 // the position whose league list is open.
 function appendOutlookTeam(host, context, team, open) {
   const {outlook} = context, module = globalThis.SCCTeamOutlook, teams = outlook.teams.length;
-  const list = append(host,"ul","","outlook-parts");
-  for (const [key,label] of [["lineup","Lineup"],["value","Value"],["depth","Depth"],["prime","Prime"]]) {
-    if (!outlook.scored && (key === "value" || key === "prime")) continue;
-    appendOutlookPart(list,label,team.ranks[key],teams,team.parts[key]);
-  }
+  appendOutlookParts(host,outlook,team);
   const boxes = append(host,"ul","","outlook-positions");
   boxes.setAttribute("aria-label",outlook.hasPicks ? "Position and draft pick ranks" : "Position ranks");
   const panel = append(host,"div","","outlook-league-panel"), buttons = [];
@@ -224,12 +255,7 @@ function renderTeamOutlook(host, item) {
   const context = {outlook,mine,nameOf:id => names.get(id) || `Team ${id}`};
   if (mine) {
     if (outlook.scored) {
-      const head = append(host,"p","","outlook-head");
-      append(head,"span",String(mine.score),`outlook-score ${portfolioRankColor(mine.rank)}`);
-      append(head,"span",module.LABELS[mine.label],"outlook-label");
-      append(head,"span",`${ordinal(mine.rank)} of ${teams}`,"outlook-place");
-      head.setAttribute("aria-label",`Score ${mine.score} of 100, ${module.LABELS[mine.label]}, ${ordinal(mine.rank)} of ${teams}`);
-      head.setAttribute("role","group");
+      appendOutlookHead(host,mine,teams);
     }
     appendOutlookTeam(host,context,mine,state.mine);
   } else append(host,"p","Your team has no players to rate.","status");

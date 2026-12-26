@@ -11,7 +11,7 @@
 .outlook-parts, .outlook-positions, .outlook-teams { list-style:none; margin:0; padding:0; }
 .outlook-part {
   display:grid;
-  grid-template-columns:48px 34px minmax(0,1fr) 24px;
+  grid-template-columns:48px 34px minmax(0,1fr) 28px;
   column-gap:8px;
   align-items:center;
   min-height:24px;

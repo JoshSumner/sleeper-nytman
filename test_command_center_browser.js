@@ -8125,20 +8125,22 @@ test("NAV.1A player card league names drop a trailing Dynasty League and keep th
 // UX.1: placeholders, Trophy/Picks sections, sort, live colors, locked slates
 // ----------------------------------
 
-test("UX.1 coming-soon placeholders sit at the bottom of Teams and Players", async ({ page }) => {
+test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on Teams", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
   await loadDashboard(page, base);
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
-  expect(await tail("teams")).toEqual(["portfolioAllPicks", "Trade Suggestions", "Team Health Score"]);
+  expect(await tail("teams")).toEqual(["portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
   expect((await tail("players")).slice(-3)).toEqual(["exposureSection", "playersSheet", "Waiver Suggestions"]);
   // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
-  // Teams order: Portfolio Summary, Trophy Case, Dynasty Draft Picks, then placeholders.
+  // Teams order: Trade Suggestions, Portfolio Summary, Trophy Case, Dynasty Draft Picks.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
-  const box = page.locator("#tab-teams .placeholder-section").first();
+    .toEqual(["tradeSuggestionsSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
+  await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
+  await page.locator("#tabbtn-players").click();
+  const box = page.locator("#tab-players .placeholder-section").first();
   expect(await box.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("dotted");
   await expect(box.locator(".placeholder-tag")).toHaveText("Coming soon");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -10087,3 +10089,184 @@ test("SEASON-FORECAST.1 redraft leagues have no forecast", async ({ page }) => {
   await expect(forecast).toHaveCount(0);
   expect(fixture.asked.filter(path => /projections|matchups\/[16]$/.test(path))).toEqual([]);
 });
+
+// TRADE-PARTNERS.1: I win now with a prime receiver to spare; team 4 is last and
+// has a receiver of 29 who still scores. Real values are 100 above points.
+function partnersFixture({ settings = {}, ...options } = {}) {
+  const fixture = outlookFixture(options), row = id => fixture.market.periods[0].rows.find(entry => entry.id === id);
+  const set = (id, value, average, age) => {
+    row(id).value = value;
+    fixture.players[id].age = age;
+    fixture.seasonStats.find(stat => stat.player_id === id).stats.rec = average * 10;
+  };
+  set("100", 900, 24, 25); set("104", 850, 22, 25); set("102", 420, 13, 24); set("101", 300, 9, 27);
+  set("402", 410, 17, 29);
+  fixture.market.periods[0].rows.sort((a, b) => b.value - a.value);
+  fixture.league = { ...fixture.league, scoring_settings: { ...fixture.league.scoring_settings, bonus_rec_te: .5 }, settings: { ...fixture.league.settings, playoff_week_start: 15, trade_deadline: 99, ...settings } };
+  return fixture;
+}
+
+async function openPartners(page, fixture, loadLeagues = loadRecommendationDashboard) {
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadLeagues(page);
+  await page.locator("#tabbtn-teams").click();
+  const section = page.locator("#tradeSuggestionsSection");
+  await section.locator("summary").first().focus();
+  await page.keyboard.press("Enter");
+  return { diagnostics, section, league: section.locator('[data-suggest-league="100"]') };
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-PARTNERS.1 leagues with a goal and a count, and an idea in the calculator and back at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, section, league } = await openPartners(page, partnersFixture());
+    // First on the tab; the closed row already has the goal and the count.
+    expect(await page.evaluate(() => document.querySelector("#tab-teams .dashboard-section").id)).toBe("tradeSuggestionsSection");
+    const toggle = league.locator(".suggest-toggle");
+    await expect(toggle).toContainText("Contending · Goal: Win now");
+    await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]\d*$/);
+    const count = Number(await league.locator(".suggest-count strong").textContent());
+    await expect(section.locator("#tradeSuggestionsSummary")).toHaveText(new RegExp(`^${count} fair trades? in 1 league$`));
+    await expect(league.locator(".partner")).toHaveCount(0);
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect(league.locator(".partner-idea")).toHaveCount(count);
+    const goal = name => league.locator(".partner-goals").getByRole("button", { name, exact: true });
+    await expect(goal("Win now")).toHaveAttribute("aria-pressed", "true");
+    await expect(league).toContainText("Win now is chosen because your team is Contending.");
+    // My Team Outlook comes before the goal: the score line and four bars.
+    await expect(league.locator(".suggest-outlook .outlook-label")).toHaveText("Contending");
+    await expect(league.locator(".suggest-outlook .outlook-part-name")).toHaveText(["Lineup", "Value", "Depth", "Prime*"]);
+    expect(await league.locator(".suggest-body").evaluate(body => body.firstElementChild.className)).toBe("suggest-outlook");
+    const team4 = league.locator(".partner").filter({ has: page.locator("h4", { hasText: /^Team 4$/ }) });
+    await expect(team4).toContainText("of 4 in Team Outlook");
+    const idea = team4.locator(".partner-idea").filter({ hasText: "Team4 Player2" });
+    await expect(idea.locator(".partner-effect").first()).toHaveText(/^You: \+\d+\.\d points a week, [+−]?\d+ future value$/);
+    await expect(idea.locator(".partner-effect").last()).toHaveText(/^They: /);
+    expect(await noSideways(page)).toBe(true);
+
+    // The calculator agrees: a fair trade with the same change to my lineup.
+    if (!await idea.isVisible()) await team4.locator(".partner-more > summary").click();
+    const gain = (await idea.locator(".partner-effect").first().textContent()).match(/\+\d+\.\d/)[0];
+    const open = idea.getByRole("button", { name: /^Open in calculator: .+ for .*Team4 Player2/ });
+    expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".trade-verdict h3")).toHaveText("Fair trade");
+    await expect(page.getByLabel("Team 2")).toHaveValue("4");
+    await expect(tradeSide(page, 1)).toContainText("Team4 Player2");
+    await page.locator(".trade-impact summary").click();
+    await expect(page.locator(".trade-impact-team").first()).toContainText(`(${gain})`);
+    expect(await noSideways(page)).toBe(true);
+
+    // Back lands on the same idea.
+    await page.getByRole("button", { name: "Back to Trade Suggestions" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+    await expect(open).toBeFocused();
+    await expect(open).toBeInViewport();
+
+    // Another goal is saved for this league and keeps the focus.
+    await goal("Build").focus();
+    await page.keyboard.press("Enter");
+    await expect(goal("Build")).toHaveAttribute("aria-pressed", "true");
+    await expect(goal("Build")).toBeFocused();
+    await expect(toggle).toContainText("Goal: Build");
+    await expect(league).toContainText("You chose Build. We suggest Win now because your team is Contending.");
+    await expect(league).not.toContainText("Looking for trades");
+    await page.evaluate(() => renderTradeSuggestions());
+    await expect(goal("Build")).toBeFocused();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_trade_goals_v1")))).toEqual({ 100: "build" });
+    await goal("Win now").click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_trade_goals_v1")))).toEqual({});
+    await expect(league.locator(".suggest-count strong")).toHaveText(String(count));
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TRADE-PARTNERS.1 a passed deadline turns suggestions and the calculator to next season; the calculator links here", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const { league } = await openPartners(page, partnersFixture({ settings: { trade_deadline: 11 } }));
+  await expect(league.locator(".suggest-toggle")).toContainText("Goal: Win in 2027 · Trading closed");
+  await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]/);
+  await league.locator(".suggest-toggle").click();
+  await expect(league.locator(".suggest-outlook h3")).toHaveText("2027 Outlook");
+  await expect(league).toContainText("These trades are for 2027: this league can't trade any more this season.");
+  await expect(league.getByRole("button", { name: "Win in 2027", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const effects = await league.locator(".partner-idea").first().locator(".partner-effect").allTextContents();
+  expect(effects[0]).toMatch(/^You: \+\d+\.\d points a week in 2027, /);
+  expect(effects[1]).toMatch(/^They: .* points a week in 2027, /);
+  expect(await noSideways(page)).toBe(true);
+  await league.locator(".partner-idea button").first().click();
+  await page.locator(".trade-impact summary").click();
+  await expect(page.locator(".trade-impact-team h4").first()).toHaveText("My team, 2027");
+  await expect(page.locator(".trade-impact-team").first()).toContainText(`(${effects[0].match(/\+\d+\.\d/)[0]})`);
+  await expect(page.locator(".trade-impact")).toContainText("2027 is for a team that can't trade any more this season");
+  await expect(page.locator(".trade-impact")).not.toContainText("Best lineup by 2026");
+  await page.getByRole("button", { name: "Back to Trade Suggestions" }).click();
+  await league.locator(".suggest-toggle").click();
+  await page.evaluate(() => { tradeSuggestions.from = null; tradePainted = null; });
+  await page.locator("#tabbtn-players").click();
+  await page.locator('[data-players-view="trade"]').click();
+  await page.getByRole("button", { name: "See Trade Suggestions for this league" }).click();
+  await expect(league.locator(".suggest-toggle")).toBeFocused();
+  await expect(league.locator(".partner").first()).toBeVisible();
+});
+
+test("TRADE-PARTNERS.1 each team goes by this season while it can still win the title", async ({ page }) => {
+  await openPartners(page, partnersFixture());
+  const seasons = await page.evaluate(() => {
+    const [item] = leagueData, ids = item.rosters.map(roster => Number(roster.roster_id)), all = {};
+    const look = (name, week, changes = {}) => {
+      currentNFLWeek = week;
+      const season = tradeSeason({ ...item, ...changes });
+      all[name] = ids.map(id => `${id}${season.racing(id) ? " title race" : season.next(id) ? " next" : ""}`);
+    };
+    const settings = { ...item.league.settings, playoff_teams: 4, playoff_week_start: 15 };
+    const league = { ...item.league, settings };
+    // 4 beat 1 and 2 beat 3; the final is next.
+    const winners = [{ r: 1, m: 1, t1: 1, t2: 4, w: 4, l: 1 }, { r: 1, m: 2, t1: 2, t2: 3, w: 2, l: 3 },
+      { r: 2, m: 3, t1: 4, t2: 2, t1_from: { w: 1 }, t2_from: { w: 2 }, p: 1 }, { r: 2, m: 4, t1: 1, t2: 3, t1_from: { l: 1 }, t2_from: { l: 2 }, p: 3 }];
+    look("regular season", 13, { league });
+    look("final week", 16, { league, playoff: { winners, losers: [] } });
+    look("bracket failed", 16, { league, playoff: { error: true } });
+    look("deadline passed", 13, { league: { ...league, settings: { ...settings, trade_deadline: 11 } } });
+    look("season complete", 18, { league: { ...league, status: "complete" }, playoff: { winners, losers: [] } });
+    return all;
+  });
+  expect(seasons).toEqual({
+    "regular season": ["1", "2", "3", "4"], "final week": ["1 next", "2 title race", "3 next", "4 title race"],
+    "bracket failed": ["1", "2", "3", "4"], "deadline passed": ["1 next", "2 next", "3 next", "4 next"],
+    "season complete": ["1 next", "2 next", "3 next", "4 next"]
+  });
+});
+
+test("TRADE-PARTNERS.1 no suggestions without superflex, and it says why", async ({ page }) => {
+  const { league } = await openPartners(page, partnersFixture({ slots: ["QB", "RB", "WR", "TE", "FLEX", "BN"] }));
+  await expect(league.locator(".suggest-count strong")).toHaveText("–");
+  await league.locator(".suggest-toggle").click();
+  await expect(league).toContainText("market values come from superflex leagues");
+  await expect(league.locator(".partner")).toHaveCount(0);
+});
+
+for (const failing of ["stats", "picks"]) {
+  test(`TRADE-PARTNERS.1 says it is unavailable when ${failing} cannot load`, async ({ page }) => {
+    const fixture = partnersFixture(), inner = fixture.sleeperRoute;
+    if (failing === "picks") fixture.sleeperRoute = path => path === "/v1/league/100/traded_picks" ? "FAIL" : inner(path);
+    if (failing === "stats") fixture.seasonStats = [];
+    const { league } = await openPartners(page, fixture);
+    await expect(league.locator(".suggest-count strong")).toHaveText("–");
+    await league.locator(".suggest-toggle").click();
+    await expect(league).toContainText("Trade suggestions are unavailable right now.");
+    await expect(league.locator(".partner")).toHaveCount(0);
+  });
+}

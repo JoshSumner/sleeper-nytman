@@ -70,9 +70,12 @@
       }
       return false;
     }
-    [...players].filter(p => finite(p.points) !== null)
-      .sort((a, b) => b.points - a.points)
-      .forEach(p => seat(p, new Set()));
+    // With every slot taken, nobody who scores less gets in.
+    let open = slots.length;
+    for (const p of players.filter(p => finite(p.points) !== null).sort((a, b) => b.points - a.points)) {
+      if (!open) break;
+      if (seat(p, new Set())) open--;
+    }
     // Matching slots read best to worst, as in Sleeper.
     for (const slot of new Set(slots)) {
       const at = slots.map((s, i) => s === slot ? i : -1).filter(i => i >= 0);

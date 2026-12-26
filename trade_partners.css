@@ -1,0 +1,45 @@
+/* TRADE-PARTNERS.1 — Trade Suggestions, the first section on the Teams tab. */
+.tab-panel-inner > #tradeSuggestionsSection { --section-accent:var(--accent); }
+#tradeSuggestionsBody { font-variant-numeric:tabular-nums; }
+#tradeSuggestionsBody p, #tradeSuggestionsBody h4 { margin:0; }
+#tradeSuggestionsBody button { font-family:inherit; }
+#tradeSuggestionsBody :is(button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.suggest-list, .partner-list, .partner-ideas { margin:0; padding:0; list-style:none; }
+.suggest-league { margin-bottom:8px; border:1px solid var(--border); border-radius:12px; background:var(--bg); overflow:hidden; }
+.suggest-league.is-open { border-color:var(--accent); }
+#tradeSuggestionsBody .suggest-toggle { display:flex; align-items:center; gap:10px; width:100%; min-height:56px; padding:8px 12px; border:0; border-radius:12px; background:transparent; color:var(--text); text-align:left; }
+.suggest-text { flex:1; min-width:0; }
+.suggest-name { font-size:15px; font-weight:700; }
+.suggest-text small { display:block; margin-top:2px; color:var(--muted); font-size:12px; font-weight:400; line-height:16px; }
+.suggest-count { flex:none; min-width:44px; text-align:center; color:var(--muted); }
+.suggest-count strong { display:block; font-size:18px; line-height:20px; }
+.suggest-count.has-trades strong { color:var(--accent); }
+.suggest-count small { display:block; font-size:11px; font-weight:400; }
+.suggest-chevron { flex:none; color:var(--muted); font-size:18px; transition:transform .18s; }
+.is-open > .suggest-toggle .suggest-chevron { transform:rotate(180deg); }
+.suggest-body { max-width:760px; padding:4px 12px 12px; }
+.is-open > .suggest-toggle { border-radius:12px 12px 0 0; box-shadow:inset 0 -1px var(--border); }
+#tradeView .suggest-link { min-height:44px; padding:0 14px; border:1.5px solid var(--accent); border-radius:10px; background:transparent; color:var(--accent); font-size:14px; font-weight:700; }
+
+.suggest-outlook { max-width:620px; padding:10px 0; border-bottom:1px solid var(--border); }
+#tradeSuggestionsBody .suggest-outlook .outlook-head { margin:6px 0 8px; }
+
+.partner-goals { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.partner-goal-name { margin-right:4px; color:var(--muted); font-size:13px; }
+#tradeSuggestionsBody .partner-goals button { min-height:44px; padding:0 12px; border:1.5px solid var(--border); border-radius:10px; background:transparent; color:var(--text); font-size:13px; font-weight:700; }
+#tradeSuggestionsBody .partner-goals button[aria-pressed="true"] { border-color:var(--accent); background:color-mix(in srgb,var(--panel) 70%,var(--accent)); }
+#tradeSuggestionsBody .partner-note { margin-top:6px; color:var(--muted); font-size:12px; line-height:17px; }
+.partner { padding:12px 0; border-bottom:1px solid var(--border); }
+#tradeSuggestionsBody .partner h4 { overflow-wrap:anywhere; font-size:15px; }
+#tradeSuggestionsBody .partner .partner-note { margin-top:2px; }
+#tradeSuggestionsBody .partner-why { margin-top:2px; font-size:13px; }
+.partner-idea { margin-top:8px; padding:10px; border-radius:10px; background:var(--panel); }
+.partner-pieces { display:grid; grid-template-columns:62px minmax(0,1fr); column-gap:8px; font-size:14px; line-height:20px; }
+.partner-side { color:var(--muted); font-size:12px; }
+.partner-piece { color:var(--text); overflow-wrap:anywhere; }
+.partner-piece small { color:var(--muted); font-size:11px; }
+#tradeSuggestionsBody .partner-effect { margin-top:4px; font-size:12px; line-height:17px; }
+#tradeSuggestionsBody .partner-past { color:var(--orange,var(--yellow)); }
+#tradeSuggestionsBody .partner-idea .trade-apply { margin-top:8px; }
+.partner-more > summary { display:flex; align-items:center; min-height:44px; color:var(--accent); cursor:pointer; font-size:13px; font-weight:650; }
+@media (max-width:360px) { .partner-goal-name { flex-basis:100%; } }

@@ -169,3 +169,14 @@ test("the league at one position: ranked teams, who counts, who else, and how ma
   const [picks] = outlook.leagueAt(result, "PICK");
   assert.deepEqual([picks.team.rosterId, picks.counted.map(pick => pick.name), picks.more], [1, ["2027 1.02", "2027 2.01"], 1]);
 });
+
+test("next season keeps a share of the points by position and age", () => {
+  const { nextSeason } = require("./team_outlook.js");
+  assert.equal(nextSeason(20, "RB", 23.9), 18.2);
+  assert.equal(nextSeason(20, "RB", 30), 11.6);
+  assert.equal(nextSeason(10, "WR", 22), 9.9);
+  assert.equal(nextSeason(10, "QB", 40), 6.5);
+  assert.equal(nextSeason(10, "TE", null), 8);
+  assert.equal(nextSeason(null, "TE", 25), null);
+  assert.equal(nextSeason(9, "K", 30), 9);
+});
