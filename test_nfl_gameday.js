@@ -190,11 +190,11 @@ test('opponent username resolves by owner ID and is deduplicated across leagues'
 
 test('channel visibility requires resolved approved username and mapped network',()=>{
  const {visibleChannels}=require('./nfl_gameday_channels');
- for(const u of ['nytman',' CODEINEDREAMER ']){
+ for(const u of ['nytman',' CODEINEDREAMER ','wheresbaldo69','WheresBaldo69']){
   for(const n of ['ABC','CBS','NBC','FOX'])assert.equal(visibleChannels(u,n,'JAX','CHI').length,2);
   for(const n of ['AMZN','ESPN','NFLN','',null,'FOX/ESPN'])assert.deepEqual(visibleChannels(u,n,'JAX','CHI'),[]);
  }
- for(const u of [null,'','other','nytman2'])assert.deepEqual(visibleChannels(u,'FOX','JAX','CHI'),[]);
+ for(const u of [null,'','other','nytman2','wheresbaldo','wheresbaldo690'])assert.deepEqual(visibleChannels(u,'FOX','JAX','CHI'),[]);
  assert.deepEqual(visibleChannels('nytman','FOX','JAX','CHI'),[{team:'JAX',number:1021},{team:'CHI',number:1019}]);
 });
 

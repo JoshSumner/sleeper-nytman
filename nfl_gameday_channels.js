@@ -9,7 +9,7 @@ function getChannel(team, network) {
   return code && index >= 0 ? channels[code][index] : null;
 }
 function visibleChannels(username, network, away, home) {
-  if (!['nytman','codeinedreamer'].includes(String(username ?? '').trim().toLowerCase())) return [];
+  if (!['nytman','codeinedreamer','wheresbaldo69'].includes(String(username ?? '').trim().toLowerCase())) return [];
   return [away, home].map(team => ({team, number:getChannel(team,network)})).filter(x => Number.isInteger(x.number) && x.number > 0);
 }
 const api = {getChannel, visibleChannels, names: Object.freeze(names)};

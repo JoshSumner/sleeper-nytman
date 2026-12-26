@@ -1,3 +1,13 @@
+### GAMEDAY-CHANNELS.1 — TV channels for wheresbaldo69 (2026-12-26)
+
+- **Objective (owner request):** wheresbaldo69 sees the TV channel numbers in GameDay, like nytman and codeinedreamer.
+- **Branch / baseline:** `feature/tv-channels-user` from `main` at `bfbb661`.
+- **What changed:** one username added to the list in `nfl_gameday_channels.js`. The channel numbers and networks are the same for all three.
+- **Files:** `nfl_gameday_channels.js`, `test_nfl_gameday.js`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1137 of 1137, the 9 GameDay browser tests, packaging ran. With real data wheresbaldo69 saw 979 and 910 on LAR at SEA, and weezul93 (not listed) saw no channels on any game. The full browser suite was not run locally; CI runs it. No Python changed, so Python was not run.
+- **Rollback:** revert the commit.
+- **Status:** approved by the owner for a pull request; CI and merge pending.
+
 ### TEAM-OUTLOOK.3 — Records in the team lists, and a box around mine (2026-12-26)
 
 - **Objective (owner request):** show each team's record and place in the list under a position box, the record after each name in "All 12 teams", both colored, and a purple box around "You".
@@ -7,7 +17,7 @@
 - **Tests (locally run by the assistant):** Node 1137 of 1137, browser 310 of 310, packaging ran. The Team Outlook browser test now also checks records, colors, the box and column alignment at 1280, 390 and 320px. Checked in one real league at 1280 and 390 dark and 320 light, without errors or sideways overflow. No Python changed, so Python was not run.
 - **Known limitations:** place is estimated from wins and then points, so a league with other tiebreakers can differ.
 - **Rollback:** revert the commit.
-- **Status:** approved by the owner for a pull request; CI and merge pending.
+- **Status:** Merged by the owner as `bfbb661` (#189). CI passed on the pull request and on `main`. Deployment succeeded; six live files matched, and one real league showed all 12 records in both lists at 1280, 390 and 320px without errors.
 
 ### TRADE-TARGETS.1 — Sell Now and Buy Now (2026-12-26)
 
