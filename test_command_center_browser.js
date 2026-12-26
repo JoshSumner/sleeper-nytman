@@ -10612,3 +10612,68 @@ test("HELP-QUICK-START.1 old guide addresses lead to the new guides", async ({ p
     if (to.includes("#")) await expect(page.locator(`#${to.split("#")[1]}`)).toHaveCount(1);
   }
 });
+
+async function openDraftLeague(page, { type = 1, width = 390, draft, picks }) {
+  await page.setViewportSize({ width, height: 900 });
+  const fixture = portfolioFixture(), inner = fixture.sleeperRoute, served = { draft, picks, requests: 0 };
+  fixture.league = { ...fixture.league, draft_id: "d1", settings: { ...fixture.league.settings, type } };
+  fixture.sleeperRoute = path => {
+    if (!path.startsWith("/v1/draft/d1")) return inner(path);
+    served.requests += 1;
+    return path.endsWith("/picks") ? served.picks : served.draft;
+  };
+  const diagnostics = await prepare(page, fixture);
+  await loadRecommendationDashboard(page);
+  await page.locator("#portfolioSection > summary").click();
+  const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+  await row.click();
+  return { diagnostics, served, row, detail: page.locator("#portfolio-detail-100") };
+}
+const drafted = [
+  { player_id: "q1", round: 1, pick_no: 8, metadata: { amount: "33" } },
+  { player_id: "q2", round: 10, pick_no: 120, is_keeper: true, metadata: { amount: "120" } },
+  { player_id: "r1", round: 2, pick_no: 21, metadata: { amount: "1" } }
+];
+
+for (const width of [320, 390, 1440]) for (const kind of ["auction", "snake"]) {
+  test(`DRAFT-COST.1 ${kind} cost comes before the age at ${width}px`, async ({ page }) => {
+    const { detail, diagnostics, served } = await openDraftLeague(page, { width, type: kind === "auction" ? 1 : 0, picks: drafted, draft: { status: "complete", type: kind, settings: { teams: 12 } } });
+    const costs = group => detail.locator(`ul[aria-label="${group}"] .portfolio-player-draft`);
+    await expect(costs("Quarterbacks")).toHaveText(kind === "auction" ? ["$33", "$120"] : ["1.08", "10.12"]);
+    await expect(costs("Quarterbacks").nth(1)).toHaveAttribute("aria-label", kind === "auction" ? "Kept for $120" : "Kept for 10.12");
+    // Picked up later: a dash, not zero.
+    await expect(costs("Running Backs")).toHaveText([kind === "auction" ? "$1" : "2.09", "—"]);
+    await expect(costs("Running Backs").nth(1)).toHaveAttribute("aria-label", "Not drafted");
+    await expect(detail.locator(".portfolio-player-columns span")).toHaveText(["", "Draft", "Age", "PPG", "2026"]);
+    expect(await detail.locator(".portfolio-player-draft, .portfolio-player-columns span:nth-child(2)").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true);
+    expect(await detail.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    // Drawing the table again does not ask again.
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    await expect(costs("Running Backs").first()).toBeVisible();
+    expect(served.requests).toBe(2);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("DRAFT-COST.1 no column before the draft, for dynasty or Chopped", async ({ page }) => {
+  const { detail, served } = await openDraftLeague(page, { picks: [], draft: { status: "pre_draft", type: "snake", settings: { teams: 12 } } });
+  await expect(detail.locator(".portfolio-player-columns span")).toHaveText(["", "Age", "PPG", "2026"]);
+  expect(served.requests).toBe(2);
+  for (const type of [2, 3]) expect(await page.evaluate(kind => {
+    const item = leagueData.find(entry => String(entry.league.league_id) === "100");
+    return portfolioDraft(document.body, { ...item, league: { ...item.league, draft_id: "other", settings: { type: kind } } });
+  }, type)).toBeNull();
+  expect(served.requests).toBe(2);
+});
+
+test("DRAFT-COST.1 a draft that cannot load says so and is tried again", async ({ page }) => {
+  const { detail, served, row } = await openDraftLeague(page, { picks: "FAIL", draft: { status: "complete", type: "auction", settings: { teams: 12 } } });
+  await expect(detail).toContainText("Draft results are unavailable right now.");
+  await expect(detail.locator(".portfolio-player-draft")).toHaveCount(0);
+  await expect(detail.locator(".portfolio-player-rank").first()).toBeVisible();
+  served.picks = drafted;
+  await row.click();
+  await row.click();
+  await expect(detail.locator(".portfolio-player-draft").first()).toHaveText("$33");
+});

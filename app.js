@@ -207,6 +207,7 @@ let portfolioExpanded = new Set();
 let portfolioHistoryCache = new Map();
 // PORTFOLIO.3 — draft picks data per league (traded picks, drafts, users).
 let portfolioPicksCache = new Map();
+let portfolioDraftCache = new Map();
 let allPicksState = {status:"idle", account:null, openSlots:new Set()};
 // PORTFOLIO.2 — Trophy case and the saved finished seasons it shares with
 // the league history panels.
@@ -4061,7 +4062,37 @@ function portfolioRosterPlayers(item) {
   });
 }
 
-function renderPortfolioRoster(host, item) {
+// DRAFT-COST.1: redraft and keeper rosters show what each player cost in this
+// season's draft. Two requests, the first time such a league is opened.
+function portfolioDraft(host, item) {
+  const id = String(item?.league?.draft_id ?? "");
+  if (!id || !["Redraft","Keeper"].includes(leagueType(item.league))) return null;
+  let entry = portfolioDraftCache.get(id);
+  if (!entry) {
+    const cache = portfolioDraftCache, base = `${API}/draft/${encodeURIComponent(id)}`;
+    entry = {status:"loading"};
+    cache.set(id, entry);
+    entry.promise = Promise.all([getData(base), getData(`${base}/picks`)]).then(([draft, picks]) => {
+      if (!draft || !Array.isArray(picks)) throw new Error("Draft unavailable");
+      entry.costs = globalThis.SCCPortfolioPicks.draftCosts(draft, picks);
+      entry.status = "ready";
+    }).catch(() => {
+      entry.status = "failed";
+      // Opening the league again tries again.
+      cache.delete(id);
+    });
+  }
+  if (entry.status === "loading") {
+    void entry.promise.then(() => {
+      if (!host.isConnected) return;
+      host.replaceChildren();
+      renderPortfolioRoster(host, item, entry);
+    });
+  }
+  return entry;
+}
+
+function renderPortfolioRoster(host, item, draft = portfolioDraft(host, item)) {
   const players = portfolioRosterPlayers(item);
   const heading = append(host,"div","","portfolio-detail-heading");
   append(heading,"h3","Current roster","portfolio-detail-title");
@@ -4075,7 +4106,10 @@ function renderPortfolioRoster(host, item) {
   // Market values come from dynasty trades, so only dynasty rosters show them.
   const showMarket = leagueType(item?.league || {}) === "Dynasty";
   host.classList.toggle("portfolio-roster-market",showMarket);
-  for (const label of ["","Age","PPG",SEASON,...(showMarket ? ["Market"] : [])]) append(columns,"span",label);
+  // No column while the league has not drafted this season.
+  const showDraft = Boolean(draft && (draft.status === "loading" || draft.costs));
+  host.classList.toggle("portfolio-roster-draft",showDraft);
+  for (const label of ["",...(showDraft ? ["Draft"] : []),"Age","PPG",SEASON,...(showMarket ? ["Market"] : [])]) append(columns,"span",label);
   const market = showMarket ? currentMarket() : null;
   if (showMarket && !marketFiles.values.status) {
     void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues);
@@ -4101,6 +4135,12 @@ function renderPortfolioRoster(host, item) {
       append(name,"span",player.name,"portfolio-player-text");
       appendTeamLogo(name, player.team);
       if (player.tag) append(name,"span",player.tag,"portfolio-player-tag");
+      if (showDraft) {
+        const cost = draft.costs?.byId.get(player.id);
+        const paid = append(row,"span",draft.costs ? cost?.label || "—" : "…","portfolio-player-draft");
+        paid.setAttribute("aria-label",!draft.costs ? "Draft cost loading" : !cost ? "Not drafted"
+          : !cost.label ? "Draft cost unknown" : `${cost.keeper ? "Kept for" : draft.costs.auction ? "Drafted for" : "Drafted at"} ${cost.label}`);
+      }
       const age = append(row,"span",player.age == null ? "—" : String(player.age),
         `portfolio-player-stat ${globalThis.SCCPlayerRankings.ageColor(player.position,player.age)}`.trim());
       age.setAttribute("aria-label",player.age == null ? "Age unknown" : `Age ${player.age}`);
@@ -4119,6 +4159,13 @@ function renderPortfolioRoster(host, item) {
   if (!host.querySelector(".portfolio-picks")) appendPortfolioPicks(host, item);
   if (seasonRanksStatus.startsWith("PPR ranks unavailable")) {
     append(host,"p","Season ranks and PPG are unavailable right now.","status");
+  }
+  if (draft?.status === "failed") {
+    append(host,"p","Draft results are unavailable right now. Close and open the league to try again.","status");
+  } else if (draft?.costs) {
+    append(host,"p",draft.costs.auction
+      ? "Draft: what he cost in this league's auction, whoever bought him. A dash means he was not drafted."
+      : "Draft: round and pick in this league's draft, whoever took him. A dash means he was not drafted.","portfolio-market-note");
   }
   if (showMarket && marketFiles.values.status === "failed") {
     append(host,"p","Market ranks are unavailable right now.","status");
@@ -5927,6 +5974,7 @@ function resetDashboard() {
   portfolioExpanded = new Set();
   portfolioHistoryCache = new Map();
   portfolioPicksCache = new Map();
+  portfolioDraftCache = new Map();
   allPicksState = {status:"idle", account:null, openSlots:new Set()};
   $("portfolioAllPicks").open = false;
   renderAllPicks();

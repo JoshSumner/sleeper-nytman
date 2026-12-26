@@ -140,3 +140,30 @@ test("all dynasty picks: one row per slot, ranges at their middle, deep slots on
   assert.equal(board.rounds[1].slots[13].label, "2.14");
   assert.equal(board.rounds[1].slots[0].picks.length, 0);
 });
+
+test("DRAFT-COST.1 shows dollars in an auction and round and pick otherwise", () => {
+  const auction = P.draftCosts({ status: "complete", type: "auction", settings: { teams: 12 } }, [
+    { player_id: "1", round: 1, pick_no: 1, metadata: { amount: "33" } },
+    { player_id: 2, round: 1, pick_no: 2, metadata: { amount: 0 }, is_keeper: true },
+    { player_id: "3", round: 1, pick_no: 3, metadata: {} }
+  ]);
+  assert.equal(auction.auction, true);
+  assert.deepEqual([...auction.byId], [["1", { label: "$33", keeper: false }], ["2", { label: "$0", keeper: true }], ["3", { label: null, keeper: false }]]);
+  // Snake: 2.09 is the 21st pick, made by the team in slot 4.
+  const snake = P.draftCosts({ status: "complete", type: "snake", settings: { teams: 12 } }, [
+    { player_id: "1", round: 1, pick_no: 8, draft_slot: 8 },
+    { player_id: "2", round: 2, pick_no: 21, draft_slot: 4 },
+    { player_id: "3", round: 10, pick_no: 120, draft_slot: 1 },
+    { player_id: "4", round: 3, pick_no: 12 }
+  ]);
+  assert.deepEqual([...snake.byId.values()].map(cost => cost.label), ["1.08", "2.09", "10.12", null]);
+  // Unknown league size: no guess.
+  assert.equal(P.draftCosts({ status: "complete", type: "snake" }, [{ player_id: "1", round: 1, pick_no: 8 }]).byId.get("1").label, null);
+});
+
+test("DRAFT-COST.1 has nothing to show before the draft is done", () => {
+  const pick = [{ player_id: "1", round: 1, pick_no: 1 }];
+  for (const status of ["pre_draft", "drafting", "paused"]) assert.equal(P.draftCosts({ status, type: "snake", settings: { teams: 12 } }, pick), null);
+  assert.equal(P.draftCosts({ status: "complete", type: "snake", settings: { teams: 12 } }, []), null);
+  assert.equal(P.draftCosts(null, null), null);
+});

@@ -1,3 +1,15 @@
+### DRAFT-COST.1 — What each player cost in redraft and keeper leagues (2026-12-26)
+
+- **Objective (owner request):** in an opened redraft or keeper league under Portfolio Summary, show each player's auction price or draft pick (1.08), in a column before the age.
+- **Branch / baseline:** `feature/roster-draft-cost` from `main` at `e555987`.
+- **What changed:** a Draft column from the league's own Sleeper draft (`draftCosts` in `portfolio_picks.js`), and a line under the roster that explains it. Two requests, the first time such a league is opened.
+- **Decisions (assistant, changeable):** the price is what he cost in that league's draft whoever took him, so a player from a trade shows it too; a keeper shows the price or pick he was kept at; a player who was not drafted gets a dash; no column before the draft is done; Chopped leagues are left out.
+- **Files:** `portfolio_picks.js`, `app.js`, `portfolio.css`, `test_portfolio_picks.js`, `test_command_center_browser.js`, `help/teams.html`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1139 of 1139. Browser 319 of 323 in the full run; the other four were new tests that found picks such as 10.12 wider than their column, and passed after it was widened, together with all Portfolio tests. Packaging ran. New: 2 Node and 8 browser tests. Tried with one real auction keeper league and one real snake redraft league at 390 and 320px. No Python changed, so Python was not run.
+- **Known limitations:** a player who was drafted, dropped and picked up again still shows his draft price; a league's own keeper rules may value him differently.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### HELP-QUICK-START.1 — Short picture guides and one full reference (2026-12-26)
 
 - **Objective (owner request):** replace help nobody reads with something quick to take in, with pictures, and keep today's guides in one searchable file.
@@ -11,7 +23,7 @@
 - **Tests (locally run by the assistant):** Node 1137 of 1137, browser 315 of 315, packaging ran. New: 5 browser tests (Start here and its coin; every guide link, anchor, picture, length and width; every "?" card; a card that cannot load; old addresses). Cards and guides viewed at 390 and 320px and 1280px dark, and 390px light. No Python changed, so Python was not run.
 - **Known limitations:** pictures show one day in one account and have to be retaken when a screen changes; Monday Night Miracles has no picture yet, because it only opens on Mondays. The architecture explorer (`docs/architecture/`) is a snapshot and still lists the old guides.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** Merged by the owner as `e555987` (#192). CI passed on the pull request and on `main`. Deployment succeeded; every changed live file matched, all 18 cards opened with their pictures at 390 and 1280px without errors, four old addresses redirected, and the full reference opens.
 
 ### GAMEDAY-CHANNELS.1 — TV channels for wheresbaldo69 (2026-12-26)
 
