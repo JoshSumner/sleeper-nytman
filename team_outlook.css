@@ -65,6 +65,22 @@
 .outlook-league .outlook-team-name { display:block; }
 .is-mine .outlook-team-name { color:var(--accent); font-weight:700; }
 .outlook-league .outlook-team-name { font-weight:650; }
+.outlook-league-heading { display:flex; align-items:baseline; gap:8px; }
+.outlook-league-heading .outlook-team-name { min-width:0; }
+.outlook-league-heading .inline-league-record { margin-left:auto; }
+.team-outlook .inline-league-record { flex:none; font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.outlook-team-who { display:flex; align-items:baseline; gap:5px; min-width:0; }
+.outlook-team-who .outlook-team-name { min-width:0; }
+/* My team in any list of teams: a purple box, reaching past the text so the
+   columns stay in line with the other rows. */
+.outlook-league > .outlook-mine-box, .outlook-teams > .outlook-mine-box {
+  margin:4px -8px;
+  padding-right:7px;
+  padding-left:7px;
+  border:1px solid var(--accent);
+  border-radius:8px;
+  background:color-mix(in srgb, var(--accent) 12%, transparent);
+}
 .outlook-league-players { margin:2px 0 0; color:var(--muted); font-size:12px; line-height:19px; }
 .outlook-league-players > small { white-space:nowrap; }
 .outlook-league-players small { color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
@@ -123,6 +139,10 @@
 .outlook-team-detail { padding:2px 0 12px 28px; }
 @media (max-width:480px) {
   .outlook-positions { grid-auto-flow:row; grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:360px) {
+  .outlook-team-who { flex-direction:column; gap:0; }
+  .outlook-team-who .outlook-team-name { max-width:100%; }
 }
 @media (max-width:350px) {
   .outlook-team-detail { padding-left:0; }

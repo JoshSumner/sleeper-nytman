@@ -1,3 +1,14 @@
+### TEAM-OUTLOOK.3 — Records in the team lists, and a box around mine (2026-12-26)
+
+- **Objective (owner request):** show each team's record and place in the list under a position box, the record after each name in "All 12 teams", both colored, and a purple box around "You".
+- **Branch / baseline:** `feature/outlook-records` from `main` at `04b2868`.
+- **What changed:** as asked, with the record, estimated place and colors of the Portfolio table (`teamRecord`, `portfolioRankColor`). An unreadable record shows nothing. **(Assistant, changeable):** the FLEX and Picks lists show it too; the purple box is also in Projected standings, which shares the design; at 360px or narrower the record goes under the name.
+- **Files:** `team_outlook_view.js`, `season_forecast_view.js`, `team_outlook.css`, `test_command_center_browser.js`, `help/portfolio-summary.html`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1137 of 1137, browser 310 of 310, packaging ran. The Team Outlook browser test now also checks records, colors, the box and column alignment at 1280, 390 and 320px. Checked in one real league at 1280 and 390 dark and 320 light, without errors or sideways overflow. No Python changed, so Python was not run.
+- **Known limitations:** place is estimated from wins and then points, so a league with other tiebreakers can differ.
+- **Rollback:** revert the commit.
+- **Status:** approved by the owner for a pull request; CI and merge pending.
+
 ### TRADE-TARGETS.1 — Sell Now and Buy Now (2026-12-26)
 
 - **Objective (owner request):** player-focused sections on Teams: players to trade away now and players to acquire now, based on the player and on the team that has him, with leagues, a manager, recent trades and an offer.
@@ -12,7 +23,7 @@
 - **Tests (locally run by the assistant):** Node 1137 of 1137, browser 310 of 310, packaging ran. New: 13 Node tests and 10 browser tests. No Python changed, so Python was not run. Real leagues opened at 1280 and 390 dark and 320 light without errors or sideways overflow.
 - **Known limitations:** "out" doesn't say how long; a player who scores less than his value may be falling, not a bargain; recent trades show what others paid, not what a leaguemate accepts; a 1st shows its highest value over all leagues on the row.
 - **Rollback:** revert the commit; keep the `Number(info.age)` line in `team_outlook_view.js`.
-- **Status:** approved by the owner for a pull request; CI and merge pending.
+- **Status:** Merged by the owner as `7dce3b9` (#188). CI passed on the pull request and on `main` (four browser parts, 1m39 to 3m03). Deployment succeeded; 10 live files matched, both lists filled in about 4 seconds, all 151 trades opened as fair, and age ratings now change by year.
 
 ### FUTURE-PICKS.1 — A 2028 pick is worth an average 2027 pick (2026-12-26)
 
