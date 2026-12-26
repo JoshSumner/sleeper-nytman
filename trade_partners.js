@@ -98,10 +98,18 @@
    * team.close: a player away, its lineup is among the league's best.
    * team.positions and team.teams: see welcome(). piece.elite: a top tight end.
    * piece.past: past his prime next season.
+   * focus: {send} or {get}, a test for the piece every trade must be about: he is
+   * in it, and nothing on his side is worth more (TRADE-TARGETS.1). Nothing like
+   * him goes the other way, such as one 1st for another. A back asked for with
+   * {get} is welcome on a team that builds while he keeps his prime (owner,
+   * 2026-12-26: piece.keeps).
    */
-  function between({ slots, mine, theirs, goal, theirGoal, config }) {
+  const about = (sets, test) => test ? sets.filter(({ set }) => set.some(piece => test(piece) && set.every(other => other.points <= piece.points))) : sets;
+  function between({ slots, mine, theirs, goal, theirGoal, config, focus = {} }) {
     const { evaluate, FAIR } = trades(), { bestLineup, canFill } = lineups();
-    const sends = bundles(mine.pieces), gets = bundles(theirs.pieces), found = [];
+    const sends = about(bundles(mine.pieces), focus.send).filter(({ set }) => !focus.get || !set.some(focus.get)),
+      gets = about(bundles(theirs.pieces), focus.get).filter(({ set }) => !focus.send || !set.some(focus.send)), found = [];
+    const asked = piece => piece.position === "RB" && piece.keeps && Boolean(focus.get?.(piece)) && goal === "build";
     // A first look without lineups: the promising ones, most first.
     const promise = (kind, points, prime) => Math.max(kind === "build" ? -Infinity : points, kind === "now" ? -Infinity : prime / PRIME_GAIN);
     // A team with more quarterbacks worth trading than spots for them only gets
@@ -118,7 +126,7 @@
         // A pick for an equal pick is no trade at all.
         if (send.set.some(a => a.position === "PICK" && get.set.some(b => b.position === "PICK" && b.points === a.points))) continue;
         if (mineFull && get.set.some(isQB) && !send.set.some(isQB) || theirsFull && send.set.some(isQB) && !get.set.some(isQB)) continue;
-        if (!welcome(mine, goal, send.set, get.set, slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
+        if (!welcome(mine, goal, send.set, get.set.filter(piece => !asked(piece)), slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
         if (goal === "build" && prime < PRIME_GAIN || theirGoal === "build" && -prime < PRIME_GAIN) continue;
         const score = Math.min(promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime)) - send.set.length - get.set.length;
         found.push({ send, get, prime, score });

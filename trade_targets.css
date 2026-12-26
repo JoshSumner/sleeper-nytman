@@ -1,0 +1,18 @@
+/* TRADE-TARGETS.1 — Sell Now and Buy Now on the Teams tab. Rows, trades and
+   buttons are those of Trade Suggestions (trade_partners.css). */
+.target-heading { margin:16px 0 0; font-size:16px; }
+.target-cards > .partner-note + .suggest-list { margin-top:8px; }
+.target-facts { white-space:nowrap; color:var(--muted); font-size:12px; font-weight:400; }
+.target-cards .suggest-count { min-width:64px; }
+.target-recent { padding:10px 0; border-bottom:1px solid var(--border); }
+.target-recent h4, .target-league > h4 { font-size:14px; }
+.target-trade { display:grid; grid-template-columns:52px minmax(0,1fr); column-gap:8px; padding:5px 0; font-size:13px; line-height:18px; }
+.target-trade time { color:var(--muted); font-size:12px; }
+.trade-cards .target-link { min-height:44px; padding:0; border:0; background:transparent; color:var(--accent); font-size:13px; font-weight:650; }
+.target-league { padding:12px 0; border-bottom:1px solid var(--border); }
+.target-idea { margin-top:8px; }
+.trade-cards .target-idea h5 { margin:0; font-size:14px; overflow-wrap:anywhere; }
+.trade-cards .target-idea .partner-note { margin-top:2px; }
+.target-rest { padding:6px 0; font-size:13px; line-height:18px; }
+.target-rest strong, .target-rest span { display:block; overflow-wrap:anywhere; }
+.target-rest span { color:var(--muted); font-size:12px; }

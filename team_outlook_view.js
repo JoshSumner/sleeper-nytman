@@ -74,7 +74,7 @@ function outlookPlayer(id, league, byId, taxi) {
   const skill = position => module.POSITIONS.includes(position);
   const position = [String(info.position).toUpperCase(),...info.eligible].find(skill);
   if (!position) return null;
-  const out = globalThis.SCCBestBall.isOut(info), rate = years => globalThis.SCCPlayerRankings.ageRating(position,info.age + years);
+  const out = globalThis.SCCBestBall.isOut(info), rate = years => globalThis.SCCPlayerRankings.ageRating(position,Number(info.age) + years);
   return {
     id, name:info.name, position, age:info.age, eligible:info.eligible.length ? info.eligible : [position],
     points:module.pointsPerGame(seasonStats.get(id),league.scoring_settings),
