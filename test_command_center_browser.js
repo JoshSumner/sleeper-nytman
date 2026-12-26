@@ -8139,9 +8139,9 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   expect((await tail("players")).slice(-3)).toEqual(["exposureSection", "playersSheet", "Waiver Suggestions"]);
   // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
-  // Teams order: Trade Suggestions, Portfolio Summary, Trophy Case, Dynasty Draft Picks.
+  // Teams order: Trade Suggestions, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeSuggestionsSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
+    .toEqual(["tradeSuggestionsSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
   await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
   await page.locator("#tabbtn-players").click();
   const box = page.locator("#tab-players .placeholder-section").first();
@@ -9906,6 +9906,19 @@ test("TEAM-OUTLOOK.2 a quarterback counts for less the longer he is out, and unk
   expect(scores.null).toEqual(scores[1]);
 });
 
+test("TEAM-OUTLOOK.2 age ratings move on a year at a time, also into next season's outlook", async ({ page }) => {
+  const fixture = outlookFixture();
+  fixture.players["102"].age = 28;
+  fixture.players["101"].age = 25;
+  fixture.players["103"].age = null;
+  const { outlook } = await openOutlook(page, fixture);
+  await expect(outlook.locator(".outlook-facts").first()).toContainText("In prime4 of 4 now, 2 in 2027, 2 in 2028");
+  expect(await page.evaluate(() => {
+    const ratings = (result, id) => result.outlook.teams.find(team => team.rosterId === 1).players.find(player => player.id === id).ratings;
+    return [ratings(teamOutlook(leagueData[0]), "102"), ratings(nextTeamOutlook(leagueData[0]), "102"), ratings(teamOutlook(leagueData[0]), "101"), ratings(teamOutlook(leagueData[0]), "103")];
+  })).toEqual([[4, 3, 2, 2], [3, 2, 2], [4, 3, 2, 1], null]);
+});
+
 for (const failing of ["values", "picks", "stats"]) {
   test(`TEAM-OUTLOOK.1 says it is unavailable when ${failing} cannot load`, async ({ page }) => {
     const fixture = outlookFixture(), inner = fixture.sleeperRoute;
@@ -10323,5 +10336,128 @@ for (const failing of ["stats", "picks"]) {
     await league.locator(".suggest-toggle").click();
     await expect(league).toContainText("Trade suggestions are unavailable right now.");
     await expect(league.locator(".partner")).toHaveCount(0);
+  });
+}
+
+// TRADE-TARGETS.1: the league of partnersFixture. My running back is 27 and
+// fading; team 4's receiver is 29 and still scores.
+async function openTargets(page, id, { goal, trades = [], fixture = partnersFixture() } = {}) {
+  if (goal) await page.addInitScript(choice => localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: choice })), goal);
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  const served = { trades, requests: 0 };
+  await page.route("**/player_market_trades.json", route => {
+    served.requests += 1;
+    return served.trades ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, generatedAt: 1, names: {}, trades: served.trades }) }) : route.abort();
+  });
+  await loadRecommendationDashboard(page);
+  await page.locator("#tabbtn-teams").click();
+  const section = page.locator(`#${id}Section`);
+  await section.locator("summary").first().focus();
+  await page.keyboard.press("Enter");
+  await expect(section.locator(`#${id}Body`)).not.toContainText("Looking through");
+  return { diagnostics, section, served, row: key => section.locator(`[data-target="${key}"]`) };
+}
+const targetDay = Date.parse(fixedDate) / 1000 - 86400;
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-TARGETS.1 Buy Now: who to go after, recent trades, the calculator and back at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const trades = [[targetDay, ["402", "101"], ["104"]], [targetDay - 86400, ["102"], ["402"]], [targetDay - 172800, ["100"], ["104"]]];
+    const { diagnostics, section, served, row } = await openTargets(page, "buyNow", { trades });
+    await expect(section.locator("#buyNowSummary")).toHaveText(/^\d+ players?, [1-9]\d* with a fair trade$/);
+    await expect(section.locator(".target-heading")).toHaveText(["For your win now teams"]);
+    const him = row("win:402"), toggle = him.locator(".suggest-toggle");
+    await expect(toggle).toContainText("Team4 Player2");
+    await expect(toggle).toContainText("WR · 29 · value");
+    await expect(toggle).toContainText(/Scoring WR\d\..*prime/);
+    await expect(toggle.locator(".suggest-count")).toHaveText("1of 1 league");
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(served.requests).toBe(0);
+
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    // Alone for one piece compares best, although it is older.
+    await expect(him.locator(".target-trade")).toHaveCount(2);
+    await expect(him.locator(".target-trade").first()).toContainText(/Team4 Player2 \d+ for Team1 Player2 \d+/);
+    expect(served.requests).toBe(1);
+    await expect(him.locator(".target-idea h5").first()).toHaveText("Team 4");
+    await expect(him.locator(".target-league .partner-idea").first()).toContainText("Team4 Player2");
+    expect(await noSideways(page)).toBe(true);
+
+    const open = him.locator(".target-league").getByRole("button", { name: /^Open in calculator: .+ for .*Team4 Player2/ }).first();
+    const name = await open.getAttribute("aria-label");
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".trade-verdict h3")).toHaveText("Fair trade");
+    await expect(tradeSide(page, 1)).toContainText("Team4 Player2");
+    await page.getByRole("button", { name: "Back to Buy Now" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(":focus")).toHaveAttribute("aria-label", name);
+    await expect(page.locator(":focus")).toBeInViewport();
+
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+
+    // His card on Players has all of them; it loads his earlier seasons.
+    await him.getByRole("button", { name: "All trades of Team4 Player2" }).click();
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('#playersList [data-player-id="402"]')).toHaveAttribute("aria-expanded", "true");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("TRADE-TARGETS.1 Sell Now lists fading starters of a building team, and follows its goal", async ({ page }) => {
+  const { diagnostics, section, row } = await openTargets(page, "sellNow", { goal: "build" });
+  await expect(row("sell:101").locator(".suggest-toggle")).toContainText("Team1 Player1");
+  // In his prime, so he stays.
+  await expect(row("sell:102")).toHaveCount(0);
+  await row("sell:101").locator(".suggest-toggle").click();
+  await expect(row("sell:101")).toContainText("None in the last 8 weeks.");
+  // The other goal empties it, and says why.
+  await page.locator("#tradeSuggestionsSection > summary").click();
+  const league = page.locator('[data-suggest-league="100"]');
+  await league.locator(".suggest-toggle").click();
+  await league.getByRole("button", { name: "Win now", exact: true }).click();
+  await page.locator("#sellNowSection > summary").click();
+  await expect(section).toContainText("None of your teams is building.");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE-TARGETS.1 a building team is shown 1sts, and a closed league says so", async ({ page }) => {
+  const { section, row } = await openTargets(page, "buyNow", { goal: "build", fixture: partnersFixture({ settings: { trade_deadline: 11 } }) });
+  await expect(section.locator(".target-heading")).toHaveText(["For your building teams"]);
+  await row("build:2027 1st").locator(".suggest-toggle").click();
+  await expect(row("build:2027 1st")).toContainText("Future value that costs you nothing in the standings.");
+  await expect(row("build:2027 1st")).toContainText("Trading closed.");
+});
+
+test("TRADE-TARGETS.1 recent trades that fail can be tried again", async ({ page }) => {
+  const { row, served } = await openTargets(page, "buyNow", { trades: null });
+  const him = row("win:402");
+  await him.locator(".suggest-toggle").click();
+  await expect(him).toContainText("The trades did not load.");
+  await expect(him.locator(".target-idea").first()).toBeVisible();
+  served.trades = [[targetDay, ["402"], ["104"]]];
+  await him.getByRole("button", { name: "Try again" }).click();
+  await expect(him.locator(".target-trade")).toHaveCount(1);
+});
+
+test("TRADE-TARGETS.1 says why there is nothing: no superflex, or no data", async ({ page }) => {
+  const { section } = await openTargets(page, "buyNow", { fixture: partnersFixture({ slots: ["QB", "RB", "WR", "TE", "FLEX", "BN"] }) });
+  await expect(section).toContainText("This needs a superflex league");
+});
+
+for (const failing of ["stats", "picks"]) {
+  test(`TRADE-TARGETS.1 is unavailable when ${failing} cannot load`, async ({ page }) => {
+    const fixture = partnersFixture(), inner = fixture.sleeperRoute;
+    if (failing === "picks") fixture.sleeperRoute = path => path === "/v1/league/100/traded_picks" ? "FAIL" : inner(path);
+    if (failing === "stats") fixture.seasonStats = [];
+    const { section } = await openTargets(page, "buyNow", { fixture });
+    await expect(section).toContainText("Buy Now is unavailable right now.");
   });
 }

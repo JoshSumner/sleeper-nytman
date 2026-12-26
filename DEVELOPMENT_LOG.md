@@ -1,3 +1,19 @@
+### TRADE-TARGETS.1 — Sell Now and Buy Now (2026-12-26)
+
+- **Objective (owner request):** player-focused sections on Teams: players to trade away now and players to acquire now, based on the player and on the team that has him, with leagues, a manager, recent trades and an offer.
+- **Branch / baseline:** `feature/trade-targets` from `main` at `3dfbfa1`.
+- **What changed:** two sections under Trade Suggestions. A player opens to his recent trades in other leagues and a fair trade per league, which opens in the calculator and has a way back.
+- **Decisions (owner):** Sell Now has only fading players, rated 3 or lower for age next season; Buy Now covers building and win now teams by goal; closed leagues are shown and marked; building teams may buy young running backs still in their prime next season, in this list only. **(Assistant, approved in the plan, changeable):** 40 points to sell and 80 to buy; "helps little today" is hurt, under three games, or a scoring rank deeper than 1.5 times the market rank plus 6; the player is the most valuable piece on his side; three trades per league; recent trades where he was alone for up to three pieces come first.
+- **Also decided (assistant, changeable):** tight ends for building teams only in the top 6, and no 1st for another 1st, as in Trade Suggestions.
+- **Defect fixed:** Prime from TEAM-OUTLOOK.2 did not move on a year (see its status). This changes some labels, goals and suggested trades on the live site.
+- **Real leagues (owner's 21 dynasty leagues):** Sell Now 25 players, 8 with a fair trade; Buy Now 31 for building teams, 24 with one, and 32 for win now teams, 17 with one. All 151 trades agreed with the calculator. Trade Suggestions gives exactly the same 87 trades as `main` with only the Prime fix.
+- **Speed:** both lists in 4 to 5 seconds when a section is first opened, longest single task about 0.2 seconds.
+- **Files:** Added: `trade_targets.js`, `trade_targets_view.js`, `trade_targets.css`, `test_trade_targets.js`. Modified: `team_outlook_view.js`, `trade_partners.js`, `trade_partners_view.js`, `trade_partners.css`, `app.js`, `index.html`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `help/navigation.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1137 of 1137, browser 310 of 310, packaging ran. New: 13 Node tests and 10 browser tests. No Python changed, so Python was not run. Real leagues opened at 1280 and 390 dark and 320 light without errors or sideways overflow.
+- **Known limitations:** "out" doesn't say how long; a player who scores less than his value may be falling, not a bargain; recent trades show what others paid, not what a leaguemate accepts; a 1st shows its highest value over all leagues on the row.
+- **Rollback:** revert the commit; keep the `Number(info.age)` line in `team_outlook_view.js`.
+- **Status:** approved by the owner for a pull request; CI and merge pending.
+
 ### FUTURE-PICKS.1 — A 2028 pick is worth an average 2027 pick (2026-12-26)
 
 - **Objective (owner request):** a 2028 1st at 187 is too low; it should be between the 2027 1.05 and 1.06 until a few games into 2027 show if it is early or late.
@@ -8,7 +24,7 @@
 - **Files:** `player_market_values.js`, `app.js`, `test_player_market_values.js`, `test_command_center_browser.js`, `help/navigation.html`, `help/portfolio-summary.html`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** Node 1124 of 1124 and browser 300 of 300 with both changes; packaging ran. No Python changed, so Python was not run again after TEAM-OUTLOOK.2. The 21 dynasty leagues opened without errors; 34 of 34 suggested trades agreed with the calculator.
 - **Rollback:** remove `futurePicks` from `periodRows`.
-- **Status:** CI and merge pending.
+- **Status:** merged with TEAM-OUTLOOK.2 as `3dfbfa1` (#187) and live: a 2028 1st shows 244, between the 2027 1.05 (260) and 1.06 (232).
 
 ### TEAM-OUTLOOK.2 — A team rating that follows how you win (2026-12-26)
 
@@ -27,7 +43,8 @@
 - **Known limitations:** an injury share is an average and doesn't know a return date; a rostered player who lost his job but is not hurt still counts by his season average; scores compare teams within one league; labels and trade goals change for some teams.
 - **Next (own plan):** a trade's effect on playoff chances and draft pick (#182).
 - **Rollback:** revert the commit.
-- **Status:** approved by the owner for a pull request; CI and merge pending.
+- **Status:** Merged by the owner as `3dfbfa1` (#187). CI passed on the pull request and on `main`. Deployment succeeded; 8 live files matched, 21 leagues were scored in about 3 seconds and 34 of 34 opened trades agreed with the calculator.
+- **Defect found after the merge:** Prime was the same for all three years, because the age arrived as text and "28.4" + 1 became "28.41". Of 250 teams, 5 have a wrong label and 4 a wrong goal on the live site; no score is off by more than 4 points. Fixed in TRADE-TARGETS.1 with a regression test.
 
 ### FASTER-CI.1 — Browser tests on four machines, and every Node test in CI (2026-12-25)
 
