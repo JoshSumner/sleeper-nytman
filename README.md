@@ -19,7 +19,7 @@ Open the deployed Command Center site, enter a Sleeper username and select Load 
 - [GitHub Issues](https://github.com/JoshSumner/sleeper-nytman/issues): authoritative backlog.
 - [GitHub Actions](https://github.com/JoshSumner/sleeper-nytman/actions): workflow and deployment evidence.
 
-User help is maintained under `help/`, including data controls, lineup alerts, lineup suggestions, auto-subs, Game Day and Monday Night Miracles.
+User help: short picture guides under `help/`, shown as quick cards inside the app, and one full reference in `HELP_REFERENCE.md`. `capture_help_images.js` retakes the pictures.
 
 ## Local development
 

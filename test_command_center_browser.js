@@ -15,7 +15,7 @@ test("production package includes Monday Night Miracles help", () => {
     const files = preparePages(__dirname, destination);
     expect(files).toContain("help/monday-night-miracles.html");
     // NAV.1 tab shell assets.
-    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","help/navigation.html"]));
+    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","help/navigation.html","help_cards.js","help/index.html","help/lineups.html","help/games.html","help/trades.html","help/teams.html","help/players.html","help/leagues.html","help/guide.css","help/guide.js","help/images/suggestions-move.png"]));
     // UX.1 assets.
     expect(files).toEqual(expect.arrayContaining(["ux_improvements.css","players_icon.js"]));
     // POLISH.1 assets.
@@ -6554,7 +6554,7 @@ test('minimal Thursday alternative does not create an optional deadline review',
   await expect(focused).toBeVisible();
   await expect(focused).not.toHaveClass(/thursday-action-needed/);
   await expect(focused.locator('.suggestion-name')).toHaveCount(0);
-  await expect(focused.locator('.section-help-link')).toHaveAttribute('href','help/lineup-suggestions.html#thursday-night');
+  await expect(focused.locator('.section-help-link')).toHaveAttribute('href','help/lineups.html#game-days');
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
@@ -7955,6 +7955,7 @@ for (const scenario of ["alive", "eliminated"]) {
 for (const width of [390, 1440]) {
   test(`NAV.1 tabs hold the sections and follow taps, swipes and arrow keys at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => localStorage.setItem("scc_quick_start_opened_v1", "1"));
     const diagnostics = await prepare(page);
     await loadDashboard(page, base);
     // NAV.1A: other accounts get the helmet on the Players tab.
@@ -10474,3 +10475,140 @@ for (const failing of ["stats", "picks"]) {
     await expect(section).toContainText("Buy Now is unavailable right now.");
   });
 }
+
+test("HELP-QUICK-START.1 Start here opens the guide inside the app, and its coin rests after the first time", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const diagnostics = await prepare(page);
+  await page.goto(base);
+  const above = () => page.evaluate(() => Boolean(document.getElementById("startHere").compareDocumentPosition(document.getElementById("sleeperUsername")) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(await above()).toBe(true);
+  const link = page.locator("#startHere"), turning = () => link.locator(".start-coin").evaluate(coin => getComputedStyle(coin).animationName);
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "help/index.html");
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await turning()).toBe("start-coin");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await turning()).toBe("none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  const guide = page.frameLocator(".help-sheet iframe");
+  await expect(guide.locator("h1")).toHaveText("Quick start");
+  await expect(guide.locator(".guide-app-link")).toBeHidden();
+  // The guide's own links stay inside, and Escape closes it from in there too.
+  await guide.getByRole("link", { name: /Make a trade/ }).click();
+  await expect(guide.locator("h1")).toHaveText("Make a trade");
+  await guide.getByRole("link", { name: "‹ Quick start" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".help-sheet")).toBeHidden();
+  expect(page.context().pages()).toHaveLength(1);
+  expect(await turning()).toBe("none");
+  // Next time it is out of the way, still there, and still.
+  expect(await above()).toBe(true);
+  await page.reload();
+  await expect(link).toBeVisible();
+  expect(await above()).toBe(false);
+  expect(await turning()).toBe("none");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("HELP-QUICK-START.1 every ? in the app and every link and picture in the guides leads somewhere", async ({ page }) => {
+  const fs = require("node:fs"), path = require("node:path");
+  const files = fs.readdirSync(path.join(__dirname, "help")).filter(name => name.endsWith(".html"));
+  const read = name => fs.readFileSync(path.join(__dirname, "help", name), "utf8");
+  const exists = (name, id) => files.includes(name) && (!id || new RegExp(`id="${id}"`).test(read(name)));
+  const links = [...fs.readFileSync(path.join(__dirname, "index.html"), "utf8").matchAll(/href="help\/([a-z-]+\.html)(?:#([a-z-]+))?"/g)];
+  expect(links.length).toBeGreaterThan(10);
+  expect(links.filter(([, name, id]) => !exists(name, id)).map(([href]) => href)).toEqual([]);
+  const reference = fs.readFileSync(path.join(__dirname, "HELP_REFERENCE.md"), "utf8");
+  for (const name of ["index.html", "lineups.html", "games.html", "trades.html", "teams.html", "players.html", "leagues.html"]) {
+    const html = read(name);
+    for (const [href, file, id] of html.matchAll(/href="([a-z-]+\.html)?(?:#([a-z-]+))?"/g)) if (file || id) expect(exists(file || name, id), `${name}: ${href}`).toBe(true);
+    for (const [, id] of html.matchAll(/HELP_REFERENCE\.md#([a-z-]+)/g)) expect(reference).toContain(`<a id="${id}"></a>`);
+    for (const [tag] of html.matchAll(/<img [^>]+>/g)) expect(tag).toMatch(/ alt="[^"]{10,}"/);
+    // Short enough to be read.
+    expect(html.replace(/<head>[\s\S]*<\/head>|<[^>]+>/g, " ").trim().split(/\s+/).length).toBeLessThan(600);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(new URL(`help/${name}`, base).href);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    expect(await page.evaluate(async () => { const images = [...document.images]; for (const image of images) { image.loading = "eager"; await image.decode(); } return images.every(image => image.naturalWidth > 0); })).toBe(true);
+  }
+});
+
+test("HELP-QUICK-START.1 every ? opens a quick card without leaving the page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const diagnostics = await prepare(page);
+  await page.goto(base);
+  await page.locator("#tabbtn-lineups").click();
+  const sheet = page.locator(".help-sheet"), section = page.locator("#suggestionsSection"), help = section.locator(".section-help-link").first();
+  await help.click();
+  await expect(sheet.locator("h2")).toHaveText("Lineup Suggestions");
+  await expect(sheet.locator("h2")).toBeFocused();
+  await expect(sheet.locator("ol li")).toHaveCount(3);
+  await expect(sheet).toHaveAttribute("aria-labelledby", "helpSheetTitle");
+  expect(await sheet.locator("img").evaluate(image => image.decode().then(() => image.naturalWidth > 0))).toBe(true);
+  expect(await sheet.evaluate(box => box.scrollWidth <= box.clientWidth && box.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+  // The section under the ? did not open, and the page is still the app.
+  expect(await section.evaluate(box => box.open)).toBe(false);
+  await sheet.getByRole("button", { name: "Show me more" }).click();
+  await expect(page.frameLocator(".help-sheet iframe").locator("h1")).toHaveText("Set my lineups");
+  await sheet.getByRole("button", { name: "‹ Back" }).click();
+  await sheet.getByRole("button", { name: "Got it" }).click();
+  await expect(sheet).toBeHidden();
+  // Outside the card closes it too.
+  await help.click();
+  await expect(sheet.locator("ol li")).toHaveCount(3);
+  await page.mouse.click(160, 8);
+  await expect(sheet).toBeHidden();
+  // Every other ?, one right after the other.
+  const seen = await page.evaluate(async () => {
+    const titles = [];
+    for (const link of document.querySelectorAll('.section-help-link[href*="#"]')) {
+      link.click();
+      const box = document.querySelector(".help-sheet");
+      for (let i = 0; i < 200 && !box.querySelector("ol"); i += 1) await new Promise(done => setTimeout(done, 20));
+      titles.push([box.querySelectorAll("ol li").length, Boolean(box.querySelector(".help-sheet-lead"))]);
+      box.close();
+    }
+    return titles;
+  });
+  expect(seen.length).toBeGreaterThan(14);
+  expect(seen.every(([steps, lead]) => steps >= 2 && steps <= 3 && lead)).toBe(true);
+  // Escape closes the card, not the Filters underneath it.
+  await page.locator("#filterPill").click();
+  await page.locator("#filtersHeading .section-help-link").click();
+  await expect(sheet.locator("h2")).toHaveText("Filters");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(page.locator("#filterSheet")).toBeVisible();
+  expect(page.url()).toBe(new URL(base).href);
+  expect(page.context().pages()).toHaveLength(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("HELP-QUICK-START.1 a card that cannot load says so and can be tried again", async ({ page }) => {
+  await prepare(page);
+  await page.goto(base);
+  let fail = true;
+  await page.route("**/help/trades.html", route => fail ? route.fulfill({ status: 503, body: "" }) : route.fallback());
+  await page.locator("#tabbtn-teams").click();
+  await page.locator("#sellNowSection .section-help-link").click();
+  const sheet = page.locator(".help-sheet");
+  await expect(sheet).toContainText("This help did not load.");
+  fail = false;
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(sheet.locator("h2")).toHaveText("Sell Now");
+});
+
+test("HELP-QUICK-START.1 old guide addresses lead to the new guides", async ({ page }) => {
+  for (const [from, to] of [["lineup-alerts.html", "lineups.html#alerts"], ["lineup-suggestions.html#friday-games", "lineups.html#game-days"], ["lineup-suggestions.html", "lineups.html#suggestions"], ["auto-subs.html", "lineups.html#auto-subs"],
+    ["gameday.html", "games.html#gameday"], ["playoffs.html", "games.html#playoffs"], ["monday-night-miracles.html", "games.html#miracles"], ["navigation.html", "index.html"], ["navigation.html#sell-now", "trades.html#sell-now"],
+    ["portfolio-summary.html#team-outlook", "teams.html#outlook"], ["portfolio-summary.html", "teams.html#summary"], ["filters.html", "leagues.html#filters"], ["data-controls.html", "leagues.html#data"]]) {
+    await page.goto(new URL(`help/${from}`, base).href);
+    await expect(page).toHaveURL(new URL(`help/${to}`, base).href);
+    if (to.includes("#")) await expect(page.locator(`#${to.split("#")[1]}`)).toHaveCount(1);
+  }
+});

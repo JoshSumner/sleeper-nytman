@@ -1,0 +1,51 @@
+/* HELP-QUICK-START.1 — the short picture guides. One column, sized for a phone. */
+:root { color-scheme:dark; --bg:#101319; --panel:#1b2029; --border:#303642; --text:#f5f6fa; --soft:#c9cedb; --muted:#a0a7b5; --purple:#a99bff; --green:#5dd6a0; --orange:#f0ad5c; --red:#ff7885; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif; }
+.guide { max-width:560px; margin:0 auto; padding:14px 18px calc(40px + env(safe-area-inset-bottom)); }
+a { color:var(--purple); }
+a:focus-visible, summary:focus-visible { outline:2px solid var(--purple); outline-offset:2px; border-radius:8px; }
+.guide-nav { display:flex; justify-content:space-between; }
+.guide-nav a { display:flex; align-items:center; min-height:44px; font-size:14px; font-weight:650; text-decoration:none; }
+h1 { margin:4px 0; font-size:30px; line-height:1.15; letter-spacing:-.01em; }
+h2 { margin:0 0 2px; font-size:21px; line-height:1.25; }
+.guide-lead { margin:0 0 16px; color:var(--soft); font-size:17px; }
+.guide section { margin-top:26px; padding-top:24px; border-top:1px solid var(--border); scroll-margin-top:4px; }
+.guide section > p { margin:0 0 14px; color:var(--soft); }
+.guide-jump { display:flex; flex-wrap:wrap; gap:8px; }
+.guide-jump a { display:flex; align-items:center; min-height:44px; padding:0 14px; border:1px solid var(--border); border-radius:99px; font-size:14px; font-weight:600; text-decoration:none; }
+.guide img { display:block; max-width:100%; height:auto; margin:0 0 16px; border-radius:12px; outline:1px solid #3a4150; background:var(--panel); }
+.guide-steps { display:grid; gap:10px; margin:0 0 18px; padding:0; list-style:none; counter-reset:step; }
+.guide-steps li { position:relative; min-height:28px; padding:2px 0 0 40px; counter-increment:step; }
+.guide-steps li::before { content:counter(step); position:absolute; left:0; top:0; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--purple); color:var(--bg); font-size:15px; font-weight:800; }
+.guide section > .guide-tip, .guide-tip { margin:0 0 12px; padding:11px 14px; border-radius:10px; background:#1c2a27; color:#d8eee4; font-size:15px; }
+.guide-tip strong { color:var(--green); }
+.guide-key { display:grid; gap:7px; margin:0 0 18px; padding:0; list-style:none; color:var(--soft); font-size:15px; }
+.guide-key li { display:grid; grid-template-columns:12px 58px minmax(0,1fr); gap:9px; align-items:baseline; }
+.guide-key i { width:11px; height:11px; border-radius:50%; background:currentColor; }
+.guide-key b { color:var(--text); }
+.red { color:var(--red); } .orange { color:var(--orange); } .green { color:var(--green); } .purple { color:var(--purple); }
+.guide-how { border:1px solid var(--border); border-radius:10px; }
+.guide-how summary { min-height:44px; padding:10px 14px; color:var(--purple); font-size:15px; font-weight:600; cursor:pointer; }
+.guide-how p { margin:0; padding:0 14px 12px; color:var(--soft); font-size:15px; }
+.guide-label { margin:26px 0 10px; font-size:17px; }
+.guide-cards { display:grid; gap:9px; margin:0; padding:0; list-style:none; }
+.guide-cards a { display:grid; grid-template-columns:40px minmax(0,1fr) 10px; gap:13px; align-items:center; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--panel); color:var(--text); text-decoration:none; }
+.guide-cards a:hover { border-color:var(--purple); }
+.guide-cards a::after { content:"›"; color:var(--muted); font-size:22px; }
+.guide-cards svg { width:40px; height:40px; padding:9px; border-radius:10px; background:#2b2a42; fill:none; stroke:var(--purple); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.guide-cards b, .guide-cards small { display:block; }
+.guide-cards b { font-size:17px; }
+.guide-cards small { color:var(--muted); font-size:14px; line-height:1.35; }
+.guide footer { margin-top:28px; padding-top:8px; border-top:1px solid var(--border); font-size:14px; text-align:center; }
+.guide footer a { display:inline-flex; align-items:center; min-height:44px; }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+.guide-key.plain li { grid-template-columns:84px minmax(0,1fr); }
+.in-app .guide-app-link { display:none; }
+.in-app .guide { padding-top:4px; }
+:root[data-theme="light"] { color-scheme:light; --bg:#f6f7fa; --panel:#fff; --border:#ccd1dc; --text:#171b24; --soft:#3d4452; --muted:#5b6374; --purple:#5b45c9; --green:#0f7a50; --orange:#96590a; --red:#bb2f3e; }
+:root[data-theme="light"] .guide-tip { background:#e1f2ea; color:#1e3f31; }
+:root[data-theme="light"] .guide-cards svg { background:#e9e5fb; }
+:root[data-theme="light"] .guide-steps li::before { color:#fff; }
+.darkgreen { color:#3b7a5e; }

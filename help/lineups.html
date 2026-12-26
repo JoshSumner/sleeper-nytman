@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <meta name="description" content="Fix lineup problems and find better starters in all your Sleeper leagues, in a few steps.">
+  <title>Set my lineups | Sleeper Command Center</title>
+  <script src="guide.js"></script>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main class="guide">
+  <header>
+    <nav class="guide-nav"><a href="index.html">‹ Quick start</a><a class="guide-app-link" href="../index.html">Open the app</a></nav>
+    <h1>Set my lineups</h1>
+    <p class="guide-lead">Fix problems and find better starters in every league.</p>
+    <nav class="guide-jump" aria-label="On this page"><a href="#alerts">Alerts</a><a href="#suggestions">Suggestions</a><a href="#game-days">Thursday to Saturday</a><a href="#auto-subs">Auto-Subs</a></nav>
+  </header>
+  <section id="alerts">
+    <h2>Lineup Alerts</h2>
+    <p>Starters who might not play.</p>
+    <img src="images/alerts-count.png" width="366" height="105" loading="lazy" alt="Lineup Alerts with 4 starters that need action, in red, and 8 to review, in orange">
+    <ol class="guide-steps">
+      <li>Start with <b class="red">red</b>: the player is out, on bye or doubtful, or the spot is empty.</li>
+      <li>Then <b class="orange">orange</b>: he is questionable, or projected for zero points. Check again before kickoff.</li>
+      <li>Tap a player to see which leagues he starts in.</li>
+    </ol>
+    <img src="images/alerts-player.png" width="342" height="89" loading="lazy" alt="An alert for A.J. Brown: on injured reserve, starting in 2 leagues">
+    <p class="guide-tip"><strong>Good to know:</strong> W, T and F are practice days. <b>DNP</b> means he did not practice, <b>LP</b> limited, <b>FP</b> full.</p>
+  </section>
+  <section id="suggestions">
+    <h2>Lineup Suggestions</h2>
+    <p>Who to start instead, league by league.</p>
+    <template><img src="images/suggestions-colors.png" width="342" height="58" loading="lazy" alt="The dot colors: Alert, Points, Small gain, Flex and Review"></template>
+    <img src="images/suggestions-league.png" width="342" height="78" loading="lazy" alt="A closed league card with its number of suggestions and a colored dot for each">
+    <ol class="guide-steps">
+      <li>Tap a league. Each dot is one suggestion.</li>
+      <li>Read who to <b>bench</b> and who to <b>start</b>.</li>
+      <li>Make the change in the <b>Sleeper app</b>.</li>
+    </ol>
+    <img src="images/suggestions-move.png" width="314" height="178" loading="lazy" alt="A suggested move: bench Parker Washington, start Brock Bowers, for 2 more projected points">
+    <ul class="guide-key">
+      <li><i class="red"></i><b>Alert</b> A starter is out, or a spot is empty</li>
+      <li><i class="green"></i><b>Points</b> A better starter (darker: under 1.5 points)</li>
+      <li><i class="purple"></i><b>Flex</b> Swap spots, same players</li>
+      <li><i class="orange"></i><b>Review</b> A starter is questionable</li>
+    </ul>
+    <p class="guide-tip"><strong>Good to know:</strong> When you are done, tap <b>Load My Leagues</b> on Today. Finished moves leave the list.</p>
+    <details class="guide-how"><summary>Where do the points come from?</summary><p>Sleeper's projections, counted with your league's own scoring. A player without a projection is left out, not counted as zero.</p></details>
+  </section>
+  <section id="game-days">
+    <h2>Thursday, Friday and Saturday</h2>
+    <p>The moves that can't wait until Sunday.</p>
+    <img src="images/day-header.png" width="366" height="131" loading="lazy" alt="Saturday Suggestions with a countdown to the first game">
+    <ol class="guide-steps">
+      <li>Open it before the first kickoff. The countdown shows how long you have.</li>
+      <li>Follow the steps in order. One move may need another first.</li>
+      <li>Move early players out of <b>FLEX</b>, so it stays open for Sunday.</li>
+    </ol>
+    <img src="images/day-flex.png" width="346" height="250" loading="lazy" alt="A FLEX swap: Antonio Williams plays Saturday and moves to WR, Jalen Coker plays Sunday and moves to FLEX">
+    <p class="guide-tip"><strong>Good to know:</strong> Only the next game day shows. After its last kickoff it locks and moves to <b>Live</b>.</p>
+  </section>
+  <section id="auto-subs">
+    <h2>Auto-Subs</h2>
+    <p>A backup for a starter who might not play.</p>
+    <img src="images/autosubs-card.png" width="300" height="191" loading="lazy" alt="Amon-Ra St. Brown is questionable; Brian Robinson Jr. is the suggested substitute, with a deadline">
+    <ol class="guide-steps">
+      <li>The <b class="orange">orange</b> player is questionable or doubtful. The <b class="green">green</b> one is his best backup.</li>
+      <li>Set it in the <b>Sleeper app</b> before the deadline.</li>
+    </ol>
+    <p class="guide-tip"><strong>Good to know:</strong> This is only for leagues that allow Auto-Subs. The app can't see the ones you already set.</p>
+    <details class="guide-how"><summary>How is the backup picked?</summary><p>By projected points, position, health and kickoff time, within your league's rules. He needs at least 2 projected points. Direct backups get a small bonus.</p></details>
+  </section>
+  <footer><a href="https://github.com/JoshSumner/sleeper-nytman/blob/main/HELP_REFERENCE.md#lineup-alerts" target="_blank" rel="noopener noreferrer">Full details</a></footer>
+</main>
+</body>
+</html>

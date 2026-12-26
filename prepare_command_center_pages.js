@@ -50,7 +50,15 @@ function preparePages(root, destination) {
     "player_value_history.jsonl",
     "rookie_draft_history.json",
     "player_intelligence_config.json",
-    "help/help.css",
+    "help/guide.css",
+    "help/index.html",
+    "help/guide.js",
+    "help/lineups.html",
+    "help/games.html",
+    "help/trades.html",
+    "help/teams.html",
+    "help/players.html",
+    "help/leagues.html",
     "help/auto-subs.html",
     "help/data-controls.html",
     "help/lineup-alerts.html",
@@ -73,6 +81,10 @@ function preparePages(root, destination) {
   for (const name of ["index.html", "nfl-injury-preview.html", "gameday.html"]) {
     const html = fs.readFileSync(path.join(root,name),"utf8");
     for (const match of html.matchAll(/<script\s+src="([a-zA-Z0-9_-]+\.js)"/g)) files.add(match[1]);
+  }
+  // Pictures come with the guides that show them.
+  for (const name of [...files].filter(file => /^help\/.+\.html$/.test(file))) {
+    for (const match of fs.readFileSync(path.join(root,name),"utf8").matchAll(/<img src="(images\/[a-z0-9-]+\.png)"/g)) files.add("help/" + match[1]);
   }
   for (const name of files) {
     const source = path.join(root,name);

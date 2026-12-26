@@ -1,3 +1,18 @@
+### HELP-QUICK-START.1 — Short picture guides and one full reference (2026-12-26)
+
+- **Objective (owner request):** replace help nobody reads with something quick to take in, with pictures, and keep today's guides in one searchable file.
+- **Branch / baseline:** `feature/help-quick-start` from `main` at `11f4236`.
+- **Starting point:** ten guides, about 20,000 words, no pictures.
+- **Decisions (owner):** a quick card behind every "?"; real league and player names with made-up usernames; a link to the full reference on each page; a "Start here" link on Today with a turning gold question mark, never opened by itself.
+- **Changed by the owner (2026-12-26):** the quick cards belong in this batch, because opening another window meant going back and loading the leagues again.
+- **What changed:** every "?" opens a quick card over the app; "Show me more" and Start here open the guide in the same sheet. Six short guides and a quick start page, about 1,750 words with pictures. `HELP_REFERENCE.md` has all ten old guides (every word compared; only the repeated page headers and "Return" links are left out). The old addresses redirect. `capture_help_images.js` retakes the pictures.
+- **Decisions (assistant, changeable):** a card is read from its guide section, so the text exists once; guides follow the app's light or dark choice, the pictures are always dark; the link about practice reports opens the guide without a card.
+- **Files:** Added: `HELP_REFERENCE.md`, `help_cards.js`, `capture_help_images.js`, `help/guide.css`, `help/guide.js`, `help/images/`, `help/index.html`, `help/lineups.html`, `help/games.html`, `help/trades.html`, `help/teams.html`, `help/players.html`, `help/leagues.html`. Replaced by redirects: the ten old guides. Deleted: `help/help.css`. Modified: `index.html`, `app.js`, `nav.js`, `nav.css`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1137 of 1137, browser 315 of 315, packaging ran. New: 5 browser tests (Start here and its coin; every guide link, anchor, picture, length and width; every "?" card; a card that cannot load; old addresses). Cards and guides viewed at 390 and 320px and 1280px dark, and 390px light. No Python changed, so Python was not run.
+- **Known limitations:** pictures show one day in one account and have to be retaken when a screen changes; Monday Night Miracles has no picture yet, because it only opens on Mondays. The architecture explorer (`docs/architecture/`) is a snapshot and still lists the old guides.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### GAMEDAY-CHANNELS.1 — TV channels for wheresbaldo69 (2026-12-26)
 
 - **Objective (owner request):** wheresbaldo69 sees the TV channel numbers in GameDay, like nytman and codeinedreamer.
@@ -6,7 +21,7 @@
 - **Files:** `nfl_gameday_channels.js`, `test_nfl_gameday.js`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** Node 1137 of 1137, the 9 GameDay browser tests, packaging ran. With real data wheresbaldo69 saw 979 and 910 on LAR at SEA, and weezul93 (not listed) saw no channels on any game. The full browser suite was not run locally; CI runs it. No Python changed, so Python was not run.
 - **Rollback:** revert the commit.
-- **Status:** approved by the owner for a pull request; CI and merge pending.
+- **Status:** Merged by the owner as `11f4236` (#190). CI passed on the pull request and on `main`. Deployment succeeded; wheresbaldo69 saw 979 and 910 on LAR at SEA on the live site, and weezul93 none.
 
 ### TEAM-OUTLOOK.3 — Records in the team lists, and a box around mine (2026-12-26)
 

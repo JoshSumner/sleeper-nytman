@@ -30,7 +30,7 @@ Official practice-report affected-league lists show 🪓 instead of a numeric st
 | Staging and publication | `build_nfl_injury_staging.js`, `nfl_staging_*.js`, `nfl_beta_publication_decision.js`, `authorize_nfl_beta_publication.js`, `commit_nfl_beta_publication.js` | Snapshot construction, preservation, eligibility and controlled publication |
 | Browser practice adapters | `nfl_practice_adapter.js`, `nfl_staging_practice_adapter.js` | Translate snapshot evidence into UI states |
 | Deployment | `prepare_command_center_pages.js`, `.github/workflows/deploy-command-center.yml` | Allowlisted public asset packaging and Pages deployment |
-| Help and tests | `help/`, `test_*.js`, `test_*.py`, `playwright.config.js` | User guidance and automated verification |
+| Help and tests | `help/`, `help_cards.js`, `HELP_REFERENCE.md`, `test_*.js`, `test_*.py`, `playwright.config.js` | User guidance and automated verification |
 
 ## Data flow
 
