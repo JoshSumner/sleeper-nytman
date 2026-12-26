@@ -388,7 +388,29 @@
     return { season, rounds, unslotted, later: laterRows, count: picks.length };
   }
 
+  // DRAFT-COST.1: what each player cost in a finished draft: dollars in an
+  // auction, otherwise round and pick ("1.08", by the order picks were made, so
+  // snake rounds count from their own first pick). Null until the draft is done.
+  function draftCosts(draft, picks) {
+    if (draft?.status !== "complete" || !Array.isArray(picks) || !picks.length) return null;
+    const auction = draft.type === "auction";
+    const teams = finite(draft.settings?.teams);
+    const byId = new Map();
+    for (const pick of picks) {
+      const id = String(pick?.player_id ?? "");
+      if (!id) continue;
+      const amount = auction ? finite(pick.metadata?.amount) : null;
+      const round = finite(pick.round), number = finite(pick.pick_no);
+      const place = teams && round && number ? number - (round - 1) * teams : null;
+      const label = auction ? (amount == null ? null : `$${amount}`)
+        : place >= 1 && place <= teams ? slotLabel(round, place) : null;
+      byId.set(id, { label, keeper: pick.is_keeper === true });
+    }
+    return { auction, byId };
+  }
+
   const api = {
+    draftCosts,
     roundName,
     allPicksBoard,
     ownedPicks,

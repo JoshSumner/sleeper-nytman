@@ -116,6 +116,9 @@
 }
 /* Dynasty rosters add the Market column. */
 .portfolio-roster-market .portfolio-player-row { grid-template-columns:minmax(0,1fr) 22px 32px 40px 42px; }
+/* Redraft and keeper rosters add the Draft column. */
+.portfolio-roster-draft .portfolio-player-row { grid-template-columns:minmax(0,1fr) 38px 22px 32px 40px; }
+.portfolio-player-draft { color:var(--text); font-size:12px; font-weight:700; text-align:right; white-space:nowrap; }
 .portfolio-player-columns {
   padding:0 0 2px;
   border:0;
@@ -177,6 +180,8 @@
 @media (max-width:350px) {
   .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px; column-gap:4px; }
   .portfolio-roster-market .portfolio-player-row { grid-template-columns:minmax(0,1fr) 18px 28px 34px 40px; }
+  .portfolio-roster-draft .portfolio-player-row { grid-template-columns:minmax(0,1fr) 36px 18px 28px 34px; }
+  .portfolio-player-draft { font-size:11px; }
 }
 .pos-ink-qb { color:var(--theme-ink-d68fb0, #d68fb0); }
 .pos-ink-rb { color:var(--theme-ink-70bea1, #70bea1); }
