@@ -1,3 +1,16 @@
+### FASTER-CI.1 — Browser tests on four machines, and every Node test in CI (2026-12-25)
+
+- **Objective (owner request):** make the "Test Command Center Browser" workflow faster.
+- **Branch / baseline:** `chore/faster-browser-ci` from `main` at `3a31553`.
+- **Root cause:** 321 of 367 seconds were 299 browser tests running one at a time on one machine.
+- **What changed:** the browser tests are split over four machines; `browser-regression` stays as the one result and passes only if every part passes. No test was removed or shortened. The Node steps moved to their own job, which checks every script and runs every Node test file.
+- **Gap found:** six Node test files were in no workflow: `test_season_forecast.js`, `test_team_outlook.js`, `test_trade_partners.js`, `test_roster_availability.js`, `test_player_intelligence_pages.js` and `test_player_intelligence_preview.js`. They had only been run locally, also for #179 to #181.
+- **Not chosen:** four tests at a time on one machine. They compete for the processor: locally that took 4 minutes.
+- **Files:** `.github/workflows/test-command-center-browser.yml`, `playwright.config.js`, `LOCAL_TESTING.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** two full parallel browser runs, 299 of 299 each; Node 1113 of 1113 in a clean copy; the four parts together list all 299 tests, none twice.
+- **Risk:** test setup only; nothing on the site changes.
+- **Status:** CI timing, merge and `main` run pending.
+
 ### TRADE-PARTNERS.1 — Who to trade with, and a fair trade to start from (2026-12-25)
 
 - **Objective (owner request, #30):** find trade partners from ratings, direction, strengths, value, depth and lineup.
@@ -21,7 +34,7 @@
 - **Known limitations:** it can't know how managers value their own players; a label is not a manager's plan; points per game cover the whole season; a season-ending injury is treated like a short one; next season's points know age and position, not a new role, team or this year's rookies; a team out of reach before the playoffs start still goes by this season; ideas rest on 2026 scoring until the app moves to 2027.
 - **Next (each needs its own plan):** a trade's effect on playoff chances and draft pick; counter offers (#50); best partner across all leagues.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `3a31553` (#181). CI passed on the pull request and on `main` (browser tests 299/299). Deployment succeeded; 12 live files matched, and all 21 leagues opened on the live site without errors (73 trades, 38 of 38 opened ones matched the calculator).
 
 ### SEASON-FORECAST.1 — Projected record, place and playoff chances (2026-12-25)
 

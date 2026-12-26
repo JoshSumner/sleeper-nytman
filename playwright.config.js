@@ -6,7 +6,8 @@ module.exports = defineConfig({
   testDir: ".",
   testMatch: "test_command_center_browser.js",
 
-  fullyParallel: false,
+  // Tests do not depend on each other; CI needs this to split them over machines.
+  fullyParallel: true,
   workers: 1,
   retries: 0,
 
