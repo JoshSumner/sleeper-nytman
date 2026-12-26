@@ -587,12 +587,12 @@ async function prepare(page, options = {}) {
 
   return { errors, warnings, unexpectedRequests };
 }
-async function loadRecommendationDashboard(page) {
+async function loadRecommendationDashboard(page, week = 13) {
   await page.goto(base + "/?injuryPreview=1");
 
   await expect(
     page.locator("#currentWeekStatus")
-  ).toContainText("Current NFL week: 13");
+  ).toContainText(`Current NFL week: ${week}`);
 
   await page.locator("#sleeperUsername")
     .fill("browser-test");
@@ -9715,7 +9715,7 @@ async function openOutlook(page, fixture, serveValues) {
   const diagnostics = await prepare(page, fixture);
   await page.route("**/player_market_values.json", serveValues || (route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) })));
-  await loadRecommendationDashboard(page);
+  await loadRecommendationDashboard(page, fixture.getNFLWeek?.());
   await page.locator("#portfolioSection > summary").click();
   await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
   return { diagnostics, outlook: page.locator("#portfolio-detail-100 .team-outlook") };
@@ -9903,4 +9903,187 @@ test("TEAM-OUTLOOK.1 redraft and Chopped leagues have no outlook", async ({ page
     }, type)).toBe(0);
   }
   expect(diagnostics.errors).toEqual([]);
+});
+
+// SEASON-FORECAST.1: a 4-team dynasty league with two playoff spots and a
+// 6-week regular season. weeksDone of them are over; season 90 came before it.
+function forecastFixture({ weeksDone = 3, posted = 6, type = 2, status = "in_season", projections = {}, pastRule = null, traded = [] } = {}) {
+  const fixture = outlookFixture({ type }), teams = [1, 2, 3, 4], inner = fixture.sleeperRoute, asked = [];
+  const file = count => Object.fromEntries([
+    ...teams.flatMap(id => fixture.rosters[id - 1].players.map(player => [player, { gp: 17, rec: 17 * (18 - id * .4), pts_ppr: 200 }])),
+    ...Array.from({ length: count }, (_, i) => [`x${i}`, { gp: 17, rec: 17, pts_ppr: 17 }])
+  ]);
+  const rows = (week, done) => week > posted && week > done ? [] : teams.map(id => {
+    const list = fixture.rosters[id - 1].players, points = week <= done ? 104 - id * 2 + (id === 1 && week === 2 ? -60 : 0) : 0;
+    return { roster_id: id, matchup_id: (week % 2 ? [1, 1, 2, 2] : [1, 2, 2, 1])[id - 1], players: list, starters: list.slice(0, 5), points,
+      players_points: Object.fromEntries(list.map((player, i) => [player, i < 5 ? points / 5 : 0])) };
+  });
+  const settings = { ...fixture.league.settings, playoff_week_start: 7, start_week: 1, last_scored_leg: weeksDone };
+  // Season 90: records 5, 4, 3, 0. With pastRule "points" team 4 got in by scoring.
+  const ended = id => ({ roster_id: id, owner_id: id === 1 ? "200" : `o${id}`, players: fixture.rosters[id - 1].players,
+    settings: { wins: [5, 4, 3, 0][id - 1], losses: [1, 2, 3, 6][id - 1], ties: 0, fpts: pastRule === "points" && id === 4 ? 900 : 800 - id * 50, ppts: 1000 - id } });
+  const route = path => {
+    if (/projections/.test(path)) return projections[path.split("/").pop()] ?? file(100);
+    let match = path.match(/^\/v1\/league\/(100|90)\/matchups\/(\d+)$/);
+    if (match) return rows(Number(match[2]), match[1] === "90" ? 6 : weeksDone);
+    match = path.match(/^\/v1\/league\/90(\/\w+)?$/);
+    if (match) return !match[1] ? { ...fixture.league, league_id: "90", season: "2025", status: "complete", previous_league_id: null, settings: { ...settings, last_scored_leg: 17 } }
+      : match[1] === "/rosters" ? teams.map(ended) : [{ r: 1, m: 1, t1: 1, t2: pastRule === "points" ? 4 : 2, p: 1, w: 1, l: pastRule === "points" ? 4 : 2 }];
+    if (path === "/v1/league/100/traded_picks") return traded;
+    return inner(path);
+  };
+  return {
+    ...fixture, asked, league: { ...fixture.league, status, settings },
+    getNFLWeek: () => Math.max(1, weeksDone + 1),
+    sleeperRoute: path => { if (/projections|matchups|league\/90/.test(path)) asked.push(path); return route(path); }
+  };
+}
+
+async function openForecast(page, fixture) {
+  const { diagnostics } = await openOutlook(page, fixture);
+  return { diagnostics, forecast: page.locator("#portfolio-detail-100 .season-forecast") };
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`SEASON-FORECAST.1 chances, record, pick, chart and standings in season at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, forecast } = await openForecast(page, forecastFixture({ traded: [{ season: "2027", round: 1, roster_id: 1, owner_id: 2 }, { season: "2027", round: 1, roster_id: 3, owner_id: 1 }] }));
+    await expect(forecast.locator(".forecast-when")).toHaveText("after Week 3");
+    await expect(forecast.locator(":scope > .outlook-head .forecast-main")).toHaveText(/^(over )?\d+%$/);
+    await expect(forecast.locator(":scope > .outlook-head .outlook-place")).toHaveText(/^\d(st|nd|rd|th) of 4$/);
+    await expect(forecast.locator(":scope > .forecast-fact")).toHaveText([/^Projected\d-\d, likely \d to \d wins$/, /^2027 1stabout 1\.0\d(, top 3: \d+%)?, traded to VeteranManagerWithALongName$/]);
+
+    // The chart by keyboard and by tap; the standings follow the week.
+    const chart = forecast.locator(":scope > .forecast-chart svg"), read = forecast.locator(":scope > .forecast-chart .value-read");
+    const summary = forecast.locator(":scope > .outlook-table > summary"), rows = forecast.locator(".forecast-team");
+    await expect(chart.locator("circle")).toHaveCount(4);
+    await expect(forecast.locator(".forecast-swing")).toHaveText(/^[▲▼] Biggest swing: Week 2, (over )?\d+% to (under )?\d+%$/);
+    await expect(summary).toHaveText("Projected standings");
+    await expect(rows.first()).toBeHidden();
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first()).toHaveAttribute("aria-label", /^1st: .+, projected \d-\d, (over )?\d+% to make the playoffs$/);
+    await chart.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(read).toHaveText(/^After Week 3: .+ to make the playoffs, projected \d-\d, \d(st|nd|rd|th)\.$/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(summary).toHaveText("Week 2 projections");
+    // A dashboard refresh keeps the week and the open table.
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    await expect(read).toHaveText(/^After Week 2: /);
+    await expect(rows.first()).toBeVisible();
+    const box = await chart.boundingBox();
+    await page.mouse.click(box.x + 36 / 328 * box.width, box.y + box.height / 2);
+    await expect(read).toHaveText(/^Before Week 1: /);
+    await expect(summary).toHaveText("Preseason projections");
+    await expect(forecast.locator(".is-mine .outlook-team-name")).toHaveText("You");
+
+    // A leaguemate has their own story, and my incoming pick says so.
+    const third = forecast.getByRole("button", { name: /: Third, projected/ });
+    await third.focus();
+    await page.keyboard.press("Enter");
+    await expect(third).toHaveAttribute("aria-expanded", "true");
+    await expect(forecast.locator(".outlook-team-detail .forecast-fact").last()).toContainText("traded to you");
+    await expect(forecast.locator(".outlook-team-detail svg")).toHaveAttribute("aria-label", /^Third: chance to make the playoffs/);
+    expect((await third.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await rows.evaluateAll(list => list.every(row => row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1))).toBe(true);
+    await third.click();
+    await expect(forecast.locator(".outlook-team-detail")).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("SEASON-FORECAST.1 starts before Week 1, without posted opponents or a rookie draft", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = forecastFixture({ weeksDone: 0, posted: 0, status: "pre_draft" });
+  // No points per game yet, so Team Outlook itself can't start.
+  fixture.seasonStats = [{ player_id: "100", stats: { pos_rank_ppr: 5, pts_ppr: 1, gp: 1, rec: 1 } }];
+  const { diagnostics, forecast } = await openForecast(page, fixture);
+  await expect(page.locator("#portfolio-detail-100 .team-outlook").first()).toContainText("Team Outlook needs at least");
+  await expect(forecast.locator(".forecast-when")).toHaveText("before Week 1");
+  await expect(forecast.locator(".forecast-main")).toHaveText(/^\d+%$/);
+  await expect(forecast.locator("svg")).toHaveCount(0);
+  await expect(forecast.locator(":scope > .outlook-note")).toHaveText([/opponent yet, so the forecast draws them at random/, /rookie draft is not done/]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("SEASON-FORECAST.1 a finished season tells its story, with the league's own last-spot rule", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = forecastFixture({ weeksDone: 6, status: "complete", pastRule: "points" });
+  fixture.rosters.forEach((roster, i) => { roster.settings = { ...roster.settings, wins: [4, 5, 3, 0][i], losses: [2, 1, 3, 6][i] }; });
+  fixture.brackets = { winners: [{ r: 1, m: 1, t1: 2, t2: 1, p: 1, w: null, l: null }], losers: [] };
+  const { diagnostics, forecast } = await openForecast(page, fixture);
+  await expect(forecast.locator("h3")).toHaveText("Season story");
+  await expect(forecast.locator(".forecast-when")).toHaveText("2026");
+  await expect(forecast.locator(":scope > .outlook-head")).toContainText("4-2Made the playoffs");
+  await expect(forecast.locator(":scope > .outlook-note").first()).toHaveText(/^Before Week 1: \d+% to make the playoffs, projected \d-\d, 1st\.$/);
+  await expect(forecast).toContainText("this league gives its last playoff spot to the highest-scoring team not already in");
+  await expect(forecast.locator(":scope > .forecast-fact")).toHaveCount(0);
+  await expect(forecast.locator("svg circle")).toHaveCount(7);
+  await forecast.locator("details > summary").click();
+  await expect(forecast.locator("details > summary")).toHaveText("Final standings");
+  await expect(forecast.locator(".forecast-team .outlook-team-score")).toHaveText(["In", "In", "Out", "Out"]);
+  await forecast.locator("svg").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(forecast.locator(".value-read")).toHaveText(/^Finished 4-2, \d(st|nd)\. Made the playoffs\.$/);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("SEASON-FORECAST.1 without projections it keeps last season's story and says when the next starts", async ({ page }) => {
+  const { diagnostics, forecast } = await openForecast(page, forecastFixture({ weeksDone: 0, posted: 0, status: "pre_draft", projections: { 2026: {} } }));
+  await expect(forecast.locator("h3")).toHaveText("Season story");
+  await expect(forecast.locator(".forecast-when")).toHaveText("2025");
+  await expect(forecast.locator(":scope > .outlook-head")).toContainText("5-1Made the playoffs");
+  await expect(forecast.locator(":scope > .outlook-note").last()).toHaveText("The 2026 forecast starts when Sleeper posts season projections.");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const failing of ["projections", "matchups/2"]) {
+  test(`SEASON-FORECAST.1 says it is unavailable when ${failing} cannot load, and tries again on the next opening`, async ({ page }) => {
+    const fixture = forecastFixture(), inner = fixture.sleeperRoute;
+    let broken = true;
+    fixture.sleeperRoute = path => broken && path.includes(failing) ? "FAIL" : inner(path);
+    const { forecast } = await openForecast(page, fixture);
+    await expect(forecast).toContainText("Season forecast is unavailable right now.");
+    await expect(forecast.locator(".forecast-main, svg, details")).toHaveCount(0);
+    // Team Outlook above it is not affected.
+    await expect(page.locator("#portfolio-detail-100 .outlook-score").first()).toBeVisible();
+    broken = false;
+    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
+    await row.click();
+    await row.click();
+    await expect(forecast.locator(":scope > .outlook-head .forecast-main")).toBeVisible();
+  });
+}
+
+test("SEASON-FORECAST.1 asks for each file once, also after a dashboard refresh", async ({ page }) => {
+  const fixture = forecastFixture();
+  const { forecast } = await openForecast(page, fixture);
+  await expect(forecast.locator("svg")).toBeVisible();
+  await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+  await expect(forecast.locator("svg")).toBeVisible();
+  const count = part => fixture.asked.filter(path => path.includes(part)).length;
+  expect([count("projections"), count("league/100/matchups/1"), count("league/100/matchups/6")]).toEqual([1, 1, 1]);
+});
+
+test("SEASON-FORECAST.1 an old season that is gone does not stop the forecast", async ({ page }) => {
+  const fixture = forecastFixture(), inner = fixture.sleeperRoute;
+  fixture.sleeperRoute = path => path.startsWith("/v1/league/90") ? "FAIL" : inner(path);
+  const { diagnostics, forecast } = await openForecast(page, fixture);
+  await expect(forecast.locator("svg")).toBeVisible();
+  await expect(forecast).not.toContainText("last playoff spot");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("SEASON-FORECAST.1 redraft leagues have no forecast", async ({ page }) => {
+  const fixture = forecastFixture({ type: 0 });
+  const { forecast } = await openForecast(page, fixture);
+  await expect(page.locator("#portfolio-detail-100 .portfolio-player-list").first()).toBeVisible();
+  await expect(forecast).toHaveCount(0);
+  expect(fixture.asked.filter(path => /projections|matchups\/[16]$/.test(path))).toEqual([]);
 });

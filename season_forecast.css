@@ -1,0 +1,17 @@
+/* SEASON-FORECAST.1 — playoff chances, projected record and standings. Shares
+   the Team Outlook table and the value chart's lines. */
+.season-forecast .portfolio-detail-heading { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.forecast-when { color:var(--muted); font-size:12px; }
+.forecast-main { color:var(--text); white-space:nowrap; }
+.outlook-team-detail .forecast-main { font-size:22px; }
+.forecast-fact { display:grid; grid-template-columns:72px minmax(0,1fr); column-gap:8px; margin:0; color:var(--text); font-size:13px; line-height:22px; }
+.forecast-fact-name { color:var(--muted); }
+.forecast-chart { margin-top:12px; }
+.forecast-chart .value-read { min-height:40px; line-height:20px; }
+.forecast-swing { margin:2px 0 0; font-size:12px; font-weight:650; }
+.forecast-swing-line { fill:none; stroke-width:3; stroke-linecap:round; }
+.forecast-swing-line.is-up { stroke:var(--theme-ink-5dd6a0, #5dd6a0); }
+.forecast-swing-line.is-down { stroke:var(--theme-ink-f08080, #f08080); }
+.forecast-chart svg { touch-action:pan-y; }
+.forecast-team { grid-template-columns:20px minmax(0,1fr) auto 40px; }
+.forecast-team-record { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }

@@ -1,3 +1,30 @@
+### SEASON-FORECAST.1 — Projected record, place and playoff chances (2026-12-25)
+
+- **Objective (owner request):** project each team's record, place and playoff chance before the season from projections and rosters, with confidence growing each week; the base for showing what a trade does to playoff chances or a draft pick.
+- **Branch / baseline:** `feature/season-forecast` from `main` at `22b22b6`.
+- **What changed:** under Team Outlook, an open dynasty league shows playoff chance, projected record with a likely range, place, the next first-round pick, chances by week, and projected standings. After the regular season it is the season's story.
+- **Decisions (owner):** starts before Week 1; season story while no games are left; dynasty leagues only; trade effects in the next release. **(Assistant, changeable):** its own section under the "All teams" table instead of above it, because Team Outlook can't show anything before Week 4; no title chances, which were no better than going by seed (0.135 against 0.136 on the error score).
+- **How it was tested:** 64 finished leagues of the owner (2024 to 2026), each season forecast with a mix fitted on the other two. Error score is the Brier score; always saying the average chance scores 0.249.
+
+| Forecast made | Playoff teams right | Error score | Wins off by | Place off by |
+|---|---|---|---|---|
+| Before Week 1 | 74% | .176 | 1.8 | 2.2 |
+| After Week 3 | 80% | .134 | 1.4 | 1.8 |
+| After Week 5 | 83% | .119 | 1.3 | 1.5 |
+| After Week 8 | 87% | .093 | 0.9 | 1.1 |
+| After Week 11 | 92% | .056 | 0.6 | 0.7 |
+
+- **Chances are honest:** before Week 1, teams given about 9%, 30%, 51%, 69% and 89% made it 11%, 28%, 56%, 66% and 88% of the time. The likely range held the real wins 85% of the time or more.
+- **Draft pick:** the chance of a top-3 pick beats today's method at every point tried, before Week 1 included (error .140 against .227; after Week 8 .072 against .116).
+- **Finding:** in 13 of the 64 seasons the bracket did not match the standings. All 13 gave the last spot to the highest-scoring team not already in, and no league switched rules between seasons. Sleeper's settings don't list this, so it is read from past brackets. One of the owner's teams (6-8, made it) went from 12% to 78% before the last week.
+- **Speed:** a league's forecast is ready in about 1 second at normal speed and 3 to 5 seconds on a phone profile slowed six times, longest single task 0.4 seconds.
+- **Files:** Added: `season_forecast.js`, `season_forecast_view.js`, `season_forecast.css`, `test_season_forecast.js`. Modified: `app.js`, `index.html`, `playoff_status.js` (exports two helpers), `prepare_command_center_pages.js`, `help/portfolio-summary.html`, `test_command_center_browser.js`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1095/1095 (14 new), Python 717/717, browser 290/290 on the full run (10 new), packaging OK. One small fix and one test came after that run; the 54 browser tests for this part of the page, the new one included, passed on the final code. Checked by eye with real leagues at 320 and 390px, light and dark; no page errors, no sideways scrolling.
+- **Known limitations:** rosters are assumed to stay as they are; a new injury moves it slowly, because season projections don't drop; past projections may have been edited after a season began (Week 1's own projections gave almost the same accuracy); whether Sleeper posts future opponents early is not confirmed, so unposted ones are random; the mix comes from the owner's leagues and should be checked again after 2027. A live preseason forecast can't be tried until Sleeper posts 2027 projections.
+- **Next (each needs its own plan):** playoff chances and draft pick before and after a trade; trade partners and ideas (#30, #50, #108); next year and the year after.
+- **Rollback:** revert the commit.
+- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+
 ### TEAM-OUTLOOK.1 — One score for every team in a dynasty league (2026-12-25)
 
 - **Objective (owner request):** evaluate my team and leaguemates' teams (points now, value, depth, age, strength by position, contending or rebuilding), as the base for later trade ideas and partners (#30, #50, #108).
@@ -12,7 +39,7 @@
 - **Known limitations:** at 320px league names are cut shorter to make room for the Score column; points per game cover the whole season; a season-ending injury looks like a short one in "with everyone healthy"; a label can't know a manager's plan.
 - **Next (owner ideas, each needs its own plan):** trade partners from score, direction, strengths, value, depth and lineup (#30); record, mostly in the regular season; a projected final record and whether a trade raises the chance to win games or make the playoffs; for tanking teams, how much a trade improves the draft pick and the team next year and the year after.
 - **Rollback:** revert the commit.
-- **Status:** Implemented and locally tested. Commit, CI, owner acceptance and production validation pending.
+- **Status:** Merged by the owner as `22b22b6` (#179). CI passed on the pull request (browser tests 280/280) and on `main`. Deployment succeeded; eight live files matched, and on the live site 29 leagues loaded with 21 scores in 0.7 s and no errors. Owner liked the local version; owner check of the live site pending.
 
 ### VALUE-CHART.1 — Pick lines, round shading, high and low on the value chart (2026-12-25)
 
