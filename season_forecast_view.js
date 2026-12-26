@@ -245,7 +245,7 @@ function appendForecastTable(host, context, state) {
       if (open) appendForecastTeam(append(row,"div","","outlook-team-detail"),context,team.rosterId);
     };
     for (const team of at.teams) {
-      const row = append(list,"li"), name = team.rosterId === mine ? "You" : nameOf(team.rosterId), record = forecastRecord(entry,team,week);
+      const row = append(list,"li","",team.rosterId === mine ? "outlook-mine-box" : ""), name = team.rosterId === mine ? "You" : nameOf(team.rosterId), record = forecastRecord(entry,team,week);
       const button = append(row,"button","",`outlook-team forecast-team${team.rosterId === mine ? " is-mine" : ""}`);
       const made = over && entry.made ? entry.made.has(team.rosterId) : null;
       button.type = "button";

@@ -9772,6 +9772,11 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(quarterbacks).toBeFocused();
     await expect(panel.locator(".outlook-note")).toHaveText("Points per game at QB. The score counts the players in bold.");
     await expect(panel.locator(".outlook-team-name")).toHaveText([/^You · \d+$/, /^VeteranManagerWithALongName · \d+$/, /^Third · \d+$/, /^Team 4 · \d+$/]);
+    // TEAM-OUTLOOK.3: this season's record and place for every team, in the Portfolio colors.
+    await expect(panel.locator(".inline-league-record")).toHaveText(["7-5 · 1st", "6-6 · 2nd", "5-7 · 3rd", "4-8 · 4th"]);
+    await expect(panel.locator(".inline-league-record").first()).toHaveClass(/portfolio-rank-elite/);
+    await expect(panel.locator(".inline-league-record").last()).toHaveClass(/portfolio-rank-strong/);
+    await expect(panel.locator(".outlook-mine-box")).toHaveCount(1);
     const mineRow = panel.locator("li.is-mine");
     await expect(mineRow.locator(".counts")).toHaveText(["Team1 Player0 12.0", "Team1 Player4 12.0"]);
     await expect(mineRow.locator("p")).toContainText("Spare Quarterback 11.0");
@@ -9795,7 +9800,15 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.keyboard.press("Enter");
     await expect(rows).toHaveCount(4);
     await expect(rows.first()).toContainText("You");
-    const veteran = table.getByRole("button", { name: /VeteranManagerWithALongName, score \d+/ });
+    await expect(rows.locator(".outlook-team-who")).toHaveText([/^You\(7-5\)$/, /\(6-6\)$|\(5-7\)$/, /\(\d-\d\)$/, /\(\d-\d\)$/]);
+    expect(await rows.locator(".inline-league-record").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1 && cell.getBoundingClientRect().right <= cell.closest("button").getBoundingClientRect().right))).toBe(true);
+    // My row stands out, and its columns stay in line with the others.
+    const box = table.locator(".outlook-teams > .outlook-mine-box");
+    await expect(box).toHaveCount(1);
+    expect(await box.evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("solid");
+    const left = await rows.locator(".outlook-team-rank").evaluateAll(cells => cells.map(cell => Math.round(cell.getBoundingClientRect().left)));
+    expect(new Set(left).size).toBe(1);
+    const veteran = table.getByRole("button", { name: /VeteranManagerWithALongName, record 6-6, 2nd place, score \d+/ });
     await veteran.focus();
     await page.keyboard.press("Enter");
     await expect(veteran).toHaveAttribute("aria-expanded", "true");
@@ -9803,7 +9816,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(table.locator(".outlook-team-detail")).toHaveCount(1);
     await expect(table.locator(".outlook-team-detail .outlook-part-rank").first()).toHaveText("2nd");
     // A manager without a known name is a team number. Last place has the best picks.
-    const last = table.getByRole("button", { name: /: Team 4, score/ });
+    const last = table.getByRole("button", { name: /: Team 4, record 4-8, 4th place, score/ });
     await last.click();
     await expect(table.locator(".outlook-team-detail .outlook-position").last()).toHaveText("Picks1st");
     await veteran.click();

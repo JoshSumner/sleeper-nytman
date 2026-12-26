@@ -225,17 +225,19 @@ function appendOutlookFacts(host, outlook, team, season, {brief = false, mine = 
 // Every team at one position (or its picks): who is behind the score, in bold,
 // and who else they have. Numbers are points per game, or a pick's points.
 function appendOutlookLeague(host, context, position) {
-  const {outlook,mine,nameOf} = context, picks = position === "PICK";
+  const {outlook,mine,nameOf,recordOf} = context, picks = position === "PICK";
   append(host,"p",picks ? "Each team's picks, and what each is worth in points." +
     (outlook.teams.some(team => team.pickList.some(pick => pick.estimated)) ? " Next year's slots are estimates." : "")
     : position === "FLEX" ? "Points per game. Flex starters are in bold, then the best of the bench."
     : `Points per game at ${position}. The score counts the players in bold.`,"outlook-note");
   const list = append(host,"ol","","outlook-league");
   for (const {team,rank,counted,others,more} of globalThis.SCCTeamOutlook.leagueAt(outlook,position)) {
-    const row = append(list,"li","",team === mine ? "is-mine" : "");
+    const row = append(list,"li","",team === mine ? "is-mine outlook-mine-box" : "");
     append(row,"span",ordinal(rank),`outlook-league-rank ${portfolioRankColor(rank)}`);
-    const body = append(row,"div");
-    append(body,"span",`${team === mine ? "You" : nameOf(team.rosterId)}${picks ? "" : ` · ${Math.round(team.groups[position].score)}`}`,"outlook-team-name");
+    const body = append(row,"div"), heading = append(body,"div","","outlook-league-heading"), season = recordOf(team.rosterId);
+    append(heading,"span",`${team === mine ? "You" : nameOf(team.rosterId)}${picks ? "" : ` · ${Math.round(team.groups[position].score)}`}`,"outlook-team-name");
+    if (season) append(heading,"span",`${season.record}${season.rank ? ` · ${ordinal(season.rank)}` : ""}`,
+      `inline-league-record ${portfolioRankColor(season.rank)}`).title = "Record and estimated place this season";
     // Name and number stay together on a line.
     const add = (line,entry,behindRank) => {
       const span = append(line,"span","",`outlook-entry${behindRank ? " counts" : ""}`);
@@ -301,7 +303,7 @@ function appendOutlookTeam(host, context, team, open) {
 }
 
 function appendOutlookTable(host, context, state) {
-  const {outlook,mine,nameOf} = context;
+  const {outlook,mine,nameOf,recordOf} = context;
   const module = globalThis.SCCTeamOutlook;
   const box = append(host,"details","","outlook-table");
   box.open = state.table;
@@ -316,16 +318,19 @@ function appendOutlookTable(host, context, state) {
   };
   const rows = [];
   for (const team of outlook.teams) {
-    const item = append(list,"li"), name = team === mine ? "You" : nameOf(team.rosterId);
+    const item = append(list,"li","",team === mine ? "outlook-mine-box" : ""), name = team === mine ? "You" : nameOf(team.rosterId), season = recordOf(team.rosterId);
     const button = append(item,"button","",`outlook-team${team === mine ? " is-mine" : ""}`);
     button.type = "button";
     append(button,"span",String(team.rank),"outlook-team-rank");
-    append(button,"span",name,"outlook-team-name").title = name;
+    const who = append(button,"span","","outlook-team-who");
+    append(who,"span",name,"outlook-team-name").title = name;
+    if (season) append(who,"span",`(${season.record})`,`inline-league-record ${portfolioRankColor(season.rank)}`);
     if (outlook.scored) {
       append(button,"span",module.LABELS[team.label],"outlook-team-label");
       append(button,"span",String(team.score),`outlook-team-score ${portfolioRankColor(team.rank)}`);
     }
     button.setAttribute("aria-label",`${ordinal(team.rank)}: ${name}` +
+      (season ? `, record ${season.record}${season.rank ? `, ${ordinal(season.rank)} place` : ""}` : "") +
       (outlook.scored ? `, score ${team.score}, ${module.LABELS[team.label]}` : ""));
     button.addEventListener("click",() => {
       state.team = state.team === team.rosterId ? null : team.rosterId;
@@ -354,7 +359,9 @@ function renderTeamOutlook(host, item) {
   const mine = outlook.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id));
   const entry = portfolioPicksCache.get(String(item.league.league_id));
   const names = portfolioUsernames(item,entry?.users || []), state = outlookOpenState(item);
-  const context = {outlook,mine,nameOf:id => names.get(id) || `Team ${id}`};
+  const context = {outlook,mine,nameOf:id => names.get(id) || `Team ${id}`,
+    // {record, rank} this season, as in the Portfolio table; null when unknown.
+    recordOf:id => globalThis.NFL_PlayerExposure.teamRecord(item.league,item.rosters.find(roster => Number(roster.roster_id) === id),item.rosters)};
   if (mine) {
     if (outlook.scored) {
       appendOutlookHead(host,mine,teams);
