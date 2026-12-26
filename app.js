@@ -9238,8 +9238,9 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
     "practice-source-link"
   );
 
-  practiceHelp.href = "./help/lineup-alerts.html";
+  practiceHelp.href = "./help/lineups.html#alerts";
   practiceHelp.target = "_blank";
+  practiceHelp.dataset.helpGuide = "true";
   practiceHelp.rel = "noopener noreferrer";
 
   append(

@@ -640,6 +640,25 @@
     });
   }
 
+  // Start here is on top of Today, its gold coin turning, until the guide has
+  // been opened once. From the next visit it rests below the account box.
+  function initStartHere() {
+    const link = byId("startHere"), key = "scc_quick_start_opened_v1";
+    if (!link) return;
+    const rest = () => link.classList.remove("is-new");
+    try {
+      if (localStorage.getItem(key)) {
+        rest();
+        byId("sleeperUsername").closest(".panel").after(link);
+      }
+    } catch (_) { /* private mode */ }
+    link.addEventListener("click", () => {
+      rest();
+      try { localStorage.setItem(key, "1"); } catch (_) { /* private mode */ }
+    });
+  }
+  initStartHere();
+
   globalThis.SCCNav = { selectTab, goToSection, openFilters, closeFilters, get activeTab() { return activeTab; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

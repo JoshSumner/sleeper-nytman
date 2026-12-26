@@ -30,6 +30,6 @@ Follow DESIGN_SYSTEM.md; reuse shared renderers and business logic. Prefer incre
 
 ## Documentation and handoff
 
-Update DEVELOPMENT_LOG.md for meaningful batches, recording objective, branch/baseline, decisions, files, tests, failures, root causes, limitations and next steps. Mark future commit and CI results pending; reconcile after evidence arrives. Update architecture/design/help when affected. Use GitHub Issues for backlog; avoid copying the whole backlog into the journal. Help guides follow the eight-section structure in DESIGN_SYSTEM.md. Verify new help assets are deployed.
+Update DEVELOPMENT_LOG.md for meaningful batches, recording objective, branch/baseline, decisions, files, tests, failures, root causes, limitations and next steps. Mark future commit and CI results pending; reconcile after evidence arrives. Update architecture/design/help when affected. Use GitHub Issues for backlog; avoid copying the whole backlog into the journal. Help has short picture guides (`help/`) and one full reference (`HELP_REFERENCE.md`); keep both current and follow DESIGN_SYSTEM.md, "Help guides". Verify new help assets are deployed.
 
 Use focused feature/fix/docs/chore branches and stable main. Prefer squash merge when appropriate. Review required and skipped checks, acceptance results, deferred issues and rollback plan. Smoke-test production before branch deletion. End sessions with a concise handoff; do not imply work continues in the background.

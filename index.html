@@ -3581,7 +3581,7 @@ button.nfl-week-return:focus-visible {
 <div class="app-header-tools">
   <button type="button" id="filterPill" class="filter-pill" aria-haspopup="dialog" aria-controls="filterSheet" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="filterPillText">Filters</span><span class="filter-pill-dot" aria-hidden="true"></span></button>
   <span id="activeTabTitle" class="active-tab-title" aria-hidden="true">Today</span>
-  <a class="section-help-link" href="help/navigation.html" target="_blank" rel="noopener noreferrer" aria-label="Tabs and navigation guide (opens in a new tab)" title="How tabs, swiping and filters work">?</a>
+  <a class="section-help-link" href="help/index.html" target="_blank" rel="noopener noreferrer" aria-label="Quick start guide" title="Quick start guide">?</a>
 </div>
 </div>
 </header>
@@ -3599,6 +3599,8 @@ button.nfl-week-return:focus-visible {
 <main id="tabPanels" class="tab-panels">
 <section id="tab-today" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-today" data-tab="today" tabindex="-1">
 <div class="tab-panel-inner">
+<!-- HELP-QUICK-START.1: on top, coin turning, until opened once; then below the account (nav.js) -->
+<a id="startHere" class="start-here is-new" href="help/index.html" target="_blank" rel="noopener noreferrer" aria-label="Start here: quick start guide"><span class="start-coin" aria-hidden="true"><span>?</span><span>?</span></span><span class="start-text"><strong>Start here</strong><small>Quick start guide with pictures</small></span></a>
 <div id="todaySummary" class="today-summary" aria-live="polite"></div>
 <section class="panel">
   <div class="account">
@@ -3634,10 +3636,10 @@ button.nfl-week-return:focus-visible {
         Command Center Data Controls
         <a
           class="section-help-link"
-          href="help/data-controls.html"
+          href="help/leagues.html#data"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Command Center Data Controls feature guide (opens in a new tab)"
+          aria-label="Command Center Data Controls feature guide"
           title="How Command Center Data Controls work"
           onclick="event.stopPropagation()"
         >?</a>
@@ -3870,7 +3872,7 @@ button.nfl-week-return:focus-visible {
 <details id="lineupAlertsSection" class="dashboard-section lineup-alerts-section">
   <summary class="section-toggle">
     <div class="lineup-alerts-summary">
-      <span class="section-title">Lineup Alerts <a class="section-help-link" href="help/lineup-alerts.html" target="_blank" rel="noopener noreferrer" aria-label="Lineup Alerts feature guide (opens in a new tab)" title="How Lineup Alerts work" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Lineup Alerts <a class="section-help-link" href="help/lineups.html#alerts" target="_blank" rel="noopener noreferrer" aria-label="Lineup Alerts feature guide" title="How Lineup Alerts work" onclick="event.stopPropagation()">?</a></span>
       <span class="alert-summary-boxes">
         <span id="highPrioritySummary" class="alert-summary-box alert-summary-red"><strong id="highPriorityCount" class="alert-summary-count">--</strong><span class="alert-summary-label">Action needed</span></span>
         <span id="questionableSummary" class="alert-summary-box alert-summary-orange"><strong id="questionableCount" class="alert-summary-count">--</strong><span class="alert-summary-label">To review</span></span>
@@ -3919,7 +3921,7 @@ button.nfl-week-return:focus-visible {
 <details id="thursdaySuggestionsSection" class="dashboard-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#thursday-night" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Thursday Night Suggestions 🔥 <a class="section-help-link" href="help/lineups.html#game-days" target="_blank" rel="noopener noreferrer" aria-label="Thursday suggestions feature guide" onclick="event.stopPropagation()">?</a></span>
       <span id="thursdaySuggestionsSectionSummary" class="section-description"></span>
       <span id="thursdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden></span>
     </div>
@@ -3932,7 +3934,7 @@ button.nfl-week-return:focus-visible {
 <details id="fridaySuggestionsSection" class="dashboard-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Friday Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#friday-games" target="_blank" rel="noopener noreferrer" aria-label="Friday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Friday Suggestions 🔥 <a class="section-help-link" href="help/lineups.html#game-days" target="_blank" rel="noopener noreferrer" aria-label="Friday suggestions feature guide" onclick="event.stopPropagation()">?</a></span>
       <span id="fridaySuggestionsSectionSummary" class="section-description"></span>
       <span id="fridaySuggestionsSectionCountdown" class="section-countdown" hidden></span>
       <span id="fridaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden></span>
@@ -3946,7 +3948,7 @@ button.nfl-week-return:focus-visible {
 <details id="saturdaySuggestionsSection" class="dashboard-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Saturday Suggestions 🔥 <a class="section-help-link" href="help/lineup-suggestions.html#saturday-games" target="_blank" rel="noopener noreferrer" aria-label="Saturday suggestions feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Saturday Suggestions 🔥 <a class="section-help-link" href="help/lineups.html#game-days" target="_blank" rel="noopener noreferrer" aria-label="Saturday suggestions feature guide" onclick="event.stopPropagation()">?</a></span>
       <span id="saturdaySuggestionsSectionSummary" class="section-description"></span>
       <span id="saturdaySuggestionsSectionCountdown" class="section-countdown" hidden></span>
       <span id="saturdaySuggestionsSectionDots" class="section-suggestion-dots" role="img" hidden></span>
@@ -3965,10 +3967,10 @@ button.nfl-week-return:focus-visible {
   Lineup Suggestions
   <a
     class="section-help-link"
-    href="help/lineup-suggestions.html"
+    href="help/lineups.html#suggestions"
     target="_blank"
     rel="noopener noreferrer"
-    aria-label="Lineup Suggestions feature guide (opens in a new tab)"
+    aria-label="Lineup Suggestions feature guide"
     title="How Lineup Suggestions work"
     onclick="event.stopPropagation()"
   >?</a>
@@ -4011,10 +4013,10 @@ button.nfl-week-return:focus-visible {
   Auto-Subs
   <a
     class="section-help-link"
-    href="help/auto-subs.html"
+    href="help/lineups.html#auto-subs"
     target="_blank"
     rel="noopener noreferrer"
-    aria-label="Auto-Sub feature guide (opens in a new tab)"
+    aria-label="Auto-Sub feature guide"
     title="How Auto-Subs work"
     onclick="event.stopPropagation()"
   >?</a>
@@ -4055,7 +4057,7 @@ button.nfl-week-return:focus-visible {
 <details id="gamedaySection" class="dashboard-section gameday-section" open>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">GameDay <a class="section-help-link" href="help/gameday.html" target="_blank" rel="noopener noreferrer" aria-label="GameDay feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">GameDay <a class="section-help-link" href="help/games.html#gameday" target="_blank" rel="noopener noreferrer" aria-label="GameDay feature guide" onclick="event.stopPropagation()">?</a></span>
       <span id="gamedaySectionSummary" class="section-description">NFL games, scores and your starters</span>
     </div>
     <button type="button" id="gamedayRefresh" class="gameday-refresh" aria-label="Refresh GameDay scores"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M5 9a8 8 0 0 1 14-3l1 6M4 12l1 6a8 8 0 0 0 14-3"/></svg></button>
@@ -4074,7 +4076,7 @@ button.nfl-week-return:focus-visible {
 <details id="playoffStandingsSection" class="dashboard-section playoff-section" hidden>
   <summary class="section-toggle">
     <div>
-      <span class="section-title">🏆 Playoffs? Playoffs!!! <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">🏆 Playoffs? Playoffs!!! <a class="section-help-link" href="help/games.html#playoffs" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide" onclick="event.stopPropagation()">?</a></span>
       <span id="playoffStandingsSummary" class="section-description"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4128,10 +4130,10 @@ button.nfl-week-return:focus-visible {
         Monday Night Miracles
         <a
           class="section-help-link"
-          href="help/monday-night-miracles.html"
+          href="help/games.html#miracles"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Monday Night Miracles feature guide (opens in a new tab)"
+          aria-label="Monday Night Miracles feature guide"
           title="How Monday Night Miracles works"
           onclick="event.stopPropagation()"
         >?</a>
@@ -4226,7 +4228,7 @@ button.nfl-week-return:focus-visible {
 <details id="tradeSuggestionsSection" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Trade Suggestions <a class="section-help-link" href="help/navigation.html#trade-suggestions" target="_blank" rel="noopener noreferrer" aria-label="Trade Suggestions feature guide (opens in a new tab)" title="How Trade Suggestions works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Trade Suggestions <a class="section-help-link" href="help/trades.html#trade-suggestions" target="_blank" rel="noopener noreferrer" aria-label="Trade Suggestions feature guide" title="How Trade Suggestions works" onclick="event.stopPropagation()">?</a></span>
       <span id="tradeSuggestionsSummary" class="section-description">Fair trades that help both teams</span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4240,7 +4242,7 @@ button.nfl-week-return:focus-visible {
 <details id="sellNowSection" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Sell Now <a class="section-help-link" href="help/navigation.html#sell-now" target="_blank" rel="noopener noreferrer" aria-label="Sell Now feature guide (opens in a new tab)" title="How Sell Now works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Sell Now <a class="section-help-link" href="help/trades.html#sell-now" target="_blank" rel="noopener noreferrer" aria-label="Sell Now feature guide" title="How Sell Now works" onclick="event.stopPropagation()">?</a></span>
       <span id="sellNowSummary" class="section-description">Fading players who still score, on your building teams</span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4253,7 +4255,7 @@ button.nfl-week-return:focus-visible {
 <details id="buyNowSection" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Buy Now <a class="section-help-link" href="help/navigation.html#buy-now" target="_blank" rel="noopener noreferrer" aria-label="Buy Now feature guide (opens in a new tab)" title="How Buy Now works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Buy Now <a class="section-help-link" href="help/trades.html#buy-now" target="_blank" rel="noopener noreferrer" aria-label="Buy Now feature guide" title="How Buy Now works" onclick="event.stopPropagation()">?</a></span>
       <span id="buyNowSummary" class="section-description">Players to go after, by each team's goal</span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4267,7 +4269,7 @@ button.nfl-week-return:focus-visible {
 <details id="portfolioSection" class="dashboard-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Portfolio Summary <a class="section-help-link" href="help/portfolio-summary.html" target="_blank" rel="noopener noreferrer" aria-label="Portfolio Summary feature guide (opens in a new tab)" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Portfolio Summary <a class="section-help-link" href="help/teams.html#summary" target="_blank" rel="noopener noreferrer" aria-label="Portfolio Summary feature guide" onclick="event.stopPropagation()">?</a></span>
 
       <span id="portfolioHealthIndicator"
         class="portfolio-health"
@@ -4314,7 +4316,7 @@ button.nfl-week-return:focus-visible {
 <details id="portfolioTrophyCase" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Trophy Case <a class="section-help-link" href="help/portfolio-summary.html#trophy-case" target="_blank" rel="noopener noreferrer" aria-label="Trophy Case feature guide (opens in a new tab)" title="How the Trophy Case works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Trophy Case <a class="section-help-link" href="help/teams.html#trophy-case" target="_blank" rel="noopener noreferrer" aria-label="Trophy Case feature guide" title="How the Trophy Case works" onclick="event.stopPropagation()">?</a></span>
       <span id="portfolioTrophyTotals" class="section-description portfolio-trophy-totals"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4327,7 +4329,7 @@ button.nfl-week-return:focus-visible {
 <details id="portfolioAllPicks" class="dashboard-section portfolio-own-section portfolio-allpicks">
   <summary class="section-toggle">
     <div>
-      <span class="section-title">Dynasty Draft Picks <a class="section-help-link" href="help/portfolio-summary.html#all-dynasty-picks" target="_blank" rel="noopener noreferrer" aria-label="Dynasty Draft Picks feature guide (opens in a new tab)" title="How Dynasty Draft Picks works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-title">Dynasty Draft Picks <a class="section-help-link" href="help/teams.html#picks" target="_blank" rel="noopener noreferrer" aria-label="Dynasty Draft Picks feature guide" title="How Dynasty Draft Picks works" onclick="event.stopPropagation()">?</a></span>
       <span id="portfolioAllPicksMeta" class="section-description portfolio-trophy-totals"></span>
     </div>
     <span class="section-chevron" aria-hidden="true">⌄</span>
@@ -4449,7 +4451,7 @@ button.nfl-week-return:focus-visible {
 <!-- Filters (UI-REDESIGN.1): league type, playoff status and Best Ball in one panel -->
 <section id="filtersPanel" class="panel filters-panel" aria-labelledby="filtersHeading">
   <div class="filters-head">
-    <h2 id="filtersHeading">Filters <a class="section-help-link" href="help/filters.html" target="_blank" rel="noopener noreferrer" aria-label="Filters feature guide (opens in a new tab)" title="How filters and league type icons work">?</a></h2>
+    <h2 id="filtersHeading">Filters <a class="section-help-link" href="help/leagues.html#filters" target="_blank" rel="noopener noreferrer" aria-label="Filters feature guide" title="How filters and league type icons work">?</a></h2>
     <span id="filterShowingStatus" class="filters-showing" role="status"></span>
   </div>
 
@@ -4478,7 +4480,7 @@ button.nfl-week-return:focus-visible {
   <div id="playoffFilterBar" class="filter-row playoff-filter-bar" hidden>
     <div class="playoff-filter-head">
       <span class="filter-heading playoff-filter-heading">Playoffs</span>
-      <a class="section-help-link" href="help/playoffs.html" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide (opens in a new tab)" title="How playoff status works">?</a>
+      <a class="section-help-link" href="help/leagues.html#playoffs" target="_blank" rel="noopener noreferrer" aria-label="Playoff status feature guide" title="How playoff status works">?</a>
     </div>
   <div id="playoffFilters" class="playoff-tiles" role="group" aria-label="Playoff status filter">
     <button type="button" class="playoff-tile playoff-championship" data-status="championship" aria-pressed="true" title="Championship bracket">
@@ -4569,7 +4571,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="nav.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="nav.js"></script><script src="help_cards.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>
