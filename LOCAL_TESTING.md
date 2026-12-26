@@ -70,6 +70,6 @@ Results on `main` at `17dedf3` (2026-12-24, 4-core Intel Mac):
 | Python | 699 passed | 2 minutes 10 seconds |
 | Browser | 255 passed | 4 minutes |
 
-CI runs the browser tests one at a time. If a test fails only in the parallel run, repeat it alone with `--workers=1 -g "<test name>"` and record the result either way.
+CI splits the browser tests over four machines, each running one at a time, and runs every Node test file. `browser-regression` passes only if all of them pass. If a test fails only in the parallel run, repeat it alone with `--workers=1 -g "<test name>"` and record the result either way.
 
 After a browser failure, `npx playwright show-report` opens the report with screenshots. Test output and `node_modules/` are ignored by Git.
