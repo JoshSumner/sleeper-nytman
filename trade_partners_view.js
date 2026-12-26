@@ -121,7 +121,8 @@ async function fillTradeSuggestions() {
   try {
     await Promise.all([
       marketFiles.values.status === "failed" || loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues),
-      marketFiles.picks.status === "failed" || loadPickHistory()
+      marketFiles.picks.status === "failed" || loadPickHistory(),
+      loadOutlookWeeks()
     ]);
     const queue = waiting().filter(portfolioHasPicks);
     for (let i = 0; i < 4; i += 1) void (async () => { while (queue.length && visible()) await loadPortfolioPicks(queue.shift()); })();
@@ -252,9 +253,10 @@ function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,
     appendOutlookHead(card,mine,outlook.teams.length);
     appendOutlookParts(card,outlook,mine);
     appendTradeReasons(card,mine,outlook.teams.length);
+    appendOutlookFacts(card,outlook,mine,next ? Number(NEXT_SEASON) : Number(SEASON),{brief:true});
     if (next) append(card,"p",`These trades are for ${NEXT_SEASON}: ${season.closed ? "this league can't trade any more this season" : season.over ? `the ${SEASON} season is over` : `your team is out of the ${SEASON} title race`}. ` +
       `Points are ${SEASON}'s, lowered by what players of that position and age usually lose by the next season.`,"partner-note");
-    append(card,"p","* Prime: how close your players are to the best age for their position.","partner-note");
+    append(card,"p","* Prime: how much of the lineup is at a good age for its position (rated 4 or 5), this year and the next two.","partner-note");
     appendTradeGoals(host,item,mine,goal,next);
   }
   if (status === "failed") return says("Trade suggestions are unavailable right now.");

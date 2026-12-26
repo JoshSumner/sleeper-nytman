@@ -446,6 +446,10 @@ async function prepare(page, options = {}) {
         if (options.seasonStats && path === "/stats/nfl/2026") {
           return json(options.seasonStats);
         }
+        if (options.weekStats) {
+          const rows = options.weekStats(Number(path.split("/").pop()));
+          return rows ? json(rows) : route.fulfill({ status: 500, body: "" });
+        }
         if (options.exposureFixtures) {
           const week = Number(path.split("/").pop());
           const points = { 1: 10, 2: 0, 3: -2 }[week];
@@ -9294,6 +9298,16 @@ for (const width of [320, 390, 1280]) {
     await first.click();
     await expect(card).toHaveCount(0);
 
+    // Two drafts out: an average 2027 1st (425), with its price in trades beside it.
+    const future = page.locator('.market-row[data-player-id="2028 R1"]');
+    await expect(future.locator(".market-value")).toHaveText("425");
+    await future.click();
+    await expect(card.locator(".players-market .rankings-year strong").nth(1)).toHaveText("425");
+    await expect(card.locator(".market-range")).toHaveCount(1);
+    await expect(card.locator(".market-count").first()).toHaveText("Valued as an average 2027 1st, because nobody knows yet if it will be early or late. In trades it goes for 280. The range, trend and chart are from trades.");
+    await future.click();
+    await expect(card).toHaveCount(0);
+
     const toggle = page.getByRole("button", { name: "What rookie picks turned into" });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -9728,25 +9742,26 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
     const { diagnostics, outlook } = await openOutlook(page, outlookFixture());
-    // Second lineup today, first at full strength, most value.
+    // The best lineup and the most value; fewer points a game than the second team.
     await expect(outlook.locator(".outlook-head .outlook-label")).toHaveText("Contending");
     await expect(outlook.locator(".outlook-head .outlook-place")).toHaveText("1st of 4");
     await expect(outlook.locator(".outlook-head")).toHaveAttribute("aria-label", /^Score \d+ of 100, Contending, 1st of 4$/);
     const mine = outlook.locator(":scope > .outlook-parts > li");
     await expect(mine.locator(".outlook-part-name")).toHaveText(["Lineup", "Value", "Depth", "Prime*"]);
     await expect(mine.last()).toHaveAttribute("aria-label", /^Prime: \d(st|nd|rd|th) of 4, \d+ out of 100$/);
-    await expect(outlook.locator(".outlook-footnote")).toHaveText(/^\* Prime: how close .* Score: 50 is an average team in this league\.$/);
-    await expect(mine.locator(".outlook-part-rank").nth(0)).toHaveText("2nd");
+    await expect(outlook.locator(".outlook-footnote")).toHaveText(/^\* Prime: how much of the lineup is at a good age .* 50 is an average team in this league\. For a position, 100 is/);
+    await expect(mine.locator(".outlook-part-rank").nth(0)).toHaveText("1st");
     await expect(mine.locator(".outlook-part-rank").nth(1)).toHaveText("1st");
-    await expect(mine.first()).toHaveAttribute("aria-label", /^Lineup: 2nd of 4, \d+ out of 100$/);
+    await expect(mine.first()).toHaveAttribute("aria-label", /^Lineup: 1st of 4, \d+ out of 100$/);
     // Every bar ends with its number.
     for (const value of await mine.locator(".outlook-part-score").allTextContents()) expect(value).toMatch(/^\d+$/);
     await expect(mine.locator(".outlook-part-score")).toHaveCount(4);
-    await expect(outlook.locator(":scope > .outlook-positions > li")).toHaveText(["QB2nd", "RB2nd", "WR2nd", "TE2nd", "Picks4th"]);
-    await expect(outlook.locator(":scope > .outlook-note:not(.outlook-footnote)")).toHaveText([
-      "With everyone healthy, this lineup ranks 1st.",
-      "Left out of Lineup, under 3 games: Valuable Rookie."
-    ]);
+    await expect(outlook.locator(":scope > .outlook-positions > li")).toHaveText([/^QB\d+1st$/, /^RB\d+1st\d+ healthy$/, /^WR\d+1st$/, /^TE\d+1st$/, "Picks4th"]);
+    const facts = outlook.locator(":scope > .outlook-facts");
+    await expect(facts.locator("dt").first()).toHaveText("Injuries");
+    await expect(facts.locator("dd").first()).toHaveText(/^Hurt Runner \(IR\) lowers RB from \d+ to \d+\.$/);
+    await expect(facts).toContainText(/In prime\d of 5 now, \d in 2027, \d in 2028/);
+    await expect(facts.locator("dd").last()).toHaveText("Under 3 games: Valuable Rookie");
 
     // A position opens every team at that position, by keyboard too.
     const panel = outlook.locator(":scope > .outlook-league-panel"), quarterbacks = outlook.locator(":scope > .outlook-positions button").first();
@@ -9755,8 +9770,8 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.keyboard.press("Enter");
     await expect(quarterbacks).toHaveAttribute("aria-expanded", "true");
     await expect(quarterbacks).toBeFocused();
-    await expect(panel.locator(".outlook-note")).toHaveText("Points per game at QB. The rank adds up the best 2, in bold.");
-    await expect(panel.locator(".outlook-team-name")).toHaveText(["VeteranManagerWithALongName", "You", "Third", "Team 4"]);
+    await expect(panel.locator(".outlook-note")).toHaveText("Points per game at QB. The score counts the players in bold.");
+    await expect(panel.locator(".outlook-team-name")).toHaveText([/^You · \d+$/, /^VeteranManagerWithALongName · \d+$/, /^Third · \d+$/, /^Team 4 · \d+$/]);
     const mineRow = panel.locator("li.is-mine");
     await expect(mineRow.locator(".counts")).toHaveText(["Team1 Player0 12.0", "Team1 Player4 12.0"]);
     await expect(mineRow.locator("p")).toContainText("Spare Quarterback 11.0");
@@ -9786,7 +9801,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(veteran).toHaveAttribute("aria-expanded", "true");
     await expect(veteran).toBeFocused();
     await expect(table.locator(".outlook-team-detail")).toHaveCount(1);
-    await expect(table.locator(".outlook-team-detail .outlook-part-rank").first()).toHaveText("1st");
+    await expect(table.locator(".outlook-team-detail .outlook-part-rank").first()).toHaveText("2nd");
     // A manager without a known name is a team number. Last place has the best picks.
     const last = table.getByRole("button", { name: /: Team 4, score/ });
     await last.click();
@@ -9851,6 +9866,44 @@ test("TEAM-OUTLOOK.1 waits for late market values and never shows a partial scor
   release();
   await expect(outlook.locator(".outlook-score")).toBeVisible();
   expect(diagnostics.errors).toEqual([]);
+});
+
+// My first quarterback is out. Weeks he played: hurtFor finished weeks missed.
+function hurtQuarterback(hurtFor) {
+  const fixture = outlookFixture();
+  fixture.players["100"].injury_status = "Out";
+  fixture.getNFLWeek = () => 10;
+  const asked = [];
+  fixture.weekStats = week => {
+    asked.push(week);
+    if (hurtFor === null) return null;
+    return Object.keys(fixture.players).filter(id => id !== "100" || 9 - week >= hurtFor)
+      .map(id => ({ player_id: id, team: "DAL", stats: { gp: 1 } }));
+  };
+  return { fixture, asked };
+}
+
+test("TEAM-OUTLOOK.2 a quarterback counts for less the longer he is out, and unknown weeks count as one", async ({ browser }) => {
+  const scores = {};
+  await Promise.all([1, 5, null].map(async missed => {
+    const context = await browser.newContext(), page = await context.newPage(), { fixture, asked } = hurtQuarterback(missed);
+    const { diagnostics, outlook } = await openOutlook(page, fixture);
+    const box = outlook.locator(":scope > .outlook-positions button").first();
+    await expect(box).toHaveAttribute("aria-label", /^QB: \d+ out of 100, \d(st|nd|rd|th) of 4/);
+    scores[missed] = await page.evaluate(() => {
+      const team = teamOutlook(leagueData[0]).outlook.teams.find(row => row.rosterId === 1);
+      return { score: team.groups.QB.score, healthy: team.groups.QB.healthy, share: team.players.find(player => player.id === "100").share };
+    });
+    // Five finished weeks, each asked for once, whatever is redrawn.
+    await page.evaluate(() => renderPortfolioStandings(selectedLeagues()));
+    if (missed !== null) expect([...asked].sort()).toEqual([5, 6, 7, 8, 9]);
+    if (missed !== null) expect(diagnostics.errors).toEqual([]);
+    await context.close();
+  }));
+  expect([scores[1].share, scores[5].share, scores.null.share]).toEqual([.4, .1, .4]);
+  expect(scores[1].score).toBeGreaterThan(scores[5].score);
+  expect(scores[1].healthy).toBeGreaterThan(scores[1].score);
+  expect(scores.null).toEqual(scores[1]);
 });
 
 for (const failing of ["values", "picks", "stats"]) {
@@ -10144,6 +10197,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     // My Team Outlook comes before the goal: the score line and four bars.
     await expect(league.locator(".suggest-outlook .outlook-label")).toHaveText("Contending");
     await expect(league.locator(".suggest-outlook .outlook-part-name")).toHaveText(["Lineup", "Value", "Depth", "Prime*"]);
+    await expect(league.locator(".suggest-outlook .outlook-facts")).toContainText(/In prime\d of \d now, \d in 2027, \d in 2028/);
     expect(await league.locator(".suggest-body").evaluate(body => body.firstElementChild.className)).toBe("suggest-outlook");
     const team4 = league.locator(".partner").filter({ has: page.locator("h4", { hasText: /^Team 4$/ }) });
     await expect(team4).toContainText("of 4 in Team Outlook");
@@ -10200,6 +10254,7 @@ test("TRADE-PARTNERS.1 a passed deadline turns suggestions and the calculator to
   await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]/);
   await league.locator(".suggest-toggle").click();
   await expect(league.locator(".suggest-outlook h3")).toHaveText("2027 Outlook");
+  await expect(league.locator(".suggest-outlook .outlook-facts")).toContainText(/In prime\d of \d in 2027, \d in 2028, \d in 2029/);
   await expect(league).toContainText("These trades are for 2027: this league can't trade any more this season.");
   await expect(league.getByRole("button", { name: "Win in 2027", exact: true })).toHaveAttribute("aria-pressed", "true");
   const effects = await league.locator(".partner-idea").first().locator(".partner-effect").allTextContents();

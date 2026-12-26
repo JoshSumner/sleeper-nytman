@@ -13530,10 +13530,15 @@ function appendCardMarket(card, row, market, {period,byId,view,priced}) {
   appendCardBoxes(section,[
     ["Overall",String(market.overall),`Tier ${market.tier}`],
     ["Value",marketPointsText(market.points),pick ? "Pick" : `${market.position}${market.positionRank}`],
-    ["Likely range",marketRangeText(market.lowPoints,market.highPoints),`${market.trades} trades`,"market-range"],
+    [market.traded ? "In trades" : "Likely range",marketRangeText(market.lowPoints,market.highPoints),`${market.trades} trades`,"market-range"],
     ["Trend",trend[0],trend[1],market.move > 0 ? "market-up" : market.move < 0 ? "market-down" : ""]
   ]);
 
+  if (market.traded) {
+    const [season,round] = market.id.split(" R");
+    append(section,"p",`Valued as an average ${Number(season) - 1} ${ordinal(Number(round))}, because nobody knows yet if it will be early or late. ` +
+      `In trades it goes for ${marketPointsText(market.tradedPoints).toLowerCase()}. The range, trend and chart are from trades.`,"market-count");
+  }
   const weeks = period.days / 7;
   const count = append(section,"p","","market-count");
   if (market.busy) appendMarketBusy(count);

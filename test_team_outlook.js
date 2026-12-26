@@ -7,7 +7,7 @@ const outlook = require("./team_outlook.js");
 const league = { roster_positions: ["QB", "RB", "WR", "TE", "SUPER_FLEX", "K", "BN", "BN", "TAXI"] };
 let next = 0;
 const player = (position, points, extra = {}) => ({
-  id: `p${++next}`, name: `Player ${next}`, position, eligible: [position], points, value: 100, rating: 3, out: false, taxi: false, ...extra
+  id: `p${++next}`, name: `Player ${next}`, position, eligible: [position], points, value: 100, ratings: [4, 4, 4], out: false, taxi: false, ...extra
 });
 // QB, RB, WR, TE and a second QB, all with the same points.
 const roster = (points, extra) => ["QB", "RB", "WR", "TE", "QB"].map(position => player(position, points, extra));
@@ -42,7 +42,7 @@ test("identical teams share first place and score 50", () => {
 test("the score is the weighted parts, best team first, and picks count as value", () => {
   const result = outlook.evaluate({ league, teams: [team(1, roster(8)), team(2, roster(10)), team(3, roster(12)), team(4, roster(10), 5000)] });
   for (const row of result.teams) {
-    assert.equal(row.score, Math.round(.45 * row.parts.lineup + .35 * row.parts.value + .1 * row.parts.depth + .1 * row.parts.prime));
+    assert.equal(row.score, Math.round(.4 * row.parts.lineup + .3 * row.parts.value + .15 * row.parts.depth + .15 * row.parts.prime));
   }
   const rows = byId(result);
   assert.equal(rows.get(4).ranks.value, 1);
@@ -53,35 +53,138 @@ test("the score is the weighted parts, best team first, and picks count as value
 test("an injured star counts at full strength, not today", () => {
   const hurt = [...roster(10), player("RB", 25, { out: true })];
   const row = byId(outlook.evaluate({ league, teams: [team(1, hurt), team(2, roster(11)), team(3, roster(9)), team(4, roster(8))] })).get(1);
-  assert.deepEqual([row.ranks.lineup, row.ranks.full], [2, 1]);
-  assert.equal(row.raw.full - row.raw.lineup, 15);
+  assert.ok(row.raw.full > row.raw.lineup);
+  assert.equal(row.groups.RB.rank, 2);
+  close(row.groups.RB.healthy, 100);
 });
 
 test("taxi players count for value and not for the lineup", () => {
   const stash = [...roster(10), player("WR", 30, { taxi: true, value: 900 })];
   const row = byId(outlook.evaluate({ league, teams: [team(1, stash), team(2, roster(11)), team(3, roster(12)), team(4, roster(13))] })).get(1);
-  assert.deepEqual([row.raw.lineup, row.raw.full, row.ranks.value], [50, 50, 1]);
+  assert.deepEqual([row.ranks.lineup, row.ranks.full, row.ranks.value], [4, 4, 1]);
+  assert.ok(row.core.every(p => !p.taxi));
 });
 
 test("a player without points is left out and named only when valuable", () => {
   const unknown = [...roster(10), player("QB", null, { name: "Big Rookie", value: 400 }), player("WR", null, { value: 20 }), player("WR", null, { value: null })];
   const row = byId(outlook.evaluate({ league, teams: [team(1, unknown), team(2, roster(10)), team(3, roster(10)), team(4, roster(10))] })).get(1);
-  assert.equal(row.raw.lineup, 50);
+  assert.ok(row.core.every(p => p.points === 10));
   assert.deepEqual(row.noPoints, ["Big Rookie"]);
 });
 
-test("prime weighs age ratings by value and skips unknown ages and prices", () => {
-  const players = [player("QB", 10, { value: 300, rating: 5 }), player("RB", 10, { value: 100, rating: 1 }), player("WR", 10, { rating: null }), player("TE", 10, { value: null, rating: 0 })];
+test("prime is the share of the lineup rated 4 or 5, this year and the next two; unknown ages are skipped", () => {
+  const players = [player("QB", 10, { ratings: [5, 4, 4] }), player("QB", 10, { ratings: [4, 3, 3] }), player("RB", 10, { ratings: [1, 0, 0] }),
+    player("WR", 10, { ratings: null }), player("TE", 10, { ratings: [4, 4, 1] }), player("TE", 1, { ratings: [5, 5, 5] })];
   const row = byId(outlook.evaluate({ league, teams: [team(1, players), team(2, roster(10)), team(3, roster(10)), team(4, roster(10))] })).get(1);
-  assert.equal(row.raw.prime, 4);
+  assert.deepEqual([row.prime, row.primeOf], [[3, 2, 1], 4]);
+  close(row.raw.prime, (3 + 2 + 1) / 3 / 4);
 });
 
-test("depth is the share of the lineup kept when one starter is missing", () => {
-  const deep = [...roster(10), ...roster(9)];
-  const rows = byId(outlook.evaluate({ league, teams: [team(1, deep), team(2, roster(10)), team(3, roster(10)), team(4, roster(10))] }));
-  close(rows.get(1).raw.depth, 1 - 1 / 50);
-  close(rows.get(2).raw.depth, 1 - 10 / 50);
-  assert.deepEqual([rows.get(1).ranks.depth, rows.get(2).ranks.depth], [1, 2]);
+test("a short window is a team built to win now with under half its lineup in its prime in two years", () => {
+  const old = roster(20, { ratings: [4, 4, 1] });
+  const rows = byId(outlook.evaluate({ league, teams: [team(1, old), team(2, roster(10, { ratings: [4, 4, 1] })), team(3, roster(9)), team(4, roster(8))] }));
+  assert.deepEqual([1, 2, 3].map(id => rows.get(id).shortWindow), [true, false, false]);
+});
+
+const wire = points => ["QB", "RB", "WR", "TE"].map(position => player(position, points, { id: `free-${position}` }));
+
+test("depth is what the bench adds over free agents when a starter is missing", () => {
+  const teams = [team(1, [...roster(10), ...roster(9)]), team(2, roster(10)), team(3, [...roster(10), ...roster(4)]), team(4, [...roster(10), player("QB", 9)])];
+  const rows = byId(outlook.evaluate({ league, teams, wire: wire(5) }));
+  close(rows.get(1).raw.depth, 4);
+  // No bench, or one no better than free agents, adds nothing.
+  close(rows.get(2).raw.depth, 0); close(rows.get(3).raw.depth, 0);
+  // One backup quarterback covers two of the five starters.
+  close(rows.get(4).raw.depth, 4 * 2 / 5);
+  assert.deepEqual([rows.get(1).ranks.depth, rows.get(4).ranks.depth], [1, 2]);
+  // Nobody to pick up: a backup counts in full.
+  close(byId(outlook.evaluate({ league, teams })).get(1).raw.depth, 9);
+});
+
+test("quarterbacks beyond the starters and one backup add no depth and are a surplus", () => {
+  const spare = count => [...roster(10), ...Array.from({ length: count }, (_, i) => player("QB", 9 - i))];
+  const rows = byId(outlook.evaluate({ league, teams: [team(1, spare(1)), team(2, spare(3)), team(3, roster(10)), team(4, [...spare(1), player("QB", 8, { value: 10 }), player("QB", 3)])], wire: wire(5) }));
+  close(rows.get(1).raw.depth, rows.get(2).raw.depth);
+  assert.deepEqual(rows.get(1).surplus, {});
+  assert.deepEqual(rows.get(2).surplus.QB.map(p => p.points), [8, 7]);
+  // Not a throw-in, and better than a free agent.
+  assert.deepEqual(rows.get(4).surplus, {});
+});
+
+test("a spot is graded by points and market value: the best is 100, the last starter near 50", () => {
+  const teams = [1, 2, 3, 4].map(id => team(id, roster(10 + id, { value: 100 * id })));
+  const rows = byId(outlook.evaluate({ league, teams }));
+  const tight = id => rows.get(id).groups.TE;
+  // Best at both, and ahead of every leaguemate.
+  close(tight(4).score, 100);
+  // Fourth of four starters: 1 - 3/8 of the 85, and nothing against the league.
+  close(tight(1).score, 85 * (1 - 3 / 8));
+  assert.deepEqual([1, 2, 3, 4].map(id => tight(id).rank), [4, 3, 2, 1]);
+  close(rows.get(4).raw.lineup, ["QB", "RB", "WR", "TE"].reduce((total, group) => total + rows.get(4).groups[group].score * (group === "QB" ? 2 : 1), 0) / 5);
+  // Same points, more value: a better spot. No price is no value, not a crash.
+  const priced = byId(outlook.evaluate({ league, teams: [team(1, roster(10, { value: 500 })), team(2, roster(10, { value: 100 })), team(3, roster(10, { value: null })), team(4, roster(10))] }));
+  assert.ok(priced.get(1).groups.WR.score > priced.get(2).groups.WR.score && priced.get(2).groups.WR.score > priced.get(3).groups.WR.score);
+});
+
+const names = uses => uses.map(use => use.player.name);
+const byPoints = p => p.points;
+const share = p => p.out ? p.share : 1;
+
+test("superflex is a quarterback spot; another position fills it only in a pinch", () => {
+  const slots = ["QB", "RB", "WR", "SUPER_FLEX"];
+  const base = [player("QB", 20, { name: "One" }), player("RB", 15, { name: "Back" }), player("WR", 16, { name: "Wide" }), player("WR", 14, { name: "Spare" })];
+  assert.deepEqual(names(outlook.fill(slots, [...base, player("QB", 5, { name: "Weak" })], byPoints, share).QB.uses), ["One", "Weak"]);
+  assert.deepEqual(names(outlook.fill(slots, base, byPoints, share).QB.uses), ["One", "Spare"]);
+  // Two plain quarterback spots stay empty.
+  const plain = outlook.fill(["QB", "QB", "WR"], base, byPoints, share).QB;
+  assert.deepEqual([names(plain.uses), plain.rated], [["One"], 10]);
+});
+
+test("a position's own spots come first, by how many the league has, and flex gets the best of the rest", () => {
+  const list = [["RB", 20], ["RB", 18], ["RB", 16], ["WR", 19], ["WR", 9], ["WR", 8], ["WR", 7], ["TE", 6], ["TE", 5]].map(([position, points]) => player(position, points, { name: `${position}${points}` }));
+  const filled = outlook.fill(["RB", "RB", "WR", "WR", "WR", "TE", "FLEX"], list, byPoints, share);
+  assert.deepEqual(Object.fromEntries(Object.entries(filled).map(([group, { uses }]) => [group, names(uses)])),
+    { RB: ["RB20", "RB18"], WR: ["WR19", "WR9", "WR8"], TE: ["TE6"], FLEX: ["RB16"] });
+  // The narrower flex picks first.
+  assert.deepEqual(names(outlook.fill(["FLEX", "REC_FLEX"], list, byPoints, share).FLEX.uses), ["WR19", "RB20"]);
+});
+
+test("a player who is out takes his share of a spot and the next one gets the rest", () => {
+  const list = [player("QB", 20, { name: "Hurt", out: true, share: .25 }), player("QB", 16, { name: "Two" }), player("QB", 8, { name: "Three" })];
+  const { QB } = outlook.fill(["QB", "SUPER_FLEX"], list, byPoints, share);
+  assert.deepEqual(QB.uses.map(use => [use.player.name, use.share]), [["Hurt", .25], ["Two", 1], ["Three", .75]]);
+  close(QB.rated, (20 * .25 + 16 + 8 * .75) / 2);
+  close(outlook.fill(["QB", "SUPER_FLEX"], list.slice(0, 1), byPoints, share).QB.rated, 2.5);
+});
+
+test("the longer a quarterback is out, the lower the position; what it is when healthy stays", () => {
+  const score = hurt => {
+    const mine = [player("QB", 25, { name: "Star", ...hurt }), ...roster(10)];
+    return byId(outlook.evaluate({ league, teams: [team(1, mine), team(2, roster(12)), team(3, roster(11)), team(4, roster(9))] })).get(1).groups.QB;
+  };
+  const fine = score({}), week = score({ out: true, share: .4 }), long = score({ out: true, share: .1 });
+  assert.ok(fine.score > week.score && week.score > long.score);
+  assert.deepEqual([fine.hurt, week.hurt.map(p => p.name), long.hurt.map(p => p.name)], [[], ["Star"], ["Star"]]);
+  close(week.healthy, fine.score); close(long.healthy, fine.score);
+});
+
+test("the share of games follows games missed in a row, and injured reserve is long", () => {
+  assert.deepEqual([null, 0, 1, 2, 3, 4, 5, 9].map(missed => outlook.playShare("Out", missed)), [.4, .4, .4, .4, .35, .25, .1, .1]);
+  for (const status of ["IR", "PUP", "NFI", "ir"]) assert.equal(outlook.playShare(status, 1), .1);
+});
+
+test("games missed stop at the last one played and skip bye weeks", () => {
+  const week = (played, teams) => ({ played: new Set(played), teams: new Set(teams) });
+  const weeks = [week([], ["NE", "DAL"]), week([], ["DAL"]), week([], ["NE"]), week(["1"], ["NE"]), week([], ["NE"])];
+  assert.equal(outlook.gamesMissed("1", "NE", weeks), 2);
+  assert.equal(outlook.gamesMissed("2", "NE", weeks), 4);
+  assert.equal(outlook.gamesMissed("1", "NE", []), 0);
+});
+
+test("the same teams give the same result", () => {
+  const teams = [team(1, roster(12)), team(2, [...roster(11), player("RB", 30, { out: true, share: .1 })]), team(3, roster(10)), team(4, roster(9))];
+  const free = wire(3);
+  assert.deepEqual(outlook.evaluate({ league, teams, wire: free }), outlook.evaluate({ league, teams, wire: free }));
 });
 
 test("nothing to compare gives no outlook, and teams without players are left out", () => {
@@ -93,7 +196,7 @@ test("nothing to compare gives no outlook, and teams without players are left ou
 });
 
 test("a team whose whole lineup is hurt still gets a rank", () => {
-  const rows = byId(outlook.evaluate({ league, teams: [team(1, roster(20, { out: true })), team(2, roster(10)), team(3, roster(10)), team(4, roster(10))] }));
+  const rows = byId(outlook.evaluate({ league, teams: [team(1, roster(20, { out: true, share: 0 })), team(2, roster(10)), team(3, roster(10)), team(4, roster(10))] }));
   assert.deepEqual([rows.get(1).raw.lineup, rows.get(1).ranks.lineup, rows.get(1).ranks.full], [0, 4, 1]);
   assert.ok(Number.isInteger(rows.get(1).score));
 });
@@ -162,6 +265,7 @@ test("the league at one position: ranked teams, who counts, who else, and how ma
   ] });
   const rows = outlook.leagueAt(result, "QB");
   assert.deepEqual(rows.map(row => [row.team.rosterId, row.rank]), [[2, 1], [3, 2], [1, 3], [4, 4]]);
+  assert.deepEqual(outlook.leagueAt(outlook.evaluate({ league: { roster_positions: ["QB", "SUPER_FLEX", "RB", "FLEX"] }, teams: [1, 2, 3, 4].map(id => team(id, roster(10))) }), "FLEX")[0].counted.length, 1);
   assert.deepEqual(rows[2].counted.map(p => p.points), [10, 10]);
   assert.deepEqual(rows[2].others.map(p => p.name), ["Hurt", "Third", "New"]);
   assert.equal(rows[2].more, 2);

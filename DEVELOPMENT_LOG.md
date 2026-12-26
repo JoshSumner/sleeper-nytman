@@ -1,3 +1,34 @@
+### FUTURE-PICKS.1 — A 2028 pick is worth an average 2027 pick (2026-12-26)
+
+- **Objective (owner request):** a 2028 1st at 187 is too low; it should be between the 2027 1.05 and 1.06 until a few games into 2027 show if it is early or late.
+- **What changed:** a pick two drafts out has the average value of the next draft's same round, or its price in trades if that is higher. Same branch and pull request as TEAM-OUTLOOK.2.
+- **Evidence:** the average 2027 1st is between the 1.05 and the 1.06 in the 2, 4 and 8-week values. In trades a 2028 1st goes for about 187 (204 trades in 4 weeks), so this is an owner decision above the market, and the pick's card shows both numbers.
+- **Decisions (assistant, changeable):** rounds 2 to 4 follow the same rule; 2029 picks keep their price in trades; the nightly files are not changed.
+- **Known limitations:** once the 2027 rookie drafts are over there are no 2027 picks to compare with, so between then and the first weeks of the 2027 season a 2028 pick goes by its price in trades. Leaguemates who go by the market may value the pick lower than the calculator does.
+- **Files:** `player_market_values.js`, `app.js`, `test_player_market_values.js`, `test_command_center_browser.js`, `help/navigation.html`, `help/portfolio-summary.html`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1124 of 1124 and browser 300 of 300 with both changes; packaging ran. No Python changed, so Python was not run again after TEAM-OUTLOOK.2. The 21 dynasty leagues opened without errors; 34 of 34 suggested trades agreed with the calculator.
+- **Rollback:** remove `futurePicks` from `periodRows`.
+- **Status:** CI and merge pending.
+
+### TEAM-OUTLOOK.2 — A team rating that follows how you win (2026-12-26)
+
+- **Objective (owner request):** rate a team by high performing starters, market value, useful depth and how long its core stays in its prime, and show it when a starter is hurt.
+- **Branch / baseline:** `feature/team-rating` from `main` at `9b8dbba`.
+- **What changed:** new formula for all four parts of Team Outlook; position scores with FLEX and "healthy"; lines for injuries, prime over three years, top players and extras. Trade Suggestions uses the same outlook, also for next season.
+- **Decisions (owner):** parts 40/30/15/15; Lineup by points 55, market value 30, against the league 15; hurt players fade by games missed; prime is an age rating of 4 or 5; superflex is a second quarterback spot. **(Assistant, changeable):** the last starter in the league is worth about 50; normal backups are 1 QB, 2 RB, 2 WR and 1 TE; an extra needs 40 market points; a short window is under half the lineup in its prime in two years; "healthy" shows from 5 points.
+- **Changed from the plan:** players are put on spots by points and market value together, so a better player never lowers the score; flex is graded among all RB, WR and TE; the weekly stats load with the other data instead of after the first scores, so no number changes on screen.
+- **Evidence:** 2,280 checks of teams after Weeks 5, 7 and 9 in 64 past leagues, against their later scoring: Lineup .671 (was .661), Depth .514 (was .226). Market value was preseason dynasty ADP there, because old market values don't exist, and injuries were not part of it. Value and Prime can't be tested on the past.
+- **Injury shares:** 619 cases from 2023 to 2025, bye weeks not counted.
+- **Found on real leagues:** a quarterback who lost his job (Aaron Rodgers, 17.5 points a game) was the best free agent and wiped out Depth in several leagues; a free agent now must have played in one of his team's last two games.
+- **Files:** `team_outlook.js`, `team_outlook_view.js`, `team_outlook.css`, `trade_partners_view.js`, `test_team_outlook.js`, `test_command_center_browser.js`, `help/portfolio-summary.html`, `help/navigation.html`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1123 of 1123, browser 300 of 300, Python 717 of 717, packaging ran. New: 10 Node tests and 1 browser test (a quarterback out one week, five weeks, and failed weekly stats). The owner's 21 dynasty leagues opened at 1280, 390 dark and 320 light without errors or sideways overflow; 39 of 39 suggested trades opened in the calculator agreed.
+- **Effect on real leagues:** of 250 teams, 46 changed label, 33 changed trade goal and 36 moved more than 5 points (FUTURE-PICKS.1 included). 42 are marked as a short title window.
+- **Speed:** all 21 scores in 1.2 to 2.8 seconds; all trade suggestions in about 5 seconds, as before.
+- **Known limitations:** an injury share is an average and doesn't know a return date; a rostered player who lost his job but is not hurt still counts by his season average; scores compare teams within one league; labels and trade goals change for some teams.
+- **Next (own plan):** a trade's effect on playoff chances and draft pick (#182).
+- **Rollback:** revert the commit.
+- **Status:** approved by the owner for a pull request; CI and merge pending.
+
 ### FASTER-CI.1 — Browser tests on four machines, and every Node test in CI (2026-12-25)
 
 - **Objective (owner request):** make the "Test Command Center Browser" workflow faster.
@@ -9,7 +40,7 @@
 - **Files:** `.github/workflows/test-command-center-browser.yml`, `playwright.config.js`, `LOCAL_TESTING.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** two full parallel browser runs, 299 of 299 each; Node 1113 of 1113 in a clean copy; the four parts together list all 299 tests, none twice.
 - **Risk:** test setup only; nothing on the site changes.
-- **Status:** CI timing, merge and `main` run pending.
+- **Status:** Merged by the owner as `b9a0ac7` (#185). The pull request's browser workflow took 191 seconds and the one on `main` 168, against about 367 before; 299/299 browser tests over the four parts, 1113/1113 Node.
 
 ### TRADE-PARTNERS.1 — Who to trade with, and a fair trade to start from (2026-12-25)
 

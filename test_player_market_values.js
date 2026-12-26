@@ -38,6 +38,32 @@ test("tier colors run from green to red and stay in range", () => {
   assert.equal(new Set(Array.from({ length: 19 }, (_, i) => market.tierColor(i + 1))).size, 19);
 });
 
+test("a pick two drafts out is worth an average pick of the next draft's round, never less than in trades", () => {
+  const pick = (id, value, tier, trend = 0) => ({ id, value, low: value - 10, high: value + 10, trades: 20, tier, trend });
+  const build = list => {
+    const data = { assets: [{ id: "1", name: "Star", position: "QB" }, ...list.map(item => ({ id: item.id, name: item.id, position: "PICK" }))],
+      periods: [{ days: 28, spotCost: 100, rows: [pick("1", 330, 3), ...list] }] };
+    return new Map(market.periodRows(data, data.periods[0]).map(item => [item.id, item]));
+  };
+  const next = [pick("2027 R1 early", 400, 1), pick("2027 R1 mid", 320, 4), pick("2027 R1 late", 300, 5), pick("2027 R2", 200, 6), pick("2027 R3", 130, 7)];
+  const rows = build([...next, pick("2028 R1", 280, 5, 10), pick("2028 R2", 170, 6), pick("2028 R3", 140, 7), pick("2028 R4", 110, 8), pick("2029 R1", 250, 6)]);
+  const first = rows.get("2028 R1");
+  assert.deepEqual([first.value, first.points, first.traded, first.tradedPoints, first.tier], [340, market.above(340, 100), 280, market.above(280, 100), 1]);
+  // Above the late and mid 1sts, and above a player worth less. Range and trend stay from trades.
+  assert.deepEqual([...rows.keys()].slice(0, 4), ["2027 R1 early", "2028 R1", "1", "2027 R1 mid"]);
+  assert.deepEqual([first.low, first.high, first.move], [270, 290, market.above(280, 100) - market.above(280 / 1.1, 100)]);
+  assert.equal(rows.get("2028 R2").value, 200);
+  // Already higher in trades, no price for the round, and three drafts out: unchanged.
+  for (const [id, value] of [["2028 R3", 140], ["2028 R4", 110], ["2029 R1", 250], ["2027 R1 mid", 320]]) {
+    assert.deepEqual([rows.get(id).value, rows.get(id).traded], [value, undefined]);
+  }
+  // Once 2028 itself has early and late picks, the rule moves on to 2029.
+  const later = build([pick("2028 R1 early", 420, 1), pick("2028 R1 late", 300, 4), pick("2028 R1", 290, 5), pick("2029 R1", 280, 5)]);
+  assert.deepEqual([later.get("2028 R1").value, later.get("2029 R1").value], [290, Math.round((420 + 300 + 290) / 3)]);
+  // No early, mid or late 1st anywhere: prices from trades.
+  assert.equal(build([pick("2027 R1", 350, 2), pick("2028 R1", 280, 5)]).get("2028 R1").value, 280);
+});
+
 test("a missing period falls back to the nearest one, and rows get names and ranks", () => {
   const data = { assets: rows.map(({ id, name, position }) => ({ id, name, position })), periods: [
     { days: 28, rows: [{ id: "3", value: 190 }, { id: "1", value: 800 }, { id: "gone", value: 5 }] }, { days: 56, rows: [] }] };
