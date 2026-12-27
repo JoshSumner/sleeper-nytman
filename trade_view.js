@@ -505,7 +505,7 @@ function drawTrade(host, market, config, mode, item) {
   if (tradeState.note) append(host,"p",tradeState.note,"trade-note");
   if (mode === "league" && !item) {
     append(host,"p",loadedUsername ? "No dynasty leagues are loaded. Custom trade works without them."
-      : "Load your leagues on Today to use league trades. Custom trade works without them.","status");
+      : "Load your leagues to use league trades. Custom trade works without them.","status");
     return;
   }
   if (!market) {

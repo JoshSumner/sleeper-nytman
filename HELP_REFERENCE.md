@@ -29,7 +29,7 @@ Command Center groups its sections by what you came to do: Today, Lineups, Live,
 
 ### 1. What is this feature?
 
-- **Today:** what needs you now (Action needed, Review and Suggestions counts), a shortcut row for every other section that has something to say, then your Sleeper username and Data Controls.
+- **Today:** what needs you now (Action needed, Review and Suggestions counts), a shortcut row for every other section that has something to say, then Data Controls.
 - **Lineups:** Lineup Alerts, Thursday Night Suggestions, Friday Suggestions, Saturday Suggestions, Lineup Suggestions and Auto-Subs.
 - **Live:** GameDay, Playoffs? Playoffs!!!, Thursday Night, Friday or Saturday Suggestions once they are locked (see below), Monday Night Miracles and the next Timberwolves game.
 - **Teams:** Trade Suggestions, Sell Now, Buy Now, Portfolio Summary, Trophy Case and Dynasty Draft Picks, each its own section.
@@ -55,7 +55,8 @@ On a phone the old single page meant scrolling past sections you did not need. T
 ### 3. How does it work?
 
 - Each tab scrolls on its own and keeps its place while you visit the others.
-- The tab you were on is remembered in this browser and opens next time. With no saved Sleeper username (signed out), Command Center always opens on Today, where you enter it.
+- The tab you were on is remembered in this browser and opens next time. With no saved Sleeper username (signed out), Command Center always opens on Today.
+- **Your account:** until leagues are loaded, a box above the tab bar asks for your Sleeper username on every tab (on a wide screen it is under the tabs). The last username that loaded is remembered in this browser and loads by itself each time you open Command Center. Once loaded, your name is in the header: tap it for *Reload my leagues* or *Use another username*. The leagues you have stay on screen until you load another username. An orange icon beside your name means something did not load; the panel says what.
 - Today has the large "Sleeper Command Center" title and the Light / Dark switch. The other tabs show the name as a small purple line instead, leaving more room for their sections.
 - Only one section is open per tab; Players has no sections to open. Opening another closes the first, so you never have to tidy up to keep scrolling.
 - An open section has a colored frame, its header stays at the top while you scroll inside it, and an "End of … · Close" bar marks where it stops.
@@ -145,13 +146,13 @@ Rosters to Display **Current Rosters**
 
 Automatically follows the current NFL week.
 
-Use Load My Leagues after changing your rosters or starting lineups in Sleeper. Otherwise, refresh information only when you need newer data.
+Use Reload my leagues (tap your name in the header) after changing your rosters or starting lineups in Sleeper. Otherwise, refresh information only when you need newer data.
 
 These controls change what Command Center displays. They do not change your actual fantasy teams in Sleeper.
 
 ### 🔃 Which Button Should I Use?
 
-Load My Leagues
+Reload my leagues
 
 Use after trades, waiver claims, lineup changes or switching accounts.
 
@@ -328,7 +329,7 @@ Eliminated Guillotine teams **3**
 
 All active selected rosters are available in this example. Confirmed eliminated Guillotine teams are expected exclusions, not missing current rosters.
 
-Genuine retrieval failures and unavailable selected current rosters are identified by league name. Use Load My Leagues to retry retrieval.
+Genuine retrieval failures and unavailable selected current rosters are identified by league name. Use Reload my leagues (tap your name in the header) to retry retrieval.
 
 #### NFL Schedule
 
@@ -360,7 +361,7 @@ Timestamps show when Command Center retrieved the information, not when Sleeper 
 
 - **Review another week:** Change Week to Display.
 - **Review historical lineups:** Select Weekly Rosters.
-- **Changed your team in Sleeper:** Use Load My Leagues.
+- **Changed your team in Sleeper:** Use Reload my leagues (tap your name in the header).
 - **Need updated game information:** Use Refresh NFL Data.
 - **Need updated fantasy points:** Use Refresh Fantasy Scores.
 
@@ -482,7 +483,7 @@ Lineup Alerts starts collapsed with two boxes: **Action needed** (red) and **To 
 
 Kickers are left out until you turn on **Kickers** in [Filters](#filters).
 
-1. **Load My Leagues.** Retrieve your latest roster assignments.
+1. **Load your leagues** (they load by themselves once you have signed in; to update, tap your name and *Reload my leagues*). Retrieve your latest roster assignments.
 2. **Review Lineup Alerts.** Focus on red alerts first, then review Questionable players.
 3. **Review possible solutions.** Check Lineup Suggestions and Auto-Subs when appropriate.
 4. **Make changes in Sleeper.** Reload your leagues afterward to update Command Center's roster information.
@@ -630,7 +631,7 @@ Groups the same alerts by player (default) or by league.
 
 The Filters panel at the top of the page decides which leagues are included. See the [Filters guide](#filters).
 
-#### Load My Leagues
+#### Reload my leagues
 
 Use after changing your rosters or starting lineups in Sleeper.
 
@@ -1130,7 +1131,7 @@ Recommendations are informational. Command Center does not automatically change 
 
 ### 3. How does it work?
 
-1. **Load My Leagues.** Retrieve your latest roster assignments.
+1. **Load your leagues** (they load by themselves once you have signed in; to update, tap your name and *Reload my leagues*). Retrieve your latest roster assignments.
 2. **Expand Lineup Suggestions.** Review leagues with recommendations.
 3. **Review the colored dots.** Identify the number and type of suggestions.
 4. **Expand an individual league.** Review its record, estimated standing, category summaries and player recommendations.
@@ -1276,7 +1277,7 @@ Expand a league to review its available information and applicable data warnings
 - After trades, waiver claims or lineup changes.
 - When reviewing potential injury replacements.
 
-  Refresh NFL Data when newer schedule information or projections are needed. Use Load My Leagues to retrieve updated roster assignments.
+  Refresh NFL Data when newer schedule information or projections are needed. Use Reload my leagues (tap your name in the header) to retrieve updated roster assignments.
 
 ### 6. When is no action necessary?
 
@@ -1389,7 +1390,7 @@ It evaluates injury concerns, replacement options and league rules to recommend 
 
 ### ⚡ Quick Start
 
-1. **Load My Leagues.** Retrieve your latest roster assignments.
+1. **Load your leagues** (they load by themselves once you have signed in; to update, tap your name and *Reload my leagues*). Retrieve your latest roster assignments.
 2. **Expand Auto-Subs.** Review recommended substitutes, lineup adjustments and assignment deadlines.
 3. **Complete changes in Sleeper.** Make any recommended lineup adjustments and configure Auto-Subs before the applicable deadline.
 

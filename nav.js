@@ -16,7 +16,7 @@
   let programmaticTarget = null;
 
   // POLISH.1: signed out (no saved Sleeper username) always opens on Today,
-  // where the username box is.
+  // where Start here is.
   function signedIn() {
     try {
       return Boolean(String(localStorage.getItem("sleeper_command_center_username") || "").trim());
@@ -206,7 +206,7 @@
   let lastFocus = null;
 
   function setBackgroundInert(inert) {
-    for (const id of ["appHeader", "tabBar", "tabPanels"]) {
+    for (const id of ["appHeader", "tabBar", "tabPanels", "accountBox"]) {
       const element = byId(id);
       if (!element) continue;
       if (inert) element.setAttribute("inert", "");
@@ -641,7 +641,7 @@
   }
 
   // Start here is on top of Today, its gold coin turning, until the guide has
-  // been opened once. From the next visit it rests below the account box.
+  // been opened once. From the next visit it rests below the summary.
   function initStartHere() {
     const link = byId("startHere"), key = "scc_quick_start_opened_v1";
     if (!link) return;
@@ -649,7 +649,7 @@
     try {
       if (localStorage.getItem(key)) {
         rest();
-        byId("sleeperUsername").closest(".panel").after(link);
+        byId("todaySummary").after(link);
       }
     } catch (_) { /* private mode */ }
     link.addEventListener("click", () => {

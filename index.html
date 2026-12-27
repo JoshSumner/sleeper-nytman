@@ -72,12 +72,6 @@ p,small,.muted{color:var(--muted)}
   flex-wrap:wrap;
 }
 .between{justify-content:space-between}
-.account{
-  display:flex;
-  align-items:end;
-  gap:10px;
-  flex-wrap:wrap;
-}
 .field{flex:1;min-width:160px}
 .field label{
   display:block;
@@ -1308,8 +1302,6 @@ summary{cursor:pointer}
 @media(max-width:700px){
   body{padding:calc(23px + env(safe-area-inset-top, 0px)) 12px 15px}
   .panel{padding:14px}
-  .account{display:block}
-  .account button{width:100%;margin-top:10px}
   .search{width:100%!important}
   .league-card>summary{padding:13px}
   .suggestion-body{padding:8px 13px 13px}
@@ -3084,10 +3076,6 @@ button.nfl-week-return:focus-visible {
   color: var(--yellow);
 }
 
-#accountWeeklyFantasyDataSummary {
-  margin-top: 4px;
-}
-
 .weekly-data-guidance {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -3550,6 +3538,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="league_type_icons.css">
 <link rel="stylesheet" href="filters_alerts.css">
 <link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="account.css">
 <link rel="stylesheet" href="ux_improvements.css">
 <link rel="stylesheet" href="ui_polish.css">
 <link rel="stylesheet" href="player_rankings.css">
@@ -3581,6 +3570,7 @@ button.nfl-week-return:focus-visible {
 <div class="app-header-tools">
   <button type="button" id="filterPill" class="filter-pill" aria-haspopup="dialog" aria-controls="filterSheet" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="filterPillText">Filters</span><span class="filter-pill-dot" aria-hidden="true"></span></button>
   <span id="activeTabTitle" class="active-tab-title" aria-hidden="true">Today</span>
+  <button type="button" id="accountChip" class="account-chip" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg><span id="accountChipName"></span></button>
   <a class="section-help-link" href="help/index.html" target="_blank" rel="noopener noreferrer" aria-label="Quick start guide" title="Quick start guide">?</a>
 </div>
 </div>
@@ -3599,33 +3589,9 @@ button.nfl-week-return:focus-visible {
 <main id="tabPanels" class="tab-panels">
 <section id="tab-today" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-today" data-tab="today" tabindex="-1">
 <div class="tab-panel-inner">
-<!-- HELP-QUICK-START.1: on top, coin turning, until opened once; then below the account (nav.js) -->
+<!-- HELP-QUICK-START.1: on top, coin turning, until opened once; then below the summary (nav.js) -->
 <a id="startHere" class="start-here is-new" href="help/index.html" target="_blank" rel="noopener noreferrer" aria-label="Start here: quick start guide"><span class="start-coin" aria-hidden="true"><span>?</span><span>?</span></span><span class="start-text"><strong>Start here</strong><small>Quick start guide with pictures</small></span></a>
 <div id="todaySummary" class="today-summary" aria-live="polite"></div>
-<section class="panel">
-  <div class="account">
-    <div class="field">
-      <label for="sleeperUsername">Sleeper username</label>
-      <input id="sleeperUsername" type="text"
-        placeholder="Enter Sleeper username"
-        autocomplete="off">
-    </div>
-    <button id="loadButton" type="button">
-      Load My Leagues
-    </button>
-  </div>
-  <p id="status" class="status" role="status">
-    Enter a username and load leagues.
-  </p>
-
-  <span
-    id="accountWeeklyFantasyDataSummary"
-    class="section-description"
-    role="status"
-  >
-    Checking current NFL week...
-  </span>
-</section>
 <!-- Weekly Fantasy Data -->
 <details id="weeklyFantasyDataSection"
   class="dashboard-section">
@@ -3811,7 +3777,7 @@ button.nfl-week-return:focus-visible {
       <p class="status">
         To update current roster membership after
         trades, waiver claims or lineup changes,
-        use Load My Leagues.
+        tap your name at the top, then Reload my leagues.
       </p>
     </div>
 
@@ -4443,6 +4409,30 @@ button.nfl-week-return:focus-visible {
 </section>
 </main>
 
+<!-- ACCOUNT-ANYWHERE.1: drawn by account.js -->
+<section id="accountBox" class="account-box" data-state="form" aria-label="Your Sleeper account">
+  <h2 id="accountHeading">See your own leagues here</h2>
+  <form id="accountForm" class="account-form">
+    <input id="sleeperUsername" type="text" placeholder="Sleeper username" aria-label="Sleeper username" aria-describedby="status" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+    <button id="accountCancel" type="button" hidden>Cancel</button>
+    <button id="loadButton" type="submit" aria-label="Load my leagues">Load</button>
+  </form>
+  <div id="accountProgress" class="account-progress" aria-hidden="true" hidden><span id="accountProgressText"></span><div><i id="accountProgressBar"></i></div></div>
+  <p id="status" class="status" role="status">No password. The app only reads your leagues.</p>
+</section>
+<!-- Someone who is remembered never sees the sign-in box flash by. -->
+<script>try { if (localStorage.getItem("sleeper_command_center_username")) { document.getElementById("accountBox").dataset.state = "loading"; document.getElementById("accountForm").hidden = true; } } catch (error) { /* private mode */ }</script>
+<dialog id="accountPanel" class="account-panel" aria-labelledby="accountName">
+  <div class="account-panel-card">
+    <div class="account-who"><span id="accountInitial" aria-hidden="true"></span><div><h2 id="accountName"></h2><p id="accountDetail"></p><p id="accountWarning" hidden></p></div></div>
+    <button type="button" id="accountReload">Reload my leagues</button>
+    <button type="button" id="accountSwitch">Use another username</button>
+    <p class="account-note">Reload after a lineup change, trade or waiver claim.</p>
+    <p class="account-note"><span id="accountWeeklyFantasyDataSummary">Checking current NFL week...</span></p>
+    <div class="account-handle" aria-hidden="true"></div>
+  </div>
+</dialog>
+
 <!-- NAV.1: Filters open as a sheet from the filter pill on every tab -->
 <div id="filterSheet" class="filter-sheet" hidden>
 <div class="filter-sheet-backdrop" data-filter-close></div>
@@ -4571,7 +4561,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="nav.js"></script><script src="help_cards.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="nav.js"></script><script src="account.js"></script><script src="help_cards.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>
