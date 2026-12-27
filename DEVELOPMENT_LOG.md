@@ -1,3 +1,16 @@
+### VALUE-HISTORY.2 — Player values back to April 2025 (2026-12-27)
+
+- **Objective (owner request):** show more history on the value chart of a player card, back through 2025.
+- **Branch / baseline:** `feature/value-history-2025` from `main` at `b8a88b3`.
+- **Data:** trades of 1,523 leagues from 2025 and 1,807 from 2026, read once (36,105 requests, none failed), gave a value for all 91 weeks and 462 players. The rebuilt value for 2026-12-27 differs from the nightly one by a median of 0.8%.
+- **Decisions (owner):** back to April 2025; 3 months, 1 year and All; opens on 3 months; plain line, season starts marked, gaps left blank, long views lightly smoothed, a tap gives the week's own value.
+- **Decisions (assistant, changeable):** the rebuilt weeks replace the earlier rebuilt ones from October to December, so that Travis Hunter has values there too; days older than 100 thin out to one a week; the chosen view is not saved.
+- **Files:** `player_value_history.jsonl`, `value_history.js`, `pick_view.js`, `pick_view.css`, `market_values.py`, `collect_market_trades.py`, `test_value_history.js`, `test_market_values.py`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 1,146 Node tests, 342 browser tests and 27 Python market tests passed; packaging works. Real players checked at 390px dark and 320px light: no sideways scrolling, no page errors.
+- **Known limitations:** age and search rank are today's for every week and steer rarely traded players; January and February 2026 had only 700 to 850 trades per 4 weeks; waiver level is today's for every week. The history file grows from 59 to 315 KB (87 KB compressed), read when a card with a chart opens.
+- **Rollback:** revert the commit; days saved since then need to be kept.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### TWO-WAY.1 — Travis Hunter and other two-way players on the Players tab (2026-12-27)
 
 - **Objective (owner report):** Travis Hunter did not show up in the player search.
@@ -9,7 +22,7 @@
 - **Tests (locally run by the assistant):** Node 1141 of 1141, Python market and rookie draft tests 37 of 37, packaging. Browser 339 of 340: the injury report's automatic refresh test timed out while the computer was busy, then passed 8 of 8 alone. Real leagues at 390 and 320px. Against real trades from 60 leagues, the reread added five trades with Hunter and changed no others.
 - **Market value:** he needs 4 trades in the last 4 weeks. The five trades in the sample were from April to September 1, so he may show "Few trades" at first. Until the market job has run once after the merge, he has no value and counts as "No value" in the results of the picks he was drafted at.
 - **Rollback:** revert the commit. The older job can read the new state file.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `94f0e4c` (#199). CI passed on the pull request and on `main`; deployment succeeded, six live files matched, and he was found on the live site. The market job had not run since; a count over all 1,808 leagues found 6 trades with him in the last 4 weeks, enough for a value.
 
 ### PICK-LINK.1 — Dynasty Draft Picks opens the pick chart (2026-12-27)
 

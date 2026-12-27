@@ -62,6 +62,54 @@ test("the saved file is valid", () => {
   assert.ok(saved.length >= 13);
 });
 
+// ---- VALUE-HISTORY.2 ----
+
+const weekly = (count, value, end = Date.UTC(2026, 11, 27)) => Array.from({ length: count }, (_, i) => {
+  const time = end - (count - 1 - i) * 7 * 86400000;
+  return { date: new Date(time).toISOString().slice(0, 10), time, value: value(i) };
+});
+
+test("a view starts at its first known value and offers only longer views that add something", () => {
+  const long = weekly(91, i => i === 77 ? null : 100 + i);
+  assert.deepEqual(history.ranges(long), [92, 366, Infinity]);
+  assert.equal(history.within(long, 92).length, 13);
+  assert.equal(history.within(long, 92)[0].value, 178);
+  assert.equal(history.within(long, Infinity).length, 91);
+  assert.deepEqual(history.ranges(weekly(10, i => 100 + i)), [92]);
+  assert.deepEqual(history.ranges(weekly(30, i => 100 + i)), [92, 366]);
+  // Nothing in the last 3 months: the first view is a longer one.
+  assert.deepEqual(history.ranges(weekly(91, i => i < 60 ? 100 : null)), [366, Infinity]);
+  assert.deepEqual(history.ranges(weekly(1, () => 5)), []);
+  assert.deepEqual(history.ranges([]), []);
+});
+
+test("smoothing drops one odd week, keeps real moves, gaps and both ends", () => {
+  const smooth = values => history.smooth(values.map(value => ({ value })));
+  assert.deepEqual(smooth([50, 52, 300, 54, 56]).map(point => point.value), [50, 52, 54, 56, 56]);
+  assert.deepEqual(smooth([50, 52, 200, 210, 220]).map(point => point.value), [50, 52, 200, 210, 220]);
+  assert.deepEqual(smooth([10, 90, null, 40, 5, 60]).map(point => point.value), [10, 90, null, 40, 40, 60]);
+  assert.deepEqual(smooth([50, 52, 300, 54]).map(point => point.actual), [50, 52, 300, 54]);
+});
+
+test("long views name months, never too many, and mark season openers", () => {
+  const label = time => new Date(time).toISOString().slice(0, 10);
+  assert.deepEqual(history.monthTicks(Date.UTC(2025, 3, 6), Date.UTC(2026, 11, 27)).map(label), ["2025-07-01", "2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01"]);
+  assert.deepEqual(history.monthTicks(Date.UTC(2025, 11, 28), Date.UTC(2026, 11, 27)).map(label), ["2026-01-01", "2026-03-01", "2026-05-01", "2026-07-01", "2026-09-01", "2026-11-01"]);
+  for (let days = 93; days < 4000; days += 13) assert.ok(history.monthTicks(Date.UTC(2025, 3, 6), Date.UTC(2025, 3, 6 + days)).length <= 6);
+  assert.deepEqual(history.seasonStarts(Date.UTC(2025, 3, 6), Date.UTC(2026, 11, 27)).map(({ year, time }) => [year, label(time)]), [[2025, "2025-09-04"], [2026, "2026-09-10"]]);
+});
+
+test("a week alone between two gaps still gets a dot on a long line", () => {
+  const chart = history.chart(weekly(40, i => i === 10 || i === 12 ? null : 100 + i), box);
+  assert.deepEqual(chart.dots.map(dot => dot.value), [111, 139]);
+});
+
+test("the saved file goes back to April 2025 with no long hole", () => {
+  const saved = history.parse(fs.readFileSync(path.join(__dirname, "player_value_history.jsonl"), "utf8"));
+  assert.ok(saved[0].date <= "2025-04-06");
+  for (const [i, day] of saved.slice(1).entries()) assert.ok(Date.parse(day.date) - Date.parse(saved[i].date) <= 14 * 86400000, day.date);
+});
+
 // ---- VALUE-CHART.1 ----
 
 test("high and low are the latest of equals, and a flat line has neither", () => {

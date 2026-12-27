@@ -275,7 +275,7 @@ function appendPickContext(host, row, priced) {
 
 const VALUE_BOX = {left:38,right:309,top:20,bottom:176};
 
-function drawPickBands(svg, bands, chart, busy) {
+function drawPickBands(svg, bands, chart, busy, nameX = VALUE_BOX.left + 5) {
   const {left,right,top,bottom} = VALUE_BOX, y = value => Math.max(top,Math.min(bottom,chart.y(value)));
   bands.forEach((band,i) => {
     const from = y(band.top), to = y(band.bottom);
@@ -287,8 +287,23 @@ function drawPickBands(svg, bands, chart, busy) {
     const spots = [from + 11];
     while (spots[spots.length - 1] + 4 <= to - 4) spots.push(spots[spots.length - 1] + 4);
     const at = spots.reduce((best,spot) => Math.min(20,room(spot)) > Math.min(20,room(best)) ? spot : best);
-    if (room(at) > 8) svgNode(svg,"text",{x:left + 5,y:at,class:"value-band-name"},band.name);
+    if (room(at) > 8) svgNode(svg,"text",{x:nameX,y:at,class:"value-band-name"},band.name);
   });
+}
+
+// The chosen view of the value chart, in days, for every card until the page reloads.
+let valueRange = globalThis.SCCValueHistory?.RANGES[0][1];
+
+function appendValueRanges(box, options, days, change) {
+  const module = globalThis.SCCValueHistory, host = append(box,"div","","rankings-sorts value-ranges");
+  host.setAttribute("role","group");
+  host.setAttribute("aria-label","Time shown");
+  for (const [label,size] of module.RANGES.filter(([,size]) => options.includes(size))) {
+    const button = append(host,"button",label);
+    button.type = "button";
+    button.setAttribute("aria-pressed",String(size === days));
+    button.addEventListener("click",() => { valueRange = size; change(); });
+  }
 }
 
 function appendValueChart(host, row, priced) {
@@ -301,18 +316,33 @@ function appendValueChart(host, row, priced) {
     if (file.status === "failed") appendPlayersButton(box,"Try again","history-retry",() => { file.status = ""; });
     return;
   }
-  const points = module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data)), moved = module.change(points);
+  const all = module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data));
+  // A view without two values for him gives way to the next longer one.
+  const options = module.ranges(all), days = options.find(size => size >= valueRange) ?? options[options.length - 1];
+  const long = days > module.RANGES[0][1], actual = module.within(all,days ?? 0), moved = module.change(actual);
+  const points = long ? module.smooth(actual) : actual;
   const {left,right,top,bottom} = VALUE_BOX;
   const chart = module.chart(points,{left,right,top,bottom,mark:Math.max(0,...picks.lines.map(line => line.value))});
   if (!chart) {
     if (!box.childElementCount) box.remove();
     return;
   }
-  const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000), dayOf = time => day(new Date(time).toISOString().slice(0,10));
+  // The year only where it is not the year of the last day.
+  const thisYear = points[points.length - 1].date.slice(0,4);
+  const day = date => marketDay(Date.parse(`${date}T12:00:00`) / 1000) + (date.startsWith(thisYear) ? "" : `, ${date.slice(0,4)}`), dayOf = time => day(new Date(time).toISOString().slice(0,10));
   const head = append(box,"div","","value-chart-head");
   append(head,"h4","Value over time");
   append(head,"span",moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)} ${Math.abs(moved.change) === 1 ? "point" : "points"} since ${day(moved.from.date)}` : `Same as on ${day(moved.from.date)}`,
     moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
+  if (options.length > 1) {
+    appendValueRanges(box,options,days,() => {
+      // Redrawn in its own place: the card around it, and its scroll position, stay.
+      const next = document.createElement("div");
+      appendValueChart(next,row,priced);
+      box.replaceWith(next.firstElementChild);
+      host.querySelector('.value-ranges [aria-pressed="true"]')?.focus({preventScroll:true});
+    });
+  }
   const read = append(box,"p","Tap the chart to read a day.","value-read");
   read.setAttribute("aria-live","polite");
 
@@ -320,18 +350,39 @@ function appendValueChart(host, row, priced) {
   const at = point => known.find(item => item.date === point.date);
   const high = ends && at(ends.high), low = ends && at(ends.low);
   const lines = picks.lines.map(line => ({...line,y:chart.y(line.value)}));
-  const svg = svgNode(box,"svg",{viewBox:"0 0 328 200",role:"img",tabindex:0,
+  const svg = svgNode(box,"svg",{viewBox:long ? "0 -16 328 216" : "0 0 328 200",role:"img",tabindex:0,
     "aria-label":`Value from ${moved.from.value} on ${day(moved.from.date)} to ${moved.to.value} on ${day(moved.to.date)}` +
       (ends ? `, lowest ${low.value} on ${day(low.date)}, highest ${high.value} on ${day(high.date)}.` : ".") +
       picks.lines.map(line => ` ${line.text}.`).join("") + " Left and right arrow keys read each day."});
-  drawPickBands(svg,picks.bands,chart,[...lines.map(line => line.y),...chart.grid.map(line => line.y),...known.filter(point => point.x < left + 70).flatMap(point => [point.y,...(point === high ? [point.y - 14] : point === low ? [point.y + 15] : [])])]);
+  const first = points[0].time, end = points[points.length - 1].time;
+  const seasons = long ? module.seasonStarts(first,end) : [];
+  // The names of the bands start at the left edge, or right of a season line there.
+  const early = seasons.map(season => chart.x(season.time)).find(x => x < left + 72), nameX = (early ?? left) + 5;
+  // His line between two weeks counts too, not only the weeks.
+  const between = chart.lines.flatMap(line => line.slice(1).flatMap((to,i) => [.25,.5,.75].map(part =>
+    ({x:line[i].x + (to.x - line[i].x) * part,y:line[i].y + (to.y - line[i].y) * part}))));
+  drawPickBands(svg,picks.bands,chart,[...lines.map(line => line.y),...chart.grid.map(line => line.y),...between.filter(point => long && point.x > nameX - 5 && point.x < nameX + 65).map(point => point.y),
+    ...known.filter(point => point.x > nameX - 6 && point.x < nameX + 65).flatMap(point => [point.y,...(point === high ? [point.y - 14] : point === low ? [point.y + 15] : [])])],nameX);
   for (const line of chart.grid) {
     svgNode(svg,"line",{x1:left,x2:right,y1:line.y,y2:line.y,class:"value-grid"});
     svgNode(svg,"text",{x:left - 5,y:line.y + 4,"text-anchor":"end"},line.value.toLocaleString("en-US"));
   }
-  const first = points[0].time, span = Math.max(1,points[points.length - 1].time - first);
-  for (const time of module.ticks(points)) {
-    const x = left + (time - first) / span * (right - left);
+  // Their names have a row of their own above the chart.
+  for (const {year,time} of seasons) {
+    const x = chart.x(time);
+    svgNode(svg,"line",{x1:x,x2:x,y1:-14,y2:bottom,class:"value-season"});
+    // Beside its line, on the side with room.
+    svgNode(svg,"text",{x:x > right - 70 ? x - 4 : x + 4,y:-5,"text-anchor":x > right - 70 ? "end" : "start",class:"value-day"},`${year} season`);
+  }
+  const months = long ? module.monthTicks(first,end) : [];
+  for (const [i,time] of months.entries()) {
+    const date = new Date(time), x = chart.x(time);
+    svgNode(svg,"line",{x1:x,x2:x,y1:bottom,y2:bottom + 4,class:"value-grid"});
+    svgNode(svg,"text",{x,y:bottom + 17,"text-anchor":"middle",class:"value-day"},
+      date.toLocaleDateString("en-US",{month:"short",timeZone:"UTC"}) + (!i || date.getUTCMonth() < new Date(months[i - 1]).getUTCMonth() ? ` ’${String(date.getUTCFullYear()).slice(2)}` : ""));
+  }
+  if (!months.length) for (const time of module.ticks(points)) {
+    const x = chart.x(time);
     svgNode(svg,"line",{x1:x,x2:x,y1:bottom,y2:bottom + 4,class:"value-grid"});
     svgNode(svg,"text",{x,y:bottom + 17,"text-anchor":"middle",class:"value-day"},dayOf(time));
   }
@@ -349,16 +400,21 @@ function appendValueChart(host, row, priced) {
   const marks = ends ? [{key:"high",text:`High ${high.value}`,x:high.x,y:high.y,above:true},{key:"low",text:`Low ${low.value}`,x:low.x,y:low.y,above:false}] : [];
   for (const label of module.placeLabels({marks,lines,dots:known,left,right,bottom})) {
     svgNode(svg,"text",{x:label.x.toFixed(1),y:label.y.toFixed(1),class:`value-label value-label-${label.key}`},label.text);
+    // A band's name gives way to a label that needs its spot.
+    for (const name of svg.querySelectorAll(".value-band-name")) {
+      const x = Number(name.getAttribute("x")), y = Number(name.getAttribute("y"));
+      if (x < label.x + label.size && label.x < x + name.textContent.length * 5.5 && Math.abs(y - label.y) < 10) name.remove();
+    }
   }
 
   let shown = known.length;
   const show = index => {
     shown = Math.max(0,Math.min(known.length - 1,index));
-    const point = known[shown], before = known[shown - 1], gap = before ? point.value - before.value : 0, week = module.nflWeek(point.date);
+    const point = known[shown], before = known[shown - 1], value = item => item.actual ?? item.value, gap = before ? value(point) - value(before) : 0, week = module.nflWeek(point.date);
     guide.setAttribute("x1",point.x);
     guide.setAttribute("x2",point.x);
     guide.setAttribute("visibility","visible");
-    read.textContent = `${day(point.date)}${week ? ` (Wk ${week})` : ""}: ${point.value}` +
+    read.textContent = `${day(point.date)}${week ? ` (Wk ${week})` : ""}: ${value(point)}` +
       (before ? `, ${gap ? `${gap > 0 ? "up" : "down"} ${Math.abs(gap)}` : "no change"} since ${day(before.date)}` : "");
   };
   const point = event => {
@@ -374,5 +430,6 @@ function appendValueChart(host, row, priced) {
     event.stopPropagation();
     show(shown + step);
   });
-  append(box,"p","Points above waiver level. Each dot uses the 4 weeks of trades before it." + (picks.bands.length ? " Shading shows what each round's picks cost today." : ""),"pick-note");
+  append(box,"p","Points above waiver level. " + (long ? "Each week uses the 4 weeks of trades before it. The line is lightly smoothed; tap it for a week's own value. No line = too few trades."
+    : "Each dot uses the 4 weeks of trades before it.") + (picks.bands.length ? " Shading shows what each round's picks cost today." : ""),"pick-note");
 }

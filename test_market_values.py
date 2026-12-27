@@ -154,6 +154,17 @@ class History(unittest.TestCase):
                          [days[0], {"date": "2027-01-14", "values": {"1": 6}}])
         self.assertEqual(mv.add_day(days, {"date": "2027-01-15", "values": {"1": 7}})[:2], days)
 
+    def test_old_days_thin_out_to_one_a_week_and_stay_that_way(self):
+        import datetime
+        first, history = datetime.date(2026, 1, 1), []
+        for i in range(300):
+            history = mv.thin(mv.add_day(history, {"date": (first + datetime.timedelta(i)).isoformat(), "values": {"1": 5}}))
+        days = [datetime.date.fromisoformat(day["date"]).toordinal() - first.toordinal() for day in history]
+        self.assertEqual(days[-101:], list(range(199, 300)))
+        self.assertEqual({b - a for a, b in zip(days[:-101], days[1:-101])}, {7})
+        self.assertEqual(days[0], 0)
+        self.assertEqual(mv.thin([]), [])
+
     def test_rebuilt_weeks_need_a_whole_period_of_saved_trades(self):
         trades = [{"id": str(n), "t": NOW - n * mv.DAY, "a": ["1"], "b": ["2"]} for n in range(50)]
         asked = []
