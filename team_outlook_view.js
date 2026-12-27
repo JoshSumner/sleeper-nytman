@@ -390,6 +390,14 @@ function appendOutlookScore(row, item) {
   paintOutlookScore(cell,item,true);
 }
 
+// The score a league row shows: undefined until it is worked out, null without one.
+function outlookRowScore(item) {
+  const {status,outlook} = teamOutlook(item,true);
+  if (status === "loading") return undefined;
+  const mine = outlook?.scored && outlook.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id));
+  return mine ? mine.score : null;
+}
+
 function paintOutlookScore(cell, item, savedOnly = false) {
   const {status,outlook} = teamOutlook(item,savedOnly);
   const mine = outlook?.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id));
@@ -397,7 +405,7 @@ function paintOutlookScore(cell, item, savedOnly = false) {
   cell.replaceChildren();
   cell.className = `portfolio-standing-place outlook-row-score ${scored ? portfolioRankColor(mine.rank) : ""}`.trim();
   cell.toggleAttribute("data-waiting",status === "loading");
-  append(cell,"span",scored ? String(mine.score) : status === "loading" ? "…" : "—",scored ? "portfolio-rank-chip" : "portfolio-rank-empty");
+  append(cell,"span",scored ? String(mine.score) : status === "loading" ? "…" : "—",scored ? "outlook-row-number" : "portfolio-rank-empty");
   if (!scored) return;
   const row = cell.closest(".portfolio-standing-toggle"), label = globalThis.SCCTeamOutlook.LABELS[mine.label];
   cell.title = `${label}, ${ordinal(mine.rank)} of ${outlook.teams.length}`;
@@ -433,6 +441,7 @@ async function fillOutlookScores() {
         if (cell) paintOutlookScore(cell,item);
       }
     }));
+    if (!waiting().length) reorderPortfolioDynasties();
   } finally {
     outlookFilling = false;
   }

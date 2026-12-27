@@ -9932,6 +9932,73 @@ test("TEAM-OUTLOOK.1 closed league rows show the score, loaded only once the lis
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
+test("PORTFOLIO-SORT.1 lists alive Chopped, title races, Dynasty by score, then finished leagues", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const diagnostics = await prepare(page);
+  await loadDashboard(page, base);
+  await page.locator("#tabbtn-teams").click();
+  await page.locator("#portfolioSection > summary").click();
+  const order = () => page.locator("#portfolioStandings [data-portfolio-league]").evaluateAll(rows => rows.map(row => row.dataset.portfolioLeague));
+  await page.evaluate(() => {
+    const roster = (id, wins, extra = {}) => ({ roster_id: id, owner_id: id === 1 ? "200" : `o${id}`, players: ["123"], starters: ["123"],
+      settings: { wins, losses: 10 - wins, ties: 0, fpts: 1000 + wins, ppts: 1200, ...extra } });
+    // Place 1, 2 or 3 of 3.
+    const make = (id, type, place, status, score, mine = {}) => {
+      const rosters = [roster(1, 5, mine), roster(2, place > 1 ? 9 : 1), roster(3, place > 2 ? 8 : 2)];
+      return { league: { league_id: id, name: `League ${id}`, status: "in_season", settings: { type } }, rosters, myRoster: rosters[0], empty: false, failed: false, status, score };
+    };
+    const alive = { status: "championship", titleAlive: true };
+    window.outlooksReady = false;
+    playoffStatus = item => item.status;
+    fillOutlookScores = async () => {};
+    teamOutlook = item => !window.outlooksReady ? { status: "loading" }
+      : { status: "ready", outlook: item.score == null ? null : { scored: true, teams: [{ rosterId: 1, score: item.score, rank: 2, label: "contending" }] } };
+    leagueData = [
+      make("201", 2, 1, { status: "eliminated", titleAlive: false }, 47),
+      make("202", 2, 3, alive, 84),
+      make("203", 2, 2, alive, null),
+      make("204", 2, 2, alive, 9),
+      make("301", 0, 1, { status: "championship", titleAlive: false, place: 3 }),
+      make("302", 1, 3, { status: "bye", titleAlive: true }),
+      make("303", 0, 2, alive),
+      make("304", 0, 3, { status: "unknown", titleAlive: false }),
+      make("305", 0, 2, { status: "consolation", titleAlive: false }),
+      make("401", 3, 1, null, null, { eliminated: 4 }),
+      make("402", 3, 1, null)
+    ];
+    renderPortfolioStandings(leagueData);
+  });
+  const top = ["402", "303", "302", "304"], bottom = ["301", "305", "401"];
+  // By place while a score is missing.
+  expect(await order()).toEqual([...top, "201", "203", "204", "202", ...bottom]);
+
+  // Then once by score. The open, focused league keeps its panel, its focus and its spot.
+  const row = page.locator('[data-portfolio-league="202"]');
+  await row.click();
+  await expect(page.locator("#portfolio-detail-202")).toBeVisible();
+  const before = await row.evaluate(node => { node.scrollIntoView({ block: "center" }); return node.getBoundingClientRect().top; });
+  await page.evaluate(() => { window.outlooksReady = true; reorderPortfolioDynasties(); });
+  expect(await order()).toEqual([...top, "202", "201", "204", "203", ...bottom]);
+  await expect(row).toBeFocused();
+  expect(await row.evaluate(node => node.nextElementSibling.id)).toBe("portfolio-detail-202");
+  expect(Math.abs(await row.evaluate(node => node.getBoundingClientRect().top) - before)).toBeLessThan(2);
+
+  // A redraw keeps the order. The score is a bare number, the ranks stay chips.
+  await row.click();
+  await page.evaluate(() => renderPortfolioStandings(leagueData));
+  expect(await order()).toEqual([...top, "202", "201", "204", "203", ...bottom]);
+  const score = row.locator(".outlook-row-score");
+  await expect(score.locator(".outlook-row-number")).toHaveText("84");
+  await expect(score.locator(".portfolio-rank-chip")).toHaveCount(0);
+  expect(await score.locator(".outlook-row-number").evaluate(node => getComputedStyle(node).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await expect(row.locator(".portfolio-rank-chip")).toHaveCount(3);
+
+  // During the season every Redraft and Keeper league is sorted by place.
+  await page.evaluate(() => { for (const item of leagueData) item.status = { status: "regular", titleAlive: false }; renderPortfolioStandings(leagueData); });
+  expect((await order()).slice(0, 6)).toEqual(["402", "301", "303", "305", "302", "304"]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("TEAM-OUTLOOK.1 waits for late market values and never shows a partial score", async ({ page }) => {
   const fixture = outlookFixture();
   let release;
