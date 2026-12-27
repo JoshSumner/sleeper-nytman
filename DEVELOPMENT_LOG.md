@@ -1,3 +1,16 @@
+### TWO-WAY.1 — Travis Hunter and other two-way players on the Players tab (2026-12-27)
+
+- **Objective (owner report):** Travis Hunter did not show up in the player search.
+- **Branch / baseline:** `fix/two-way-players` from `main` at `8b430af`.
+- **Root cause:** Sleeper lists him as `DB` with `DB, WR` eligibility. The Players tab, the season ranks and the nightly market job read only the first position and keep QB, RB, WR and TE. The job also saved trades with him as if he were not in them, or not at all when he was alone on a side. Fullbacks were missing for the same reason.
+- **Decisions (owner):** a general rule, no list of names; rank him among receivers; read recent trades again so his count.
+- **Decisions (assistant, changeable):** lineup suggestions, scoring, Auto Subs and injury matching keep Sleeper's own position. The one-time reread changes only trades with a two-way player or fullback.
+- **Files:** `player_rankings.js`, `players_list.js`, `players_list.css`, `trade_view.js`, `app.js`, `collect_market_trades.py`, `collect_rookie_drafts.py`, `rookie_draft_history.json` (his position), `.github/workflows/refresh-player-market-values.yml` (90 instead of 45 minutes, for the reread), `test_player_rankings.js`, `test_market_values.py`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1141 of 1141, Python market and rookie draft tests 37 of 37, packaging. Browser 339 of 340: the injury report's automatic refresh test timed out while the computer was busy, then passed 8 of 8 alone. Real leagues at 390 and 320px. Against real trades from 60 leagues, the reread added five trades with Hunter and changed no others.
+- **Market value:** he needs 4 trades in the last 4 weeks. The five trades in the sample were from April to September 1, so he may show "Few trades" at first. Until the market job has run once after the merge, he has no value and counts as "No value" in the results of the picks he was drafted at.
+- **Rollback:** revert the commit. The older job can read the new state file.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### PICK-LINK.1 — Dynasty Draft Picks opens the pick chart (2026-12-27)
 
 - **Objective (owner request):** the Sankey of past rookie picks was hard to find. Link to it from Dynasty Draft Picks and mark its button with a chart icon.
@@ -6,7 +19,7 @@
 - **Files:** `index.html`, `pick_view.js`, `pick_view.css`, `help/teams.html`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** Node 1140 of 1140 and browser 339 of 339; the pick tests again after a last spacing change; packaging. Real leagues at 390px dark and 320px light, with no page errors or sideways scrolling.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `8b430af` (#198). CI passed on the pull request and on `main`; deployment succeeded, four live files matched, and the button opened the chart on the live site.
 
 ### PORTFOLIO-SORT.1 — Portfolio Summary order and a plain score (2026-12-27)
 

@@ -13,7 +13,8 @@ jobs:
   refresh:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Usually about 15. Reading 16 weeks again takes up to an hour.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:

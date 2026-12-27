@@ -67,7 +67,7 @@
       } : none) };
     });
     for (const player of mine.values()) {
-      const position = String(player.position || "").toUpperCase();
+      const position = ranking.listPosition(player);
       if (!ranking.POSITIONS.includes(position)) continue;
       const parts = exposure.nameParts(player.name);
       rows.push({ ...none, ...player, position, first: parts.last === parts.first ? "" : parts.first, last: parts.last, rank: null });

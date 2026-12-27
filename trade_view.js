@@ -113,7 +113,7 @@ function tradeTeamName(item, rosterId) {
 
 function tradePlayer(id, market) {
   const info = playerInfo(id), priced = market?.byId.get(id);
-  const position = String(priced?.position || info.position || "").toUpperCase();
+  const position = String(priced?.position || globalThis.SCCPlayerRankings.listPosition(info)).toUpperCase();
   const team = info.team || priced?.team || "";
   return {
     key:id, id, position, name:priced?.name || info.name || `Player ${id}`,

@@ -27,6 +27,23 @@ test("filler ranks and seasons without a game are not ranks", () => {
   for (const bad of [null, {}, [], { 1: 4 }, { 1: ["x", 2] }]) assert.equal(R.validSeason(bad), false);
 });
 
+test("a two-way player is listed and ranked at the position he can be played at", () => {
+  assert.equal(R.listPosition({ position: "DB", fantasy_positions: ["DB", "WR"] }), "WR");
+  assert.equal(R.listPosition({ position: "FB", eligible: ["RB"] }), "RB");
+  assert.equal(R.listPosition({ position: "TE", fantasy_positions: ["QB", "TE"] }), "TE");
+  assert.equal(R.listPosition({ position: "LB", fantasy_positions: ["LB"] }), "LB");
+  for (const [player, position] of [[{ position: "K", eligible: ["K"] }, "K"], [{ position: "DB" }, "DB"], [null, ""], [{ position: "—", eligible: [] }, "—"]]) {
+    assert.equal(R.listPosition(player), position);
+  }
+  // Sleeper's 5 is among defensive backs. Two receivers have more points; one ties him.
+  const at = { a: "WR", b: "WR", c: "WR", d: "RB", two: "WR", idle: "WR" };
+  const rows = R.compactSeason({
+    a: { pos_rank_ppr: 1, gp: 10, pts_ppr: 200 }, b: { pos_rank_ppr: 2, gp: 10, pts_ppr: 90 }, c: { pos_rank_ppr: 3, gp: 10, pts_ppr: 60 },
+    d: { pos_rank_ppr: 1, gp: 10, pts_ppr: 250 }, two: { pos_rank_ppr: 5, gp: 10, pts_ppr: 60 }, idle: { pos_rank_ppr: 9, gp: 0, pts_ppr: 0 }
+  }, id => at[id], id => ["two", "idle"].includes(id) ? "DB" : at[id]);
+  assert.deepEqual(rows, { a: [1, 20], b: [2, 9], c: [3, 6], d: [1, 25], two: [3, 6] });
+});
+
 test("lists every ranked player, then rostered players without a rank; no kickers", () => {
   const list = R.listPlayers({
     ranks: new Map([["1", { position: "RB", value: 9, ppg: 18.3 }], ["2", { position: "RB", value: 5, ppg: 18 }],
