@@ -15,20 +15,42 @@
   const isPosition = value => value === "All" || POSITIONS.includes(value);
   const isSort = value => SORTS.includes(value);
 
+  // The position a player is listed at: Sleeper's own when it is one we list or
+  // a kicker or defense, or else the first listed position he can be played at.
+  // So a two-way player (DB, WR) is a WR and a fullback (FB, RB) an RB.
+  function listPosition(player) {
+    const own = String(player?.position || "").toUpperCase();
+    if (POSITIONS.includes(own)) return own;
+    const eligible = player?.eligible || player?.fantasy_positions;
+    return (Array.isArray(eligible) ? eligible : []).map(value => String(value).toUpperCase())
+      .find(value => POSITIONS.includes(value)) || own;
+  }
+
+  // Sleeper ranks a two-way player among defensive backs. His rank at his
+  // listed position: one more than the players there with more points.
+  function rankAmong(points, others) {
+    return 1 + others.filter(other => other > points).length;
+  }
+
   function realRank(rank, games) {
     const value = Number(rank);
     return Number.isInteger(value) && value >= 1 && value < FILLER_RANK && Number(games) > 0 ? value : null;
   }
 
   // One season of Sleeper stats, {player id: row}, kept as {id: [rank, ppg]}.
-  function compactSeason(data, positionOf) {
-    const result = {};
+  // sleeperPositionOf: the position Sleeper's rank is for, when it differs.
+  function compactSeason(data, positionOf, sleeperPositionOf = positionOf) {
+    const result = {}, points = {};
+    const pointsAt = position => points[position] ||= Object.entries(data)
+      .filter(([id, row]) => Number(row?.gp) > 0 && row.pts_ppr != null && positionOf(id) === position).map(([, row]) => Number(row.pts_ppr));
     for (const [id, row] of Object.entries(data && typeof data === "object" ? data : {})) {
       if (!row || typeof row !== "object" || !POSITIONS.includes(positionOf(id))) continue;
-      const rank = realRank(row.pos_rank_ppr, row.gp);
+      const position = positionOf(id), total = Number(row.pts_ppr);
+      const known = row.pts_ppr != null && Number.isFinite(total);
+      const rank = sleeperPositionOf(id) === position ? realRank(row.pos_rank_ppr, row.gp)
+        : known ? realRank(rankAmong(total, pointsAt(position)), row.gp) : null;
       if (rank === null) continue;
-      const points = Number(row.pts_ppr);
-      result[id] = [rank, row.pts_ppr != null && Number.isFinite(points) ? Math.round(points / Number(row.gp) * 10) / 10 : null];
+      result[id] = [rank, known ? Math.round(total / Number(row.gp) * 10) / 10 : null];
     }
     return result;
   }
@@ -166,7 +188,7 @@
 
   const ageColor = (position, age) => AGE_COLORS[ageRating(position, age)] || "";
 
-  const api = { ageRating, ageColor, POSITIONS, SORTS, isPosition, isSort, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
+  const api = { ageRating, ageColor, POSITIONS, SORTS, isPosition, isSort, listPosition, rankAmong, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerRankings = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

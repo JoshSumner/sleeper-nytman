@@ -8674,6 +8674,38 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
+test("TWO-WAY.1 a DB who can play WR is found, ranked with the receivers and on my roster as one", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = rankingsFixture(), { players, seasonStats, sleeperRoute } = fixture.options;
+  players["12530"] = { player_id: "12530", first_name: "Two", last_name: "Way", full_name: "Two Way", position: "DB", fantasy_positions: ["DB", "WR"], team: "JAX", age: 23 };
+  players["31"] = { ...players["12530"], player_id: "31", last_name: "Corner", full_name: "Only Corner", fantasy_positions: ["DB"] };
+  // 36th among defensive backs; one receiver has more points.
+  seasonStats.push({ player_id: "12530", player: { position: "DB" }, stats: { pos_rank_ppr: 36, pts_ppr: 60, gp: 12 } });
+  fixture.options.sleeperRoute = path => {
+    const data = sleeperRoute(path);
+    if (path === "/v1/league/100/rosters") return data.map(team => team.roster_id === 1 ? { ...team, players: ["123", "12530", "31"] } : team);
+    return /stats\/nfl\/regular\/2025$/.test(path) ? { ...data, "12530": { pos_rank_ppr: 247, gp: 7, pts_ppr: 63.8 } } : data;
+  };
+  const diagnostics = await openRankings(page, fixture);
+  await page.locator("#playerSearch").fill("two way");
+  await expect(seasonRow(page, "12530").locator(".rankings-rank")).toHaveText("WR2");
+  await seasonRow(page, "12530").click();
+  await expect(page.locator("#playerCard")).toContainText("5.0 ppg");
+  await expect(page.locator("#playerCard")).toContainText("WR1");
+  await page.locator('[data-players-position="WR"]').click();
+  await expect(seasonRow(page, "12530")).toHaveCount(1);
+  // A corner who cannot be played at WR stays out.
+  await page.locator('[data-players-position="All"]').click();
+  await page.locator("#playerSearch").fill("corner");
+  await expect(seasonRow(page, "31")).toHaveCount(0);
+
+  await page.locator("#tabbtn-teams").click();
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  await expect(page.locator('#portfolio-detail-100 ul[aria-label="Wide Receivers"] .portfolio-player-text')).toContainText(["Two Way"]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("PLAYERS.1 the Shares view shows where my shares are; My players and Everyone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openRankings(page, rankingsFixture());

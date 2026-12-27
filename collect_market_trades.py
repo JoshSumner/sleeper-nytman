@@ -83,6 +83,17 @@ def current_leg(state):
     return 18 if kind == "post" else 1
 
 
+def list_position(player):
+    """The position a player counts at: his own, or the first of ours he can be played at.
+
+    Sleeper calls a two-way player a DB who can play WR, and a fullback an FB who can play RB.
+    """
+    own = player.get("position")
+    if own in mv.POSITIONS:
+        return own
+    return next((x for x in player.get("fantasy_positions") or [] if x in mv.POSITIONS), own)
+
+
 def seasons_to_read(state):
     season = int(state["season"])
     seasons = {season, int(state.get("league_season") or season), int(state.get("league_create_season") or season)}
@@ -141,18 +152,24 @@ def make_tier_of(api, league, cache):
     return lookup
 
 
-def collect(api, user, state, players, known, back):
+def collect(api, user, state, players, known, back, reread=frozenset()):
+    """All trades. reread: players whose old trades were saved without them. Those
+    trades of the last 16 weeks are read once more; the other saved ones stay as they are."""
     leagues = find_leagues(api, user, state)
-    jobs = [(league, leg) for league in leagues.values() for leg in legs_to_read(league, state, back)]
+    jobs = [(league, leg) for league in leagues.values() for leg in legs_to_read(league, state, BACKFILL_WEEKS if reread else back)]
     failed = api.failed
     answers = api.many([f"/league/{league['league_id']}/transactions/{leg}" for league, leg in jobs])
     if not jobs or api.failed - failed > len(jobs) * .05:
         raise RuntimeError(f"{api.failed - failed} of {len(jobs)} trade requests failed")
     trades, cache = {t["id"]: t for t in known}, {}
     position_of = lambda i: (players.get(i) or {}).get("position")
-    for (league, _), answer in zip(jobs, answers):
+    for (league, leg), answer in zip(jobs, answers):
+        recent = leg in legs_to_read(league, state, back)
         for raw in answer or []:
-            if raw.get("type") != "trade" or str(raw.get("transaction_id")) in trades:
+            if raw.get("type") != "trade":
+                continue
+            new = recent and str(raw.get("transaction_id")) not in trades
+            if not new and reread.isdisjoint(raw.get("adds") or {}):
                 continue
             trade = mv.parse_transaction(raw, position_of, make_tier_of(api, league, cache))
             if trade:
@@ -160,17 +177,27 @@ def collect(api, user, state, players, known, back):
     return list(trades.values()), len(leagues)
 
 
+# The first row of the state file since two-way players count. It looks like a
+# trade from 1970, so the code before it can still read the file.
+MARK = "list positions"
+
+
+def counts_two_way(path):
+    with path.open(encoding="utf-8") as file:
+        return json.loads(file.readline() or "[0]")[0] == MARK
+
+
 def read_state(path):
     if not path.exists():
         return []
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [{"id": i, "t": t, "a": a, "b": b} for i, t, a, b in rows]
+    return [{"id": i, "t": t, "a": a, "b": b} for i, t, a, b in rows if i != MARK]
 
 
 def write_state(path, trades, now):
     kept = sorted((t for t in trades if now - t["t"] < KEEP_DAYS * mv.DAY), key=lambda t: (t["t"], t["id"]))
-    path.write_text("".join(json.dumps([t["id"], t["t"], t["a"], t["b"]], separators=(",", ":")) + "\n"
-                            for t in kept), encoding="utf-8")
+    rows = [[MARK, 0, [], []], *([t["id"], t["t"], t["a"], t["b"]] for t in kept)]
+    path.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows), encoding="utf-8")
 
 
 def read_history(path):
@@ -191,9 +218,10 @@ def write_history(path, days):
 def compact_players(raw):
     result = {}
     for i, p in raw.items():
-        if p.get("position") in mv.POSITIONS:
+        position = list_position(p)
+        if position in mv.POSITIONS:
             name = p.get("full_name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x)
-            result[i] = {"name": name, **{k: p.get(k) for k in ("position", "age", "team", "years_exp", "search_rank")}}
+            result[i] = {"name": name, "position": position, **{k: p.get(k) for k in ("age", "team", "years_exp", "search_rank")}}
     return result
 
 
@@ -210,7 +238,9 @@ def main():
     history = read_history(folder / HISTORY)
     # Last night's file: two weeks are enough. An old or missing one: read 16 weeks back.
     fresh = known and now - max(t["t"] for t in known) < 5 * mv.DAY
-    trades, leagues = collect(api, options.user, state, players, known, 1 if fresh else BACKFILL_WEEKS)
+    reread = frozenset() if not fresh or counts_two_way(folder / STATE) else \
+        frozenset(i for i, p in players.items() if raw[i].get("position") != p["position"])
+    trades, leagues = collect(api, options.user, state, players, known, 1 if fresh else BACKFILL_WEEKS, reread)
     with ProcessPoolExecutor(len(mv.PERIODS)) as pool:
         values, recent = mv.build(trades, players, now, leagues, pool.map)
         if history is None:

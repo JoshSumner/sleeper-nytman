@@ -317,7 +317,49 @@ class Collecting(unittest.TestCase):
             new, old = ({"id": i, "t": NOW - days * mv.DAY, "a": ["1"], "b": ["2"]} for i, days in (("n", 3), ("o", 200)))
             collect.write_state(path, [new, old], NOW)
             self.assertEqual(collect.read_state(path), [new])
-            self.assertEqual(json.loads(path.read_text()), ["n", new["t"], ["1"], ["2"]])
+            mark, row = path.read_text().splitlines()
+            self.assertEqual(json.loads(row), ["n", new["t"], ["1"], ["2"]])
+            self.assertTrue(collect.counts_two_way(path))
+            path.write_text(row + "\n")
+            self.assertFalse(collect.counts_two_way(path))
+            path.write_text("")
+            self.assertFalse(collect.counts_two_way(path))
+
+    def test_two_way_players_count_at_the_position_they_can_be_played_at(self):
+        raw_players = {"1": {"position": "DB", "fantasy_positions": ["DB", "WR"], "full_name": "Two Way"},
+                       "2": {"position": "FB", "fantasy_positions": ["RB"], "full_name": "Full Back"},
+                       "3": {"position": "TE", "fantasy_positions": ["QB", "TE"], "full_name": "Own Position"},
+                       "4": {"position": "LB", "fantasy_positions": ["LB"]}, "5": {"position": "K"}, "6": {}}
+        self.assertEqual({i: p["position"] for i, p in collect.compact_players(raw_players).items()},
+                         {"1": "WR", "2": "RB", "3": "TE"})
+
+    def test_old_trades_of_a_two_way_player_are_read_again_and_no_others(self):
+        # 1 is the two-way player. "whole" was saved without him, "swap" never.
+        weeks = {3: [raw(transaction_id="whole", adds={"1": 1, "3": 1, "2": 2}, drops={"1": 2, "3": 2, "2": 1}),
+                     raw(transaction_id="swap"), raw(transaction_id="other", adds={"3": 1, "2": 2}, drops={"3": 2, "2": 1}),
+                     raw(transaction_id="saved", adds={"3": 1, "2": 2}, drops={"3": 2, "2": 1})],
+                 13: [raw(transaction_id="new", adds={"3": 1, "2": 2}, drops={"3": 2, "2": 1})]}
+        asked = []
+
+        class Api:
+            failed = 0
+
+            def many(self, paths):
+                asked.extend(paths)
+                return [weeks.get(int(path.rsplit("/", 1)[1])) for path in paths]
+        state = {"season": "2026", "season_type": "regular", "leg": 13}
+        players = {"1": {"position": "WR"}, "2": {"position": "RB"}, "3": {"position": "WR"}}
+        known = [{"id": "whole", "t": NOW, "a": ["3"], "b": ["2"]}, {"id": "saved", "t": 5, "a": ["3"], "b": ["2"]}]
+        with mock.patch.object(collect, "find_leagues", return_value={"10": league()}):
+            trades, _ = collect.collect(Api(), "x", state, players, known, 1, frozenset(["1"]))
+            found = {t["id"]: t for t in trades}
+            self.assertEqual(set(found), {"whole", "swap", "saved", "new"})
+            self.assertEqual((found["whole"]["a"], found["swap"]["a"], found["saved"]["t"]), (["1", "3"], ["1"], 5))
+            self.assertEqual(len(asked), 13)
+            asked.clear()
+            trades, _ = collect.collect(Api(), "x", state, players, known, 1)
+            self.assertEqual({t["id"] for t in trades}, {"whole", "saved", "new"})
+            self.assertEqual(len(asked), 2)
 
 
 if __name__ == "__main__":

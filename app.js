@@ -1971,15 +1971,20 @@ async function loadSeasonPprRanks(request) {
     const rows = Array.isArray(data) ? data :
       (Array.isArray(data?.data) ? data.data :
       (data && typeof data === "object" ? Object.values(data) : []));
-    const next = new Map(), stats = new Map();
+    const next = new Map(), stats = new Map(), module = globalThis.SCCPlayerRankings;
+    const byPosition = {}, ranked = [];
     for (const row of rows) {
       if (!row || typeof row !== "object") continue;
       const id = row.player_id ?? row.player?.player_id;
       if (id != null && row.stats && typeof row.stats === "object") stats.set(String(id),row.stats);
-      const position = String(
+      const own = String(
         row.player?.position || row.position ||
         playerDatabase?.[String(id)]?.position || ""
       ).toUpperCase();
+      const position = module.listPosition({
+        position:own,
+        fantasy_positions:playerDatabase?.[String(id)]?.fantasy_positions || row.player?.fantasy_positions
+      });
       const rank = Number(row.stats?.pos_rank_ppr ?? row.pos_rank_ppr);
       if (id == null || !["QB","RB","WR","TE","K"].includes(position) ||
           !Number.isInteger(rank) || rank < 1) continue;
@@ -1989,7 +1994,16 @@ async function loadSeasonPprRanks(request) {
       const gamesPlayed = Number(row.stats?.gp ?? row.gp);
       const ppg = Number.isFinite(seasonPoints) && Number.isFinite(gamesPlayed) && gamesPlayed > 0
         ? seasonPoints / gamesPlayed : null;
+      // Sleeper's rank of a two-way player is among defensive backs.
+      if (position !== own) {
+        if (ppg !== null) ranked.push([String(id),position,seasonPoints,ppg]);
+        continue;
+      }
+      if (ppg !== null) (byPosition[position] ||= []).push(seasonPoints);
       next.set(String(id),{position,value:rank,ppg});
+    }
+    for (const [id,position,points,ppg] of ranked) {
+      next.set(id,{position,value:module.rankAmong(points,byPosition[position] || []),ppg});
     }
     seasonPprRanks = next;
     seasonStats = stats;
@@ -4090,7 +4104,7 @@ function portfolioRosterPlayers(item) {
   const taxi = new Set((roster.taxi || []).map(String));
   return (roster.players || []).map(String).filter(id => id && id !== "0").map(id => {
     const info = playerInfo(id);
-    const position = String(info.position || "").toUpperCase();
+    const position = globalThis.SCCPlayerRankings.listPosition(info);
     const rank = seasonPprRanks.get(id);
     const ranked = rank && rank.position === position;
     // playerAge returns null when unknown; Number(null) would read as 0.
@@ -13020,7 +13034,8 @@ function renderExposurePractice(host, player) {
 const PLAYERS_KEY = "scc_players_v1";
 const MARKET_VIEW_KEY = "scc_market_view_v1";
 const MARKET_PERIOD_KEY = "scc_market_period_v1";
-const RANKINGS_SEASON_PREFIX = "scc_rankings_season_v1:";
+// v2: two-way players and fullbacks are in the saved seasons.
+const RANKINGS_SEASON_PREFIX = "scc_rankings_season_v2:";
 const RANKINGS_PAST_SEASONS = [1,2,3].map(back => Number(SEASON) - back);
 const PLAYERS_PAGE = 50;
 const MANAGERS_SHOWN = 5;
@@ -13101,8 +13116,8 @@ async function loadRankingsSeason(season) {
   rankingsSeasons.set(season,{status:"loading",rows:{}});
   try {
     const data = await getData(`${API}/stats/nfl/regular/${season}`);
-    const rows = module.compactSeason(data,id =>
-      String(playerDatabase?.[id]?.position || "").toUpperCase());
+    const rows = module.compactSeason(data,id => module.listPosition(playerDatabase?.[id]),
+      id => String(playerDatabase?.[id]?.position || "").toUpperCase());
     if (!module.validSeason(rows)) throw new Error("No position ranks");
     rankingsSeasons.set(season,{status:"ready",rows});
     saveChoice(key,JSON.stringify(rows));
@@ -13892,7 +13907,7 @@ function renderPlayers() {
     // Every loaded league, not only the filtered ones: Filters never change who is listed.
     rosteredIds:new Set(leagueData.flatMap(item => (item.rosters || []).flatMap(roster => (roster?.players || []).map(String)))),
     info:id => playerDatabase[id]
-      ? {...playerInfo(id),first:playerDatabase[id].first_name,last:playerDatabase[id].last_name}
+      ? {...playerInfo(id),position:rankings.listPosition(playerDatabase[id]),first:playerDatabase[id].first_name,last:playerDatabase[id].last_name}
       : null
   }) : [];
   const assets = period ? markets.periodRows(values.data,period) : [];

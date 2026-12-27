@@ -91,7 +91,7 @@ def build(api, user, now):
     name = lambda p: p.get("full_name") or " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x)
     return {"schemaVersion": 1, "generatedAt": int(now), "teams": rd.TEAMS,
             "curve": {"seasons": seasons[-CURVE_SEASONS:], "trades": count, "values": rd.slot_curve(springs)},
-            "classes": classes, "players": {i: [name(raw[i]), raw[i].get("position") or ""] for i in used}}
+            "classes": classes, "players": {i: [name(raw[i]), collect.list_position(raw[i]) or ""] for i in used}}
 
 
 def main():
