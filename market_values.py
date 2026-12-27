@@ -25,6 +25,7 @@ POSITIONS = ("QB", "RB", "WR", "TE")
 DAY = 86400
 PERIODS = (14, 28, 56)     # the app's 2, 4 and 8 weeks
 HISTORY_PERIOD = 28        # the value saved for each day, the app's default period
+DAILY_DAYS = 100           # the chart's 3 months and a little
 FLOOR_TRADES = 500         # leave a period out below this
 MIN_ASSET_TRADES = 4       # leave out assets seen less often
 ANCHOR = slice(4, 60)      # the 5th to 60th values ...
@@ -345,6 +346,18 @@ def history_day(values):
         if period["days"] == HISTORY_PERIOD:
             return {"date": _date(values["generatedAt"]), "values": {row["id"]: row["value"] for row in period["rows"]}}
     return None
+
+
+def thin(history, keep=DAILY_DAYS):
+    """Every day of the last months, and one a week before that, so the file stays small."""
+    if not history:
+        return history
+    number = lambda day: datetime.date.fromisoformat(day["date"]).toordinal()
+    edge, kept = number(history[-1]) - keep, []
+    for day in history:
+        if number(day) >= edge or not kept or number(day) - number(kept[-1]) >= 7:
+            kept.append(day)
+    return kept
 
 
 def add_day(history, day):

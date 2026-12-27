@@ -48,6 +48,56 @@
     return high.value === low.value ? null : { high, low };
   }
 
+  // The views of the chart, in days. All has no limit.
+  const RANGES = [["3 months", 92], ["1 year", 366], ["All", Infinity]];
+
+  // The points of the last `days`, from the first known one.
+  function within(points, days) {
+    if (!points.length) return [];
+    const from = points[points.length - 1].time - days * DAY, first = points.findIndex(point => point.time >= from && point.value !== null);
+    return first < 0 ? [] : points.slice(first);
+  }
+
+  // The views worth a button: each has at least two values and shows more than the one before.
+  function ranges(points) {
+    let shown = 1;
+    return RANGES.map(([, days]) => days).filter(days => {
+      const known = within(points, days).filter(point => point.value !== null).length;
+      return known > shown && Boolean(shown = known);
+    });
+  }
+
+  // For the long views: each value becomes the middle one of itself and its two
+  // neighbors, so one odd week is no spike. Values beside a gap stay. `actual` keeps the real one.
+  function smooth(points) {
+    return points.map((point, i) => {
+      const near = [points[i - 1]?.value, point.value, points[i + 1]?.value];
+      return { ...point, actual: point.value,
+        value: near.every(Number.isFinite) ? near.sort((a, b) => a - b)[1] : point.value };
+    });
+  }
+
+  // Months for the axis of a long view: first days of a month, evenly apart.
+  function monthTicks(from, to, most = 6) {
+    const start = new Date(from), first = start.getUTCFullYear() * 12 + start.getUTCMonth() + (start.getUTCDate() > 1 ? 1 : 0);
+    for (const step of [1, 2, 3, 6, 12, 24, 48]) {
+      const times = [];
+      for (let month = Math.ceil(first / step) * step, time; (time = Date.UTC(Math.floor(month / 12), month % 12)) <= to; month += step) times.push(time);
+      if (times.length <= most) return times;
+    }
+    return [];
+  }
+
+  // The Thursdays NFL seasons start on, from Labor Day.
+  function seasonStarts(from, to) {
+    const result = [];
+    for (let year = new Date(from).getUTCFullYear(); year <= new Date(to).getUTCFullYear(); year++) {
+      const time = seasonStart(year) + 2 * DAY;
+      if (time > from && time < to) result.push({ year, time });
+    }
+    return result;
+  }
+
   // Days for the axis: the first and last, and whole weeks between them, as close
   // together as `most` labels allow. The last gap may be a little longer.
   function ticks(points, most = 7) {
@@ -62,10 +112,14 @@
 
   // The NFL week a day belongs to: Tuesday to Monday, from the Tuesday after Labor
   // Day. Null outside the 18 regular-season weeks.
+  function seasonStart(year) {
+    const september = new Date(Date.UTC(year, 8, 1));
+    return Date.UTC(year, 8, 2 + (8 - september.getUTCDay()) % 7);
+  }
+
   function nflWeek(date) {
     const time = Date.parse(date), year = new Date(time).getUTCMonth() < 2 ? new Date(time).getUTCFullYear() - 1 : new Date(time).getUTCFullYear();
-    const september = new Date(Date.UTC(year, 8, 1)), start = Date.UTC(year, 8, 2 + (8 - september.getUTCDay()) % 7);
-    const week = Math.floor((time - start) / (7 * DAY)) + 1;
+    const week = Math.floor((time - seasonStart(year)) / (7 * DAY)) + 1;
     return week >= 1 && week <= 18 ? week : null;
   }
 
@@ -137,11 +191,13 @@
     const dots = lines.flat();
     return {
       grid: Array.from({ length: max / step + 1 }, (_, i) => ({ value: i * step, y: y(i * step) })),
-      lines, dots: dots.length > DOTS ? dots.slice(-1) : dots, points: dots, y
+      lines, points: dots, x, y,
+      // On a long line only the last day, and days alone between two gaps, which have no line.
+      dots: dots.length > DOTS ? dots.filter((dot, i) => i === dots.length - 1 || lines.some(line => line.length === 1 && line[0] === dot)) : dots
     };
   }
 
-  const api = { parse, valid, series, change, extremes, ticks, nflWeek, placeLabels, chart };
+  const api = { RANGES, within, ranges, smooth, monthTicks, seasonStarts, parse, valid, series, change, extremes, ticks, nflWeek, placeLabels, chart };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCValueHistory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

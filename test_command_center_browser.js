@@ -9379,6 +9379,52 @@ for (const width of [320, 1280]) {
   });
 }
 
+for (const width of [320, 1280]) {
+  test(`VALUE-HISTORY.2 the value chart has 3 months, 1 year and All at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    // Weekly from June 2025 to Nov 26, 2026; one odd week and one week without a value.
+    const past = Array.from({ length: 78 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 10, 26) - (77 - i) * 7 * 86400000).toISOString().slice(0, 10);
+      return JSON.stringify({ date, values: { ...(i === 30 ? {} : { "123": i === 20 ? 5000 : 700 + i }), ...(i > 70 ? { "9": 300 + i } : {}) } });
+    }).join("\n");
+    const { diagnostics } = await openPicks(page, { past });
+    await page.locator('.market-row[data-player-id="123"]').click();
+    const chart = page.locator("#playerCard .value-chart"), svg = chart.locator("> svg"), buttons = chart.locator(".value-ranges button");
+    await expect(buttons).toHaveText(["3 months", "1 year", "All"]);
+    await expect(buttons.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(svg.locator(".value-season")).toHaveCount(0);
+    const recent = await svg.getAttribute("aria-label");
+    await buttons.nth(2).focus();
+    await page.keyboard.press("Enter");
+    await expect(buttons.nth(2)).toBeFocused();
+    await expect(buttons.nth(2)).toHaveAttribute("aria-pressed", "true");
+    await expect(svg.locator(".value-season")).toHaveCount(2);
+    await expect(svg).toContainText("2025 season");
+    await expect(chart.locator(".value-chart-head span")).toContainText("since Jun 5, 2025");
+    await expect(svg.locator(".value-line")).toHaveCount(2);
+    await expect(svg.locator(".value-dot")).toHaveCount(2);
+    // Season names stay clear of every other label.
+    expect(await svg.locator("text").evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return boxes.some((a, i) => boxes.slice(i + 1).some(b => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3 && b.top < a.bottom - 3));
+    })).toBe(false);
+    // The odd week is not the high, but reading that week gives its own value.
+    await expect(svg.locator(".value-label-high")).not.toContainText("5000");
+    await svg.focus();
+    const seen = [];
+    for (let i = 0; i < 77; i++) { await page.keyboard.press("ArrowLeft"); seen.push(await chart.locator(".value-read").textContent()); }
+    const values = seen.map(text => Number(text.match(/: (\d+)/)[1]));
+    expect(Math.max(...values)).toBeGreaterThan(2 * [...values].sort((a, b) => b - a)[1]);
+    // A redraw of the list keeps the view, and the first view is as it was.
+    await page.evaluate(() => { playersPainted = null; renderPlayers(); });
+    await expect(buttons.nth(2)).toHaveAttribute("aria-pressed", "true");
+    await buttons.nth(0).click();
+    await expect(svg).toHaveAttribute("aria-label", recent);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 test("PICK-SCREENS.1 the player card charts value over time; missing days stay gaps", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics, pickFiles } = await openPicks(page, { past: "FAIL" });

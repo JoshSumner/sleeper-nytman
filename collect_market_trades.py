@@ -245,7 +245,7 @@ def main():
         values, recent = mv.build(trades, players, now, leagues, pool.map)
         if history is None:
             history = mv.rebuild_history(trades, players, now, pool.map)
-    history = mv.add_day(history, mv.history_day(values))
+    history = mv.thin(mv.add_day(history, mv.history_day(values)))
     # Written only after everything above worked, so a bad night keeps the old files.
     write_state(folder / STATE, trades, now)
     (folder / VALUES).write_text(mv.dump_lines(values), encoding="utf-8")
