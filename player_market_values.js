@@ -15,6 +15,8 @@
   // Green to red, the Portfolio record colors.
   const STOPS = [[34, 197, 94], [93, 214, 160], [163, 217, 119], [244, 196, 94], [251, 146, 60], [255, 69, 79]];
 
+  const LEAST_FROM = 25;     // points; below this a change has no percentage
+
   const isPosition = value => value === "All" || POSITIONS.includes(value);
   const isView = value => VIEWS.includes(value);
   const isPeriod = value => PERIODS.includes(Number(value));
@@ -26,7 +28,7 @@
       Array.isArray(data.periods) && data.periods.length > 0 && data.periods.every(period =>
         PERIODS.includes(period?.days) && Array.isArray(period.rows) && period.rows.length > 0 && period.rows.every(row =>
           row && Number.isFinite(row.value) && row.value > 0 && Number.isInteger(row.tier) && Number.isInteger(row.trades) &&
-          (row.trend === null || Number.isInteger(row.trend))));
+          (row.trend === null || Number.isInteger(row.trend)) && [undefined, true, false].includes(row.clear)));
   }
 
   // The chosen period, or the nearest one the file has: a period with too few
@@ -77,17 +79,29 @@
   }
 
   // Rows with name, position and position rank, highest value first. `points`,
-  // `lowPoints` and `highPoints` are above waiver level; `move` is the trend in
-  // points: 0 without a clear one, null when unknown. `tradedPoints`: what a
+  // `lowPoints` and `highPoints` are above waiver level. `change` is the trend in
+  // points, null when unknown; `move` is the same when it is clear and 0 when it
+  // could be chance. `changePercent` is left out when he started near waiver
+  // level, where any gain is a huge percentage. `rankChange` is how many of
+  // today's players at his position the change took him past. `tradedPoints`: what a
   // future pick goes for in trades when its value is set by futurePicks.
   function periodRows(data, period) {
-    const assets = new Map(data.assets.map(asset => [asset.id, asset])), ranks = {}, level = waiverLevel(data);
+    const assets = new Map(data.assets.map(asset => [asset.id, asset])), ranks = {}, level = waiverLevel(data), values = {};
+    for (const row of period.rows) if (assets.has(row.id)) (values[assets.get(row.id).position] ||= []).push(row.value);
     return futurePicks(period.rows.filter(row => assets.has(row.id))).sort((a, b) => b.value - a.value).map((row, index) => {
       const asset = assets.get(row.id);
       ranks[asset.position] = (ranks[asset.position] || 0) + 1;
       const traded = row.traded ?? row.value;
-      const move = row.trend === null ? null : above(traded, level) - above(traded / (1 + row.trend / 100), level);
-      return { ...asset, ...row, ...(row.traded ? { tradedPoints: above(traded, level) } : {}), points: above(row.value, level), lowPoints: above(row.low, level), highPoints: above(row.high, level), move, overall: index + 1, positionRank: ranks[asset.position] };
+      const earlier = row.trend === null ? null : traded / (1 + row.trend / 100);
+      const from = earlier === null ? null : above(earlier, level), change = earlier === null ? null : above(traded, level) - from;
+      // A file from before TREND.2 only has clear trends.
+      const move = change === null ? null : row.clear ?? row.trend !== 0 ? change : 0;
+      // Going up, his own value is above his earlier one and does not count.
+      const ahead = value => (values[asset.position] || []).filter(other => other > value).length;
+      return { ...asset, ...row, ...(row.traded ? { tradedPoints: above(traded, level) } : {}), points: above(row.value, level), lowPoints: above(row.low, level), highPoints: above(row.high, level), move, change,
+        changePercent: change !== null && from >= LEAST_FROM ? Math.round(change / from * 100) : null,
+        rankChange: change === null || asset.position === "PICK" ? null : ahead(earlier) - ahead(row.value) - (row.trend > 0 ? 1 : 0),
+        overall: index + 1, positionRank: ranks[asset.position] };
     });
   }
 

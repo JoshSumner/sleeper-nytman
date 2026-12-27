@@ -29,8 +29,12 @@ FLOOR_TRADES = 500         # leave a period out below this
 MIN_ASSET_TRADES = 4       # leave out assets seen less often
 ANCHOR = slice(4, 60)      # the 5th to 60th values ...
 ANCHOR_VALUE = 450         # ... average this, which puts the top near 1,200
-TREND_MIN_CHANGE = .10     # an arrow needs 10% or more ...
-TREND_MIN_Z = 2.8          # ... and 2.8 times the bootstrap error
+# TREND.2 (owner, 2026-12-27): the last 2 weeks against the 4 weeks before them;
+# with too few trades for that, the last 4 weeks against the 4 before.
+TREND_WINDOWS = ((14, 42), (28, 56))
+TREND_MIN_CHANGE = .10     # a clear move needs 10% or more ...
+TREND_MIN_Z = 2.0          # ... and twice the bootstrap error. With shuffled trade dates, about
+                           # a quarter as many moves pass, so one in four can be chance.
 TREND_MIN_TRADES = 8       # in both windows
 BUSY_MIN_TRADES = 10       # trading "picks up" with at least this many trades,
 BUSY_MIN_RATIO = 1.5       # 1.5 times the share of all trades it had before,
@@ -211,32 +215,55 @@ def current_values(current, previous, players):
 
 
 def compare(current, previous, players, rounds=40):
-    """Fit both periods and resample them.
+    """Fit one period and resample it.
 
-    Returns (assets, log values now, their error, {asset: percent change},
-    roster-spot cost on the same scale as the log values).
-    The change is 0 when it is within normal noise; assets with too few trades
-    in either period have no entry (unknown, not steady).
+    Returns (assets, log values, their error, roster-spot cost on the same scale).
     """
-    assets, logs, cost, now, order = current_values(current, previous, players)
-    before, usable = trade_counts(previous), len(previous) >= FLOOR_TRADES
+    assets, logs, cost, _, order = current_values(current, previous, players)
     rng = np.random.default_rng(5)
     again = [fit(_resample(current, rng), assets, players, i, 150)[0] for i in range(rounds)]
-    error = np.std([x - x[order].mean() for x in again], axis=0)
+    return assets, logs, np.std([x - x[order].mean() for x in again], axis=0), cost
 
-    weight = np.array([min(now[x], before[x]) for x in assets], float)
+
+def window_trends(trades, players, now, window, rounds=24):
+    """{asset: (percent change, is it clear)} for one of TREND_WINDOWS.
+
+    Every change is given; it is clear when it is large enough and more than
+    normal noise. Assets with too few trades on either side are left out.
+    """
+    days, until = window
+    current = [t for t in trades if now - t["t"] < days * DAY]
+    previous = [t for t in trades if days * DAY <= now - t["t"] < until * DAY]
+    if min(len(current), len(previous)) < FLOOR_TRADES:
+        return {}
+    after, before = trade_counts(current), trade_counts(previous)
+    assets = sorted(set(after) | set(before))
+    weight = np.array([min(after[x], before[x]) for x in assets], float)
     weight[weight < TREND_MIN_TRADES] = 0
-    if not usable or not weight.any():
-        return assets, logs, error, {}, cost
+    if not weight.any():
+        return {}
+    # Only differences between assets count: the market as a whole has no trend.
     level = lambda gap: gap - np.average(gap, weights=weight)
-    move = level(logs - fit(previous, assets, players, others=STEADY_SAMPLES)[0])
-    noise = np.std([level(x - fit(_resample(previous, rng), assets, players, i, 150)[0])
-                    for i, x in enumerate(again)], axis=0)
-    trend = {}
-    for i in np.flatnonzero(weight):
-        clear = abs(move[i]) >= math.log(1 + TREND_MIN_CHANGE) and abs(move[i]) >= TREND_MIN_Z * noise[i]
-        trend[assets[i]] = round((math.exp(move[i]) - 1) * 100) if clear else 0
-    return assets, logs, error, trend, cost
+    move = level(fit(current, assets, players, others=STEADY_SAMPLES)[0] - fit(previous, assets, players, others=STEADY_SAMPLES)[0])
+    rng = np.random.default_rng(5)
+    noise = np.std([level(fit(_resample(current, rng), assets, players, i, 150)[0] -
+                          fit(_resample(previous, rng), assets, players, i, 150)[0]) for i in range(rounds)], axis=0)
+    return {assets[i]: (round((math.exp(move[i]) - 1) * 100),
+                        bool(abs(move[i]) >= math.log(1 + TREND_MIN_CHANGE) and abs(move[i]) >= TREND_MIN_Z * noise[i]))
+            for i in np.flatnonzero(weight)}
+
+
+def add_trends(periods, trades, players, now, pool=map):
+    """Fill in every row's trend: the first window with enough trades of him."""
+    count = len(TREND_WINDOWS)
+    found = list(pool(window_trends, [trades] * count, [players] * count, [now] * count, TREND_WINDOWS))
+    for period in periods:
+        for row in period["rows"]:
+            for (days, _), trends in zip(TREND_WINDOWS, found):
+                if row["id"] in trends:
+                    row["trend"], row["clear"] = trends[row["id"]]
+                    row["trendDays"] = days
+                    break
 
 
 def volume(now, before, total_now, total_before):
@@ -282,7 +309,7 @@ def build_period(trades, players, now, days):
         return None
     if len(previous) < FLOOR_TRADES:
         previous = []
-    assets, logs, error, trend, cost = compare(current, previous, players)
+    assets, logs, error, cost = compare(current, previous, players)
     counts, earlier = trade_counts(current), trade_counts(previous)
     kept = [i for i in np.argsort(-logs) if counts[assets[i]] >= MIN_ASSET_TRADES]
     tier = tiers([logs[i] for i in kept])
@@ -294,7 +321,7 @@ def build_period(trades, players, now, days):
             "id": asset, "value": max(1, round(value)),
             "low": max(1, round(value * math.exp(-1.28 * error[i]))),
             "high": max(1, round(value * math.exp(1.28 * error[i]))),
-            "tier": tier[at], "trend": trend.get(asset), "trades": counts[asset],
+            "tier": tier[at], "trend": None, "trades": counts[asset],
             "before": earlier[asset] if previous else None, "volume": ratio, "busy": busy,
         })
     return {"days": days, "tradeCount": len(current), "previousCount": len(previous) or None,
@@ -366,6 +393,7 @@ def build(trades, players, now, leagues, pool=map):
     periods = [p for p in pool(build_period, [trades] * count, [players] * count, [now] * count, PERIODS) if p]
     if not periods:
         raise ValueError("Too few usable trades")
+    add_trends(periods, trades, players, now, pool)
     recent = [t for t in trades if now - t["t"] < periods[-1]["days"] * DAY]
     listed = {row["id"] for period in periods for row in period["rows"]}
     seen = trade_counts(recent)

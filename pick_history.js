@@ -179,17 +179,11 @@
     return slotName(known.reduce((best, slot) => Math.abs(slot.price - value) < Math.abs(best.price - value) ? slot : best).index);
   }
 
-  // The pick lines on a value chart: the slot he was drafted at, and the same slot
-  // in whichever other round is closest to his value today. Without a slot, the
-  // closest first pick of a round. A pick too cheap to tell from zero is left out.
-  const LEAST_PRICE = 10;
+  // TREND.2: the two pick lines on a value chart: the slot he was drafted at, and
+  // the slot he is worth today (1.01 when he is worth more). Either can be null.
   function referenceSlots(points, slot, value) {
-    const line = index => ({ slot: slotName(index), value: points[index] });
-    const own = slot ? slotIndex(slot) : null, column = own === null ? 0 : own % TEAMS;
-    const others = Array.from({ length: SLOTS / TEAMS }, (_, round) => round * TEAMS + column)
-      .filter(index => index !== own && points[index] >= LEAST_PRICE)
-      .sort((a, b) => Math.abs(points[a] - value) - Math.abs(points[b] - value) || a - b);
-    return { own: own === null ? null : line(own), other: others.length ? line(others[0]) : null };
+    const line = name => name ? { slot: name, value: points[slotIndex(name)] } : null;
+    return { own: line(slot), worth: line(closestSlot(points, value)) };
   }
 
   // What each round's picks cost, from its first pick down to the next round's.

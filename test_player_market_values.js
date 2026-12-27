@@ -90,6 +90,22 @@ test("values show as points above waiver level, always from the 4-week cost", ()
   assert.equal(market.waiverLevel({ periods: [{ days: 28, rows: [] }] }), 0);
 });
 
+test("the change always shows, a move only when it is clear, with percent and places", () => {
+  const list = [["a", 400, 0, false], ["b", 300, 50, true], ["c", 250, 5, false], ["d", 240, -30, true], ["e", 120, 300, true], ["f", 118, null]];
+  const data = { assets: list.map(([id]) => ({ id, name: id, position: id === "f" ? "RB" : "WR" })), periods: [{ days: 28, spotCost: 100,
+    rows: list.map(([id, value, trend, clear]) => ({ id, value, low: value, high: value, trend, ...(clear === undefined ? {} : { clear }) })) }] };
+  const points = value => market.above(value, 100), shown = market.periodRows(data, data.periods[0]);
+  assert.deepEqual(shown.map(row => [row.id, row.change, row.move, row.changePercent, row.rankChange]), [
+    ["a", 0, 0, 0, 0],
+    ["b", points(300) - points(200), points(300) - points(200), Math.round((points(300) / points(200) - 1) * 100), 2],   // passed c and d
+    ["c", points(250) - points(250 / 1.05), 0, Math.round((points(250) / points(250 / 1.05) - 1) * 100), 1],              // could be chance; passed d
+    ["d", points(240) - points(240 / .7), points(240) - points(240 / .7), Math.round((points(240) / points(240 / .7) - 1) * 100), -2],
+    ["e", points(120), points(120), null, 0],                                                                                   // from waiver level: no percentage
+    ["f", null, null, null, null]
+  ]);
+  assert.deepEqual(market.select(shown, { view: "trending" }).map(row => row.id), ["b", "d", "e"]);
+});
+
 test("the top is raised the most, small pieces hardly move, and order never changes", () => {
   assert.deepEqual([0, 30, 100, 200, 400, 600, 809].map(points => market.above(110 + points, 110)), [0, 30, 103, 211, 446, 703, 996]);
   assert.deepEqual([market.above(50, 110), market.above(919, 0)], [0, 919]);

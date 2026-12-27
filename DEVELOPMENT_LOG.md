@@ -1,3 +1,17 @@
+### PLAYER-CARD.2 and TREND.2 — Age line, season averages, drafted and worth, and a new trend (2026-12-27)
+
+- **Objective (owner request):** make the player card explain itself: age against his prime, each season's average on the points chart, what he cost and is worth in picks, and a trend that matches the chart. Projection beside points in the Week view.
+- **Branch / baseline:** `feature/player-card-context` from `main` at `56b0268`.
+- **Root cause of "Steady":** the trend compared 4 weeks with the 4 before and hid every change under 2.8 times its error. 23 of 49 players whose chart moved 20% or more in 4 weeks read "Steady".
+- **Decisions (owner):** last 2 weeks against the 4 before, with 4 against 4 as the fallback; the same trend in the Market list and Trending; places at his position under the rank; no "Available" list; no age in the Week view; full PPR for points and projections there, because one league with unusual scoring put players on top.
+- **Decisions (assistant, changeable):** the cutoff for a clear move is 2.0 instead of 2.8, measured by shuffling trade dates (2 weeks: 23 real moves, 6.7 by chance; 4 weeks: 51 and 13.8). Unclear changes are gray on the card and left out of the list. Places count today's players he passed, so they always have the sign of the trend.
+- **Files:** `market_values.py`, `collect_market_trades.py`, `player_market_values.js`, `pick_history.js`, `pick_view.js`, `pick_view.css`, `app.js`, `index.html`, `player_rankings.css`, `player_market_values.css`, `players_list.css`, `help/images/players-season.png`, `test_market_values.py`, `test_player_market_values.js`, `test_pick_history.js`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1140 of 1140 and browser 336 of 336; Python market tests 24 of 24; packaging. Three real players at 390 and 320px, dark and light, with no page errors.
+- **Data:** `player_market_values.json` is not part of the change. Until the nightly job (or a manual run) after the merge, the site keeps the old trends.
+- **Known limitations:** about one in four clear moves can be chance; season averages close together overlap on the chart.
+- **Rollback:** revert the commit and run the nightly market job once, because the old app would show an arrow for every change in the new file.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### ACCOUNT-AVATAR.1 — Sleeper picture by the name in the header (2026-12-26)
 
 - **Objective (owner request):** show the Sleeper avatar instead of the generic person icon.
@@ -6,7 +20,7 @@
 - **Files:** `index.html`, `account.js`, `account.css`, `app.js`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** full Node and browser suites and packaging passed; two real accounts at 390 and 320px, and one with a load warning, showed the picture with no page errors or sideways scrolling.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `7fe13cc` (#195). CI passed on the pull request and on `main`; deployment succeeded, four live files matched and two real accounts showed their picture on the live site.
 
 ### ACCOUNT-ANYWHERE.1 — Sign in and reload from every tab (2026-12-26)
 

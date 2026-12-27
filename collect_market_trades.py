@@ -225,7 +225,7 @@ def main():
     for period in values["periods"]:
         rows = period["rows"]
         print(f"{period['days']} days: {period['tradeCount']} trades, {len(rows)} values, "
-              f"{sum(bool(row['trend']) for row in rows)} trends, {sum(row['busy'] for row in rows)} picking up")
+              f"{sum(row.get('clear', False) for row in rows)} clear trends, {sum(row['busy'] for row in rows)} picking up")
 
 
 if __name__ == "__main__":
