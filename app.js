@@ -6225,7 +6225,7 @@ trackEvent("load_leagues", {
         `${leagues.length} leagues for ${username}.`
     );
     account = {
-      name:username, busy:true, done:leagues.length-failed, total:leagues.length, at:portfolioLastLoaded,
+      name:username, avatar:user.avatar, busy:true, done:leagues.length-failed, total:leagues.length, at:portfolioLastLoaded,
       warning:failed ? `${failed} ${failed === 1 ? "league" : "leagues"} did not load. Try Reload.` : ""
     };
     globalThis.SCCAccount?.set("in",account);
