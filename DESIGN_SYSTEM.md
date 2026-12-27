@@ -38,11 +38,15 @@ Show a section only when meaningful player-specific evidence or injury designati
 
 ## Scoring chart
 
-Full regular-season PPR chart: solid position-colored actual bars, diagonal striped projections, dashed average line, one-decimal outside-end labels (neutral actual, position-colored projected), actual-only low/average/high. Negative bars extend below zero; zero is distinguishable from missing; missing weeks have no bar or label. Preserve tooltips and avoid overlapping labels. Current responsive chart height 180px, max width 640px; use available mobile width without distortion. Do not change scoring semantics as a cosmetic change.
+Full regular-season PPR chart: gray actual bars with the best week green and the worst red, diagonal striped projections, a dotted average line for each of four seasons in its season color (this season brightest and on top), one-decimal outside-end labels, actual-only low/average/high. Negative bars extend below zero; zero is distinguishable from missing; missing weeks have no bar or label. Preserve tooltips and avoid overlapping labels. Current responsive chart height 180px, max width 640px; use available mobile width without distortion. Do not change scoring semantics as a cosmetic change.
 
 ## Account
 
 ACCOUNT-ANYWHERE.1 (owner, 2026-12-26): signing in is possible on every tab and never has to be searched for. The last username loads by itself every time; only one is remembered. Until leagues are loaded a box with the username field sits above the tab bar in the page flow, so it never covers a section; the same box shows progress. After that the name takes the place of the tab's title in the header, as a small picture (the Sleeper avatar, or a person icon without one) and one line that shortens, without adding height. It opens a panel that drops down with Reload my leagues and Use another username.
+
+## Player card context
+
+PLAYER-CARD.2 and TREND.2 (owner, 2026-12-27). Colors connect things: a season's tile label and its average line share one color (`season-color-0` to `3`), and so do the drafted (blue) and worth (gold) picks in the sentence and on the value chart. The value line is purple in every theme so it never matches the gold. The age line under the picture is 4px high and muted; only the mark and the number are at full strength. Lists show whole ages, and the Week view none. A trend always shows its points and percent, gray while it could be chance; position places sit under the position rank in the same color. Percentages are for trends only; values stay points.
 
 ## Help guides
 

@@ -201,21 +201,39 @@ function appendPickFlows(list, priced) {
 
 // ---- Value over time ----
 
-// Where he was drafted, what he is worth in picks, and the pick lines and round
-// bands for his chart. Picks have only the bands.
+// Where he was drafted and what he is worth in picks, each in the color of its
+// line on the chart, and the round bands. Picks have only the bands.
 function appendPickContext(host, row, priced) {
   const file = marketFiles.picks, module = globalThis.SCCPickHistory;
   const origin = file.status === "ready" ? module.draftOrigin(file.data,row.id) : null, prices = priced?.prices?.map(marketPoints);
-  const player = row.position !== "PICK", parts = [];
-  if (origin?.slot) parts.push(`${origin.season} rookie, drafted around ${origin.slot}.`);
-  const closest = prices && player ? module.closestSlot(prices,row.points) : null;
-  // Clearly above the best pick, there is no pick to name.
-  if (closest) parts.push(row.points > prices[0] * 1.05 ? "Worth more than a 1.01 today" : `Worth about a ${closest} today`);
-  if (parts.length) append(host,"p",parts.join(" "),"pick-origin");
+  const player = row.position !== "PICK";
+  const {own,worth} = prices && player ? module.referenceSlots(prices,origin?.slot || null,row.points) : {};
+  if (origin?.slot || worth) {
+    const box = append(host,"div","","pick-origin"), sentence = append(box,"p");
+    // From the drafted slot to today's: up, down or level.
+    const from = origin?.slot ? module.slotIndex(origin.slot) : null, to = worth ? module.slotIndex(worth.slot) : null;
+    const rise = from === null || to === null ? 0 : Math.sign(from - to), icon = svgNode(box,"svg",{viewBox:"0 0 24 24","aria-hidden":"true"});
+    box.prepend(icon);
+    svgNode(icon,"path",{d:rise > 0 ? "M8 15.5 17 7M11.5 6.5H17.5V12.5" : rise < 0 ? "M8 8.5 17 17M11.5 17.5H17.5V11.5" : "M9 12H19M15 7.5 19.5 12 15 16.5",class:"pick-worth"});
+    svgNode(icon,"circle",{cx:5,cy:rise > 0 ? 18 : rise < 0 ? 6 : 12,r:2.6,class:origin?.slot ? "pick-drafted" : "pick-worth"});
+    if (origin?.slot) {
+      const drafted = append(sentence,"span","Drafted around ");
+      append(drafted,"b",origin.slot,"pick-drafted");
+      drafted.append(` in ${origin.season}. `);
+    }
+    if (worth) {
+      // Clearly above the best pick, there is no pick to name.
+      const today = append(sentence,"span",row.points > prices[0] * 1.05 ? "Worth more than a " : "Worth about a ");
+      append(today,"b",worth.slot,"pick-worth");
+      today.append(" today.");
+    }
+  }
   if (!prices) return {lines:[],bands:[]};
-  const {own,other} = player ? module.referenceSlots(prices,origin?.slot || null,row.points) : {};
+  const same = own && worth && own.slot === worth.slot, best = player && row.points > prices[0] * 1.05;
+  // One line when both are the same slot: the drafted one if he is worth more than any pick.
   return {
-    lines:[["own",own],["other",other]].filter(([,line]) => line).map(([key,line]) => ({key,value:line.value,text:`${priced.season} ${line.slot}: ${line.value}`})),
+    lines:[["own",same && !best ? null : own,"Drafted"],["worth",same && best ? null : worth,same ? "Drafted and worth" : best ? "Best pick," : "Worth"]].filter(([,line]) => line)
+      .map(([key,line,label]) => ({key,value:line.value,text:`${label} ${line.slot}: ${line.value}`})),
     bands:module.roundBands(prices)
   };
 }

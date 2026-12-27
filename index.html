@@ -1417,7 +1417,7 @@ summary{cursor:pointer}
 }
 
 /* v7.7.5 - compact full-PPR game log */
-.ppr-chart{--chart-color:var(--theme-ink-9b91f6, #9b91f6);border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
+.ppr-chart{--ppr-gray:#6f7787;border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
 .position-qb{--chart-color:var(--theme-ink-d68fb0, #d68fb0)}.position-rb{--chart-color:var(--theme-ink-70bea1, #70bea1)}
 .position-wr{--chart-color:var(--theme-ink-79b7dc, #79b7dc)}.position-te{--chart-color:var(--theme-ink-d9a665, #d9a665)}
 .position-k{--chart-color:var(--theme-ink-a99ad9, #a99ad9)}
@@ -1425,17 +1425,28 @@ summary{cursor:pointer}
 .ppr-chart-heading strong{font-size:13px;color:var(--text)}
 .ppr-chart-subtitle{font-size:10px;color:var(--muted)}
 .ppr-chart-plot{min-height:145px;color:var(--muted);font-size:12px}
-.ppr-chart-svg{display:block;width:100%;max-width:640px;height:180px;margin-inline:auto;overflow:visible;color:var(--chart-color)}
+.ppr-chart-svg{display:block;width:100%;max-width:640px;height:180px;margin-inline:auto;overflow:visible;color:var(--ppr-gray)}
 .ppr-grid{stroke:var(--theme-border-4b5260, #4b5260);stroke-width:.6;stroke-dasharray:3 4}
 .ppr-axis{fill:var(--theme-ink-a0a7b5, #a0a7b5);font-size:9px}
-.ppr-average{stroke:var(--theme-ink-a0a7b5, #a0a7b5);stroke-width:1;stroke-dasharray:5 4;opacity:.65}
+.ppr-average{stroke:var(--season);stroke-width:1.2;stroke-dasharray:2 3.5;opacity:.8}
+.ppr-average.season-color-0{stroke-width:2.2;stroke-dasharray:6 3;opacity:1}
+.season-color-0{--season:#ffd166}.season-color-1{--season:#5aa9e6}.season-color-2{--season:#c58af9}.season-color-3{--season:#c98a6a}
+:root[data-theme="light"] .season-color-0{--season:#805800}
+:root[data-theme="light"] .season-color-1{--season:#245e9e}
+:root[data-theme="light"] .season-color-2{--season:#8a35b5}
+:root[data-theme="light"] .season-color-3{--season:#a8481c}
+.ppr-chart-svg rect.ppr-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
+.ppr-chart-svg rect.ppr-low{fill:var(--theme-ink-f08080, #f08080)}
+.ppr-value{fill:var(--text);paint-order:stroke;stroke:var(--panel);stroke-width:2.5px;stroke-linejoin:round}
+.ppr-value.ppr-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
+.ppr-value.ppr-low{fill:var(--theme-ink-f08080, #f08080)}
 .ppr-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .ppr-fill{fill:currentColor;opacity:.09}
 .ppr-dot{fill:currentColor}
 .ppr-high-dot{fill:currentColor;stroke:var(--theme-ink-f5f6fa, #f5f6fa);stroke-width:1.5}
 .ppr-low-dot{fill:var(--theme-ink-f08080, #f08080);stroke:var(--theme-ink-f5f6fa, #f5f6fa);stroke-width:1.5}
 .ppr-chart-footer{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;margin:3px 0 5px}
-.ppr-low{color:var(--red)}.ppr-avg{color:var(--muted)}.ppr-high{color:var(--chart-color)}
+.ppr-low{color:var(--red)}.ppr-avg{color:var(--muted)}.ppr-high{color:var(--theme-ink-5dd6a0, #5dd6a0)}
 
 /* v7.7.8 — Lineup Suggestions typography */
 
@@ -1559,7 +1570,7 @@ summary{cursor:pointer}
 .ppr-chart-legend {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 4px 11px;
   margin: 5px 0 9px;
   color: var(--muted);
   font-size: 11px;
@@ -1577,26 +1588,22 @@ summary{cursor:pointer}
   height: 10px;
   box-sizing: border-box;
   border-radius: 1px;
-  background: var(--chart-color);
+  background: var(--ppr-gray);
 }
 
 .ppr-chart-legend .projected i {
-  border: 1px solid var(--chart-color);
-  background: repeating-linear-gradient(135deg, var(--chart-color) 0 1px, transparent 1px 4px);
+  border: 1px solid var(--ppr-gray);
+  background: repeating-linear-gradient(135deg, var(--ppr-gray) 0 1px, transparent 1px 4px);
 }
 
 .ppr-chart-legend .average i {
   height: 0;
   background: none;
-  border-top: 1px dashed var(--muted);
+  border-top: 2px dashed var(--season);
 }
 
 .ppr-chart-legend {
   flex-wrap: wrap;
-}
-
-.ppr-high {
-  color: var(--chart-color);
 }
 
 .week-score-label {

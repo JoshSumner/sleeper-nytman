@@ -37,7 +37,7 @@
 .rankings-years{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:480px}
 .rankings-year{padding:7px 2px;border:1px solid var(--border);border-radius:8px;text-align:center;font-size:11px;color:var(--muted)}
 .rankings-year strong{display:block;font-size:16px;line-height:21px}
-.rankings-year-current{border-color:var(--chart-color)}
+.rankings-year-current{border-color:var(--season)}
 .rankings-none{margin:10px 0 0;font-size:13px;color:var(--text)}
 .rankings-managers{margin-top:8px;padding-top:12px;border-top:1px solid var(--border)}
 .rankings-managers-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-size:13px}
@@ -83,3 +83,11 @@
   .rankings-mine .league-item > :first-child{grid-column:1 / -1}
   .rankings-mine .league-item > [class^="status-"]{text-align:left}
 }
+
+/* AGE-LINE.1: his age between 20 and 40, on the ratings for his position. */
+.age-line{display:block;width:100%;max-width:480px;margin:0 auto 12px;overflow:visible}
+.age-band{fill:currentColor;opacity:.45}
+.age-mark,.age-now{fill:currentColor}
+.age-now{font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
+.age-tick{fill:var(--muted);font-size:9.5px}
+.rankings-year[class*="season-color-"] > span:first-child{color:var(--season);font-weight:750}

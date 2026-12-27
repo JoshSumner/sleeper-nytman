@@ -73,8 +73,10 @@ for (const width of [390, 1440]) {
     await expect(chart.locator('rect[fill="currentColor"] > title')).toHaveText([
       "Week 1: 10.0 PPR (actual)", "Week 2: 0.0 PPR (actual)", "Week 3: -2.0 PPR (actual)"
     ]);
+    await expect(chart.locator("rect.ppr-high > title")).toHaveText("Week 1: 10.0 PPR (actual)");
+    await expect(chart.locator("rect.ppr-low > title")).toHaveText("Week 3: -2.0 PPR (actual)");
     await expect(chart.locator('rect[fill^="url(#ppr-projection-"] > title')).toHaveCount(5);
-    await expect(chart.locator(".ppr-average")).toHaveCount(1);
+    await expect(chart.locator(".ppr-average")).toHaveCount(4);
     await expect(host.locator(".ppr-avg")).toHaveText("Avg 2.7");
     await expect(chart.locator('text[pointer-events="none"]')).toHaveCount(8);
     await toggle.click();
@@ -9324,23 +9326,23 @@ test("PICK-SCREENS.1 the player card charts value over time; missing days stay g
   pickFiles.past = valueHistory;
   await chart.getByRole("button", { name: "Try again" }).click();
   await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 300 points since Nov 5");
-  await expect(chart.locator("svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900 on Nov 5, highest 1200 on Nov 26\. 2027 1\.01: 480\. 2027 2\.01: 360\. /);
-  await expect(chart.locator(".pick-origin")).toHaveText("2023 rookie, drafted around 1.01. Worth more than a 1.01 today");
+  await expect(chart.locator("> svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900 on Nov 5, highest 1200 on Nov 26\. Drafted 1\.01: 480\. /);
+  await expect(chart.locator(".pick-origin")).toHaveText("Drafted around 1.01 in 2023. Worth more than a 1.01 today.");
   await expect(chart.locator(".value-dot")).toHaveCount(3);
   // One line for the first two days; the last day stands alone after the gap.
   await expect(chart.locator(".value-line")).toHaveCount(1);
   // VALUE-CHART.1: both pick lines, the high and low, more dates and round shading.
-  await expect(chart.locator(".value-label")).toHaveText(["High 1200", "Low 900", "2027 1.01: 480", "2027 2.01: 360"]);
+  await expect(chart.locator(".value-label")).toHaveText(["High 1200", "Low 900", "Drafted 1.01: 480"]);
   await expect(chart.locator(".value-dot-high, .value-dot-low")).toHaveCount(2);
   await expect(chart.locator(".value-day")).toHaveText(["Nov 5", "Nov 12", "Nov 19", "Nov 26"]);
   await expect(chart.locator(".value-band")).toHaveCount(3);
   // A tap reads the closest day, and the arrow keys move on from there.
   const read = chart.locator(".value-read");
   await expect(read).toHaveText("Tap the chart to read a day.");
-  const frame = await chart.locator("svg").boundingBox();
-  await chart.locator("svg").click({ position: { x: frame.width * .4, y: frame.height * .5 } });
+  const frame = await chart.locator("> svg").boundingBox();
+  await chart.locator("> svg").click({ position: { x: frame.width * .4, y: frame.height * .5 } });
   await expect(read).toHaveText("Nov 12 (Wk 10): 1000, up 100 since Nov 5");
-  await chart.locator("svg").focus();
+  await chart.locator("> svg").focus();
   await page.keyboard.press("ArrowRight");
   await expect(read).toHaveText("Nov 26 (Wk 12): 1200, up 200 since Nov 12");
   await page.keyboard.press("ArrowRight");
@@ -9349,14 +9351,91 @@ test("PICK-SCREENS.1 the player card charts value over time; missing days stay g
   // A player without any saved value has no chart, only what he is worth in picks.
   await page.locator('.market-row[data-player-id="9"]').click();
   await expect(page.locator("#playerCard .market-trades h4")).toBeVisible();
-  await expect(page.locator("#playerCard .value-chart svg")).toHaveCount(0);
-  await expect(page.locator("#playerCard .value-chart")).toHaveText("Worth more than a 1.01 today");
+  await expect(page.locator("#playerCard .value-chart > svg")).toHaveCount(0);
+  await expect(page.locator("#playerCard .value-chart")).toHaveText("Worth more than a 1.01 today.");
   // Other views show the same chart.
   await page.locator('[data-players-view="shares"]').click();
   await page.locator('.players-row[data-player-id="123"]').click();
-  await expect(chart.locator("svg")).toHaveCount(1);
+  await expect(chart.locator("> svg")).toHaveCount(1);
   expect(diagnostics.errors).toEqual([]);
 });
+
+test("TREND.2 the drafted and worth lines match the sentence; gray while a change could be chance", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics } = await openPicks(page);
+  // Two weeks, clear; four weeks, not clear.
+  await page.evaluate(() => {
+    const row = id => marketFiles.values.data.periods[0].rows.find(item => item.id === id);
+    Object.assign(row("123"), { value: 400, trend: 60, clear: true, trendDays: 14 });
+    Object.assign(row("7"), { trend: 12, clear: false, trendDays: 28 });
+    marketFiles.values.data = structuredClone(marketFiles.values.data);
+    playersPainted = null;
+    renderPlayers();
+  });
+  await page.locator('.market-row[data-player-id="123"]').click();
+  const card = page.locator("#playerCard"), chart = card.locator(".value-chart"), tiles = card.locator(".players-market .rankings-year");
+  const color = locator => locator.evaluate(item => getComputedStyle(item).color), stroke = locator => locator.evaluate(item => getComputedStyle(item).stroke);
+  await expect(chart.locator(".pick-origin")).toContainText("Drafted around 1.01 in 2023. Worth about a ");
+  await expect(chart.locator(".value-mark")).toHaveCount(2);
+  expect(await stroke(chart.locator(".value-mark-own"))).toBe(await color(chart.locator("b.pick-drafted")));
+  expect(await stroke(chart.locator(".value-mark-worth"))).toBe(await color(chart.locator("b.pick-worth")));
+  expect(await color(chart.locator("b.pick-worth"))).not.toBe(await color(chart.locator("b.pick-drafted")));
+  await expect(tiles.nth(3)).toHaveText("Trend▲ 150Up 60%");
+  await expect(card.locator(".market-trend-note")).toHaveText("Trend: last 2 weeks against the 4 weeks before.");
+  await expect(tiles.nth(3).locator("strong")).toHaveClass("market-up");
+  await page.locator('.market-row[data-player-id="7"]').click();
+  await expect(tiles.nth(3).locator("strong")).toHaveClass("market-unclear");
+  await expect(card.locator(".market-trend-note")).toHaveText("Trend: last 4 weeks against the 4 before; too few trades for 2 weeks. Gray: could be chance.");
+  // The list and Trending only show clear moves.
+  await expect(page.locator('.market-row[data-player-id="7"] .market-trend')).toHaveText("");
+  await page.locator('[data-market-view="trending"]').click();
+  await expect(page.locator('.market-row[data-player-id="7"]')).toHaveCount(0);
+  await expect(page.locator('.market-row[data-player-id="123"]')).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const width of [320, 390]) {
+  test(`PLAYER-CARD.2 age line, season averages, and projections beside points at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { diagnostics } = await openMarket(page);
+    await page.locator('[data-players-view="week"]').click();
+    await expect(page.locator("#playersList .player-age")).toHaveCount(0);
+    // A finished game: full-PPR points over the projection, whatever my leagues scored.
+    await page.evaluate(() => {
+      window.gameInfo = () => ({ opponent: "DAL", home: true, state: "Final", date: "2026-09-01T00:00:00Z" });
+      window.scoreForPlayer = () => 55.7;
+      window.projectedPoints = () => 48.2;
+      playersWeek = { week: Number(document.querySelector("#gameWeek").value), status: "ready", projected: new Map([["123", 19.96]]), actual: pprByPlayer([{ player_id: "123", stats: { pts_ppr: 31.44 } }, { player_id: "9", stats: {} }]) };
+      Object.assign(playerDatabase["123"], { age: 25 });
+      RANKINGS_PAST_SEASONS.forEach((season, i) => rankingsSeasons.set(season, { status: "ready", rows: { "123": [12 + i, 15 - i * 4] } }));
+      playersPainted = null;
+      renderPlayers();
+    });
+    const row = page.locator('.players-row[data-player-id="123"]');
+    await expect(row.locator(".players-points")).toHaveText("31.4proj 20.0");
+    await expect(row).toHaveAttribute("aria-label", /31\.4 points, 20\.0 projected/);
+    expect(await row.locator(".players-points").evaluate(cell => cell.scrollWidth <= cell.clientWidth)).toBe(true);
+    // Reading the scores again reads the points again, and keeps the old ones until then.
+    await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify([{ player_id: "123", stats: { pts_ppr: 33 } }]) }));
+    expect(await page.evaluate(() => { loadPlayersWeek(playersWeek.week, true); return playersWeek.actual.get("123"); })).toBe(31.44);
+    await expect(row.locator(".players-points")).toContainText("33.0");
+    await row.click();
+    const card = page.locator("#playerCard");
+    await expect(card.locator(".age-line")).toHaveAttribute("aria-label", /^Age \d+(\.\d)?\. Rated \d of 5 for a WR of his age\.$/);
+    await expect(card.locator(".age-mark")).toHaveCount(1);
+    const plot = card.locator(".ppr-chart-svg");
+    await expect(plot).toBeVisible();
+    // Every average line has the color of its season's tile.
+    const lines = await plot.locator(".ppr-average").evaluateAll(list => list.map(line => [line.classList[1], getComputedStyle(line).stroke]));
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines.at(-1)[0]).toBe("season-color-0");
+    for (const [name, stroke] of lines) {
+      expect(await card.locator(`.rankings-year.${name} > span`).first().evaluate(label => getComputedStyle(label).color)).toBe(stroke);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
 
 test("PICK-SCREENS.1 Volume and the Board, and picks without slots when past drafts fail", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

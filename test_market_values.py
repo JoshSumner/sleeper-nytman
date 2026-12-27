@@ -67,7 +67,7 @@ class Values(unittest.TestCase):
                     made.append({"id": f"{first}-{at}", "t": NOW - first * mv.DAY - at * 60, "a": ids[:cut], "b": ids[cut:]})
             return made
         cls.current, cls.previous = make(1600, 1, "20", 2.2), make(1600, 30)
-        with mock.patch.object(mv, "PERIODS", (28,)):
+        with mock.patch.object(mv, "PERIODS", (28,)), mock.patch.object(mv, "TREND_WINDOWS", ((14, 42),)):
             cls.values, cls.recent = mv.build(cls.current + cls.previous, cls.players, NOW, 77)
         cls.rows = {row["id"]: row for row in cls.values["periods"][0]["rows"]}
 
@@ -94,8 +94,23 @@ class Values(unittest.TestCase):
 
     def test_a_real_move_gets_an_arrow_and_few_others_do(self):
         self.assertGreater(self.rows["20"]["trend"], 40)
-        others = [r for i, r in self.rows.items() if i != "20" and r["trend"]]
-        self.assertLessEqual(len(others), 6)
+        self.assertTrue(self.rows["20"]["clear"])
+        self.assertEqual(self.rows["20"]["trendDays"], 14)
+        # The others get their change too, but it is not called clear.
+        others = [r for i, r in self.rows.items() if i != "20"]
+        self.assertTrue(all(isinstance(r["trend"], int) for r in others))
+        self.assertLessEqual(sum(r["clear"] for r in others), 6)
+
+    def test_trend_falls_back_to_four_weeks_and_never_guesses(self):
+        rows = lambda *ids: [{"rows": [{"id": i, "trend": None} for i in ids]}]
+        found = {14: {"a": (12, False)}, 28: {"a": (50, True), "b": (-20, True)}}
+        with mock.patch.object(mv, "window_trends", lambda trades, players, now, window: found[window[0]]):
+            periods = rows("a", "b", "c")
+            mv.add_trends(periods, [], {}, NOW)
+        self.assertEqual(periods[0]["rows"], [
+            {"id": "a", "trend": 12, "clear": False, "trendDays": 14},
+            {"id": "b", "trend": -20, "clear": True, "trendDays": 28}, {"id": "c", "trend": None}])
+        self.assertEqual(mv.window_trends(self.current, self.players, NOW, (14, 42)), {})
 
     def test_a_rebuilt_day_matches_the_nightly_values(self):
         saved = mv.history_day(self.values)

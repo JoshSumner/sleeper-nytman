@@ -77,6 +77,10 @@
 .players-cell.players-starts{width:34px}
 .players-cell.players-game{width:76px}
 .players-cell.players-points{width:42px}
+/* Week view: room for "proj 25.1" under the points. */
+.players-starts ~ .players-cell.players-points{width:50px;margin-left:4px}
+.players-starts ~ .players-cell.players-game{width:75px}
+.players-row:has(.players-starts),.players-head-week{gap:5px}
 .players-row .players-points{font-size:16px;line-height:19px}
 .players-row .players-projected{color:var(--muted)}
 .players-row .players-zero{color:var(--muted);font-weight:600}
@@ -111,6 +115,9 @@
   .players-cell.players-game{width:71px}
   .players-row > .rankings-rank{font-size:12px;letter-spacing:-.2px}
   .players-cell.players-points{width:38px}
+  .players-starts ~ .players-cell.players-points{width:46px;margin-left:3px}
+  .players-starts ~ .players-cell.players-game{width:66px}
+  .players-row:has(.players-starts),.players-head-week{gap:3px}
   .players-cell small{font-size:10px}
   .players-legend{margin-left:0}
   .players-row .rankings-first{white-space:normal}

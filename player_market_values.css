@@ -73,3 +73,8 @@
   .players-market .rankings-year strong{font-size:14px}
   .market-trade{column-gap:10px}
 }
+
+/* TREND.2: gray while the change could be chance. */
+.market-unclear{color:var(--muted)}
+.market-places{display:block;font-weight:750}
+.market-trend-note{margin-bottom:0}

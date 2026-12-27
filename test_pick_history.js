@@ -120,17 +120,15 @@ test("draft origin gives a slot only for players most drafts took", () => {
   assert.equal(history.draftOrigin(fixture(), "veteran"), null);
 });
 
-test("the second pick line is the same slot in the round closest to his value", () => {
+test("the pick lines are his drafted slot and the slot he is worth today", () => {
   const points = Array.from({ length: 48 }, (_, i) => i < 12 ? 500 - i * 30 : i < 24 ? 130 - (i - 12) * 5 : i < 36 ? 45 - (i - 24) * 3 : 0);
-  const lines = (slot, value) => { const { own, other } = history.referenceSlots(points, slot, value); return [own?.slot, own?.value, other?.slot, other?.value]; };
-  assert.deepEqual(lines("1.01", 469), ["1.01", 500, "2.01", 130]);
-  assert.deepEqual(lines("2.02", 401), ["2.02", 125, "1.02", 470]);
-  assert.deepEqual(lines("3.10", 260), ["3.10", 18, "1.10", 230]);     // more than one round above
-  assert.deepEqual(lines("2.05", 60), ["2.05", 110, "3.05", 33]);
-  assert.deepEqual(lines("2.12", 0), ["2.12", 75, "3.12", 12]);
-  assert.deepEqual(lines("4.01", 0), ["4.01", 0, "3.01", 45]);
-  assert.deepEqual(lines(null, 141), [undefined, undefined, "2.01", 130]);     // a veteran
-  assert.deepEqual(history.referenceSlots(points.map(() => 0), null, 50), { own: null, other: null });
+  const lines = (slot, value) => { const { own, worth } = history.referenceSlots(points, slot, value); return [own?.slot, own?.value, worth?.slot, worth?.value]; };
+  assert.deepEqual(lines("1.01", 469), ["1.01", 500, "1.02", 470]);
+  assert.deepEqual(lines("4.01", 93), ["4.01", 0, "2.08", 95]);
+  assert.deepEqual(lines("2.02", 126), ["2.02", 125, "2.02", 125]);            // worth what he cost
+  assert.deepEqual(lines("2.12", 0), ["2.12", 75, undefined, undefined]);      // waiver level
+  assert.deepEqual(lines(null, 900), [undefined, undefined, "1.01", 500]);     // a veteran above every pick
+  assert.deepEqual(history.referenceSlots(points.map(() => 0), null, 50), { own: null, worth: null });
   assert.deepEqual([469, 130, 1, 0, null, 900].map(value => history.closestSlot(points, value)), ["1.02", "2.01", "3.12", null, null, "1.01"]);
   assert.deepEqual(history.roundBands(points).map(band => [band.top, band.bottom]), [[500, 170], [170, 75], [75, 0]]);
 });

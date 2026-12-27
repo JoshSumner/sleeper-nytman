@@ -44,15 +44,24 @@
 .value-chart{max-width:480px;margin-top:14px}
 .value-chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;font-size:13px;font-weight:700}
 .value-chart h4{margin:0;font-size:14px}
-.pick-origin{margin:0 0 8px;color:var(--muted);font-size:13px}
+.value-chart,.pick-origin{--drafted:#5aa9e6;--worth:#ffd166}
+:root[data-theme="light"] :is(.value-chart,.pick-origin){--drafted:var(--blue);--worth:var(--yellow)}
+.pick-origin{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--panel) 88%,var(--text));color:var(--text);font-size:14.5px;line-height:20px}
+.value-chart .pick-origin svg{flex:none;width:26px;height:26px;margin:0;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pick-origin p{margin:0}
+.pick-origin span{display:block}
+.pick-origin b.pick-drafted{color:var(--drafted)}
+.pick-origin b.pick-worth{color:var(--worth)}
+.pick-origin svg .pick-drafted{stroke:var(--drafted)}
+.pick-origin svg .pick-worth{stroke:var(--worth)}
 .value-read{min-height:20px;margin:2px 0 0;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums}
 .value-chart svg{display:block;width:100%;height:auto;margin-top:6px}
 .value-chart text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .value-chart .value-day{font-size:10px}
 .value-chart .value-band-name{font-size:10px}
 .value-chart .value-label{font-size:10.5px;font-weight:600}
-.value-chart .value-label-own{fill:var(--text)}
-.value-chart .value-label-other{fill:var(--yellow)}
+.value-chart .value-label-own{fill:var(--drafted)}
+.value-chart .value-label-worth{fill:var(--worth)}
 .value-chart .value-label-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
 .value-chart .value-label-low{fill:var(--theme-ink-f08080, #f08080)}
 .value-chart svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
@@ -61,13 +70,14 @@
 .value-band-2{fill-opacity:.075}
 .value-band-3{fill-opacity:.03}
 .value-grid{stroke:var(--border);stroke-width:1;stroke-opacity:.7}
-.value-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.value-dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
+/* Purple, not the accent: a team theme's gold accent would match the "worth" line. */
+.value-line{fill:none;stroke:var(--purple);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.value-dot{fill:var(--purple);stroke:var(--panel);stroke-width:2}
 .value-dot-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
 .value-dot-low{fill:var(--theme-ink-f08080, #f08080)}
 .value-mark{stroke-width:1.5}
-.value-mark-own{stroke:var(--text);stroke-dasharray:6 4}
-.value-mark-other{stroke:var(--yellow)}
+.value-mark-own{stroke:var(--drafted);stroke-dasharray:6 4}
+.value-mark-worth{stroke:var(--worth)}
 .value-guide{stroke:var(--text);stroke-opacity:.5}
 @media (max-width:350px){
   .pick-bar{width:44px}
