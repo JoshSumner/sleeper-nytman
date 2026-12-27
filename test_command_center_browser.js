@@ -9317,6 +9317,36 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
+for (const width of [320, 1280]) {
+  test(`PICK-LINK.1 Dynasty Draft Picks opens the pick chart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { diagnostics } = await openPicks(page);
+    // Whatever was left on Players does not hide the chart.
+    await page.locator("#playerSearch").fill("nobody");
+    await page.locator('[data-players-view="season"]').click();
+    await page.locator("#tabbtn-teams").click();
+    await page.locator("#portfolioAllPicks > summary").click({ position: { x: 12, y: 18 } });
+    const link = page.locator("#pickFlowsLink");
+    await expect(link).toHaveAccessibleName("What rookie picks turned into");
+    await expect(link.locator("svg")).toHaveCount(1);
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[data-players-position="PICK"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#playerSearch")).toHaveValue("");
+    const toggle = page.locator("#playersList .pick-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect(page.locator("svg.pick-flows")).toBeInViewport({ ratio: 0.9 });
+    // Closing it again is not undone by a redraw.
+    await toggle.click();
+    await page.evaluate(() => { playersPainted = null; renderPlayers(); });
+    await expect(page.locator("svg.pick-flows")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 test("PICK-SCREENS.1 the player card charts value over time; missing days stay gaps", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics, pickFiles } = await openPicks(page, { past: "FAIL" });

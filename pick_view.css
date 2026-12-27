@@ -19,9 +19,12 @@
 .pick-legend{display:flex;flex-wrap:wrap;gap:2px 12px;margin:4px 0 0;font-size:12px;line-height:18px;color:var(--muted)}
 .pick-legend span{display:inline-flex;align-items:center;gap:5px}
 .pick-legend i{width:9px;height:9px;border-radius:3px}
-.pick-toggle{display:flex;justify-content:space-between;align-items:center;padding:0 12px;text-align:left}
-.pick-toggle::after{content:"";width:7px;height:7px;margin-right:3px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.pick-toggle{scroll-margin-top:8px;display:flex;align-items:center;gap:8px;padding:0 12px;text-align:left}
+.pick-toggle svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round}
+.pick-toggle::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .pick-toggle[aria-expanded="true"]::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.pick-link{margin:0 0 10px}
+.pick-link::after{transform:rotate(-45deg)}
 .rankings-sorts.pick-rounds{grid-template-columns:repeat(5,minmax(0,1fr));max-width:480px}
 .pick-heads{display:grid;grid-template-columns:67% 1fr;max-width:480px;margin-top:10px;font-size:12px;color:var(--muted)}
 .pick-flows{display:block;width:100%;max-width:480px;height:auto}
