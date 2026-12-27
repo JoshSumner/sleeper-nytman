@@ -1,3 +1,15 @@
+### PORTFOLIO-SORT.1 — Portfolio Summary order and a plain score (2026-12-27)
+
+- **Objective (owner request):** list the leagues that matter most first, and make the Team Outlook score look different from the rank chips.
+- **Branch / baseline:** `feature/portfolio-sort` from `main` at `3b09cf8`.
+- **Decisions (owner):** alive Chopped leagues first; then Redraft and Keeper leagues still alive for the title, by place; then Dynasty leagues by Team Outlook score, highest first. The score is a colored number without a chip.
+- **Decisions (assistant, changeable):** Redraft and Keeper leagues out of the title race (including 3rd-place games) go below Dynasty, above finished Chopped leagues. An unknown bracket never moves a league down. Dynasty leagues without a score come last among Dynasty. Until all scores are in, Dynasty stays in order of place and then moves once.
+- **Files:** `app.js`, `team_outlook_view.js`, `team_outlook.css`, `index.html`, `capture_help_images.js`, `help/teams.html`, `help/images/teams-row.png`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1140 of 1140; full browser run 336 of 337, where only the new test failed because of its own stand-in data. After that test was fixed, it and the related tests passed (46 of 46). Packaging passed. 28 real leagues at 390 and 320px, dark and light, with no page errors or sideways scrolling.
+- **Known limitation:** the Dynasty rows move once, a few seconds after the section is opened, when the last score arrives.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### PLAYER-CARD.2 and TREND.2 — Age line, season averages, drafted and worth, and a new trend (2026-12-27)
 
 - **Objective (owner request):** make the player card explain itself: age against his prime, each season's average on the points chart, what he cost and is worth in picks, and a trend that matches the chart. Projection beside points in the Week view.
@@ -10,7 +22,7 @@
 - **Data:** `player_market_values.json` is not part of the change. Until the nightly job (or a manual run) after the merge, the site keeps the old trends.
 - **Known limitations:** about one in four clear moves can be chance; season averages close together overlap on the chart.
 - **Rollback:** revert the commit and run the nightly market job once, because the old app would show an arrow for every change in the new file.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `5578217` (#196). CI passed on the pull request and on `main`; deployment succeeded and eight live files matched. A market update run by hand (`3b09cf8`) put 40 clear trends on the live site, and three real player cards were checked there.
 
 ### ACCOUNT-AVATAR.1 — Sleeper picture by the name in the header (2026-12-26)
 

@@ -3765,6 +3765,56 @@ function renderPortfolioHealth(ranked) {
   indicator.hidden = false;
 }
 
+function comparePortfolioPlace(a, b) {
+  return (a.place ?? Infinity) - (b.place ?? Infinity) ||
+    (a.pf ?? Infinity) - (b.pf ?? Infinity) ||
+    a.name.localeCompare(b.name);
+}
+
+// True only when the bracket shows the title is out of reach (or the season is
+// over). An unknown bracket never moves a league down.
+function portfolioTitleGone(item) {
+  const status = playoffStatus(item);
+  return ["championship","consolation","eliminated"].includes(status?.status) && !status.titleAlive;
+}
+
+// Best Team Outlook score first, leagues without one last. Until every score
+// is in, the order stays by place, so rows move once and not one by one.
+function sortPortfolioDynasties(rows) {
+  const scores = new Map(rows.map(row => [row,outlookRowScore(row.item)]));
+  if ([...scores.values()].includes(undefined)) return [...rows].sort(comparePortfolioPlace);
+  return [...rows].sort((a,b) =>
+    (scores.get(b) ?? -1) - (scores.get(a) ?? -1) || comparePortfolioPlace(a,b));
+}
+
+// Puts the Dynasty rows on screen in score order once the scores are in. The
+// league being read or focused stays where it is on the screen.
+function reorderPortfolioDynasties() {
+  const container = $("portfolioStandings");
+  const rows = [...container.querySelectorAll("[data-portfolio-league]")].map(row => {
+    const item = leagueData.find(entry => String(entry?.league?.league_id) === row.dataset.portfolioLeague);
+    if (!item || leagueType(item.league) !== "Dynasty") return null;
+    const ranks = leagueRanks(item);
+    return {row,item,name:item.league.name || "Unnamed league",place:ranks.standing,pf:ranks.pf};
+  }).filter(Boolean);
+  const sorted = sortPortfolioDynasties(rows);
+  if (sorted.every((entry,index) => entry === rows[index])) return;
+
+  const focused = container.contains(document.activeElement) ? document.activeElement : null;
+  const keep = focused || container.querySelector('[data-portfolio-league][aria-expanded="true"]');
+  const top = keep?.getBoundingClientRect().top;
+  const detailOf = row => $(`portfolio-detail-${row.dataset.portfolioLeague}`);
+  const last = rows.at(-1).row;
+  const end = (detailOf(last) || last).nextSibling;
+  for (const {row} of sorted) {
+    const detail = detailOf(row);
+    container.insertBefore(row,end);
+    if (detail) container.insertBefore(detail,end);
+  }
+  focused?.focus({preventScroll:true});
+  if (keep) keep.closest(".tab-panel")?.scrollBy({top:keep.getBoundingClientRect().top - top,behavior:"instant"});
+}
+
 function renderPortfolioStandings(items) {
   const container = $("portfolioStandings");
   container.replaceChildren();
@@ -3814,13 +3864,15 @@ function renderPortfolioStandings(items) {
         maxPf:dynasty ? ranks.maxPf : null
       };
     })
-    .sort((a,b) =>
-      (a.place ?? Infinity) -
-        (b.place ?? Infinity) ||
-      (a.pf ?? Infinity) -
-        (b.pf ?? Infinity) ||
-      a.name.localeCompare(b.name)
-    );
+    .sort(comparePortfolioPlace);
+
+  // PORTFOLIO-SORT.1: alive Chopped leagues, then Redraft and Keeper leagues
+  // still in the title race, Dynasty leagues by score, and the finished ones.
+  const dynasties = sortPortfolioDynasties(
+    ranked.filter(row => leagueType(row.item.league) === "Dynasty"));
+  const seasonal = ranked.filter(row => leagueType(row.item.league) !== "Dynasty");
+  const titleRace = seasonal.filter(row => !portfolioTitleGone(row.item));
+  const titleGone = seasonal.filter(row => portfolioTitleGone(row.item));
 
   renderPortfolioHealth(ranked);
 
@@ -3847,7 +3899,7 @@ function renderPortfolioStandings(items) {
 
   header.firstChild.classList.add("portfolio-standing-header-league");
 
-  for (const league of [...choppedAlive, ...ranked, ...choppedOut]) {
+  for (const league of [...choppedAlive, ...titleRace, ...dynasties, ...titleGone, ...choppedOut]) {
     const expanded = portfolioExpanded.has(league.id);
     const detailId = `portfolio-detail-${league.id}`;
     const row = append(

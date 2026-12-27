@@ -3,6 +3,8 @@
 @media (max-width:700px) {
   .has-scores .portfolio-standing-row { grid-template-columns:minmax(0,1fr) 30px 28px 30px 32px; }
 }
+/* PORTFOLIO-SORT.1: a rating, not a rank, so no chip. */
+.outlook-row-number { font-size:16px; font-weight:800; line-height:22px; font-variant-numeric:tabular-nums; }
 .team-outlook { max-width:620px; margin-bottom:22px; }
 .outlook-head { display:flex; align-items:baseline; gap:10px; margin:0 0 8px; }
 .outlook-score { font-size:32px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
