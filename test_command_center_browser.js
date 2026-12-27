@@ -15,7 +15,7 @@ test("production package includes Monday Night Miracles help", () => {
     const files = preparePages(__dirname, destination);
     expect(files).toContain("help/monday-night-miracles.html");
     // NAV.1 tab shell assets.
-    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","help/navigation.html","help_cards.js","help/index.html","help/lineups.html","help/games.html","help/trades.html","help/teams.html","help/players.html","help/leagues.html","help/guide.css","help/guide.js","help/images/suggestions-move.png"]));
+    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","account.css","account.js","help/navigation.html","help_cards.js","help/index.html","help/lineups.html","help/games.html","help/trades.html","help/teams.html","help/players.html","help/leagues.html","help/guide.css","help/guide.js","help/images/suggestions-move.png"]));
     // UX.1 assets.
     expect(files).toEqual(expect.arrayContaining(["ux_improvements.css","players_icon.js"]));
     // POLISH.1 assets.
@@ -249,6 +249,13 @@ function stagingSnapshot(week = 13) {
       }]
     }]
   };
+}
+
+// On a second visit the remembered account loads by itself.
+async function signIn(page) {
+  if (!await page.locator("#accountForm").isVisible()) return;
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
 }
 
 async function prepare(page, options = {}) {
@@ -598,10 +605,7 @@ async function loadRecommendationDashboard(page, week = 13) {
     page.locator("#currentWeekStatus")
   ).toContainText(`Current NFL week: ${week}`);
 
-  await page.locator("#sleeperUsername")
-    .fill("browser-test");
-
-  await page.locator("#loadButton").click();
+  await signIn(page);
 
   await expect(
     page.locator("#status")
@@ -717,10 +721,7 @@ async function loadDashboard(page, url) {
     page.locator("#currentWeekStatus")
   ).toContainText("Current NFL week: 13");
 
-  await page.locator("#sleeperUsername")
-    .fill("browser-test");
-
-  await page.locator("#loadButton").click();
+  await signIn(page);
 
   await expect(
     page.locator("#status")
@@ -2149,7 +2150,7 @@ test("questionable player details align beneath the player name", async ({ page 
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("data controls appear below the account panel in Today and account status stays synchronized", async ({ page }) => {
+test("data controls appear on Today and the account status stays synchronized", async ({ page }) => {
   const diagnostics = await prepare(page);
 
   await loadDashboard(
@@ -2157,24 +2158,7 @@ test("data controls appear below the account panel in Today and account status s
   );
 
   // NAV.1: Data Controls moved from the end of the page to the Today tab,
-  // under the username panel.
   await expect(page.locator("#tab-today #weeklyFantasyDataSection")).toHaveCount(1);
-  const correctOrder = await page.evaluate(() => {
-    const exposure = document.getElementById(
-      "sleeperUsername"
-    );
-
-    const controls = document.getElementById(
-      "weeklyFantasyDataSection"
-    );
-
-    return Boolean(
-      exposure.compareDocumentPosition(controls) &
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-  });
-
-  expect(correctOrder).toBe(true);
 
   await expect(
     page.locator("#weeklyFantasyDataSection")
@@ -2188,7 +2172,9 @@ test("data controls appear below the account panel in Today and account status s
     "#weeklyFantasyDataSummary"
   );
 
+  await page.locator("#accountChip").click();
   await expect(account).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await expect(account).toHaveText(
     "Week 13 · Current Rosters Loaded"
@@ -5433,8 +5419,11 @@ test("pending practice refresh cannot repopulate a cleared account", async ({ pa
     });
     await started.promise;
     expect(await page.evaluate(() => practiceRefreshInProgress)).toBe(true);
+    await page.locator("#accountChip").click();
+    await page.locator("#accountSwitch").click();
+    await page.route("**/v1/user/another-account", route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "null" }));
     await page.locator("#sleeperUsername").fill("another-account");
-    await expect(page.locator("#status")).toContainText("Username changed. Load the new account.");
+    await page.locator("#loadButton").click();
     await expect(card).toHaveCount(0);
   } finally {
     release.resolve();
@@ -6157,6 +6146,10 @@ test('theme follows system until explicit selection', async ({ page }) => {
 
 // ICEMAN.1 — account-gated, presentation-only variant.
 async function loadIcemanAccount(page, username = 'formrfrogtownr') {
+  if (await page.locator('#accountChip').isVisible()) {
+    await page.locator('#accountChip').click();
+    await page.locator('#accountSwitch').click();
+  }
   await page.locator('#sleeperUsername').fill(username);
   await page.locator('#loadButton').click();
   await expect(page.locator('#loadButton')).toBeEnabled();
@@ -6216,8 +6209,6 @@ for (const width of [320, 390, 1440]) {
     await bears.click();
     await overlay.getByRole('button', { name: /Skip celebration/ }).click();
     await expect(overlay).toHaveCount(0);
-    await page.locator('#sleeperUsername').fill('browser-test');
-    await expect(root).toHaveAttribute('data-theme', 'light');
     await loadIcemanAccount(page, 'browser-test');
     await expect(page.getByRole('button', { name: 'Light mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(overlay).toHaveCount(0);
@@ -6661,8 +6652,7 @@ for (const width of [320, 1440]) {
     // Reload: the saved tile state survives (the league is still filtered out).
     await page.goto(base);
     await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 13");
-    await page.locator("#sleeperUsername").fill("browser-test");
-    await page.locator("#loadButton").click();
+    await signIn(page);
     await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
     await expect(page.locator("#leagueCount")).toHaveText("0");
     await expect(page.locator('#playoffFilters [data-status="championship"]')).toHaveAttribute("aria-pressed", "false");
@@ -7082,7 +7072,7 @@ test("GAMEDAY-LIVE.1 shows games without an account and asks for leagues", async
   await expect(page.locator(".gameday-game").first()).toBeVisible();
   await expect(page.locator("#gamedayPanel .gameday-starters")).toHaveCount(0);
   await page.locator(".gameday-game > summary").first().click();
-  await expect(page.locator(".gameday-game").first()).toContainText("Load your leagues on the Today tab");
+  await expect(page.locator(".gameday-game").first()).toContainText("Load your leagues to see your starters");
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -7972,7 +7962,7 @@ for (const width of [390, 1440]) {
     await expect(page.locator("#tabbtn-lineups")).toHaveAttribute("aria-selected","true");
     await page.locator("#tabbtn-today").click();
     await expect(page.locator("#tabbtn-today")).toHaveAttribute("aria-selected","true");
-    await expect(page.locator("#sleeperUsername")).toBeInViewport();
+    await expect(page.locator("#accountChip")).toBeInViewport();
     await page.locator("#tabbtn-teams").click();
     await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected","true");
     await expect.poll(() => page.evaluate(() => {
@@ -8536,7 +8526,6 @@ test("PLAYERS.1 the Shares view sorts by shares, starts or last name and remembe
   await sort("last");
   await expect(names).toHaveText(["Allen", "Player", "Zed"]);
   await page.reload();
-  await page.locator("#loadButton").click();
   await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
   await expect(page.locator("#playersSortValue")).toHaveText("Last name");
   await expect(names).toHaveText(["Allen", "Player", "Zed"]);
@@ -8804,7 +8793,6 @@ test("RANKINGS.1 position and sort are remembered; past seasons load once per br
   await expect(page.locator(".players-row .rankings-past").first()).toHaveText("34");
   expect(seasons()).toBe(3);
   await page.reload();
-  await page.locator("#loadButton").click();
   await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
   await expect(page.locator("#loadButton")).toBeEnabled();
   await page.locator("#tabbtn-players").click();
@@ -8894,7 +8882,6 @@ test("PERFORMANCE.1 Trades open drops closed leagues for both sides and is remem
   await expect(page.locator(".players-row")).toHaveCount(3);
   await expect(page.locator("#exposureSectionSummary")).toHaveText("2 players · 2 leagues open to trade");
   await page.reload();
-  await page.locator("#loadButton").click();
   await expect(page.locator("#status")).toContainText("Loaded 3 of 3 leagues");
   await expect(page.locator("#playersOptionsCount")).toHaveText("1");
   await expect(shares).toHaveText("×2");
@@ -9160,7 +9147,6 @@ test("MARKET.1 position, view and search; the choice is remembered; the board ha
   await expect(names).toHaveText(["Player", "Irving"]);
   await page.locator('[data-players-scope="everyone"]').click();
   await page.reload();
-  await page.locator("#loadButton").click();
   await expect(page.locator("#loadButton")).toBeEnabled();
   await expect(page.locator('[data-players-view="market"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-market-view="board"]')).toHaveAttribute("aria-pressed", "true");
@@ -10480,7 +10466,7 @@ test("HELP-QUICK-START.1 Start here opens the guide inside the app, and its coin
   await page.setViewportSize({ width: 320, height: 800 });
   const diagnostics = await prepare(page);
   await page.goto(base);
-  const above = () => page.evaluate(() => Boolean(document.getElementById("startHere").compareDocumentPosition(document.getElementById("sleeperUsername")) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const above = () => page.evaluate(() => Boolean(document.getElementById("startHere").compareDocumentPosition(document.getElementById("todaySummary")) & Node.DOCUMENT_POSITION_FOLLOWING));
   expect(await above()).toBe(true);
   const link = page.locator("#startHere"), turning = () => link.locator(".start-coin").evaluate(coin => getComputedStyle(coin).animationName);
   await expect(link).toBeVisible();
@@ -10676,4 +10662,182 @@ test("DRAFT-COST.1 a draft that cannot load says so and is tried again", async (
   await row.click();
   await row.click();
   await expect(detail.locator(".portfolio-player-draft").first()).toHaveText("$33");
+});
+
+for (const width of [320, 390, 1440]) {
+  test(`ACCOUNT-ANYWHERE.1 sign in on any tab, reload and switch from the header at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const diagnostics = await prepare(page, { griddyAccount: true });
+    await page.goto(base);
+    const box = page.locator("#accountBox"), field = page.locator("#sleeperUsername"), chip = page.locator("#accountChip"), panel = page.locator("#accountPanel");
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const headerHeight = () => page.locator("#appHeader").evaluate(header => header.offsetHeight);
+    for (const tab of ["today", "lineups", "live", "teams", "players"]) {
+      await page.locator(`#tabbtn-${tab}`).click();
+      await expect(field).toBeInViewport();
+      // The box takes its own room: it never covers a section.
+      expect(await page.evaluate(() => {
+        const box = document.getElementById("accountBox").getBoundingClientRect(), panels = document.getElementById("tabPanels").getBoundingClientRect();
+        return box.top >= panels.bottom || box.bottom <= panels.top;
+      })).toBe(true);
+    }
+    expect(await fits()).toBe(true);
+    await expect(chip).toBeHidden();
+    await expect(page.locator("#activeTabTitle")).toBeVisible();
+    await page.locator("#loadButton").click();
+    await expect(page.locator("#status")).toHaveText("Enter a Sleeper username.");
+    await expect(field).toBeFocused();
+    await page.locator("#tabbtn-teams").click();
+    const before = await headerHeight();
+    // Enter works like the button, and you stay on the tab you are on.
+    await field.fill("codeinedreamer");
+    await field.press("Enter");
+    await expect(chip).toBeVisible();
+    await expect(field).toBeHidden();
+    await expect(chip).toBeFocused();
+    await expect(chip).toContainText("codeinedreamer");
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#activeTabTitle")).toBeHidden();
+    expect(await headerHeight()).toBe(before);
+    expect(await fits()).toBe(true);
+    // One line: filter pill, name and ? side by side, none cut off.
+    expect(await page.locator(".app-header-tools").evaluate(row => {
+      const boxes = [...row.children].filter(item => item.offsetWidth).map(item => item.getBoundingClientRect());
+      return boxes.length === 3 && boxes.every((item, i) => item.right <= innerWidth && (!i || item.left >= boxes[i - 1].right));
+    })).toBe(true);
+
+    await expect(page.locator("#loadButton")).toBeEnabled();
+    await chip.click();
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("h2")).toHaveText("codeinedreamer");
+    await expect(panel.locator("#accountDetail")).toContainText("1 of 1 leagues loaded");
+    expect((await panel.boundingBox()).y).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(chip).toBeFocused();
+    await chip.click();
+    const reloaded = page.waitForRequest("**/v1/league/100/rosters");
+    await panel.getByRole("button", { name: "Reload my leagues" }).click();
+    await reloaded;
+    await expect(chip).toBeVisible();
+    await expect(page.locator("#loadButton")).toBeEnabled();
+
+    // Changing your mind keeps the leagues that are loaded.
+    await chip.click();
+    await panel.getByRole("button", { name: "Use another username" }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("");
+    await field.fill("brow");
+    await box.getByRole("button", { name: "Cancel" }).click();
+    await expect(box.locator("#accountForm")).toBeHidden();
+    expect(await page.evaluate(() => [loadedUsername, leagueData.length])).toEqual(["codeinedreamer", 1]);
+    await chip.click();
+    await panel.getByRole("button", { name: "Use another username" }).click();
+    await field.fill("browser-test");
+    await page.locator("#loadButton").click();
+    await expect(chip).toContainText("browser-test");
+    // Only the last one is remembered.
+    expect(await page.evaluate(() => localStorage.getItem("sleeper_command_center_username"))).toBe("browser-test");
+    expect(await page.evaluate(() => JSON.stringify(localStorage).includes("codeinedreamer"))).toBe(false);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("ACCOUNT-ANYWHERE.1 the last username loads by itself, once, on the last tab", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const release = Promise.withResolvers ? Promise.withResolvers() : (() => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; })();
+  const diagnostics = await prepare(page);
+  let rosters = 0;
+  await page.route("**/v1/league/100/rosters", async route => { rosters += 1; await release.promise; await route.fallback(); });
+  await page.addInitScript(() => {
+    localStorage.setItem("sleeper_command_center_username", "browser-test");
+    localStorage.setItem("scc_active_tab_v1", "teams");
+  });
+  await page.goto(base);
+  await expect(page.locator("#accountProgressText")).toHaveText("Loading browser-test's leagues… 0 of 1");
+  await expect(page.locator("#accountProgress")).toBeInViewport();
+  await expect(page.locator("#sleeperUsername")).toBeHidden();
+  release.resolve();
+  await expect(page.locator("#accountChip")).toContainText("browser-test");
+  await expect(page.locator("#accountProgress")).toBeHidden();
+  await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  expect(rosters).toBe(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("ACCOUNT-ANYWHERE.1 shows progress until player data is in, and says when it is not", async ({ page }) => {
+  await prepare(page);
+  let answer;
+  const asked = new Promise(resolve => page.route("**/v1/players/nfl", route => { answer = () => route.fulfill({ status: 503, body: "" }); resolve(); }));
+  await page.goto(base);
+  await signIn(page);
+  await asked;
+  await expect(page.locator("#accountProgressText")).toHaveText("Almost done…");
+  // Opening the username field meanwhile: the end of the load leaves it open.
+  await page.locator("#accountChip").click();
+  await page.locator("#accountSwitch").click();
+  await answer();
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await expect(page.locator("#sleeperUsername")).toBeVisible();
+  await page.locator("#accountCancel").click();
+  await expect(page.locator("#accountBox")).toHaveAttribute("data-state", "in");
+  await page.locator("#accountChip").click();
+  await expect(page.locator("#accountWarning")).toHaveText("Player names did not load. Try Reload.");
+});
+
+test("ACCOUNT-ANYWHERE.1 loads by itself when the browser kept the Load button disabled", async ({ page }) => {
+  await prepare(page);
+  await page.goto(base);
+  await signIn(page);
+  await expect(page.locator("#accountBox")).toHaveAttribute("data-state", "in");
+  // What Firefox does when a page is refreshed during a load.
+  await page.route(base, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('<button id="loadButton"', '<button id="loadButton" disabled') });
+  });
+  await page.reload();
+  await expect(page.locator("#accountBox")).toHaveAttribute("data-state", "in");
+  await expect(page.locator("#accountChip")).toContainText("browser-test");
+});
+
+test("ACCOUNT-ANYWHERE.1 a slow or missing NFL week does not stop the leagues", async ({ page }) => {
+  await prepare(page);
+  await page.route("**/v1/state/nfl", route => route.fulfill({ status: 503, body: "" }));
+  await page.addInitScript(() => localStorage.setItem("sleeper_command_center_username", "browser-test"));
+  await page.goto(base);
+  await expect(page.locator("#accountChip")).toContainText("browser-test", { timeout: 15000 });
+});
+
+test("ACCOUNT-ANYWHERE.1 a failed load says why and keeps the name to try again", async ({ page }) => {
+  await prepare(page);
+  let fail = true;
+  await page.route("**/v1/user/browser-test", route => fail ? route.fulfill({ status: 503, body: "" }) : route.fallback());
+  await page.route("**/v1/user/nobody-here", route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "null" }));
+  await page.addInitScript(() => localStorage.setItem("sleeper_command_center_username", "browser-test"));
+  await page.goto(base);
+  await expect(page.locator("#accountHeading")).toHaveText("Your leagues did not load");
+  await expect(page.locator("#status")).toContainText("Error:");
+  await expect(page.locator("#sleeperUsername")).toHaveValue("browser-test");
+  await page.locator("#sleeperUsername").fill("nobody-here");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText('no Sleeper account is named "nobody-here"');
+  await expect(page.locator("#accountChip")).toBeHidden();
+  fail = false;
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#accountChip")).toContainText("browser-test");
+});
+
+test("ACCOUNT-ANYWHERE.1 leagues that did not load are marked on the name", async ({ page }) => {
+  await prepare(page);
+  await page.route("**/v1/league/100/rosters", route => route.fulfill({ status: 503, body: "" }));
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill("browser-test");
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#accountChip")).toHaveClass(/account-chip-warn/);
+  await page.locator("#accountChip").click();
+  await expect(page.locator("#accountDetail")).toContainText("0 of 1 leagues loaded");
+  await expect(page.locator("#accountWarning")).toHaveText("1 league did not load. Try Reload.");
 });

@@ -173,7 +173,7 @@ function exposureHtml(g,v,open){
   if(!v){
     if(fantasyLoading)return '<p class="empty">Loading your lineups…</p>';
     if(fantasyError)return `<p class="empty">Your lineups are unavailable (${esc(fantasyError)}). Select Refresh to retry.</p>`;
-    return '<p class="empty">Load your leagues on the Today tab to see your starters.</p>';
+    return '<p class="empty">Load your leagues to see your starters.</p>';
   }
   const [season,week]=period.split('-').map(Number);
   const mine=v.players.filter(p=>p.team===g.away_team||p.team===g.home_team);
@@ -313,13 +313,11 @@ setInterval(()=>{if(liveTab()&&!document.hidden)render();},30*1000);
 
 globalThis.SCCGameDay={sync,refresh:reload};
 
-// The former GameDay page (gameday.html) forwards here. Load the saved
-// account, so its bookmark still opens on your players.
+// The former GameDay page (gameday.html) forwards here; account.js loads the
+// saved account.
 function arrive(){
   if(location.hash==='#gameday'){
     history.replaceState(null,'',location.pathname+location.search);
-    const username=byId('sleeperUsername'),load=byId('loadButton');
-    if(username?.value.trim()&&load&&!load.disabled)load.click();
   }
   enterLive();
 }

@@ -2928,7 +2928,7 @@ function renderCurrentRosterCoverage() {
     failedLeagues,
     () =>
       "League roster request failed. " +
-      "Use Load My Leagues to retry."
+      "Tap your name at the top, then Reload my leagues to retry."
   );
 
   renderUnavailableLeagues(
@@ -3120,7 +3120,7 @@ function renderWeeklyFantasyData() {
     ? "Shows your latest loaded roster assignments " +
       `with fantasy scores from ${scoreLabel}. ` +
       "Recommended for everyday lineup management. " +
-      "Use Load My Leagues to update current rosters."
+      "To update current rosters, tap your name at the top and reload."
     : "Shows roster membership and starting lineups " +
       `recorded by Sleeper for ${scoreLabel}. ` +
       "Use this view to review weekly roster assignments. " +
@@ -6074,6 +6074,7 @@ async function loadLeagues() {
 
   if (!username) {
     text("status","Enter a Sleeper username.");
+    $("sleeperUsername").focus();
     return;
   }
 
@@ -6084,8 +6085,9 @@ async function loadLeagues() {
   resetDashboard();
 
     $("loadButton").disabled = true;
-  text("loadButton","Loading...");
   text("status",`Looking up ${username}...`);
+  globalThis.SCCAccount?.set("loading",{name:username});
+  let account = null;
 
   renderWeeklyFantasyData();
 
@@ -6097,7 +6099,7 @@ async function loadLeagues() {
     if (request !== accountVersion) return;
 
     if (!user?.user_id) {
-      throw new Error("Sleeper username not found");
+      throw new Error(`no Sleeper account is named "${username}". Check the spelling.`);
     }
 
     const userId = String(user.user_id);
@@ -6116,6 +6118,11 @@ async function loadLeagues() {
       `Loading ${leagues.length} rosters...`
     );
 
+    let done = 0;
+    const progress = () => {
+      if (request === accountVersion) globalThis.SCCAccount?.set("loading",{done:done++,total:leagues.length});
+    };
+    progress();
     const results = await Promise.allSettled(
       leagues.map(async league => {
         const [rosters,playoff] = await Promise.all([
@@ -6123,7 +6130,7 @@ async function loadLeagues() {
             `${API}/league/${league.league_id}/rosters`
           ),
           loadPlayoffBrackets(league)
-        ]);
+        ]).finally(progress);
 
         if (!Array.isArray(rosters)) {
           throw new Error("Invalid rosters");
@@ -6217,6 +6224,11 @@ trackEvent("load_leagues", {
       `Loaded ${leagues.length-failed} of ` +
         `${leagues.length} leagues for ${username}.`
     );
+    account = {
+      name:username, busy:true, done:leagues.length-failed, total:leagues.length, at:portfolioLastLoaded,
+      warning:failed ? `${failed} ${failed === 1 ? "league" : "leagues"} did not load. Try Reload.` : ""
+    };
+    globalThis.SCCAccount?.set("in",account);
 
     renderDashboard();
 
@@ -6231,6 +6243,7 @@ trackEvent("load_leagues", {
       text("status",
         "Leagues loaded, but player directory unavailable."
       );
+      account.warning = "Player names did not load. Try Reload.";
     }
 
     renderDashboard();
@@ -6253,13 +6266,15 @@ trackEvent("load_leagues", {
     if (request !== accountVersion) return;
 
     loadedUsername = "";
+    account = null;
     resetDashboard();
     text("status",`Error: ${error.message}`);
+    globalThis.SCCAccount?.set("error",{name:username});
 
     } finally {
     if (request === accountVersion) {
       $("loadButton").disabled = false;
-      text("loadButton","Load My Leagues");
+      if (account) globalThis.SCCAccount?.set("in",{...account, busy:false});
 
       renderWeeklyFantasyData();
     }
@@ -13855,11 +13870,11 @@ function renderPlayers() {
   if (view === "market" && !period) {
     status = marketProblem ? "Market values did not load." : "Loading market values…";
   } else if (view !== "market" && !loadedUsername) {
-    status = "Load your leagues on Today to see your players.";
+    status = "Load your leagues to see your players.";
   } else if (view !== "market" && !playerDatabase) {
     status = "Player directory unavailable.";
   } else if (!total) {
-    status = !loadedUsername && !everyone ? "Load your leagues on Today to see your players."
+    status = !loadedUsername && !everyone ? "Load your leagues to see your players."
       : query ? `No ${who} matches “${query}”.`
       : view === "market" && marketView === "trending" ? "No clear movers right now."
       : tradesOnly && !items.length ? "None of the leagues shown can still trade."
@@ -14370,24 +14385,6 @@ $("refreshMondayMiracles")?.addEventListener(
   "click",
   refreshMondayMiraclesManually
 );
-
-$("sleeperUsername").addEventListener("input", () => {
-
-  ++accountVersion;
-  ++historyVersion;
-
-  loadedUsername = "";
-  resetDashboard();
-
-  $("loadButton").disabled = false;
-
-  text("loadButton","Load My Leagues");
-
-  text(
-    "status",
-    "Username changed. Load the new account."
-  );
-});
 
 initLeagueFilterTiles();
 

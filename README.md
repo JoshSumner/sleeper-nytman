@@ -6,7 +6,7 @@ Our goal is to make Command Center intelligent enough that users rarely need to 
 
 ## Getting started
 
-Open the deployed Command Center site, enter a Sleeper username and select Load My Leagues. Use league filters to focus the portfolio. Expand player or lineup details for supporting information. Practice reports are informational beta evidence, not guaranteed medical or lineup advice.
+Open the deployed Command Center site, enter a Sleeper username and select Load. The last username loads by itself on the next visit; your name in the header reloads or switches. Use league filters to focus the portfolio. Expand player or lineup details for supporting information. Practice reports are informational beta evidence, not guaranteed medical or lineup advice.
 
 ## Repository documentation
 

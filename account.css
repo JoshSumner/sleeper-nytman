@@ -1,0 +1,38 @@
+/* ACCOUNT-ANYWHERE.1: sign in above the tab bar, on every tab; the account in
+   the header once leagues are loaded; the panel that drops down from it. */
+.account-box{order:2;flex:0 0 auto;width:calc(100% - 16px);max-width:720px;margin:6px auto 8px;padding:10px 14px 12px;border:1.5px solid var(--accent);border-radius:16px;background:var(--panel)}
+.account-box h2{margin:0 0 6px;font-size:15px}
+.account-form{display:flex;gap:8px;align-items:stretch}
+.account-form input{flex:1;min-width:0}
+.account-form button{flex:none;min-height:44px;padding:0 16px;border-radius:10px;font-weight:700}
+#accountCancel{background:transparent;border:1px solid var(--border);color:var(--text)}
+.account-box .status{margin:7px 0 0}
+.account-box[data-state="loading"] h2,.account-box[data-state="in"] h2{display:none}
+.account-box[data-state="loading"] .status,.account-box[data-state="in"]{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+.account-progress{font-size:14px;font-weight:650}
+.account-progress div{height:4px;margin-top:8px;border-radius:9px;overflow:hidden;background:color-mix(in srgb,var(--accent) 25%,var(--panel))}
+.account-progress i{display:block;width:0;height:100%;border-radius:9px;background:var(--accent);transition:width .2s}
+
+/* As small as it can be: an icon and as much of the name as there is room for. */
+.account-chip{display:flex;flex:0 1 auto;align-items:center;gap:5px;min-width:0;max-width:150px;min-height:38px;margin-left:auto;padding:0 2px;background:transparent;color:var(--text);font-size:13px;font-weight:700}
+.account-chip svg{flex:none;color:var(--purple)}
+.account-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-chip-warn svg{color:var(--orange)}
+.app-header-tools .filter-pill,.app-header-tools .section-help-link{flex:none}
+
+.account-panel{width:100%;max-width:560px;margin:0 auto auto;padding:0;border:0;background:transparent;color:var(--text)}
+.account-panel::backdrop{background:rgba(5,7,10,.66)}
+.account-panel-card{padding:calc(16px + env(safe-area-inset-top, 0px)) 18px 12px;border:1px solid var(--border);border-top:0;border-bottom:2px solid var(--accent);border-radius:0 0 20px 20px;background:var(--panel)}
+.account-who{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.account-who > div{min-width:0}
+.account-who h2{margin:0;font-size:19px;overflow-wrap:anywhere}
+.account-who p,.account-note{margin:2px 0 0;color:var(--muted);font-size:13px}
+.account-who #accountWarning{color:var(--orange)}
+#accountInitial{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:20px;font-weight:800}
+.account-panel button{display:block;width:100%;min-height:48px;border-radius:12px;font-size:16px;font-weight:700}
+#accountReload{background:var(--accent);color:var(--bg)}
+#accountSwitch{margin:9px 0 12px;border:1px solid var(--border);background:transparent;color:var(--accent)}
+.account-handle{width:42px;height:4px;margin:14px auto 0;border-radius:9px;background:var(--border)}
+@media(prefers-reduced-motion:no-preference){.account-panel[open]{animation:account-drop .18s ease-out}}
+@keyframes account-drop{from{transform:translateY(-40px);opacity:0}}
+@media(min-width:901px){.account-box{order:1;margin:10px auto}.account-chip{max-width:260px}}

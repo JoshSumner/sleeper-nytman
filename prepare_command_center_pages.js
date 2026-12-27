@@ -28,6 +28,7 @@ function preparePages(root, destination) {
     "filters_alerts.css",
     "league_type_icons.css",
     "nav.css",
+    "account.css",
     "ux_improvements.css",
     "ui_polish.css",
     "player_rankings.css",

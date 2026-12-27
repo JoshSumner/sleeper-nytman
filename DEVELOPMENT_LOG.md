@@ -1,3 +1,17 @@
+### ACCOUNT-ANYWHERE.1 — Sign in and reload from every tab (2026-12-26)
+
+- **Objective (owner request):** make the username and Load My Leagues easy to find, from whatever tab you are on.
+- **Branch / baseline:** `feature/account-anywhere` from `main` at `2307593`.
+- **Starting point:** the username was remembered but nothing loaded; the app opened on the last tab with empty sections and no way to load there. Once loaded, the box was below the screen on Today.
+- **Decisions (owner):** load by itself every time; remember one username, the last; take the box off Today; keep the name in the header small.
+- **What changed:** a sign-in box on every tab until leagues are loaded, which then shows progress; the name in the header opens a panel that drops down with Reload my leagues and Use another username.
+- **Decisions (assistant, changeable):** progress is in the same place as the sign-in box, not at the top as in the mock-up, so sections do not jump when it goes; typing another username keeps the leagues on screen until it is loaded; the progress stays until player data is in; an orange icon marks something that did not load.
+- **Files:** Added: `account.js`, `account.css`. Modified: `index.html`, `app.js`, `nav.js`, `gameday.js`, `trade_view.js`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `help/index.html`, `help/lineups.html`, `help/leagues.html`, `HELP_REFERENCE.md`, `README.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1139 of 1139 and browser 331 of 331 passed (one refresh test added afterwards passed with the other account tests); packaging includes both new files. Three real loads (29 leagues at 390 and 1280px, 11 at 320px), dark and light, with no page errors or sideways scrolling; a remembered account loaded by itself on reopening Lineups in about 2 to 3 seconds. Python not run (no Python changes).
+- **Known limitations:** not tried on a real iPhone, where the keyboard covers the bottom of the screen; every visit now makes the league requests that used to wait for a tap.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### DRAFT-COST.1 — What each player cost in redraft and keeper leagues (2026-12-26)
 
 - **Objective (owner request):** in an opened redraft or keeper league under Portfolio Summary, show each player's auction price or draft pick (1.08), in a column before the age.
@@ -8,7 +22,7 @@
 - **Tests (locally run by the assistant):** Node 1139 of 1139. Browser 319 of 323 in the full run; the other four were new tests that found picks such as 10.12 wider than their column, and passed after it was widened, together with all Portfolio tests. Packaging ran. New: 2 Node and 8 browser tests. Tried with one real auction keeper league and one real snake redraft league at 390 and 320px. No Python changed, so Python was not run.
 - **Known limitations:** a player who was drafted, dropped and picked up again still shows his draft price; a league's own keeper rules may value him differently.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** Merged by the owner as `5dfc73b` (#193). CI passed on the pull request and on `main`. Deployment succeeded; four live files matched, and both real leagues showed the right costs at 390 and 320px.
 
 ### HELP-QUICK-START.1 — Short picture guides and one full reference (2026-12-26)
 
