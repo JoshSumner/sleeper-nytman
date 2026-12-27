@@ -12,6 +12,18 @@
   const byId = id => document.getElementById(id);
   let state = "form", switching = false, report = {}, keepFocus = false;
 
+  // The picture from Sleeper. The icon and the initial stay until it is in, and
+  // for good when there is none or it does not load.
+  function drawAvatar(id) {
+    const url = /^\w+$/.test(id || "") ? `https://sleepercdn.com/avatars/thumbs/${id}` : "";
+    document.querySelectorAll(".account-avatar").forEach(image => {
+      if ((image.getAttribute("src") || "") === url) return;
+      image.parentElement.classList.remove("has-avatar");
+      if (url) image.src = url;
+      else image.removeAttribute("src");
+    });
+  }
+
   function render() {
     const box = byId("accountBox"), chip = byId("accountChip");
     const shown = switching || state === "error" ? "form" : report.busy ? "loading" : state;
@@ -32,6 +44,7 @@
     chip.hidden = !loaded;
     byId("activeTabTitle").hidden = loaded;
     if (loaded) {
+      drawAvatar(report.avatar);
       byId("accountChipName").textContent = report.name;
       chip.classList.toggle("account-chip-warn", Boolean(report.warning));
       chip.setAttribute("aria-label", `Account: ${report.name}. Reload or use another username${report.warning ? `. ${report.warning}` : ""}`);
@@ -89,6 +102,10 @@
     if (state === "loading" && !byId("loadButton").disabled) await loadLeagues();
   }
 
+  document.querySelectorAll(".account-avatar").forEach(image => {
+    image.addEventListener("load", () => image.parentElement.classList.add("has-avatar"));
+    image.addEventListener("error", () => image.parentElement.classList.remove("has-avatar"));
+  });
   byId("accountForm").addEventListener("submit", event => event.preventDefault());
   byId("accountChip").addEventListener("click", () => byId("accountPanel").showModal());
   byId("accountPanel").addEventListener("click", event => {

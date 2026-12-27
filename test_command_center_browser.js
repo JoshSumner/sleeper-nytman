@@ -10802,6 +10802,33 @@ test("ACCOUNT-ANYWHERE.1 loads by itself when the browser kept the Load button d
   await expect(page.locator("#accountChip")).toContainText("browser-test");
 });
 
+test("ACCOUNT-AVATAR.1 shows the Sleeper picture, or the icon when there is none or it fails", async ({ page }) => {
+  await prepare(page);
+  let avatar = "abc123", broken = false;
+  await page.route("**/v1/user/browser-test", route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ user_id: "200", display_name: "Browser Test", avatar }) }));
+  await page.route("https://sleepercdn.com/avatars/**", route => broken ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>' }));
+  await page.goto(base);
+  const header = await page.locator("#appHeader").evaluate(el => el.offsetHeight);
+  await signIn(page);
+  const chip = page.locator("#accountChip"), panel = page.locator("#accountPanel");
+  await expect(chip.locator("img")).toBeVisible();
+  await expect(chip.locator("img")).toHaveAttribute("src", "https://sleepercdn.com/avatars/thumbs/abc123");
+  await expect(chip.locator("svg")).toBeHidden();
+  expect(await page.locator("#appHeader").evaluate(el => el.offsetHeight)).toBe(header);
+  await chip.click();
+  await expect(panel.locator("img")).toBeVisible();
+  await expect(page.locator("#accountInitial")).toBeHidden();
+  for (const [id, fails] of [[null, false], ["def456", true], ["../bad", false]]) {
+    avatar = id; broken = fails;
+    await page.reload();
+    await expect(page.locator("#accountBox")).toHaveAttribute("data-state", "in");
+    await expect(chip.locator("svg")).toBeVisible();
+    await expect(chip.locator("img")).toBeHidden();
+    await chip.click();
+    await expect(page.locator("#accountInitial")).toBeVisible();
+  }
+});
+
 test("ACCOUNT-ANYWHERE.1 a slow or missing NFL week does not stop the leagues", async ({ page }) => {
   await prepare(page);
   await page.route("**/v1/state/nfl", route => route.fulfill({ status: 503, body: "" }));

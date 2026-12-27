@@ -3570,7 +3570,7 @@ button.nfl-week-return:focus-visible {
 <div class="app-header-tools">
   <button type="button" id="filterPill" class="filter-pill" aria-haspopup="dialog" aria-controls="filterSheet" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="filterPillText">Filters</span><span class="filter-pill-dot" aria-hidden="true"></span></button>
   <span id="activeTabTitle" class="active-tab-title" aria-hidden="true">Today</span>
-  <button type="button" id="accountChip" class="account-chip" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg><span id="accountChipName"></span></button>
+  <button type="button" id="accountChip" class="account-chip" aria-haspopup="dialog" hidden><img class="account-avatar" alt="" width="24" height="24"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg><span id="accountChipName"></span></button>
   <a class="section-help-link" href="help/index.html" target="_blank" rel="noopener noreferrer" aria-label="Quick start guide" title="Quick start guide">?</a>
 </div>
 </div>
@@ -4424,7 +4424,7 @@ button.nfl-week-return:focus-visible {
 <script>try { if (localStorage.getItem("sleeper_command_center_username")) { document.getElementById("accountBox").dataset.state = "loading"; document.getElementById("accountForm").hidden = true; } } catch (error) { /* private mode */ }</script>
 <dialog id="accountPanel" class="account-panel" aria-labelledby="accountName">
   <div class="account-panel-card">
-    <div class="account-who"><span id="accountInitial" aria-hidden="true"></span><div><h2 id="accountName"></h2><p id="accountDetail"></p><p id="accountWarning" hidden></p></div></div>
+    <div class="account-who"><img class="account-avatar" alt="" width="44" height="44"><span id="accountInitial" aria-hidden="true"></span><div><h2 id="accountName"></h2><p id="accountDetail"></p><p id="accountWarning" hidden></p></div></div>
     <button type="button" id="accountReload">Reload my leagues</button>
     <button type="button" id="accountSwitch">Use another username</button>
     <p class="account-note">Reload after a lineup change, trade or waiver claim.</p>

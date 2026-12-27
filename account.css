@@ -14,10 +14,15 @@
 .account-progress i{display:block;width:0;height:100%;border-radius:9px;background:var(--accent);transition:width .2s}
 
 /* As small as it can be: an icon and as much of the name as there is room for. */
-.account-chip{display:flex;flex:0 1 auto;align-items:center;gap:5px;min-width:0;max-width:150px;min-height:38px;margin-left:auto;padding:0 2px;background:transparent;color:var(--text);font-size:13px;font-weight:700}
+.account-chip{display:flex;flex:0 1 auto;align-items:center;gap:6px;min-width:0;max-width:150px;min-height:38px;margin-left:auto;padding:0 2px;background:transparent;color:var(--text);font-size:13px;font-weight:700}
 .account-chip svg{flex:none;color:var(--purple)}
 .account-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-chip-warn svg{color:var(--orange)}
+/* The outline keeps a dark picture visible on a dark header. */
+.account-avatar{display:none;flex:none;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px var(--purple)}
+.has-avatar > .account-avatar{display:block}
+.has-avatar > svg,.has-avatar > #accountInitial{display:none}
+.account-chip-warn .account-avatar{box-shadow:0 0 0 2px var(--orange)}
 .app-header-tools .filter-pill,.app-header-tools .section-help-link{flex:none}
 
 .account-panel{width:100%;max-width:560px;margin:0 auto auto;padding:0;border:0;background:transparent;color:var(--text)}

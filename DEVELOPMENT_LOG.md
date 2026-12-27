@@ -1,3 +1,13 @@
+### ACCOUNT-AVATAR.1 — Sleeper picture by the name in the header (2026-12-26)
+
+- **Objective (owner request):** show the Sleeper avatar instead of the generic person icon.
+- **Branch / baseline:** `feature/account-avatar` from `main` at `77fb2c4`.
+- **What changed:** the header and the account panel show the avatar from the Sleeper profile that loading already reads. The person icon and the initial stay for accounts without one and when the picture does not load. A load warning is an orange ring around the picture.
+- **Files:** `index.html`, `account.js`, `account.css`, `app.js`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** full Node and browser suites and packaging passed; two real accounts at 390 and 320px, and one with a load warning, showed the picture with no page errors or sideways scrolling.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### ACCOUNT-ANYWHERE.1 — Sign in and reload from every tab (2026-12-26)
 
 - **Objective (owner request):** make the username and Load My Leagues easy to find, from whatever tab you are on.
@@ -10,7 +20,7 @@
 - **Tests (locally run by the assistant):** Node 1139 of 1139 and browser 331 of 331 passed (one refresh test added afterwards passed with the other account tests); packaging includes both new files. Three real loads (29 leagues at 390 and 1280px, 11 at 320px), dark and light, with no page errors or sideways scrolling; a remembered account loaded by itself on reopening Lineups in about 2 to 3 seconds. Python not run (no Python changes).
 - **Known limitations:** not tried on a real iPhone, where the keyboard covers the bottom of the screen; every visit now makes the league requests that used to wait for a tap.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `77fb2c4` (#194). CI passed on the pull request and on `main`; deployment succeeded and four live files matched. The owner opened it on an iPhone.
 
 ### DRAFT-COST.1 — What each player cost in redraft and keeper leagues (2026-12-26)
 

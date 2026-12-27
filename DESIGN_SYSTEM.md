@@ -42,7 +42,7 @@ Full regular-season PPR chart: solid position-colored actual bars, diagonal stri
 
 ## Account
 
-ACCOUNT-ANYWHERE.1 (owner, 2026-12-26): signing in is possible on every tab and never has to be searched for. The last username loads by itself every time; only one is remembered. Until leagues are loaded a box with the username field sits above the tab bar in the page flow, so it never covers a section; the same box shows progress. After that the name takes the place of the tab's title in the header, as a small icon and one line that shortens, without adding height. It opens a panel that drops down with Reload my leagues and Use another username.
+ACCOUNT-ANYWHERE.1 (owner, 2026-12-26): signing in is possible on every tab and never has to be searched for. The last username loads by itself every time; only one is remembered. Until leagues are loaded a box with the username field sits above the tab bar in the page flow, so it never covers a section; the same box shows progress. After that the name takes the place of the tab's title in the header, as a small picture (the Sleeper avatar, or a person icon without one) and one line that shortens, without adding height. It opens a panel that drops down with Reload my leagues and Use another username.
 
 ## Help guides
 
