@@ -46,7 +46,7 @@ ACCOUNT-ANYWHERE.1 (owner, 2026-12-26): signing in is possible on every tab and 
 
 ## Player card context
 
-PLAYER-CARD.2 and TREND.2 (owner, 2026-12-27). Colors connect things: a season's tile label and its average line share one color (`season-color-0` to `3`), and so do the drafted (blue) and worth (gold) picks in the sentence and on the value chart. The value line is purple in every theme so it never matches the gold. The age line under the picture is 4px high and muted; only the mark and the number are at full strength. Lists show whole ages, and the Week view none. A trend always shows its points and percent, gray while it could be chance; position places sit under the position rank in the same color. Percentages are for trends only; values stay points.
+PLAYER-CARD.2 and TREND.2 (owner, 2026-12-27). Colors connect things: a season's tile label and its average line share one color (`season-color-0` to `3`), and so do the drafted (blue) and worth (gold) picks in the sentence and on the value chart. The value line is purple in every theme so it never matches the gold. The age line under the picture is 4px high and muted; only the mark and the number are at full strength. A small muted "Age" names it above the left end, or the right end when a young player's number is there (AGE-LINE.2). Lists show whole ages, and the Week view none. A trend always shows its points and percent, gray while it could be chance; position places sit under the position rank in the same color. Percentages are for trends only; values stay points.
 
 ## Help guides
 

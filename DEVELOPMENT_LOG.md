@@ -1,3 +1,13 @@
+### AGE-LINE.2 — A name for the age line (2026-12-27)
+
+- **Objective (owner request):** a subtle "Age" label, so the line under a player's picture explains itself.
+- **Branch / baseline:** `feature/age-line-label` from `main` at `a9308a0`.
+- **Decision (assistant, changeable):** above the left end, where the owner pointed; above the right end for players under about 23, whose number is on the left.
+- **Files:** `app.js`, `test_command_center_browser.js`, `DESIGN_SYSTEM.md`, `HELP_REFERENCE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 1,146 Node tests passed; packaging works. Browser: 341 of 342 passed; `automatic refresh retrieves and displays a newer staging snapshot` ran out of its 30 seconds with five tests at once (it slows the browser six times on purpose, and did the same in TWO-WAY.1), then passed 8 of 8 with two at once. Ages 21.4, 22.9, 27.7 and 39.9 viewed at 390 and 320px in the light theme.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### VALUE-HISTORY.2 — Player values back to April 2025 (2026-12-27)
 
 - **Objective (owner request):** show more history on the value chart of a player card, back through 2025.
@@ -9,7 +19,7 @@
 - **Tests (locally run by the assistant):** 1,146 Node tests, 342 browser tests and 27 Python market tests passed; packaging works. Real players checked at 390px dark and 320px light: no sideways scrolling, no page errors.
 - **Known limitations:** age and search rank are today's for every week and steer rarely traded players; January and February 2026 had only 700 to 850 trades per 4 weeks; waiver level is today's for every week. The history file grows from 59 to 315 KB (87 KB compressed), read when a card with a chart opens.
 - **Rollback:** revert the commit; days saved since then need to be kept.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `a9308a0` (#200); the branch is deleted. CI passed on the pull request and on `main`, deployment succeeded, the four main files matched, and five players were checked on the live site at 390 and 320px. Right after a release a browser can keep old scripts for up to 10 minutes and draw the new data with them; a reload fixes it.
 
 ### TWO-WAY.1 — Travis Hunter and other two-way players on the Players tab (2026-12-27)
 
