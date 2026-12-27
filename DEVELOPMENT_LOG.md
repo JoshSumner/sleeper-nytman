@@ -1,3 +1,13 @@
+### PICK-LINK.1 — Dynasty Draft Picks opens the pick chart (2026-12-27)
+
+- **Objective (owner request):** the Sankey of past rookie picks was hard to find. Link to it from Dynasty Draft Picks and mark its button with a chart icon.
+- **Branch / baseline:** `feature/pick-chart-link` from `main` at `a939d86`.
+- **What changed:** the button "What rookie picks turned into" is also at the top of Dynasty Draft Picks. It opens Players > Market > Picks with the chart open and in view, and clears a search or filter left there. Both buttons have a small flow icon.
+- **Files:** `index.html`, `pick_view.js`, `pick_view.css`, `help/teams.html`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1140 of 1140 and browser 339 of 339; the pick tests again after a last spacing change; packaging. Real leagues at 390px dark and 320px light, with no page errors or sideways scrolling.
+- **Rollback:** revert the commit.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### PORTFOLIO-SORT.1 — Portfolio Summary order and a plain score (2026-12-27)
 
 - **Objective (owner request):** list the leagues that matter most first, and make the Team Outlook score look different from the rank chips.
@@ -8,7 +18,7 @@
 - **Tests (locally run by the assistant):** Node 1140 of 1140; full browser run 336 of 337, where only the new test failed because of its own stand-in data. After that test was fixed, it and the related tests passed (46 of 46). Packaging passed. 28 real leagues at 390 and 320px, dark and light, with no page errors or sideways scrolling.
 - **Known limitation:** the Dynasty rows move once, a few seconds after the section is opened, when the last score arrives.
 - **Rollback:** revert the commit.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `a939d86` (#197). CI passed on the pull request and on `main`; deployment succeeded, six live files matched, and the order was checked on the live site with real leagues.
 
 ### PLAYER-CARD.2 and TREND.2 — Age line, season averages, drafted and worth, and a new trend (2026-12-27)
 

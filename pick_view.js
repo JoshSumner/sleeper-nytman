@@ -10,7 +10,8 @@ const PICK_ROUNDS = ["1st","2nd","3rd","4th"];
 const PICK_WORTH = {top:"More than 1.01","1":"A 1st","2":"A 2nd","3":"A 3rd","4":"A 4th",none:"Below a 4th"};
 // Best first; an object would put the number-like keys ahead of "top".
 const PICK_WORTH_ORDER = ["top","1","2","3","4","none"];
-const pickFlowsState = {open:false,round:0};
+// arriving: opened from Dynasty Draft Picks and not on screen yet.
+const pickFlowsState = {open:false,round:0,arriving:false};
 let pickMarketCache = null;
 
 const pickPercent = share => share > 0 && share < .01 ? "under 1%" : `${Math.round(share * 100)}%`;
@@ -151,6 +152,30 @@ function drawPickFlows(host, flows, round) {
   return totals;
 }
 
+// A small Sankey, so the button says there is a chart behind it.
+function prependFlowIcon(button) {
+  const icon = svgNode(button,"svg",{viewBox:"0 0 24 24","aria-hidden":"true"});
+  svgNode(icon,"path",{d:"M3 4v7M3 15v5M21 4v5M21 13v7M3 6C12 6 12 6 21 6M3 9C12 9 12 15 21 15M3 18C12 18 12 18 21 18"});
+  button.prepend(icon);
+}
+
+// From Dynasty Draft Picks on Teams: the Market view's picks with the chart open.
+function openPickFlows() {
+  trackEvent("open_pick_history");
+  Object.assign(pickFlowsState,{open:true,arriving:true});
+  Object.assign(playersState,CLOSED_PLAYER,{shown:PLAYERS_PAGE,query:"",only:{}});
+  $("playerSearch").value = "";
+  setPlayersPrefs({view:"market",position:"PICK"});
+  playersPainted = null;
+  globalThis.SCCNav.selectTab("players",{smooth:false});
+  $("exposureSection").focus({preventScroll:true});
+  $("exposureSection").scrollIntoView({block:"start"});
+  renderPlayers();
+}
+
+prependFlowIcon($("pickFlowsLink"));
+$("pickFlowsLink").addEventListener("click",openPickFlows);
+
 function appendPickFlows(list, priced) {
   const host = append(list,"section","","pick-panel");
   if (!priced?.prices) {
@@ -166,6 +191,16 @@ function appendPickFlows(list, priced) {
     if (pickFlowsState.open) trackEvent("open_pick_history");
   });
   toggle.classList.add("pick-toggle");
+  prependFlowIcon(toggle);
+  if (pickFlowsState.arriving) {
+    pickFlowsState.arriving = false;
+    // Once the rest of the list is there. Whoever moved on is left alone.
+    requestAnimationFrame(() => {
+      if (!toggle.isConnected || ![$("exposureSection"),document.body].includes(document.activeElement)) return;
+      toggle.focus({preventScroll:true});
+      toggle.scrollIntoView({block:"start"});
+    });
+  }
   toggle.setAttribute("aria-expanded",String(pickFlowsState.open));
   if (!pickFlowsState.open) {
     const legend = append(host,"p","","pick-legend");
