@@ -13569,6 +13569,9 @@ function appendAgeLine(card, row) {
     from = to;
   }
   for (const tick of [20,25,30,35,40]) svgNode(svg,"text",{x:x(tick),y:42,"text-anchor":"middle",class:"age-tick"},tick);
+  // The name of the line sits above its left end, or its right end when his own number is there.
+  const young = x(age) < 50;
+  svgNode(svg,"text",{x:young ? right : left,y:13,"text-anchor":young ? "end" : "start",class:"age-tick age-name"},"Age");
   const color = ageColor(row.position,age);
   svgNode(svg,"rect",{x:x(age) - 1.25,y:18,width:2.5,height:16,rx:1,class:`age-mark ${color}`});
   svgNode(svg,"text",{x:Math.max(12,Math.min(328,x(age))),y:13,"text-anchor":"middle",class:`age-now ${color}`},row.age);

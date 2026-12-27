@@ -9531,6 +9531,15 @@ for (const width of [320, 390]) {
     const card = page.locator("#playerCard");
     await expect(card.locator(".age-line")).toHaveAttribute("aria-label", /^Age \d+(\.\d)?\. Rated \d of 5 for a WR of his age\.$/);
     await expect(card.locator(".age-mark")).toHaveCount(1);
+    await expect(card.locator(".age-name")).toHaveText("Age");
+    // Its name never touches his number, whatever his age.
+    expect(await page.evaluate(() => [20, 21.4, 22.6, 22.8, 25, 33, 39.9, 43].filter(age => {
+      const host = document.querySelector("#playerCard").appendChild(document.createElement("div"));
+      appendAgeLine(host, { age, position: "WR" });
+      const [name, now] = [".age-name", ".age-now"].map(part => host.querySelector(part).getBoundingClientRect());
+      host.remove();
+      return !(name.width > 0 && now.width > 0) || (name.left < now.right + 2 && now.left < name.right + 2);
+    }))).toEqual([]);
     const plot = card.locator(".ppr-chart-svg");
     await expect(plot).toBeVisible();
     // Every average line has the color of its season's tile.
