@@ -36,9 +36,13 @@ Use muted position-colored rounded rectangles, orange Q, red D/O/IR and a purple
 
 Show a section only when meaningful player-specific evidence or injury designation exists. A healthy player with no observations should not get an empty report. A player without a current designation can still have relevant practice history. Display actual injury description, abbreviated weekday/date, evenly spaced participation indicators (DNP, LP, FP, ?), and explicit unknown/conflict/estimated states. Never infer participation. Preserve beta qualification and explicit unknown/conflict states; ordinary collected candidate observations may use the shared beta disclosure and expandable evidence rather than repeating “Unverified” on each field. Association and source reliability details are expandable; show both names and rationale when association differs. Publisher logos are 28px square, transparent, beside muted regular-weight 12px team names; retain source links and evidence details.
 
-## Scoring chart
+## Player card
 
-Full regular-season PPR chart: gray actual bars with the best week green and the worst red, diagonal striped projections, a dotted average line for each of four seasons in its season color (this season brightest and on top), one-decimal outside-end labels, actual-only low/average/high. Negative bars extend below zero; zero is distinguishable from missing; missing weeks have no bar or label. Preserve tooltips and avoid overlapping labels. Current responsive chart height 180px, max width 640px; use available mobile width without distortion. Do not change scoring semantics as a cosmetic change.
+PLAYER-CARD.3 (owner, 2026-12-27, from the mockup canvas): a player's card feels like a trading card and has everything on it, without tabs. The frame and the photo's background are his team's color, with a thin line in its second color (`player_card.js`; a player without a team is gray). White and the tint of the second color must stay readable on every team's color, which a test checks. One order in every view: photo with value and rank left, points per game and rank right; name; age; drafted and worth; four numbers; practice reports; Price and points; four seasons; recent trades behind one button; Trade him with the two buttons right above the leagues. Headings and big numbers use Barlow Condensed, served from `fonts/`; everything else keeps the system font. The card is at most 480px wide. Rookie picks keep their own card.
+
+Team colors are only for the frame and photo, never for a meaning. His age number and mark are a brighter shade of the color of the age line where he is; the years behind him are dimmed.
+
+**Price and points** is one picture. The value is one smooth, unbroken purple line, filled below, with at most six white numbers (first, last, biggest turns); the line passes through every number it shows. Weeks with too few trades are joined, but reading such a week says so. The axis has one-letter months and a bold year at the start and in place of January. The season's part is shaded and opens into the points by week: gray bars, best green, worst red, projections as dashed outlines, a game in progress blue and outside the average. The average is the one next to the photo. A missing week is a dash, never a zero bar. The chart is drawn at the width it is shown, so its words do not shrink.
 
 ## Account
 
@@ -46,7 +50,7 @@ ACCOUNT-ANYWHERE.1 (owner, 2026-12-26): signing in is possible on every tab and 
 
 ## Player card context
 
-PLAYER-CARD.2 and TREND.2 (owner, 2026-12-27). Colors connect things: a season's tile label and its average line share one color (`season-color-0` to `3`), and so do the drafted (blue) and worth (gold) picks in the sentence and on the value chart. The value line is purple in every theme so it never matches the gold. The age line under the picture is 4px high and muted; only the mark and the number are at full strength. A small muted "Age" names it above the left end, or the right end when a young player's number is there (AGE-LINE.2). Lists show whole ages, and the Week view none. A trend always shows its points and percent, gray while it could be chance; position places sit under the position rank in the same color. Percentages are for trends only; values stay points.
+PLAYER-CARD.2 and TREND.2 (owner, 2026-12-27). Colors connect things: the drafted (blue) and worth (gold) picks are the same in the sentence and on the value chart. The value line is purple in every theme so it never matches the gold. A small muted "Age" names the age line above the left end, or the right end when a young player's number is there (AGE-LINE.2). Lists show whole ages, and the Week view none. A trend always shows its points and percent, gray while it could be chance. Percentages are for trends only; values stay points.
 
 ## Help guides
 

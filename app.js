@@ -1558,402 +1558,24 @@ async function getWeeklyPpr(week) {
   return weeklyPprCache.get(key);
 }
 
-// =========================================
-// v7.7.9 — Actual + Projected PPR Graph
-// =========================================
-
-function makePprChart(host, player) {
-  const wrap = append(
-    host, "section", "", "ppr-chart"
-  );
-
-  const heading = append(
-    wrap, "div", "", "ppr-chart-heading"
-  );
-
-  append(
-    heading,
-    "strong",
-    "Full-PPR points per game"
-  );
-
-  append(
-    heading,
-    "span",
-    `${SEASON} regular season`,
-    "ppr-chart-subtitle"
-  );
-
-  const plot = append(
-    wrap,
-    "div",
-    "Loading scoring and projections...",
-    "ppr-chart-plot"
-  );
-
-  const generation = weeklyPprGeneration;
-  const lastCompleted = lastCompletedNFLWeek();
-  const currentWeek = currentNFLWeek;
-
-  if (!Number.isInteger(currentWeek)) {
-    plot.textContent =
-      "Current NFL week is unavailable.";
-    return;
-  }
-
-  const actualWeeks = Array.from(
-    { length: lastCompleted },
-    (_, i) => i + 1
-  );
-
-  const futureWeeks = Array.from(
-    { length: Math.max(0, 18 - currentWeek) },
-    (_, i) => currentWeek + i
-  ).filter(week => week <= 17);
-
-  const requests = [
-    ...actualWeeks.map(week =>
-      getWeeklyPpr(week)
-    ),
-    ...futureWeeks.map(week =>
-      getFuturePpr(week)
-    )
-  ];
-
-  Promise.allSettled(requests).then(results => {
-    if (
-      generation !== weeklyPprGeneration ||
-      !wrap.isConnected
-    ) {
-      return;
-    }
-
-    const actual = Array(17).fill(null);
-    const projected = Array(17).fill(null);
-
-    actualWeeks.forEach((week, index) => {
-      const result = results[index];
-
-      if (result.status === "fulfilled") {
-        actual[week - 1] = extractWeeklyPpr(
-          result.value,
-          player.id
-        );
-      }
-    });
-
-    futureWeeks.forEach((week, index) => {
-      const result = results[
-        actualWeeks.length + index
-      ];
-
-      if (result.status === "fulfilled") {
-        projected[week - 1] =
-          result.value.get(String(player.id)) ?? null;
-      }
-    });
-
-    drawPprChart(
-      plot,
-      actual,
-      projected,
-      player.past
-    );
-  });
+// A player's full-PPR points in the season's 17 weeks: played ones, and projections
+// for the rest. null is a week without a score. Rejects when no week could be read.
+async function loadSeasonPoints(playerId) {
+  const currentWeek = currentNFLWeek, generation = weeklyPprGeneration;
+  if (!Number.isInteger(currentWeek)) throw new Error("Current NFL week is unavailable");
+  const played = Array.from({length:Math.min(17,lastCompletedNFLWeek())},(_,i) => i + 1);
+  const ahead = Array.from({length:Math.max(0,18 - currentWeek)},(_,i) => currentWeek + i);
+  const [actualResults,projectedResults] = await Promise.all([
+    Promise.allSettled(played.map(getWeeklyPpr)),
+    Promise.allSettled(ahead.map(getFuturePpr))
+  ]);
+  const results = [...actualResults,...projectedResults];
+  if (generation !== weeklyPprGeneration || results.length && results.every(result => result.status === "rejected")) throw new Error("Weekly points are unavailable");
+  const actual = Array(17).fill(null), projected = Array(17).fill(null);
+  actualResults.forEach((result,i) => { if (result.status === "fulfilled") actual[played[i] - 1] = extractWeeklyPpr(result.value,playerId); });
+  projectedResults.forEach((result,i) => { if (result.status === "fulfilled") projected[ahead[i] - 1] = result.value.get(String(playerId)) ?? null; });
+  return {actual,projected};
 }
-
-let pprChartPatternSequence = 0;
-
-// past: [[season, {ppg}]], the seasons before this one, for their average lines.
-function drawPprChart(host, actual, projected, past = []) {
-  host.replaceChildren();
-
-  const actualGames = actual
-    .map((points, i) => ({
-      points,
-      week: i + 1
-    }))
-    .filter(item => item.points !== null);
-
-  const projectedGames = projected
-    .map((points, i) => ({
-      points,
-      week: i + 1
-    }))
-    .filter(item => item.points !== null);
-
-  if (!actualGames.length &&
-      !projectedGames.length) {
-    host.textContent =
-      "No PPR scoring data available.";
-    return;
-  }
-
-  const W = Math.max(240, Math.min(640, host.clientWidth || 360));
-  const H = 180;
-  const L = 24;
-  const R = 5;
-  const T = 18;
-  const B = 30;
-
-  const allPoints = [
-    ...actualGames,
-    ...projectedGames
-  ].map(item => item.points);
-  const pastAverages = past.filter(([,value]) => Number.isFinite(value?.ppg))
-    .map(([season,value]) => ({season:String(season),value:value.ppg}));
-  allPoints.push(...pastAverages.map(item => item.value));
-
-  const top = Math.max(
-    5,
-    Math.ceil(Math.max(...allPoints) / 5) * 5 + 5
-  );
-
-  const bottom = Math.min(0, Math.floor(Math.min(...allPoints) / 5) * 5);
-  const slot = (W - L - R) / 17;
-  const x = week => L + (week - 0.5) * slot;
-  const y = value =>
-    T + (top - value) * (H - T - B) / (top - bottom);
-
-  const ns = "http://www.w3.org/2000/svg";
-
-  const svg = document.createElementNS(
-    ns, "svg"
-  );
-
-  svg.setAttribute(
-    "viewBox",
-    `0 0 ${W} ${H}`
-  );
-
-  svg.setAttribute("role", "img");
-  svg.classList.add("ppr-chart-svg");
-
-  const node = (tag, attrs, content) => {
-    const element = document.createElementNS(
-      ns, tag
-    );
-
-    for (const [key, value] of Object.entries(attrs)) {
-      element.setAttribute(key, String(value));
-    }
-
-    if (content != null) {
-      element.textContent = String(content);
-    }
-
-    svg.appendChild(element);
-    return element;
-  };
-
-  const patternId = `ppr-projection-${++pprChartPatternSequence}`;
-  const defs = node("defs", {});
-  const pattern = node("pattern", {
-    id: patternId, width: 5, height: 5,
-    patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"
-  });
-  defs.appendChild(pattern);
-  pattern.appendChild(node("rect", {
-    width: 5, height: 5, fill: "currentColor", opacity: 0.12
-  }));
-  pattern.appendChild(node("line", {
-    x1: 0, y1: 0, x2: 0, y2: 5,
-    stroke: "currentColor", "stroke-width": 2
-  }));
-  svg.setAttribute("aria-label", "Weekly full-PPR scores and projections");
-
-  // Horizontal gridlines, including zero for negative scores.
-  for (const tick of [...new Set([bottom, 0, top / 2, top])]) {
-    node("line", {
-      x1: L,
-      x2: W - R,
-      y1: y(tick),
-      y2: y(tick),
-      class: "ppr-grid"
-    });
-
-    node("text", {
-      x: L - 5,
-      y: y(tick) + 3,
-      "text-anchor": "end",
-      class: "ppr-axis"
-    }, Number(tick.toFixed(1)));
-  }
-
-  // Average based only on actual games
-  let average = null;
-  let low = null;
-  let high = null;
-
-  if (actualGames.length) {
-    average = actualGames.reduce(
-      (sum, item) => sum + item.points,
-      0
-    ) / actualGames.length;
-
-    low = actualGames.reduce(
-      (a, b) => b.points < a.points ? b : a
-    );
-
-    high = actualGames.reduce(
-      (a, b) => b.points > a.points ? b : a
-    );
-  }
-
-  // Independent bars preserve missing weeks and distinguish zero scores.
-  const actualByWeek = new Map(actualGames.map(item => [item.week, item]));
-  const projectedByWeek = new Map(projectedGames.map(item => [item.week, item]));
-
-  const scoreLabels = [];
-
-  // His best and worst week, when they differ.
-  const extreme = item => !high || high.points === low.points ? "" : item === high ? " ppr-high" : item === low ? " ppr-low" : "";
-
-  function drawBar(item, isProjected) {
-    const overlap = actualByWeek.has(item.week) && projectedByWeek.has(item.week);
-    const width = slot * (overlap ? 0.36 : 0.68);
-    const center = x(item.week) + (overlap ? (isProjected ? width / 2 : -width / 2) : 0);
-    const zero = y(0);
-    const score = y(item.points);
-    const bar = node("rect", {
-      x: center - width / 2,
-      y: item.points === 0 ? zero - 1 : Math.min(zero, score),
-      width,
-      height: Math.max(1, Math.abs(zero - score)),
-      rx: 0.7,
-      class: `ppr-bar${isProjected ? "" : ` ppr-bar-actual${extreme(item)}`}`,
-      fill: isProjected ? `url(#${patternId})` : "currentColor",
-      stroke: isProjected ? "currentColor" : "none",
-      "stroke-width": 0.7
-    });
-    scoreLabels.push({ item, isProjected, center, score, overlap });
-    bar.appendChild(node("title", {},
-      `Week ${item.week}: ${item.points.toFixed(1)} PPR (${isProjected ? "projected" : "actual"})`
-    ));
-  }
-
-  actualGames.forEach(item => drawBar(item, false));
-  projectedGames.forEach(item => drawBar(item, true));
-
-  // Each season's average over the bars, this season last so it is on top.
-  const averages = [...(average === null ? [] : [{season:SEASON,value:average}]),...pastAverages];
-  for (const item of [...averages].reverse()) {
-    node("line", {
-      x1: L, x2: W - R, y1: y(item.value), y2: y(item.value),
-      class: `ppr-average season-color-${Number(SEASON) - Number(item.season)}`
-    }).appendChild(node("title", {}, `${item.season} average: ${item.value.toFixed(1)}`));
-  }
-
-  // Outside-end labels are drawn last so the average line cannot cover them.
-  for (const { item, isProjected, center, score, overlap } of scoreLabels) {
-    const label = item.points.toFixed(1);
-    const fontSize = overlap ? 7 : 9;
-    const labelWidth = slot * (overlap ? 0.35 : 0.90);
-    const attrs = {
-      x: center,
-      y: item.points < 0 ? score + 10 : score - 4,
-      "text-anchor": "middle",
-      "font-size": fontSize,
-      "font-weight": 600,
-      class: `ppr-value${isProjected ? "" : extreme(item)}`,
-      "pointer-events": "none"
-    };
-    if (label.length * fontSize * 0.62 > labelWidth) {
-      attrs.textLength = labelWidth;
-      attrs.lengthAdjust = "spacingAndGlyphs";
-    }
-    node("text", attrs, label);
-  }
-
-  // Week labels
-  for (let week = 1; week <= 17; week++) {
-    if (
-      week !== 1 &&
-      week !== 17 &&
-      week % 2 === 0
-    ) {
-      continue;
-    }
-
-    node("text", {
-      x: x(week),
-      y: H - 7,
-      "text-anchor": "middle",
-      class: "ppr-axis"
-    }, `W${week}`);
-  }
-
-  host.appendChild(svg);
-
-  if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(() => {
-      if (!svg.isConnected) {
-        observer.disconnect();
-        return;
-      }
-      const nextWidth = Math.max(240, Math.min(640, host.clientWidth || 360));
-      if (nextWidth !== W) {
-        observer.disconnect();
-        drawPprChart(host, actual, projected, past);
-      }
-    });
-    observer.observe(svg);
-  }
-
-  // Legend
-  const legend = append(
-    host, "div", "", "ppr-chart-legend"
-  );
-
-  for (const [label, className] of [
-    ["Actual", "actual"],
-    ["Projected", "projected"],
-    ...averages.map(item => [item.season, `average season-color-${Number(SEASON) - Number(item.season)}`])
-  ]) {
-    const item = append(
-      legend, "span", "", className
-    );
-
-    append(item, "i");
-    append(item, "span", label);
-  }
-
-  // Actual-only statistics
-  if (actualGames.length) {
-    const footer = append(
-      host, "div", "", "ppr-chart-footer"
-    );
-
-    append(
-      footer,
-      "span",
-      `Low ${low.points.toFixed(1)} · W${low.week}`,
-      "ppr-low"
-    );
-
-    append(
-      footer,
-      "span",
-      `Avg ${average.toFixed(1)}`,
-      "ppr-avg"
-    );
-
-    append(
-      footer,
-      "span",
-      `High ${high.points.toFixed(1)} · W${high.week}`,
-      "ppr-high"
-    );
-  }
-
-  append(
-    host,
-    "div",
-    "Dotted lines: each season's average · Striped: projections, not in the average",
-    "ppr-chart-subtitle"
-  );
-}
-
 
 async function loadSeasonPprRanks(request) {
   // This is an optional enhancement: a stats failure must not
@@ -12920,7 +12542,7 @@ function renderExposureProfile(host, player) {
 
   const identity = append(profile, "div", "", "exposure-profile-identity");
   append(identity, "strong", player.name);
-  append(identity, "span", `${player.position} · ${player.team}`);
+  append(identity, "span", `${player.position} · ${NFL_TEAMS.has(team) ? team : "Free agent"}`);
 }
 function renderExposurePractice(host, player) {
   host.querySelector(".exposure-practice")?.remove();
@@ -12931,7 +12553,7 @@ function renderExposurePractice(host, player) {
   const section = document.createElement("section");
   section.hidden = !hasDesignation;
   section.className = "exposure-practice";
-  host.insertBefore(section, host.querySelector(".ppr-chart"));
+  host.append(section);
   append(section, "strong", "Practice reports · Current NFL week");
   const body = append(section, "div", "Loading practice reports...", "status");
   const generation = practiceSnapshotGeneration;
@@ -13555,51 +13177,11 @@ function appendCardHeading(host, title, note = "") {
   return right;
 }
 
-// Where his age sits between 20 and 40, on the owner's age ratings for his position.
-function appendAgeLine(card, row) {
-  const {ageRating,ageColor} = globalThis.SCCPlayerRankings, age = Number(row.age), rating = ageRating(row.position,row.age);
-  if (rating === null) return;
-  const left = 8, right = 332, years = 21, x = value => left + Math.max(0,Math.min(years,value - 20)) / years * (right - left);
-  const svg = svgNode(card,"svg",{viewBox:"0 0 340 46",class:"age-line",role:"img",
-    "aria-label":`Age ${row.age}. Rated ${rating} of 5 for a ${row.position} of his age.`});
-  for (let from = 20; from <= 40;) {
-    let to = from + 1;
-    while (to <= 40 && ageRating(row.position,to) === ageRating(row.position,from)) to++;
-    svgNode(svg,"rect",{x:x(from),y:24,width:x(to) - x(from),height:4,class:`age-band ${ageColor(row.position,from)}`});
-    from = to;
-  }
-  for (const tick of [20,25,30,35,40]) svgNode(svg,"text",{x:x(tick),y:42,"text-anchor":"middle",class:"age-tick"},tick);
-  // The name of the line sits above its left end, or its right end when his own number is there.
-  const young = x(age) < 50;
-  svgNode(svg,"text",{x:young ? right : left,y:13,"text-anchor":young ? "end" : "start",class:"age-tick age-name"},"Age");
-  const color = ageColor(row.position,age);
-  svgNode(svg,"rect",{x:x(age) - 1.25,y:18,width:2.5,height:16,rx:1,class:`age-mark ${color}`});
-  svgNode(svg,"text",{x:Math.max(12,Math.min(328,x(age))),y:13,"text-anchor":"middle",class:`age-now ${color}`},row.age);
-}
-
-function appendCardTiles(card, row, market, {items,week}) {
-  const rankings = globalThis.SCCPlayerRankings, list = globalThis.SCCPlayersList;
-  const share = list.percent(row.owned,items.length);
-  const status = marketFiles.values.status;
-  const value = market ? [marketPointsText(market.points),
-    [`${market.position}${market.positionRank}`,marketTrendLabel(market)].filter(Boolean).join(" ")]
-    : status === "ready" ? ["–","Few trades"] : status === "failed" ? ["?","Unavailable"] : ["…","Loading"];
-  appendCardBoxes(card,[
-    ["Shares",String(row.owned),share === null ? "No leagues" : `${share}% of ${items.length}`],
-    ["Season",row.rank == null ? "–" : `${row.position}${row.rank}`,row.ppg == null ? "No games" : `${row.ppg.toFixed(1)} ppg`,
-      `rankings-tier-${rankings.tier(row.rank)}`],
-    ["Value",...value],
-    [week ? `Week ${week}` : "Week",row.week.points == null ? row.week.game : row.week.points.toFixed(1),
-      row.week.points == null ? row.week.when || "No points" : `${row.week.projected ? "proj · " : ""}${row.week.game}`]
-  ]);
-  card.lastChild.classList.add("players-tiles");
-}
-
 function appendCardLeagues(card, row, {items,managers,freeAgent}) {
   const module = globalThis.SCCPlayerRankings;
   if (row.leagues.length) {
     const mine = append(card,"section","","rankings-mine");
-    appendCardHeading(mine,"My leagues",plainShares(row.leagues.length));
+    appendCardHeading(mine,"My leagues",`${plainShares(row.leagues.length)}${items.length ? ` · ${globalThis.SCCPlayersList.percent(row.leagues.length,items.length)}% of ${items.length}` : ""}`);
     const byId = new Map(items.map(item => [String(item.league.league_id),item]));
     appendExposureLeagueRows(mine,[...row.leagues].sort(
       globalThis.NFL_PlayerExposure.compareExposureLeagues),row.id,
@@ -13649,10 +13231,11 @@ function appendCardLeagues(card, row, {items,managers,freeAgent}) {
   }
 }
 
-function appendSymbolKey(card) {
+// What the symbols mean, and the notes the card itself has no room for.
+function appendSymbolKey(card, market) {
   const {STAKES,stakeGlyph} = globalThis.NFL_PlayerExposure;
   const key = append(card,"details","","players-key");
-  append(key,"summary","What the symbols mean");
+  append(key,"summary","What the symbols and numbers mean");
   const body = append(key,"div","","rankings-trade-legend");
   for (const [state,label] of [["open","Trades open"],["closed","Trades closed"]]) {
     const entry = append(body,"span");
@@ -13664,21 +13247,25 @@ function appendSymbolKey(card) {
     entry.innerHTML = stakeGlyph(stake,false);
     entry.append(STAKES[stake][0]);
   }
+  if (market?.trendDays) {
+    append(key,"p",(market.trendDays === 14 ? "Trend: last 2 weeks against the 4 weeks before." : "Trend: last 4 weeks against the 4 before; too few trades for 2 weeks.") +
+      (market.change && !market.move ? " Gray: could be chance." : ""),"market-trend-note");
+  }
+  append(key,"p","Value: points above waiver level, from the 4 weeks of trades before each day. The line is softened and joined over weeks with too few trades; tap a week for its own value.");
+  append(key,"p","Points: full PPR. Dashed bars are projections; those and a game still being played are not in the average.");
 }
 
 function appendCardSeasons(card, row) {
-  const section = append(card,"section","","players-block");
-  appendCardHeading(section,"Season by season");
-  const tier = globalThis.SCCPlayerRankings.tier;
-  appendCardBoxes(section,[[SEASON,{label:"–",rank:row.rank,ppg:row.ppg,note:"No games"}],...row.past].map(([season,value]) => [
-    String(season),value.rank == null ? value.label : `${row.position}${value.rank}`,
-    value.rank == null ? value.note : value.ppg == null ? "PPG —" : `${value.ppg.toFixed(1)} ppg`,
-    `rankings-tier-${tier(value.rank)}`,`season-color-${Number(SEASON) - Number(season)}${String(season) === SEASON ? " rankings-year-current" : ""}`
-  ]));
+  const tier = globalThis.SCCPlayerRankings.tier, grid = append(card,"div","","rankings-years");
+  for (const [season,value] of [[SEASON,{label:"–",rank:row.rank,ppg:row.ppg,note:"No games"}],...row.past]) {
+    const box = append(grid,"div","","rankings-year"), ranked = value.rank != null;
+    append(box,"strong",ranked ? `${row.position}${value.rank}` : value.label,`rankings-tier-${tier(value.rank)}`);
+    append(box,"span",`${season}: ${!ranked ? value.note : value.ppg == null ? "PPG –" : value.ppg.toFixed(1)}`);
+  }
 }
 
-function appendCardMarket(card, row, market, {period,byId,view,priced}) {
-  const module = globalThis.SCCMarketValues, number = value => value.toLocaleString("en-US");
+// The market part of a pick's card.
+function appendCardMarket(card, row, market, {period,byId,priced}) {
   const section = append(card,"section","","players-block players-market");
   const pick = market?.position === "PICK";
   appendCardHeading(section,"Market price",period ? `Trades from the last ${period.days / 7} weeks` : "");
@@ -13714,23 +13301,40 @@ function appendCardMarket(card, row, market, {period,byId,view,priced}) {
     append(section,"p",`Valued as an average ${Number(season) - 1} ${ordinal(Number(round))}, because nobody knows yet if it will be early or late. ` +
       `In trades it goes for ${marketPointsText(market.tradedPoints).toLowerCase()}. The range, trend and chart are from trades.`,"market-count");
   }
-  const weeks = period.days / 7;
-  const count = append(section,"p","","market-count");
+  appendMarketCount(section,market,period);
+
+  globalThis.appendValueChart(section,market,priced);
+  appendMarketTrades(section,market,{period,byId});
+}
+
+// How much he is traded, in a sentence. All trading slows after deadlines, so the overall change is shown with it.
+function appendMarketCount(host, market, period) {
+  const number = value => value.toLocaleString("en-US"), weeks = period.days / 7;
+  const count = append(host,"p","","market-count");
   if (market.busy) appendMarketBusy(count);
-  // All trading slows after deadlines, so the overall change is shown with it.
   const overall = period.previousCount ? Math.round((period.tradeCount / period.previousCount - 1) * 100) : null;
   count.append(`${market.busy ? "Trading is picking up: " : ""}${number(market.trades)} trades in the last ${weeks} weeks` +
     (market.before === null ? "." : `, ${number(market.before)} in the ${weeks} weeks before.`) +
     (overall === null || Math.abs(overall) < 5 ? "" : ` All trading was ${overall > 0 ? "up" : "down"} ${Math.abs(overall)}%.`));
+}
 
-  globalThis.appendValueChart(section,market,priced);
-
-  // The trades are a separate, larger file: loaded here in the Market view, on request elsewhere.
-  if (view !== "market" && !playersState.showTrades) {
-    appendPlayersButton(section,"Show recent trades","trades",() => { playersState.showTrades = true; });
-    return;
+// The trades on a player's card: one button until it is tapped. They are a separate, larger file.
+function appendCardTrades(host, market, {period,byId}) {
+  const open = playersState.showTrades;
+  if (open) {
+    appendMarketTrades(host,market,{period,byId});
+    appendMarketCount(host.querySelector(".market-trades"),market,period);
   }
-  const recent = append(section,"div","","market-trades");
+  const button = appendPlayersButton(host,open ? "Hide recent trades" : `Show ${market.trades} recent ${market.trades === 1 ? "trade" : "trades"}`,"trades-toggle",() => {
+    Object.assign(playersState,{showTrades:!open,trades:MARKET_TRADES_SHOWN});
+  });
+  button.classList.add("card-trades-toggle");
+  button.setAttribute("aria-expanded",String(open));
+}
+
+function appendMarketTrades(host, market, {period,byId}) {
+  const module = globalThis.SCCMarketValues, number = value => value.toLocaleString("en-US");
+  const recent = append(host,"div","","market-trades");
   append(recent,"h4","Recent trades");
   const file = marketFiles.trades;
   if (file.status !== "ready") {
@@ -13766,7 +13370,7 @@ function appendCardMarket(card, row, market, {period,byId,view,priced}) {
 // TRADE.1: start a trade from the player being looked at.
 function appendCardTrade(card, row, label = "Add to trade:") {
   const box = append(card,"div","","players-add-trade");
-  append(box,"span",label);
+  if (label) append(box,"span",label);
   for (const [side,label] of [[0,"You send"],[1,"You get"]]) {
     const button = append(box,"button",label);
     button.type = "button";
@@ -13775,7 +13379,7 @@ function appendCardTrade(card, row, label = "Add to trade:") {
   }
 }
 
-// The section that belongs to the view comes first; everything else keeps its order.
+// A pick has its own card; a player's is a trading card (player_card_view.js).
 function buildPlayerCard(row, market, context) {
   const pick = row.position === "PICK";
   const card = document.createElement("section");
@@ -13796,17 +13400,7 @@ function buildPlayerCard(row, market, context) {
     appendCardTrade(card,row);
     return card;
   }
-  renderExposureProfile(card,row);
-  appendAgeLine(card,row);
-  appendCardTiles(card,row,market,context);
-  appendCardTrade(card,row);
-  if (context.view === "market") appendCardMarket(card,row,market,context);
-  if (context.view === "season") appendCardSeasons(card,row);
-  appendCardLeagues(card,row,context);
-  appendSymbolKey(card);
-  if (context.view !== "season") appendCardSeasons(card,row);
-  makePprChart(card,row);
-  if (context.view !== "market") appendCardMarket(card,row,market,context);
+  globalThis.buildTradingCard(card,row,market,context);
   return card;
 }
 
@@ -14052,7 +13646,7 @@ function renderPlayers() {
     if (built === kept || cardRow.position === "PICK") return;
     renderExposurePractice(built,cardRow);
     const practice = built.querySelector(".exposure-practice");
-    if (practice) built.querySelector(".players-tiles").after(practice);
+    if (practice) built.querySelector(".price-points").before(practice);
   };
   list.replaceChildren();
 

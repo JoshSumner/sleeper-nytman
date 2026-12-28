@@ -236,41 +236,19 @@ function appendPickFlows(list, priced) {
 
 // ---- Value over time ----
 
-// Where he was drafted and what he is worth in picks, each in the color of its
-// line on the chart, and the round bands. Picks have only the bands.
-function appendPickContext(host, row, priced) {
+// Where a player was drafted and what he is worth in picks, with the lines for his
+// chart. origin: {season, slot}, slot null when most drafts passed on him.
+function pickReference(row, priced) {
   const file = marketFiles.picks, module = globalThis.SCCPickHistory;
   const origin = file.status === "ready" ? module.draftOrigin(file.data,row.id) : null, prices = priced?.prices?.map(marketPoints);
-  const player = row.position !== "PICK";
-  const {own,worth} = prices && player ? module.referenceSlots(prices,origin?.slot || null,row.points) : {};
-  if (origin?.slot || worth) {
-    const box = append(host,"div","","pick-origin"), sentence = append(box,"p");
-    // From the drafted slot to today's: up, down or level.
-    const from = origin?.slot ? module.slotIndex(origin.slot) : null, to = worth ? module.slotIndex(worth.slot) : null;
-    const rise = from === null || to === null ? 0 : Math.sign(from - to), icon = svgNode(box,"svg",{viewBox:"0 0 24 24","aria-hidden":"true"});
-    box.prepend(icon);
-    svgNode(icon,"path",{d:rise > 0 ? "M8 15.5 17 7M11.5 6.5H17.5V12.5" : rise < 0 ? "M8 8.5 17 17M11.5 17.5H17.5V11.5" : "M9 12H19M15 7.5 19.5 12 15 16.5",class:"pick-worth"});
-    svgNode(icon,"circle",{cx:5,cy:rise > 0 ? 18 : rise < 0 ? 6 : 12,r:2.6,class:origin?.slot ? "pick-drafted" : "pick-worth"});
-    if (origin?.slot) {
-      const drafted = append(sentence,"span","Drafted around ");
-      append(drafted,"b",origin.slot,"pick-drafted");
-      drafted.append(` in ${origin.season}. `);
-    }
-    if (worth) {
-      // Clearly above the best pick, there is no pick to name.
-      const today = append(sentence,"span",row.points > prices[0] * 1.05 ? "Worth more than a " : "Worth about a ");
-      append(today,"b",worth.slot,"pick-worth");
-      today.append(" today.");
-    }
-  }
-  if (!prices) return {lines:[],bands:[]};
-  const same = own && worth && own.slot === worth.slot, best = player && row.points > prices[0] * 1.05;
+  if (!prices) return {origin,worth:null,best:false,lines:[]};
+  const {own,worth} = module.referenceSlots(prices,origin?.slot || null,row.points ?? null);
+  // Clearly above the best pick, there is no pick to name.
+  const best = row.points > prices[0] * 1.05, same = own && worth && own.slot === worth.slot;
   // One line when both are the same slot: the drafted one if he is worth more than any pick.
-  return {
-    lines:[["own",same && !best ? null : own,"Drafted"],["worth",same && best ? null : worth,same ? "Drafted and worth" : best ? "Best pick," : "Worth"]].filter(([,line]) => line)
-      .map(([key,line,label]) => ({key,value:line.value,text:`${label} ${line.slot}: ${line.value}`})),
-    bands:module.roundBands(prices)
-  };
+  return {origin,worth,best,
+    lines:[["own",same && !best ? null : own,"Drafted"],["worth",same && best ? null : worth,same ? "Drafted and worth" : best ? "Best pick," : "Pick"]].filter(([,line]) => line)
+      .map(([key,line,label]) => ({key,value:line.value,text:`${label} ${line.slot}: ${line.value}`}))};
 }
 
 const VALUE_BOX = {left:38,right:309,top:20,bottom:176};
@@ -306,11 +284,12 @@ function appendValueRanges(box, options, days, change) {
   }
 }
 
+// The chart on a pick's card. A player's is in player_card_view.js.
 function appendValueChart(host, row, priced) {
   const file = marketFiles.history, module = globalThis.SCCValueHistory;
   if (!file.status) void loadValueHistory();
   const box = append(host,"div","","value-chart");
-  const picks = appendPickContext(box,row,priced);
+  const prices = priced?.prices?.map(marketPoints), picks = {lines:[],bands:prices ? globalThis.SCCPickHistory.roundBands(prices) : []};
   if (file.status !== "ready") {
     append(box,"p",file.status === "failed" ? "The value history did not load." : "Loading value history…","rankings-none");
     if (file.status === "failed") appendPlayersButton(box,"Try again","history-retry",() => { file.status = ""; });

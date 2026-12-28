@@ -167,3 +167,70 @@ test("labels stay inside, off the pick lines and off each other", () => {
     }
   }
 });
+
+// ---- PLAYER-CARD.3: the one line of the player card ----
+
+const DAY = 86400000;
+const everyWeek = values => values.map((value, i) => ({ date: new Date(Date.UTC(2025, 3, 6) + i * 7 * DAY).toISOString().slice(0, 10), time: Date.UTC(2025, 3, 6) + i * 7 * DAY, value }));
+
+test("the card's line joins over weeks without a value, which stay known as such", () => {
+  const { weeks, line } = history.flow(everyWeek([100, 110, null, null, 130, 140, 150]));
+  assert.deepEqual(weeks.map(point => point.value), [100, 110, null, null, 130, 140, 150]);
+  assert.equal(line.length, 5);
+  assert.equal((history.curve(line.map((point, i) => ({ x: i, y: point.value }))).match(/M/g) || []).length, 1);
+});
+
+test("the card's line runs through every number it shows, its first and its last value", () => {
+  for (let run = 0; run < 200; run++) {
+    const random = n => (run * 7919 + n * 104729) % 1000;
+    const { line } = history.flow(everyWeek(Array.from({ length: 80 }, (_, i) => random(i) < 80 ? null : Math.round(300 + 250 * Math.sin(i / (4 + run % 9)) + random(i + 99) / 20))));
+    const labels = line.filter(point => point.label);
+    assert.ok(labels.length >= 2 && labels.length <= 6);
+    assert.ok(line[0].label && line.at(-1).label);
+    for (const point of labels) assert.ok(Math.abs(point.value - point.own) < 1e-9, `run ${run}`);
+    assert.ok(line.every(point => point.value >= 0));
+    for (const [i, point] of labels.slice(1).entries()) assert.ok(point === line.at(-1) || point.time - labels[i].time >= 90 * DAY);
+  }
+});
+
+test("daily values become one a week, and one or no value makes no line", () => {
+  const daily = Array.from({ length: 30 }, (_, i) => ({ time: i * DAY, value: 100 + i }));
+  const { weeks } = history.flow(daily);
+  assert.equal(weeks.at(-1), daily.at(-1));
+  assert.ok(weeks.slice(1).every((point, i) => point.time - weeks[i].time >= 6.5 * DAY));
+  assert.deepEqual(history.flow(everyWeek([null, 90])).line, []);
+  assert.deepEqual(history.flow([]).line, []);
+  assert.equal(history.curve([]), "");
+});
+
+test("the smooth line never swings past the points it joins", () => {
+  const points = [100, 100, 5, 0, 0, 80, 60, 140].map((y, x) => ({ x: x * 10, y }));
+  const parts = history.curve(points).split("C").slice(1).map(part => part.trim().split(/\s+/).map(Number));
+  assert.equal(parts.length, 7);
+  for (const [i, [, first, , second]] of parts.entries()) {
+    const low = Math.min(points[i].y, points[i + 1].y) - .06, high = Math.max(points[i].y, points[i + 1].y) + .06;
+    assert.ok(first >= low && first <= high && second >= low && second <= high, `part ${i}`);
+  }
+});
+
+test("one-letter months, with the year at the start and in place of January", () => {
+  const names = (from, to, width) => history.monthLetters(Date.parse(from), Date.parse(to), width).map(item => item.text).join(" ");
+  assert.equal(names("2025-04-06", "2026-12-27", 450), "’25 M J J A S O N D ’26 F M A M J J A S O N D");
+  // Too close to a year, a month gives way to it.
+  assert.equal(names("2025-04-27", "2026-12-27", 290), "’25 J A S O N ’26 M A M J J A S O N D");
+  // A line that starts in December names only the year that matters.
+  assert.equal(names("2025-12-20", "2026-12-27", 290), "’26 F M A M J J A S O N D");
+  for (let days = 14; days < 2000; days += 3) for (const width of [215, 290, 420]) {
+    const from = Date.UTC(2025, 3, 6), found = history.monthLetters(from, from + days * DAY, width);
+    const x = item => (item.time - from) / (days * DAY) * width;
+    assert.ok(found.some(item => item.year), `${days}`);
+    for (const [i, item] of found.slice(1).entries()) assert.ok(x(item) - x(found[i]) >= (item.year || found[i].year ? 16.9 : 8.5), `${days} days at ${width}px`);
+  }
+});
+
+test("a season runs from its first week to its last", () => {
+  const { start, end } = history.seasonSpan(2026), day = time => new Date(time).toISOString().slice(0, 10);
+  assert.equal(history.nflWeek(day(start)), 1);
+  assert.equal(history.nflWeek(day(end - DAY)), 18);
+  assert.equal(history.nflWeek(day(end + DAY)), null);
+});
