@@ -35,18 +35,27 @@ function celebrates(row) {
   return String(row.id) === "11560" && normalizeTeam(row.team) === "CHI";
 }
 
-// The photo, with his value and his scoring on both sides of it.
+// The photo, with his place on the market left of it and his season right of it, in the same
+// order: what it is, the big number, then the smaller ones.
 function appendCardHero(host, row, market) {
   renderExposureProfile(host,row);
   const profile = host.querySelector(".exposure-profile"), status = marketFiles.values.status;
-  const side = (className,big,unit,small) => {
-    const box = append(profile,"div","",`card-hero-side ${className}`), number = append(box,"strong",big);
+  const side = (name,title,big,unit,...lines) => {
+    const box = append(profile,"div","",`card-hero-side card-hero-${name}`);
+    append(box,"span",title,"card-hero-title");
+    const number = append(box,"strong",big);
     if (unit) append(number,"small",unit);
-    append(box,"span",small);
+    for (const line of lines) append(box,"span",line);
+    return box;
   };
-  if (market) side("card-hero-value",market.points.toLocaleString("en-US"),"",market.points > 0 ? `Value ${market.position}${market.positionRank}` : "Waiver level");
-  else side("card-hero-value",status === "ready" ? "–" : status === "failed" ? "?" : "…","",status === "ready" ? "Few trades" : status === "failed" ? "Unavailable" : "Loading");
-  side("card-hero-points",row.ppg == null ? "–" : row.ppg.toFixed(1),row.ppg == null ? "" : "ppg",row.rank == null ? "No games" : `${row.position}${row.rank}`);
+  if (market) {
+    const box = side("value","Market",`${market.position}${market.positionRank}`,"",`#${market.overall.toLocaleString("en-US")} overall`);
+    const worth = append(box,"span","","card-hero-worth");
+    append(worth,"b",marketPointsText(market.points));
+    if (market.points > 0) append(worth,"span",`Tier ${market.tier}`);
+    else worth.classList.add("card-hero-waiver");
+  } else side("value","Market",status === "ready" ? "–" : status === "failed" ? "?" : "…","",status === "ready" ? "Few trades" : status === "failed" ? "Unavailable" : "Loading");
+  side("points","Season",row.ppg == null ? "–" : row.ppg.toFixed(1),row.ppg == null ? "" : "ppg",row.rank == null ? "No games" : `${row.position}${row.rank}`);
 }
 
 // Where his age sits between 20 and 40, on the owner's age ratings for his position:
@@ -101,11 +110,11 @@ function appendCardStats(host, row, market, {week,period}) {
     if (value.length > 8) strong.classList.add("card-stat-long");
     return append(box,"span",note);
   };
+  appendRecentForm(stat("form","…","Last games"),row,week);
   if (market) {
     // Always the change; gray when it could be chance.
     const {change,changePercent:percent} = market, moved = !change ? "" : !market.move ? "market-unclear" : change > 0 ? "market-up" : "market-down";
     const weeks = (market.trendDays || 14) / 7;
-    stat("overall",ordinal(market.overall),`Overall, tier\u00a0${market.tier}`);
     const trades = stat("range",marketRangeText(market.lowPoints,market.highPoints),`${market.trades} ${market.trades === 1 ? "trade" : "trades"}${period.days === 28 ? "" : `, ${period.days / 7} weeks`} `);
     if (market.busy) appendMarketBusy(trades);
     stat("trend",change === null ? "–" : change ? `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}` : "Steady",
@@ -118,6 +127,33 @@ function appendCardStats(host, row, market, {week,period}) {
   if (market) return;
   append(host,"p",status === "ready" ? "Traded too rarely for a value." : status === "failed" ? "Market values did not load." : "Loading market values…","rankings-none");
   if (status === "failed") appendPlayersButton(host,"Try again","market-retry",() => { marketFiles.values.status = ""; });
+}
+
+const FORM_GAMES = 4;
+
+// His average in his last finished games, to compare with the season's next to the photo.
+function appendRecentForm(note, row, week) {
+  const strong = note.previousElementSibling, say = (big,small) => { strong.textContent = big; note.textContent = small; };
+  loadSeasonPoints(row.id).then(points => {
+    // Without one of the weeks these could be the wrong games.
+    if (points.incomplete) throw new Error("A week's points are missing");
+    const last = finishedPoints(points,weekGame(row,week)).filter(value => value != null).slice(-FORM_GAMES);
+    if (!last.length) say("–","No games");
+    else say((last.reduce((sum,value) => sum + value,0) / last.length).toFixed(1),last.length === 1 ? "ppg, 1\u00a0game" : `ppg, last ${last.length}\u00a0games`);
+  }).catch(() => say("?","Points did not load"));
+}
+
+// This week's game, once it has begun: only a finished one counts in an average, as in Sleeper's own.
+function weekGame(row, week) {
+  return week === currentNFLWeek && playersWeek.week === week && ["Live","Started","Final"].includes(row.week.when)
+    ? {week,points:row.week.points,live:row.week.when !== "Final"} : null;
+}
+
+// The season's points by week, with this week's game as soon as it is final.
+function finishedPoints(points, now) {
+  const actual = points ? [...points.actual] : [];
+  if (points && now && !now.live && actual[now.week - 1] == null) actual[now.week - 1] = now.points;
+  return actual;
 }
 
 // ---- Price and points: his value over time, and this season's points under it ----
@@ -141,9 +177,7 @@ function appendPricePoints(host, row, picks, week) {
   }
   const read = append(section,"p","Tap a week to read it.","value-read"), plot = append(section,"div","","price-points-plot");
   read.setAttribute("aria-live","polite");
-  // This week's game, once it has begun: only a finished one counts in the average, as in Sleeper's own.
-  const now = week === currentNFLWeek && playersWeek.week === week && ["Live","Started","Final"].includes(row.week.when)
-    ? {week,points:row.week.points,live:row.week.when !== "Final"} : null;
+  const now = weekGame(row,week);
   const state = {points:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,...state});
   draw();
   // Drawn at the size it is shown, so its words keep their size on every screen.
@@ -206,8 +240,7 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed
   // The panel: one bar a week, striped while it is a projection.
   svgNode(svg,"rect",{x:0,y:panel,width,height:height - panel,class:"season-panel"});
   svgNode(svg,"text",{x:8,y:panel + 17,class:"season-title"},`${SEASON} points by week`);
-  const actual = points ? [...points.actual] : [], begun = now && points && actual[now.week - 1] == null ? now : null;
-  if (begun && !begun.live) actual[begun.week - 1] = begun.points;
+  const actual = finishedPoints(points,now), begun = now && points && points.actual[now.week - 1] == null ? now : null;
   const games = actual.map((value,i) => ({week:i + 1,value,note:""})).filter(item => item.value != null);
   const ahead = points ? points.projected.map((value,i) => ({week:i + 1,value,note:"projected"})).filter(item => item.value !== null && actual[item.week - 1] == null && item.week !== begun?.week) : [];
   if (begun?.live && begun.points != null) ahead.push({week:begun.week,value:begun.points,note:"so far"});

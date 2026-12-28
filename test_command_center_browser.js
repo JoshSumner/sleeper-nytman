@@ -79,7 +79,7 @@ for (const width of [390, 1440]) {
     await expect(bars).toHaveCount(8);
     await expect(chart.locator(".points-value")).toHaveCount(8);
     // Without a season average from Sleeper, the chart works one out from the games.
-    await expect(host.locator(".card-hero-points")).toHaveText("–No games");
+    await expect(host.locator(".card-hero-points")).toHaveText("Season–No games");
     await expect(chart.locator(".points-average-name")).toHaveText("average 2.7");
     await toggle.click();
     await expect(host).toBeHidden();
@@ -8640,7 +8640,7 @@ for (const width of [320, 390, 1280]) {
     await expect(irving).toHaveAttribute("aria-expanded", "true");
     await expect(irving).toBeFocused();
     await expect(card.locator(".exposure-profile-number")).toHaveText("7");
-    await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
+    await expect(card.locator(".card-hero-points")).toHaveText("Season18.3ppgRB9");
     await expect(card.locator(".rankings-years .rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
     await expect(card.locator(".card-mine-head")).toHaveText("My leagues1 share · 33% of 3");
     const mine = card.locator(".card-mine .card-league"), others = card.locator(".card-leagues .card-league");
@@ -8861,7 +8861,7 @@ test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchange
   await seasonRow(page, "9").click();
   const card = page.locator("#playerCard");
   await expect(card.locator(".card-leagues .card-league > strong").first()).toHaveText("rival100");
-  await expect(card.locator(".card-hero-value")).toHaveText("–Few trades");
+  await expect(card.locator(".card-hero-value")).toHaveText("Market–Few trades");
   await expect(card.locator(".price-points-svg")).toHaveCount(1);
   await card.evaluate(element => { element.dataset.kept = "yes"; });
   await page.evaluate(() => renderDashboard());
@@ -9134,11 +9134,12 @@ for (const width of [320, 390, 1280]) {
     await expect(irving).toHaveAttribute("aria-expanded", "true");
     await expect(irving).toBeFocused();
     // The same card as in the other views: value left of his photo, scoring right of it.
-    await expect(card.locator(".card-hero-value")).toHaveText("700Value RB1");
-    await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
+    await expect(card.locator(".card-hero-value")).toHaveText("MarketRB1#2 overall700Tier 2");
+    await expect(card.locator(".card-hero-points")).toHaveText("Season18.3ppgRB9");
     await expect(card.locator(".card-mine .card-league")).toHaveCount(1);
-    await expect(stats.locator("strong").first()).toHaveText("2nd");
-    await expect(stats.nth(0)).toHaveText("2ndOverall, tier\u00a02");
+    // His place among all players is next to the photo; the numbers start with his last games.
+    await expect(card.locator(".card-stat-overall")).toHaveCount(0);
+    await expect(stats.first()).toHaveClass(/card-stat-form/);
     await expect(stats.nth(1)).toContainText("680–72058 trades");
     await expect(stats.nth(2).locator("strong")).toHaveText("▲166");
     // The trades wait behind one button.
@@ -9461,6 +9462,41 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of [320, 390, 1280]) {
+  test(`PLAYER-CARD.6 market and season beside a smaller photo, and his last games, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openPicks(page);
+    // Each week has its own points, so the average shows which weeks it used.
+    await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify([{ player_id: "123", stats: { pts_ppr: 2 * Number(route.request().url().match(/2026\/(\d+)/)[1]) } }]) }));
+    await page.locator('.market-row[data-player-id="123"]').click();
+    const card = page.locator("#playerCard"), form = card.locator(".card-stat-form");
+    await expect(card.locator(".points-bar").first()).toBeVisible();
+    const games = (await card.locator(".points-bar title").allTextContents()).filter(text => text.includes("(actual)")).map(text => Number(text.match(/: ([\d.]+)/)[1]));
+    expect(games.length).toBeGreaterThan(4);
+    await expect(form).toHaveText(`${(games.slice(-4).reduce((sum, value) => sum + value, 0) / 4).toFixed(1)}ppg, last 4\u00a0games`);
+    // The same order on both sides, position rank and points per game in one size, value smaller.
+    await expect(card.locator(".card-hero-title")).toHaveText(["Market", "Season"]);
+    const seen = await card.evaluate(host => {
+      const size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize), box = selector => host.querySelector(selector).getBoundingClientRect();
+      return { rank: size(".card-hero-value strong"), points: size(".card-hero-points strong"), value: size(".card-hero-worth b"),
+        apart: box(".card-hero-points").left - box(".card-hero-value").right, wide: document.documentElement.scrollWidth <= innerWidth };
+    });
+    expect(seen.rank).toBe(seen.points);
+    expect(seen.value).toBeLessThan(seen.rank);
+    expect(seen.apart).toBeGreaterThan(0);
+    expect(seen.wide).toBe(true);
+  });
+}
+
+test("PLAYER-CARD.6 no average of his last games while a week is missing", async ({ page }) => {
+  await openPicks(page);
+  await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => /2026\/3\D/.test(route.request().url()) ? route.abort()
+    : route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify([{ player_id: "123", stats: { pts_ppr: 12.3 } }]) }));
+  await page.locator('.market-row[data-player-id="123"]').click();
+  await expect(page.locator("#playerCard .points-bar").first()).toBeVisible();
+  await expect(page.locator("#playerCard .card-stat-form")).toHaveText("?Points did not load");
+});
+
+for (const width of [320, 390, 1280]) {
   test(`PLAYER-CARD.3 one line since April 2025 opens into this season's points at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     // Weekly from June 2025 to Nov 26, 2026; one odd week and one week without a value.
@@ -9534,7 +9570,7 @@ test("PLAYER-CARD.3 missing history, few values, and a player without a value", 
   await expect(section.locator(".value-read")).toHaveText("Nov 19, 2026 (Wk 11): too few trades for a value");
   // No saved values: the season's points stand alone.
   await page.locator('.market-row[data-player-id="9"]').click();
-  await expect(card.locator(".card-hero-value")).toHaveText("700Value RB1");
+  await expect(card.locator(".card-hero-value")).toHaveText("MarketRB1#2 overall700Tier 2");
   await expect(svg.locator(".value-line")).toHaveCount(0);
   await expect(svg.locator(".season-title")).toHaveText("2026 points by week");
   await expect(card.locator(".pick-origin")).toHaveText("Worth over 1.01 today");
@@ -9555,7 +9591,7 @@ test("PLAYER-CARD.3 missing history, few values, and a player without a value", 
     playersPainted = null;
     renderPlayers();
   });
-  await expect(card.locator(".card-hero-value")).toHaveText("–Few trades");
+  await expect(card.locator(".card-hero-value")).toHaveText("Market–Few trades");
   await expect(card).toContainText("Traded too rarely for a value.");
   await expect(card.locator(".card-trades-toggle")).toHaveCount(0);
   expect(diagnostics.errors).toEqual([]);
@@ -9874,7 +9910,7 @@ test("WAIVER-LEVEL.1 a player at waiver level says so everywhere, and adds nothi
   await expect(rows.last()).toHaveAttribute("aria-label", /waiver level/);
   await expect(page.locator(".market-about")).toContainText("Values are points above waiver level");
   await rows.last().click();
-  await expect(page.locator("#playerCard .card-hero-value")).toHaveText("0Waiver level");
+  await expect(page.locator("#playerCard .card-hero-value")).toHaveText(/^Market[A-Z]+\d+#\d+ overallWaiver level$/);
   await expect(page.locator("#playerCard .card-stat-range strong")).toHaveText("Up to 10");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 

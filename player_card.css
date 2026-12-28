@@ -17,7 +17,7 @@
 .exposure-profile-logo{position:absolute;z-index:-1;top:26px;right:-15%;width:78%;opacity:.22;pointer-events:none}
 .exposure-profile-number{position:absolute;z-index:-1;left:-2%;top:52px;font:800 240px/1 var(--card-display);color:rgba(0,0,0,.2);pointer-events:none}
 .exposure-profile-portrait{height:clamp(228px,76vw,340px)}
-.exposure-profile-photo{position:absolute;left:50%;bottom:50px;width:116%;max-width:none;height:auto;transform:translateX(-50%)}
+.exposure-profile-photo{position:absolute;left:50%;bottom:50px;width:104%;max-width:none;height:auto;transform:translateX(-50%)}
 .exposure-profile-portrait:not(:has(img)){height:150px}
 .exposure-profile-identity{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:10px;box-sizing:border-box;min-height:50px;padding:8px 12px 6px;border-top:3px solid var(--team-trim);background:var(--panel);color:var(--text)}
 .exposure-profile-identity strong{min-width:0;overflow-wrap:anywhere;font:800 34px/1 var(--card-display)}
@@ -31,14 +31,17 @@
 .card-frost{background:radial-gradient(ellipse at center,transparent 45%,#a5dfff3d 100%),linear-gradient(0deg,#d9f4ff4d,transparent 22%)}
 .card-celebration .card-mist{inset:auto -20% -12%;width:140%;height:34%;background:radial-gradient(ellipse at 50% 100%,#d4f2ffa6 0,transparent 67%);filter:blur(10px)}
 .card-figure img{position:absolute;left:50%;bottom:-4%;width:auto;max-width:none;height:102%;transform:translateX(-50%)}
-.card-hero-side{position:absolute;top:12px;text-shadow:0 1px 6px var(--team-field),0 0 2px var(--team-field)}
-.card-hero-side strong{display:block;font:800 44px/.95 var(--card-display)}
-.card-hero-side small{color:inherit;font-size:22px;font-weight:700}
-.card-hero-side span{display:block;font:700 20px/1.15 var(--card-display);color:color-mix(in srgb,var(--team-trim) 45%,#fff)}
+.card-hero-side{position:absolute;top:10px;text-shadow:0 1px 6px var(--team-field),0 0 2px var(--team-field)}
+.card-hero-side span{display:block;font:700 23px/1.1 var(--card-display);color:color-mix(in srgb,var(--team-trim) 45%,#fff)}
+.card-hero-side .card-hero-title{font-size:18px;color:#fff}
+.card-hero-side strong{display:block;margin:1px 0 3px;font:800 48px/.9 var(--card-display)}
+.card-hero-side small{color:inherit;font-size:20px;font-weight:700}
+.card-hero-side .card-hero-worth{display:flex;align-items:baseline;gap:6px;margin-top:3px}
+.card-hero-side .card-hero-worth span{font-size:20px}
+.card-hero-worth b{font:800 36px/1 var(--card-display);color:#fff}
+.card-hero-worth.card-hero-waiver b{font-size:23px}
 .card-hero-value{left:12px}
-.card-hero-value strong{font-size:62px;line-height:.9}
 .card-hero-points{right:12px;text-align:right}
-.card-hero-points span{font-size:24px}
 
 .age-line{display:block;width:100%;height:auto;overflow:visible}
 .age-band{fill:currentColor;opacity:.72}
@@ -177,9 +180,13 @@ button.card-league:hover .card-league-go{text-decoration:underline}
   .card-leagues{padding:0}
   .exposure-profile-identity strong{font-size:28px}
   .exposure-profile-identity span{font-size:17px}
-  .card-hero-side strong{font-size:38px}
-  .card-hero-value strong{font-size:48px}
-  .card-hero-side span,.card-hero-points span{font-size:18px}
+  .card-hero-side strong{font-size:40px}
+  .card-hero-side span{font-size:19px}
+  .card-hero-side .card-hero-title{font-size:16px}
+  .card-hero-side .card-hero-worth{gap:5px}
+  .card-hero-worth b{font-size:28px}
+  .card-hero-side .card-hero-worth span{font-size:16px}
+  .card-hero-worth.card-hero-waiver b{font-size:19px}
   .card-stats{grid-template-columns:repeat(2,auto);justify-content:start;gap:12px 28px}
   .card-stat span{max-width:none}
   .trading-card .rankings-years .rankings-year strong{font-size:20px}
