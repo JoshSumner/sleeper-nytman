@@ -9597,6 +9597,86 @@ for (const outcome of ["arrive last", "fail"]) {
   });
 }
 
+const calebValues = team => ({
+  ...marketValues, assets: [...marketValues.assets, { id: "11560", name: "Caleb Williams", position: "QB", team, age: 25, rookie: false }],
+  periods: marketValues.periods.map(period => ({ ...period, rows: [...period.rows, marketRow("11560", 1100, 1)].sort((a, b) => b.value - a.value) }))
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`CALEB-CARD.1 he celebrates in his photo once per opening and stays as a still at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const { diagnostics } = await openMarket(page, { values: calebValues("CHI") });
+    const row = page.locator('.market-row[data-player-id="11560"]'), photo = page.locator("#playerCard .exposure-profile"), box = photo.locator(".card-celebration");
+    const other = page.locator('.market-row[data-player-id="123"]');
+    await other.click();
+    await expect(page.locator("#playerCard .card-hero-value")).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await row.click();
+    await expect(box.locator("canvas")).toHaveCount(2);
+    await expect(box.locator("img").first()).toHaveAttribute("src", "iceman-player.webp");
+    await expect(box).toHaveCSS("opacity", "1");
+    await expect(box).toHaveAttribute("aria-hidden", "true");
+    // No overlay: the page stays usable, and the numbers and name stay on top of him.
+    await expect(page.locator("#scc-iceman")).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const box = document.querySelector(".card-celebration"), later = selector => Boolean(box.compareDocumentPosition(document.querySelector(`#playerCard ${selector}`)) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return [later(".card-hero-value"), later(".card-hero-points"), later(".exposure-profile-identity"), document.documentElement.scrollWidth <= innerWidth];
+    })).toEqual([true, true, true, true]);
+    // A card rebuilt halfway carries the same celebration on.
+    expect(await page.evaluate(() => {
+      const before = document.querySelector(".card-celebration"), card = document.querySelector("#playerCard");
+      playersPainted = null; playersCardKey = null; renderPlayers();
+      return [document.querySelector("#playerCard") !== card, document.querySelector(".card-celebration") === before, document.querySelectorAll(".card-celebration").length];
+    })).toEqual([true, true, 1]);
+    await expect(box.locator("canvas")).toHaveCount(0, { timeout: 12000 });
+    await expect(box.locator("img")).toHaveCount(1);
+    await expect(box.locator("img")).toHaveAttribute("src", "iceman-player-still.png");
+    await expect(box).toHaveCSS("opacity", "1");
+    // Rebuilt afterwards, he stays still; closed and opened again, he celebrates again.
+    await page.evaluate(() => { playersPainted = null; playersCardKey = null; renderPlayers(); });
+    await expect(box.locator("canvas")).toHaveCount(0);
+    await expect(box).toHaveCSS("opacity", "1");
+    await row.click();
+    await expect(page.locator("#playerCard")).toHaveCount(0);
+    await row.click();
+    await expect(box.locator("canvas")).toHaveCount(2);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("CALEB-CARD.1 reduced motion shows the still; a missing picture or another team keeps the usual photo", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const requested = [];
+  page.on("request", request => { if (request.url().includes("iceman-player")) requested.push(new URL(request.url()).pathname); });
+  const { diagnostics, files } = await openMarket(page, { values: calebValues("CHI") });
+  const row = page.locator('.market-row[data-player-id="11560"]'), box = page.locator("#playerCard .card-celebration");
+  await row.click();
+  await expect(box.locator("img")).toHaveAttribute("src", "iceman-player-still.png");
+  await expect(box.locator("canvas")).toHaveCount(0);
+  expect(requested).toEqual(["/iceman-player-still.png"]);
+  await row.click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/iceman-player.webp", route => route.fulfill({ status: 404, body: "" }));
+  const warned = page.waitForEvent("console", message => message.text().includes("Card celebration unavailable"));
+  await row.click();
+  await warned;
+  await expect(box).toHaveCSS("opacity", "0");
+  await expect(page.locator("#playerCard .exposure-profile-photo")).toHaveCSS("opacity", "1");
+  await row.click();
+  await page.evaluate(() => {
+    marketFiles.values.data = structuredClone(marketFiles.values.data);
+    marketFiles.values.data.assets.find(asset => asset.id === "11560").team = "DAL";
+    playersPainted = null;
+    renderPlayers();
+  });
+  await row.click();
+  await expect(page.locator("#playerCard .exposure-profile")).toBeVisible();
+  await expect(box).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("PLAYER-CARD.3 this week's game counts in the average only when it is over", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics } = await openMarket(page);

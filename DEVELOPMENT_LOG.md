@@ -1,3 +1,14 @@
+### CALEB-CARD.1 — Caleb Williams celebrates on his player card (2026-12-27)
+
+- **Objective (owner request):** opening his card plays the Iceman celebration, with snow, inside the photo frame, and ends on the still image.
+- **Branch / baseline:** `feature/caleb-card-celebration` from `main` at `e746d27`.
+- **Decisions (assistant, changeable):** for every account; once per opening, eight seconds as in the full-screen version; "the still image" is the last pose of the celebration, not the usual photo; only while he plays for Chicago; no change to the full-screen celebration except that both share the snow code.
+- **Files:** `iceman.js`, `player_card_view.js`, `player_card.css`, `app.js`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** full run passed, 1,161 Node and 356 browser tests, 4 of them new. After that, a trail the snow could leave in the last row of the picture (also possible in the full-screen version) was fixed, and the celebration tests passed again. Real card viewed at 320, 390 and 1280 px.
+- **Known limitations:** the animation is a 637 KB picture, loaded only when his card opens; until it is here the usual photo shows.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### PLAYER-CARD.5 — The card no longer breaks when the value history arrives first (2026-12-27)
 
 - **Objective:** the browser tests failed on `main` after #203: `expanded player card renders at 390px`, "Cannot read properties of null (reading 'periods')".
@@ -7,7 +18,7 @@
 - **Files:** `player_card_view.js`, `test_command_center_browser.js`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** two new browser tests hold back or fail the market values; both failed before the fix and pass after it. The full run passed: 1,161 Node and 352 browser tests.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** merged as #204 (`e746d27`) and deployed on 2026-12-27 (local time). All CI passed, also on `main`; the fix was confirmed on the live site with the market values held back.
 
 ### PLAYER-CARD.4 — Same price, other positions, and league rows that open the calculator (2026-12-27)
 

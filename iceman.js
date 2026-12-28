@@ -20,14 +20,14 @@
     const player = overlay.querySelector('[data-iceman="player"]');
     const skip = overlay.querySelector('[data-iceman="skip"]');
     const canvases = [...overlay.querySelectorAll('canvas')];
-    const ctxs = canvases.map(c => c.getContext('2d'));
+    const snow = snowfall(canvases);
     const events = new AbortController();
     const signal = events.signal;
     const savedOverflow = document.body.style.overflow;
     const previousFocus = trigger || document.activeElement;
     const siblings = [...document.body.children].filter(el => !['SCRIPT', 'STYLE', 'LINK'].includes(el.tagName));
     const previousInert = siblings.map(el => [el, el.inert]);
-    let raf=0,timer=0,active=true,previous=0,deadline=0,w=0,h=0,particles=[[],[]];
+    let raf=0,timer=0,active=true,deadline=0;
     function finish() {
       if (!active) return;
       active = false;
@@ -61,13 +61,82 @@
       document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); }, {signal});
       motion.addEventListener('change', finish, {signal});
       window.addEventListener('pagehide', finish, {signal});
-      if (!reduced) { resizeSnow(); previous=performance.now(); raf=requestAnimationFrame(drawSnow); }
+      if (!reduced) { resizeSnow(); raf=requestAnimationFrame(drawSnow); }
     } catch (error) {
       finish();
       console.warn('Iceman celebration unavailable:', error);
     }
-function resizeSnow(){w=window.innerWidth;h=window.innerHeight;const dpr=Math.min(devicePixelRatio||1,1.5);canvases.forEach((c,i)=>{c.width=Math.ceil(w*dpr);c.height=Math.ceil(h*dpr);ctxs[i]?.setTransform(dpr,0,0,dpr,0,0)});particles=[0,1].map(layer=>Array.from({length:Math.round(Math.min(190,Math.max(50,w*h/6900))*(layer?0.38:0.92))},()=>{const r=layer?1.7+Math.random()*2.4:.65+Math.random()*1.6;return{x:Math.random()*w,y:Math.random()*h,r,vy:(layer?66:40)+Math.random()*75,vx:-17+Math.random()*38,phase:Math.random()*Math.PI*2,opacity:.32+Math.random()*.64,flake:Math.random()<(layer?.24:.09)}}))}
-function drawSnow(now){if(!active)return;if(now>=deadline){finish();return}const dt=Math.min((now-previous)/1000,.05);previous=now;ctxs.forEach((ctx,layer)=>{if(!ctx)return;ctx.clearRect(0,0,w,h);for(const p of particles[layer]){p.y+=p.vy*dt;p.x+=(p.vx+Math.sin(now/1100+p.phase)*18)*dt;if(p.y>h+12){p.y=-12;p.x=Math.random()*w}if(p.x< -16)p.x=w+16;if(p.x>w+16)p.x=-16;ctx.globalAlpha=p.opacity;ctx.strokeStyle='#e9f8ff';ctx.fillStyle='#eefaff';ctx.lineWidth=.75;if(p.flake){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now*.00024+p.phase);ctx.beginPath();for(let j=0;j<3;j++){const a=j*Math.PI/3;const x=Math.cos(a)*p.r*1.8,y=Math.sin(a)*p.r*1.8;ctx.moveTo(-x,-y);ctx.lineTo(x,y)}ctx.stroke();ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}}ctx.globalAlpha=1});raf=requestAnimationFrame(drawSnow)}
+    function resizeSnow() { snow.resize(window.innerWidth,window.innerHeight); }
+    function drawSnow(now) {
+      if (!active) return;
+      if (now >= deadline) { finish(); return; }
+      snow.draw(now);
+      raf = requestAnimationFrame(drawSnow);
+    }
   }
-  window.SCCIceman = Object.freeze({play, preload, cancel: () => stop?.()});
+
+  // Two layers of snow, the first behind him and the second in front, on canvases of any size.
+  function snowfall(canvases) {
+    const ctxs = canvases.map(c => c.getContext('2d'));
+    let w=0,h=0,previous=0,particles=[[],[]];
+    function resize(width,height){w=width;h=height;const dpr=Math.min(devicePixelRatio||1,1.5);canvases.forEach((c,i)=>{c.width=Math.ceil(w*dpr);c.height=Math.ceil(h*dpr);ctxs[i]?.setTransform(dpr,0,0,dpr,0,0)});particles=[0,1].map(layer=>Array.from({length:Math.round(Math.min(190,Math.max(50,w*h/6900))*(layer?0.38:0.92))},()=>{const r=layer?1.7+Math.random()*2.4:.65+Math.random()*1.6;return{x:Math.random()*w,y:Math.random()*h,r,vy:(layer?66:40)+Math.random()*75,vx:-17+Math.random()*38,phase:Math.random()*Math.PI*2,opacity:.32+Math.random()*.64,flake:Math.random()<(layer?.24:.09)}}))}
+    function draw(now){const dt=Math.min((now-(previous||now))/1000,.05);previous=now;ctxs.forEach((ctx,layer)=>{if(!ctx)return;ctx.clearRect(0,0,w+1,h+1);for(const p of particles[layer]){p.y+=p.vy*dt;p.x+=(p.vx+Math.sin(now/1100+p.phase)*18)*dt;if(p.y>h+12){p.y=-12;p.x=Math.random()*w}if(p.x< -16)p.x=w+16;if(p.x>w+16)p.x=-16;ctx.globalAlpha=p.opacity;ctx.strokeStyle='#e9f8ff';ctx.fillStyle='#eefaff';ctx.lineWidth=.75;if(p.flake){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now*.00024+p.phase);ctx.beginPath();for(let j=0;j<3;j++){const a=j*Math.PI/3;const x=Math.cos(a)*p.r*1.8,y=Math.sin(a)*p.r*1.8;ctx.moveTo(-x,-y);ctx.lineTo(x,y)}ctx.stroke();ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}}ctx.globalAlpha=1})}
+    return {resize,draw};
+  }
+
+  // CALEB-CARD.1: the same celebration inside the photo of his player card. The card is
+  // rebuilt while its data loads, so the celebration lives here and moves to each new card;
+  // it plays once until leaveCard(), and ends on the still picture.
+  const CARD = {time:8000,fadeIn:900,snowOut:6600,stillFrom:7400,stillIn:400};
+  let onCard = null;
+  function card(profile) {
+    if (onCard) { onCard.attach(profile); return; }
+    const box = document.createElement('div'), moving = new Image(), rest = new Image(), reduced = motion.matches;
+    box.className = 'card-celebration';
+    box.setAttribute('aria-hidden','true');
+    box.innerHTML = '<div class="card-frost"></div><canvas></canvas><div class="card-figure"></div><div class="card-mist"></div><canvas></canvas>';
+    const canvases = [...box.querySelectorAll('canvas')], snow = snowfall(canvases), figure = box.querySelector('.card-figure');
+    const self = onCard = {attach,stop};
+    let home = profile, started = 0, raf = 0, shown = 0, size = '';
+    function show(value) { shown = value; home.style.setProperty('--celebration',String(value)); }
+    function attach(next) {
+      home = next;
+      home.querySelector('.exposure-profile-portrait').after(box);
+      show(shown);
+    }
+    function stop() { cancelAnimationFrame(raf); if (onCard === self) onCard = null; }
+    function finish() {
+      cancelAnimationFrame(raf);
+      box.replaceChildren(figure);
+      figure.replaceChildren(rest);
+      rest.style.opacity = '1';
+      show(1);
+    }
+    function frame(now) {
+      const time = now - started;
+      // Gone for now, such as behind the calculator: he is still when the card comes back.
+      if (time >= CARD.time || !box.isConnected) { finish(); return; }
+      show(Math.min(1,Math.max(0,time / CARD.fadeIn)));
+      box.style.setProperty('--snow',String(Math.max(0,Math.min(1,time / CARD.fadeIn,(CARD.time - time) / (CARD.time - CARD.snowOut)))));
+      rest.style.opacity = String(Math.max(0,Math.min(1,(time - CARD.stillFrom) / CARD.stillIn)));
+      const next = `${box.clientWidth}x${box.clientHeight}`;
+      if (next !== size) { size = next; snow.resize(box.clientWidth,box.clientHeight); }
+      snow.draw(now);
+      raf = requestAnimationFrame(frame);
+    }
+    attach(profile);
+    moving.alt = rest.alt = '';
+    rest.src = still;
+    if (!reduced) moving.src = animated;
+    // His usual photo stays until both pictures are here, and for good if one is missing.
+    Promise.all((reduced ? [rest] : [moving,rest]).map(image => image.decode())).then(() => {
+      if (onCard !== self) return;
+      if (reduced) { finish(); return; }
+      rest.style.opacity = '0';
+      figure.append(moving,rest);
+      started = performance.now();
+      raf = requestAnimationFrame(frame);
+    }).catch(error => console.warn('Card celebration unavailable:',error));
+  }
+  window.SCCIceman = Object.freeze({play, preload, cancel: () => stop?.(), card, leaveCard: () => onCard?.stop()});
 })();
