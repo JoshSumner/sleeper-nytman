@@ -165,7 +165,7 @@ test('league priority metadata uses the authoritative Chopped elimination rule a
 
 test('lineup suggestion summary visibly orders Alert, Points, Flex, then Review',()=>{
   const ctx=vm.createContext({});
-  vm.runInContext(section('function lineupSuggestionSummaryRows(counts) {','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function lineupSuggestionSummaryRows(counts) {','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const rows=ctx.lineupSuggestionSummaryRows({availability:1,points:2,flex:3,questionable:4});
   assert.deepEqual([...rows].map(row=>row[0]),['Alert','Points','Flex','Review']);
   assert.deepEqual([...rows].map(row=>row[3]),['availability','points','flex','questionable']);
@@ -178,7 +178,7 @@ test('lineup suggestion league cards sort by active Chopped, then place, then wi
     leaguePriorityData:item=>item.priority,
     playoffStatus:()=>null
   });
-  vm.runInContext(section('function playoffSortTier(','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function playoffSortTier(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const cards=[
     {item:{league:{name:'Best place normal'},priority:{activeChopped:false,place:1,winPercentage:.5}}},
     {item:{league:{name:'Alive Chopped'},priority:{activeChopped:true,place:9,winPercentage:.1}}},
@@ -188,25 +188,27 @@ test('lineup suggestion league cards sort by active Chopped, then place, then wi
   assert.deepEqual([...ctx.sortSuggestionCardsByLeaguePriority(cards)].map(c=>c.item.league.name),
     ['Alive Chopped','Best place normal','Second place','Better win percentage']);
 });
-test('player exposure league record is appended inline and uses shared rank color',()=>{
+test('a player card league name has its type glyph, the short name with the full one as tooltip, and the trade symbol',()=>{
   const {ctx,host}=presentationFixture();
-  ctx.portfolioRankColor=rank=>rank===2?'portfolio-rank-elite':'';
   ctx.globalThis={SCCLeagueTypeIcons:require('./league_type_icons.js')};
-  const iconCalls=[];
+  const iconCalls=[],trades=[];
   ctx.prependLeagueTypeIcon=(el,id)=>{iconCalls.push([el.cls,id]);return null;};
-  // UX.1: one-line name label (short name, full name as tooltip), then the record.
+  ctx.appendTradeIndicator=(el,trade)=>trades.push([el.cls,trade]);
   ctx.leagueData=[{league:{league_id:'L2',settings:{type:2}}}];
   ctx.leagueType=league=>league?.settings?.type===2?'Dynasty':'Redraft';
   vm.runInContext(section('function portfolioShortName(','function portfolioChoppedPlace('),ctx);
-  vm.runInContext(section('function appendExposureLeagueName(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
-  ctx.appendExposureLeagueName(host,{id:'L1',name:'Fight Milk',teamRecord:{record:'21-5',rank:2}});
-  assert.deepEqual(iconCalls,[['league-name-text league-name-row','L1']]);
+  const view=fs.readFileSync(require('node:path').join(__dirname,'player_card_view.js'),'utf8');
+  const start=view.indexOf('function appendCardLeagueName('),end=view.indexOf('// What kind of league it is',start);
+  assert.ok(start>=0&&end>start);
+  vm.runInContext(view.slice(start,end),ctx);
+  const trade={state:'open'};
+  ctx.appendCardLeagueName(host,{id:'L1',name:'Fight Milk'},trade);
+  assert.deepEqual(iconCalls,[['league-name-row','L1']]);
+  assert.deepEqual(trades,[['league-name-row',trade]]);
   assert.equal(host.children.length,1);
   assert.equal(host.children[0].children[0].text,'Fight Milk');
   assert.equal(host.children[0].children[0].cls,'league-name-clip');
-  assert.equal(host.children[0].children[1].text,' (21-5)');
-  assert.equal(host.children[0].children[1].cls,'inline-league-record portfolio-rank-elite');
-  ctx.appendExposureLeagueName(host,{id:'L2',name:'Fight Milk 4 Dynasty League',teamRecord:{record:'21-7',rank:2}});
+  ctx.appendCardLeagueName(host,{id:'L2',name:'Fight Milk 4 Dynasty League'},trade);
   assert.equal(host.children[1].children[0].text,'Fight Milk 4');
   assert.equal(host.children[1].children[0].title,'Fight Milk 4 Dynasty League');
 });
@@ -239,7 +241,7 @@ test('lineup suggestions put availability first, then Points, Flex, and Question
 
 test('summary rows, compact dots and tags use distinct Alert, Points, Flex and Review colors',()=>{
   const ctx=vm.createContext({});
-  vm.runInContext(section('function lineupSuggestionSummaryRows(','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function lineupSuggestionSummaryRows(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const rows=ctx.lineupSuggestionSummaryRows({availability:1,points:2,flex:3,questionable:4});
   assert.deepEqual([...rows].map(row=>[...row]),[
     ['Alert',1,'red','availability'],['Points',2,'green','points'],
@@ -323,7 +325,7 @@ test('Points changes shown as less than 1.5 get their own small gain dots, after
   const host={children:[],hidden:true,attrs:{},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}};
   const ctx=vm.createContext({CLEAR_GAIN:1.5,$:()=>host,append:(parent,tag,value,className)=>{parent.children.push({className});}});
   vm.runInContext(section('function formatPoints(','function ordinal('),ctx);
-  vm.runInContext(section('function lineupSuggestionSummaryRows(','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function lineupSuggestionSummaryRows(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const gain=(projectedGain,type='points')=>({type,projectedGain});
   assert.deepEqual([0.5,1.449,1.451,1.5,3].map(g=>ctx.isSmallGain(gain(g))),[true,true,false,false,false]);
   // Only Points can be small: replacing an OUT starter stays an Alert whatever it gains.
@@ -340,7 +342,7 @@ test('collapsed section headers get one small dot per suggestion in category ord
     setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}});
   const hosts={suggestionsSectionDots:makeHost(),thursdaySuggestionsSectionDots:makeHost()};
   const ctx=vm.createContext({$:id=>hosts[id],append:(parent,tag,value,className)=>{const el={tag,className};parent.children.push(el);return el;}});
-  vm.runInContext(section('function lineupSuggestionSummaryRows(','function appendExposureLeagueName('),ctx);
+  vm.runInContext(section('function lineupSuggestionSummaryRows(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const make=(type,n)=>Array.from({length:n},()=>({type}));
   // Shuffled input: dots still come out Alert, Points, Flex, Review. 3 + 9 + 4 + 12 = 28.
   ctx.renderSectionSuggestionDots('suggestionsSectionDots',[...make('questionable',12),...make('points',9),...make('availability',3),...make('flex',4)]);

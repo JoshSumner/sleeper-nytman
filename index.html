@@ -1270,18 +1270,6 @@ summary{cursor:pointer}
 
 .search{width:min(100%,360px)!important}
 
-.league-list{
-  display:grid;
-  gap:10px;
-  padding:8px 0;
-}
-.league-item{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) 90px 52px;
-  gap:8px;
-  align-items:center;
-}
-.league-item span:first-child{overflow-wrap:anywhere}
 .league-points{text-align:right;font-weight:650}
 .status-starting{color:var(--green)}
 .status-bench,.status-not-starting{color:var(--blue)}
@@ -1310,10 +1298,6 @@ summary{cursor:pointer}
   .metric strong{font-size:12px}
   .metric span{font-size:10px}
   .suggestion-totals span{font-size:10px}
-  .league-item{
-    grid-template-columns:minmax(0,1fr) 75px 45px;
-    font-size:11px;
-  }
   .portfolio-standing-row{
     grid-template-columns:minmax(0,1fr) 40px 35px 50px;
     column-gap:6px;
@@ -1390,24 +1374,6 @@ summary{cursor:pointer}
 
 .player-card .injury-questionable {
   color: var(--orange) !important;
-}
-
-/* Keep expanded league assignment statuses colored */
-.player-card .league-item .status-starting {
-  color: var(--green);
-}
-
-.player-card .league-item .status-bench,
-.player-card .league-item .status-not-starting {
-  color: var(--blue);
-}
-
-.player-card .league-item .status-ir {
-  color: var(--red);
-}
-
-.player-card .league-item .status-taxi {
-  color: var(--purple);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3286,34 +3286,6 @@ function renderSectionSuggestionDots(id, suggestions = []) {
   );
 }
 
-function appendExposureLeagueName(host, league) {
-  // NAV.1A: Portfolio Summary's short name (no trailing "Dynasty" /
-  // "Dynasty League"); the full name stays in the tooltip.
-  const item = leagueData.find(x => String(x.league?.league_id) === String(league.id));
-  const name = append(host,"span","","league-name-text league-name-row");
-  appendLeagueNameLabel(name,league.name);
-  prependLeagueTypeIcon(name,league.id);
-  if (league.teamRecord) {
-    append(name,"span",` (${league.teamRecord.record})`,
-      `inline-league-record ${portfolioRankColor(league.teamRecord.rank)}`);
-  }
-  return name;
-}
-
-// A player's league rows: name and record, status, selected-week points.
-// decorateName adds the playoff glyph and the trade symbol on the Players tab.
-function appendExposureLeagueRows(host, leagues, playerId, decorateName = null) {
-  const list = append(host,"div","","league-list");
-  for (const league of leagues) {
-    const line = append(list,"div","","league-item");
-    const name = appendExposureLeagueName(line,league);
-    decorateName?.(name,league);
-    append(line,"span",league.status,statusClass(league.status));
-    append(line,"span",formatPoints(scoreForPlayer(league.id,playerId)),"league-points");
-  }
-  return list;
-}
-
 // ----------------------------------
 // PORTFOLIO SUMMARY
 // ----------------------------------
@@ -12660,7 +12632,6 @@ const MARKET_PERIOD_KEY = "scc_market_period_v1";
 const RANKINGS_SEASON_PREFIX = "scc_rankings_season_v2:";
 const RANKINGS_PAST_SEASONS = [1,2,3].map(back => Number(SEASON) - back);
 const PLAYERS_PAGE = 50;
-const MANAGERS_SHOWN = 5;
 const MARKET_TRADES_SHOWN = 5;
 const MARKET_TRADES_STEP = 50;
 
@@ -13177,60 +13148,6 @@ function appendCardHeading(host, title, note = "") {
   return right;
 }
 
-function appendCardLeagues(card, row, {items,managers,freeAgent}) {
-  const module = globalThis.SCCPlayerRankings;
-  if (row.leagues.length) {
-    const mine = append(card,"section","","rankings-mine");
-    appendCardHeading(mine,"My leagues",`${plainShares(row.leagues.length)}${items.length ? ` · ${globalThis.SCCPlayersList.percent(row.leagues.length,items.length)}% of ${items.length}` : ""}`);
-    const byId = new Map(items.map(item => [String(item.league.league_id),item]));
-    appendExposureLeagueRows(mine,[...row.leagues].sort(
-      globalThis.NFL_PlayerExposure.compareExposureLeagues),row.id,
-    (name,league) => {
-      const item = byId.get(league.id);
-      appendStake(name,teamStake(item,item?.myRoster));
-      appendTradeIndicator(name,module.tradeStatus(item?.league,currentNFLWeek));
-    });
-  } else {
-    append(card,"p",!items.length ? "No leagues to show with these filters."
-      : items.length === 1 ? "Not on your roster in the league shown."
-      : `Not on any of your rosters in the ${items.length} leagues shown.`,"rankings-none");
-  }
-  if (!managers.length && !freeAgent) return;
-
-  const section = append(card,"section","","rankings-managers");
-  const note = appendCardHeading(section,"Other managers");
-  for (const [state,word] of [["open","open to trade"],["closed","closed to trades"]]) {
-    const count = managers.filter(manager => manager.trade.state === state).length;
-    if (!count) continue;
-    const entry = append(note,"span","","players-trade-count");
-    entry.setAttribute("role","img");
-    entry.setAttribute("aria-label",`${count} ${word}`);
-    entry.title = `${count} ${word}`;
-    append(entry,"span","",`trade-indicator trade-${state}`);
-    entry.append(String(count));
-  }
-  if (freeAgent) append(note,"span",`free agent in ${freeAgent}`);
-  for (const manager of playersState.allManagers ? managers : managers.slice(0,MANAGERS_SHOWN)) {
-    const line = append(section,"div","","rankings-manager");
-    const label = append(line,"div","","rankings-manager-text");
-    append(label,"strong",rankingsManagerName(manager));
-    const league = append(label,"span","","league-name-row");
-    appendLeagueNameLabel(league,manager.leagueName);
-    prependLeagueTypeIcon(league,manager.leagueId);
-    appendTradeIndicator(league,manager.trade);
-    // Top line: that manager's team. Second line: my team in the same league.
-    const teams = append(line,"div","","rankings-manager-teams");
-    appendRankingsTeam(teams,manager);
-    appendRankingsTeam(teams,manager.mine,"Me");
-  }
-  if (managers.length > MANAGERS_SHOWN) {
-    const more = appendPlayersButton(section,playersState.allManagers ? "Show fewer" : `Show all ${managers.length}`,"managers",() => {
-      playersState.allManagers = !playersState.allManagers;
-    });
-    more.setAttribute("aria-expanded",String(playersState.allManagers));
-  }
-}
-
 // What the symbols mean, and the notes the card itself has no room for.
 function appendSymbolKey(card, market) {
   const {STAKES,stakeGlyph} = globalThis.NFL_PlayerExposure;
@@ -13251,6 +13168,7 @@ function appendSymbolKey(card, market) {
     append(key,"p",(market.trendDays === 14 ? "Trend: last 2 weeks against the 4 weeks before." : "Trend: last 4 weeks against the 4 before; too few trades for 2 weeks.") +
       (market.change && !market.move ? " Gray: could be chance." : ""),"market-trend-note");
   }
+  append(key,"p","Dynasty leagues: what the team wants, as in Trade Suggestions, and the rank of its players at his position among the league's teams, 1st is best.");
   append(key,"p","Value: points above waiver level, from the 4 weeks of trades before each day. The line is softened and joined over weeks with too few trades; tap a week for its own value.");
   append(key,"p","Points: full PPR. Dashed bars are projections; those and a game still being played are not in the average.");
 }
@@ -13620,7 +13538,7 @@ function renderPlayers() {
       row.leagues.map(league => scoreForPlayer(league.id,row.id)),
       items.filter(item => row.leagues.some(league => league.id === String(item.league.league_id)))
         .map(item => [teamStake(item,item.myRoster),rankings.tradeStatus(item.league,currentNFLWeek).state]),
-      [...rankingsUsers].map(([id,entry]) => [id,entry.status])
+      [...rankingsUsers].map(([id,entry]) => [id,entry.status]),savedChoice(TRADE_GOALS_KEY,Boolean,"")
     ]);
     card = () => kept && playersCardKey === cardKey ? kept : buildPlayerCard(row,asset,context);
     if (active && row.position !== "PICK") {
