@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-27T16:59:40.114Z",
+  "generatedAt": "2026-12-28T20:53:14.119Z",
   "team": "MIN",
   "seasonYear": "2026-27",
   "sleeperSeason": 2026,
@@ -10,39 +10,6 @@
   },
   "games": [
     {
-      "gameId": "401910204",
-      "tipoff": "2026-12-28T01:30:00.000Z",
-      "timeKnown": true,
-      "status": "STATUS_SCHEDULED",
-      "away": {
-        "code": "MIN",
-        "name": "Timberwolves",
-        "record": "21-11",
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
-      },
-      "home": {
-        "code": "GSW",
-        "name": "Warriors",
-        "record": null,
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/gs.png"
-      },
-      "arena": {
-        "name": "Chase Center",
-        "city": "San Francisco",
-        "state": "CA"
-      },
-      "broadcasts": {
-        "national": [],
-        "away": [
-          {
-            "label": "DAZN MIN",
-            "kind": "streaming"
-          }
-        ],
-        "home": []
-      }
-    },
-    {
       "gameId": "401910210",
       "tipoff": "2026-12-29T03:30:00.000Z",
       "timeKnown": true,
@@ -50,7 +17,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "21-11",
+        "record": "21-12",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -94,7 +61,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "21-11",
+        "record": "21-12",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -121,7 +88,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "21-11",
+        "record": "21-12",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -165,7 +132,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "21-11",
+        "record": "21-12",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -192,6 +159,44 @@
             "kind": "streaming"
           }
         ]
+      }
+    },
+    {
+      "gameId": "401910271",
+      "tipoff": "2027-01-06T01:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "21-12",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "home": {
+        "code": "HOU",
+        "name": "Rockets",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/hou.png"
+      },
+      "arena": {
+        "name": "Toyota Center (Houston)",
+        "city": "Houston",
+        "state": "TX"
+      },
+      "broadcasts": {
+        "national": [
+          {
+            "label": "NBC",
+            "kind": "tv"
+          }
+        ],
+        "away": [
+          {
+            "label": "DAZN MIN",
+            "kind": "streaming"
+          }
+        ],
+        "home": []
       }
     }
   ]
