@@ -1,6 +1,6 @@
 "use strict";
 
-// PLAYER-CARD.3: the colors of the player card, from his NFL team. Pure, so Node tests can run it.
+// PLAYER-CARD.3: the colors of the player card, from his NFL team, and what stands on it. Pure, so Node tests can run it.
 (root => {
   // [field, trim]: the field is dark enough for white text on it in both themes.
   const TEAM_COLORS = {
@@ -20,7 +20,35 @@
     return { field, trim };
   };
 
-  const api = { TEAM_COLORS, teamColors };
+  // The players and picks worth about as much as him, best first: `same` at his
+  // position with him among them, `others` at the other positions. Rookie picks are
+  // much alike, so at most one is there. Nothing at waiver level, and nothing far off:
+  // within a quarter of his price (15 points for the cheapest), except the closest two.
+  const PEERS = 6, CLOSE = .25, CLOSEST = 2;
+  function peers(rows, id) {
+    const me = rows.find(row => row.id === id);
+    if (!(me?.points > 0)) return { same: [], others: [] };
+    const near = rows.filter(row => row !== me && row.points > 0)
+      .sort((a, b) => Math.abs(a.points - me.points) - Math.abs(b.points - me.points) || a.overall - b.overall);
+    const pick = near.find(row => row.position === "PICK"), best = list => list.sort((a, b) => a.overall - b.overall);
+    const close = (row, i) => i < CLOSEST || Math.abs(row.points - me.points) <= Math.max(15, me.points * CLOSE);
+    return {
+      same: best([me, ...near.filter(row => row.position === me.position).filter(close).slice(0, PEERS)]),
+      others: best(near.filter(row => row.position !== me.position && (row.position !== "PICK" || row === pick)).filter(close).slice(0, PEERS + 1))
+    };
+  }
+
+  // "C. Olave"; a pick's round comes before its year's end: "Early 2027 1st".
+  function shortName({ name, position }) {
+    const parts = String(name).trim().split(/\s+/);
+    if (position !== "PICK") return parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(" ")}` : parts[0];
+    return /^(early|mid|late)$/.test(parts[1]) ? `${parts[1][0].toUpperCase()}${parts[1].slice(1)} ${parts[0]} ${parts.slice(2).join(" ")}` : parts.join(" ");
+  }
+
+  // What a team wants, in a few words. later: the season it plans for when this one is lost.
+  const goalText = (goal, later = "") => ({ now: later ? `Win in ${later}` : "Win now", build: "Building", both: "Win now or build" })[goal] || "";
+
+  const api = { TEAM_COLORS, teamColors, peers, shortName, goalText };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerCard = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

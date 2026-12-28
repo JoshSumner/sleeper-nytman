@@ -8110,12 +8110,12 @@ test("NAV.1A player card league names drop a trailing Dynasty League and keep th
   await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
   await page.locator("#tabbtn-players").click();
   await page.locator(".players-row").first().click();
-  const row = page.locator("#playerCard .league-list .league-item").first();
-  const name = row.locator(".league-name-text");
-  await expect(name).toHaveText("Fight Milk 9 (8-4)");
+  const row = page.locator("#playerCard .card-mine .card-league").first();
+  const name = row.locator(".league-name-row");
+  await expect(name).toHaveText("Fight Milk 9");
   await expect(name.locator(".league-name-clip")).toHaveAttribute("title", "Fight Milk 9 Dynasty League");
   await expect(name.locator(".league-type-icon")).toHaveCount(1);
-  await expect(name.locator(".inline-league-record")).toHaveText(" (8-4)");
+  await expect(row.locator(".rankings-manager-record")).toHaveText("8-4");
   await expect(row.locator(".portfolio-rank-chip")).toHaveCount(0);
   expect(diagnostics.errors).toEqual([]);
 });
@@ -8313,21 +8313,16 @@ test("UX.1 player card status sits beside the points and long league names stay 
   await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
   await page.locator("#tabbtn-players").click();
   await page.locator(".players-row").first().click();
-  const row = page.locator("#playerCard .league-list .league-item").first();
+  const row = page.locator("#playerCard .card-mine .card-league").first();
   const label = row.locator(".league-name-clip");
   await expect(label).toHaveText("Bucky Brawl: Thanos Edition 2.0 With A Very Long Name");
   await expect(label).toHaveAttribute("title", longName);
   const metrics = await row.evaluate(el => {
-    const [name, status, points] = el.children;
-    const clip = name.querySelector(".league-name-clip");
-    const r = s => s.getBoundingClientRect();
-    return { oneLine: r(clip).height < 24, clipped: clip.scrollWidth > clip.clientWidth,
-      gap: r(points).left - r(status).right, statusAlign: getComputedStyle(status).textAlign };
+    const clip = el.querySelector(".league-name-clip"), record = el.querySelector(".rankings-team");
+    return { oneLine: clip.getBoundingClientRect().height < 24, clipped: clip.scrollWidth > clip.clientWidth,
+      clear: clip.getBoundingClientRect().right <= record.getBoundingClientRect().left, pointsAlign: getComputedStyle(el.querySelector(".card-league-points")).textAlign };
   });
-  expect(metrics.oneLine).toBe(true);
-  expect(metrics.clipped).toBe(true);
-  expect(metrics.gap).toBeLessThanOrEqual(12);
-  expect(metrics.statusAlign).toBe("right");
+  expect(metrics).toEqual({ oneLine: true, clipped: true, clear: true, pointsAlign: "right" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(diagnostics.errors).toEqual([]);
 });
@@ -8647,22 +8642,34 @@ for (const width of [320, 390, 1280]) {
     await expect(card.locator(".exposure-profile-number")).toHaveText("7");
     await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
     await expect(card.locator(".rankings-years .rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
-    await expect(card.locator(".rankings-mine .rankings-managers-heading")).toHaveText("My leagues1 share · 33% of 3");
-    const mine = card.locator(".rankings-mine .league-item");
+    await expect(card.locator(".card-mine-head")).toHaveText("My leagues1 share · 33% of 3");
+    const mine = card.locator(".card-mine .card-league"), others = card.locator(".card-leagues .card-league");
     await expect(mine).toHaveCount(1);
     await expect(mine.locator(".league-type-icon")).toHaveCount(1);
     await expect(mine.locator(".trade-indicator")).toHaveAttribute("aria-label", "Trades open through week 13");
-    // Trades open and closed are symbols with a count, and every league has its type glyph.
-    await expect(card.locator(".players-trade-count").nth(0)).toHaveAttribute("aria-label", "1 open to trade");
-    await expect(card.locator(".players-trade-count").nth(1)).toHaveAttribute("aria-label", "1 closed to trades");
-    await expect(card.locator(".rankings-manager .league-type-icon")).toHaveCount(2);
-    await expect(card.locator(".rankings-manager-text > strong")).toHaveText(["rival100", "rival300"]);
-    await expect(card.locator(".rankings-manager-record")).toHaveText(["3-9", "8-4", "7-5", "6-6"]);
-    await expect(card.locator(".rankings-team-who")).toHaveText(["Me", "Me"]);
+    // A redraft league can trade, but the calculator is for dynasty leagues.
+    await expect(mine.locator(".card-league-wants")).toHaveText("Redraft");
+    await expect(mine.locator(".card-league-go")).toHaveCount(0);
+    // Only leagues that can trade, until the closed ones are asked for.
+    await expect(card.locator(".card-trade-head span")).toHaveText("2 leagues open");
+    await expect(others.locator("> strong")).toHaveText(["rival100"]);
+    await expect(others.locator(".card-league-go")).toHaveText("Trade");
+    const more = card.locator(".card-more");
+    await expect(more).toHaveText("Show 1 closed league");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(more).toHaveText("Show fewer leagues");
+    await expect(others.locator(".league-type-icon")).toHaveCount(2);
+    await expect(others.locator("> strong")).toHaveText(["rival100", "rival300"]);
+    await expect(others.locator(".rankings-manager-record")).toHaveText(["3-9", "8-4", "7-5", "6-6"]);
+    await expect(others.locator(".rankings-team-who")).toHaveText(["Me", "Me"]);
+    await expect(others.locator(".card-league-go")).toHaveCount(1);
     // The regular season: no team has a playoff glyph yet.
-    await expect(card.locator(".rankings-manager .stake-glyph, .rankings-mine .stake-glyph")).toHaveCount(0);
-    await expect(card.locator(".rankings-manager .trade-indicator").nth(0)).toHaveAttribute("aria-label", "Trades open, no deadline");
-    await expect(card.locator(".rankings-manager .trade-indicator").nth(1)).toHaveAttribute("aria-label", "Trade deadline passed (week 11)");
+    await expect(card.locator(".card-league .stake-glyph")).toHaveCount(0);
+    await expect(others.locator(".trade-indicator").nth(0)).toHaveAttribute("aria-label", "Trades open, no deadline");
+    await expect(others.locator(".trade-indicator").nth(1)).toHaveAttribute("aria-label", "Trade deadline passed (week 11)");
     await expect(card.locator(".price-points")).toHaveCount(1);
     expect(await page.evaluate(() => {
       const list = document.querySelector("#playersList");
@@ -8783,8 +8790,9 @@ test("PLAYERS.1 the Week view shows starts, the game and a projection before kic
 test("RANKINGS.1 league filters change shares and managers, never who is listed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openRankings(page, rankingsFixture());
-  const irving = seasonRow(page, "9"), managers = page.locator(".rankings-manager");
+  const irving = seasonRow(page, "9"), managers = page.locator(".card-leagues .card-league");
   await irving.click();
+  await page.locator(".card-more").click();
   await expect(managers).toHaveCount(2);
   const redraft = page.locator('[data-league-type="redraft"]');
   const dynasty = page.locator('[data-league-type="dynasty"]');
@@ -8852,7 +8860,7 @@ test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchange
   await expect(page.locator("#playersRetry")).toBeHidden();
   await seasonRow(page, "9").click();
   const card = page.locator("#playerCard");
-  await expect(card.locator(".rankings-manager-text > strong").first()).toHaveText("rival100");
+  await expect(card.locator(".card-leagues .card-league > strong").first()).toHaveText("rival100");
   await expect(card.locator(".card-hero-value")).toHaveText("–Few trades");
   await expect(card.locator(".price-points-svg")).toHaveCount(1);
   await card.evaluate(element => { element.dataset.kept = "yes"; });
@@ -8891,13 +8899,14 @@ test("PLAYERS.1 playoff glyphs show what both managers' teams play for", async (
   await openRankings(page, fixture);
   await seasonRow(page, "9").click();
   const card = page.locator("#playerCard");
-  const managers = card.locator(".rankings-manager");
+  await card.locator(".card-more").click();
+  const managers = card.locator(".card-leagues .card-league");
   const glyphs = row => row.locator(".stake-glyph").evaluateAll(list => list.map(item => item.getAttribute("aria-label")));
   await expect(managers.nth(1).locator(".stake-glyph")).toHaveCount(2);
   // The other manager first, then me.
   expect(await glyphs(managers.nth(0))).toEqual(["Title", "Title"]);
   expect(await glyphs(managers.nth(1))).toEqual(["Title", "5th place"]);
-  await expect(card.locator(".rankings-mine .stake-glyph")).toHaveAttribute("aria-label", "Title");
+  await expect(card.locator(".card-mine .stake-glyph")).toHaveAttribute("aria-label", "Title");
   // The words are one tap away, for all five glyphs and both trade symbols.
   await card.locator(".players-key summary").click();
   await expect(card.locator(".players-key .rankings-trade-legend > span"))
@@ -8912,8 +8921,8 @@ test("PERFORMANCE.1 Trades open drops closed leagues for both sides and is remem
   await setPlayersOption(page, '[data-players-only="trades"]');
   await expect(shares).toHaveText("×2");
   await seasonRow(page, "9").click();
-  await expect(page.locator(".rankings-manager-text > strong")).toHaveText(["rival100"]);
-  await expect(page.locator(".rankings-mine .league-item")).toHaveCount(1);
+  await expect(page.locator(".card-leagues .card-league > strong")).toHaveText(["rival100"]);
+  await expect(page.locator(".card-mine .card-league")).toHaveCount(1);
   await expect(page.locator(".players-row")).toHaveCount(3);
   await expect(page.locator("#exposureSectionSummary")).toHaveText("2 players · 2 leagues open to trade");
   await page.reload();
@@ -9127,7 +9136,7 @@ for (const width of [320, 390, 1280]) {
     // The same card as in the other views: value left of his photo, scoring right of it.
     await expect(card.locator(".card-hero-value")).toHaveText("700Value RB1");
     await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
-    await expect(card.locator(".rankings-mine .league-item")).toHaveCount(1);
+    await expect(card.locator(".card-mine .card-league")).toHaveCount(1);
     await expect(stats.locator("strong").first()).toHaveText("2nd");
     await expect(stats.nth(0)).toHaveText("2ndOverall, tier\u00a02");
     await expect(stats.nth(1)).toContainText("680–72058 trades");
@@ -9135,6 +9144,15 @@ for (const width of [320, 390, 1280]) {
     // The trades wait behind one button.
     const toggle = card.locator(".card-trades-toggle");
     await expect(toggle).toHaveText("Show 58 recent trades");
+    // It stands out: a strong line in the accent color, and readable text.
+    expect(await toggle.evaluate(el => {
+      const style = getComputedStyle(el), probe = document.createElement("i");
+      probe.style.color = "var(--accent)";
+      el.parentElement.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      return [style.borderTopWidth, style.borderTopColor === accent, style.color === accent];
+    })).toEqual(["2px", true, true]);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(requests).toEqual(["values"]);
     await toggle.click();
@@ -9212,7 +9230,7 @@ test("PLAYERS.1 Picks opens the Market view, and a search anywhere finds a pick"
   await expect(names).toHaveText(["early 1st"]);
   await page.locator(".market-row").click();
   await expect(page.locator("#playerCard")).toHaveAttribute("aria-label", "2027 early 1st market value");
-  await expect(page.locator("#playerCard .rankings-managers")).toHaveCount(0);
+  await expect(page.locator("#playerCard .card-leagues")).toHaveCount(0);
   // Picks exist only in the market, so another view goes back to All.
   await page.locator('[data-players-view="shares"]').click();
   await expect(page.locator('[data-players-position="All"]')).toHaveAttribute("aria-pressed", "true");
@@ -10543,6 +10561,76 @@ async function openPartners(page, fixture, loadLeagues = loadRecommendationDashb
   await page.keyboard.press("Enter");
   return { diagnostics, section, league: section.locator('[data-suggest-league="100"]') };
 }
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`PLAYER-CARD.4 a league row says what the teams want and opens the calculator, and back, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const fixture = partnersFixture(), { diagnostics } = await openPartners(page, fixture);
+    await page.locator("#tabbtn-players").click();
+    await page.locator('[data-players-view="market"]').click();
+    await page.locator('.market-row[data-player-id="402"]').click();
+    const card = page.locator("#playerCard"), row = card.locator(".card-leagues button.card-league");
+    // Last of four, so building; his team's receivers and mine by rank.
+    await expect(row.locator(".card-league-wants")).toHaveText(/^Building · WRs\s\d(st|nd|rd|th),\syours\s\d(st|nd|rd|th)$/);
+    await expect(card.locator(".card-trade-head span")).toHaveText("1 league open");
+    await expect(card.locator(".card-more")).toHaveCount(0);
+    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    // Same price: receivers with him among them, best first; the others beside it, with one pick at most.
+    const halves = card.locator(".card-peers > div");
+    await expect(halves.locator("h4")).toHaveText(["Same price", "Other positions"]);
+    await expect(halves.nth(0).locator(".card-peer-him .card-peer-name")).toContainText("T. Player2");
+    for (const half of [0, 1]) {
+      const values = (await halves.nth(half).locator(".card-peer b").allTextContents()).map(text => Number(text.replace(/,/g, "")));
+      expect(values.length).toBeGreaterThan(1);
+      expect(values).toEqual([...values].sort((x, y) => y - x));
+    }
+    expect((await halves.nth(1).locator(".card-peer-position").allTextContents()).filter(text => text === "Pick").length).toBeLessThanOrEqual(1);
+    expect(await halves.nth(1).locator(".card-peer-position").allTextContents()).not.toContain("WR");
+    expect(await page.evaluate(() => {
+      const inside = document.querySelector(".trading-card-body").getBoundingClientRect();
+      return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll(".trading-card-body *")].every(item => item.getBoundingClientRect().right <= inside.right + 1)];
+    })).toEqual([true, true]);
+
+    // The calculator has the league, his manager and him on the side I get.
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-players-view="trade"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('#tradeView [data-trade-side="1"]')).toContainText("Team4 Player2");
+    await expect(page.locator('#tradeView [data-trade-side="0"]')).not.toContainText("Player2");
+    expect(await page.evaluate(() => [tradeState.leagueId, ...tradeState.teams])).toEqual(["100", 1, 4]);
+    const back = page.locator('#tradeView [data-focus="trade-suggestions"]');
+    await expect(back).toHaveText("‹ Back to Team4 Player2");
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-players-view="market"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(row).toBeFocused();
+
+    // My own player goes on the side I send. A goal I choose on Teams shows here.
+    await page.locator('.market-row[data-player-id="102"]').click();
+    const mine = card.locator(".card-mine button.card-league"), wants = mine.locator(".card-league-wants");
+    await expect(wants).toHaveText(/^Win now · your\sWRs\s\d(st|nd|rd|th)$/);
+    await page.evaluate(() => { saveChoice(TRADE_GOALS_KEY, JSON.stringify({ "100": "build" })); playersPainted = null; renderPlayers(); });
+    await expect(wants).toHaveText(/^Building · /);
+    await mine.click();
+    await expect(page.locator('#tradeView [data-trade-side="0"]')).toContainText("Team1 Player2");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("PLAYER-CARD.4 a league whose picks do not load keeps its row and its way to the calculator", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = partnersFixture(), inner = fixture.sleeperRoute;
+  fixture.sleeperRoute = path => /\/(traded_picks|drafts)$/.test(path) ? "FAIL" : inner(path);
+  await openPartners(page, fixture);
+  await page.locator("#tabbtn-players").click();
+  await page.locator('[data-players-view="market"]').click();
+  await page.locator('.market-row[data-player-id="402"]').click();
+  const row = page.locator("#playerCard .card-leagues button.card-league");
+  await expect(row.locator(".card-league-wants")).toHaveText("Dynasty");
+  await row.click();
+  await expect(page.locator('#tradeView [data-trade-side="1"]')).toContainText("Team4 Player2");
+});
 
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   test(`TRADE-PARTNERS.1 leagues with a goal and a count, and an idea in the calculator and back at ${width}px`, async ({ page }) => {

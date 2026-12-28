@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { TEAM_COLORS, teamColors } = require("./player_card.js");
+const { TEAM_COLORS, teamColors, peers, shortName, goalText } = require("./player_card.js");
 
 const channels = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
 const light = rgb => rgb.map(value => value / 255).map(value => value <= .03928 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
@@ -42,4 +42,40 @@ test("the card's styles, scripts and typeface are part of the site", () => {
     assert.equal(fonts.length, 2);
     for (const name of ["player_card.css", "player_card.js", "player_card_view.js", "fonts/OFL.txt", ...fonts]) assert.ok(files.includes(name), name);
   } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+});
+
+const rowsOf = list => list.map(([id, position, points], i) => ({ id, position, points, overall: i + 1 }));
+const ids = list => list.map(row => row.id);
+
+test("players at about his price: his position with him in it, the others beside it", () => {
+  const rows = rowsOf([["far", "WR", 900], ["w1", "WR", 120], ["q1", "QB", 118], ["p1", "PICK", 112], ["w2", "WR", 110], ["me", "WR", 100], ["p2", "PICK", 99],
+    ["r1", "RB", 97], ["w3", "WR", 90], ["t1", "TE", 80], ["w4", "WR", 60], ["zero", "WR", 0], ["zeroRb", "RB", 0]]);
+  const { same, others } = peers(rows, "me");
+  // 60 and 900 are too far off; nobody at waiver level.
+  assert.deepEqual(ids(same), ["w1", "w2", "me", "w3"]);
+  // Only the closest pick.
+  assert.deepEqual(ids(others), ["q1", "p2", "r1", "t1"]);
+});
+
+test("the best player still gets the two closest, and never more than six and seven", () => {
+  assert.deepEqual(ids(peers(rowsOf([["me", "QB", 1000], ["a", "QB", 600], ["b", "QB", 500], ["c", "QB", 400], ["r", "RB", 300]]), "me").same), ["me", "a", "b"]);
+  const many = rowsOf([["me", "WR", 300], ...Array.from({ length: 40 }, (_, i) => [`x${i}`, i % 2 ? "WR" : "RB", 299 - i])]);
+  assert.equal(peers(many, "me").same.length, 7);
+  assert.equal(peers(many, "me").others.length, 7);
+});
+
+test("no prices to compare without a value above waiver level", () => {
+  const rows = rowsOf([["a", "WR", 20], ["me", "WR", 0]]);
+  for (const id of ["me", "nobody"]) assert.deepEqual(peers(rows, id), { same: [], others: [] });
+  assert.deepEqual(peers([], "me"), { same: [], others: [] });
+});
+
+test("short names keep suffixes, and picks read as people say them", () => {
+  const short = (name, position = "WR") => shortName({ name, position });
+  assert.deepEqual(["Chris Olave", "Luther Burden III", "Amon-Ra St. Brown", "Cher"].map(name => short(name)), ["C. Olave", "L. Burden III", "A. St. Brown", "Cher"]);
+  assert.deepEqual(["2027 early 1st", "2028 1st", "2027 2nd"].map(name => short(name, "PICK")), ["Early 2027 1st", "2028 1st", "2027 2nd"]);
+});
+
+test("goals in words, with next season for a team that is out of this one", () => {
+  assert.deepEqual([goalText("now"), goalText("now", "2027"), goalText("build", "2027"), goalText("both"), goalText("")], ["Win now", "Win in 2027", "Building", "Win now or build", ""]);
 });

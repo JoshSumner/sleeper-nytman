@@ -1,3 +1,15 @@
+### PLAYER-CARD.4 — Same price, other positions, and league rows that open the calculator (2026-12-27)
+
+- **Objective (owner request):** part 2 of the new player card: players at about his price, and league rows rich in information that open the calculator with the league and manager filled in.
+- **Branch / baseline:** `feature/player-card-leagues` from `main` at `a666d49`, started on top of #202 before that was merged.
+- **Decisions (owner):** two lists side by side; one league per row with glyphs, names and records as before, plus the manager's goal and ranks at his position; lineup status and this week's points small; closed leagues behind a button; after trying it, a purple line and tint on "Show recent trades" so that it stands out.
+- **Decisions (assistant, changeable):** lists stay within 25% of his value (15 points for the cheapest), except the closest two; one pick at most; up to eight open leagues before the button; closed leagues of other managers show records without goals, which saves about three requests per league; *Trade* only in dynasty leagues, because the calculator is for those; a way back from the calculator to the card.
+- **Files:** `player_card.js`, `player_card_view.js`, `player_card.css`, `player_rankings.js`, `player_rankings.css`, `players_list.css`, `ux_improvements.css`, `value_history.js` (chart labels avoid each other more), `app.js`, `index.html`, `test_player_card.js`, `test_ui_improvements.js`, `test_command_center_browser.js`, `help/players.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 350 browser tests passed. The first full Node run had 6 failures of 1,161, all in `test_ui_improvements.js`, which cut code out of `app.js` up to a function that this batch moved; after correcting those markers and moving the league name test to the new function, all 1,161 passed. Deployment packaging passed. The recent trades button was changed after those runs; the 19 browser tests for the card, market and trends passed again. Real cards of six players were viewed at 390, 320 and 1280 px without sideways overflow.
+- **Known limitations:** the goals and ranks appear a few seconds after the first card is opened, while picks and rosters load.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### PLAYER-CARD.3 — The player card as a trading card (2026-12-27)
 
 - **Objective (owner request):** reorganize the player card: rich in information, simple in design, everything on one card without tabs, a large photo and the feel of a trading card. This is part 1 of 2.
@@ -10,7 +22,7 @@
 - **Known limitations:** the average counts games in which he played without a point, as Sleeper does. The league rows are the earlier ones until part 2.
 - **Next:** part 2: players at the same price and at other positions, and league rows with goals and position ranks that open the calculator with the league and manager filled in.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged as #202 (`a666d49`) and deployed on 2026-12-27 (local time). All CI passed. On the live site the changed files match `main` and two cards were checked at 390 and 1280 px.
 
 ### AGE-LINE.2 — A name for the age line (2026-12-27)
 

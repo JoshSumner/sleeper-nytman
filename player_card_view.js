@@ -3,7 +3,8 @@
 // PLAYER-CARD.3: the player card as a trading card in his team's colors. Loads after
 // app.js and pick_view.js and uses their globals; colors are in player_card.js, the
 // chart's math in value_history.js, and picks keep their own card.
-// Order: photo, age, picks, numbers, practice reports, chart, seasons, trades, leagues.
+// Order: photo, age, picks, numbers, practice reports, chart, seasons, players at
+// about the same price, trades, leagues.
 
 function buildTradingCard(card, row, market, context) {
   const {field,trim} = globalThis.SCCPlayerCard.teamColors(normalizeTeam(row.team));
@@ -20,10 +21,9 @@ function buildTradingCard(card, row, market, context) {
   appendCardStats(body,row,market,context);
   appendPricePoints(body,row,picks,context.week);
   appendCardSeasons(body,row);
+  appendCardPeers(body,row);
   if (market) appendCardTrades(append(body,"section","","card-trades"),market,context);
   const trade = append(body,"section","","card-trade");
-  append(trade,"h4","Trade him");
-  appendCardTrade(trade,row,"");
   appendCardLeagues(trade,row,context);
   appendSymbolKey(body,market);
 }
@@ -261,4 +261,170 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed
     show(used ? shown + step : shown);
   });
   if (focused) svg.focus({preventScroll:true});
+}
+
+// ---- Players and picks at about his price ----
+
+function appendCardPeers(host, row) {
+  const module = globalThis.SCCPlayerCard, {same,others} = module.peers(currentMarket()?.rows || [],row.id);
+  if (same.length < 2 && !others.length) return;
+  const section = append(host,"section","","card-peers");
+  for (const [title,note,list] of [["Same price",row.position,same],["Other positions","",others]]) {
+    if (!list.length) continue;
+    const half = append(section,"div"), head = append(half,"div","","card-peers-head");
+    append(head,"h4",title);
+    if (note) append(head,"span",note);
+    const rows = append(half,"ul");
+    let tier = null;
+    for (const item of list) {
+      if (item.tier !== tier) append(rows,"li",`Tier ${item.tier}`,"card-peers-tier");
+      tier = item.tier;
+      const line = append(rows,"li","",item.id === row.id ? "card-peer card-peer-him" : "card-peer");
+      if (!note) append(line,"span",item.position === "PICK" ? "Pick" : item.position,`card-peer-position position-${item.position.toLowerCase()}`);
+      const name = append(line,"span",module.shortName(item),"card-peer-name");
+      name.title = item.name;
+      if (item.age) append(name,"small",` ${Math.floor(item.age)}`);
+      append(line,"b",item.points.toLocaleString("en-US"));
+    }
+  }
+}
+
+// ---- His leagues: mine first, then the managers who can trade him ----
+
+const LEAGUES_SHOWN = 8;
+
+function appendCardLeagues(host, row, {items,managers,freeAgent}) {
+  const module = globalThis.SCCPlayerRankings, byId = new Map(items.map(item => [String(item.league.league_id),item]));
+  const mine = [...row.leagues].sort(globalThis.NFL_PlayerExposure.compareExposureLeagues)
+    .map(league => ({league,item:byId.get(league.id),trade:module.tradeStatus(byId.get(league.id)?.league,currentNFLWeek)}));
+  const closed = managers.filter(manager => manager.trade.state === "closed"), open = managers.filter(manager => manager.trade.state !== "closed");
+  const openCount = open.length + mine.filter(entry => entry.trade.state === "open").length;
+
+  const head = append(host,"div","","card-trade-head");
+  append(head,"h4","Trade him");
+  append(head,"span",[managers.length || mine.length ? `${openCount || "No"} ${openCount === 1 ? "league" : "leagues"} open` : "",
+    freeAgent ? `free agent in ${freeAgent}` : ""].filter(Boolean).join(" · "));
+  appendCardTrade(host,row,"");
+
+  // [item, how to say it, where it goes], for the rows that tell what the teams want.
+  const wants = [];
+  if (mine.length) {
+    const box = append(host,"section","","card-mine"), title = append(box,"p","","card-mine-head");
+    append(title,"b","My leagues");
+    append(title,"span",`${plainShares(mine.length)}${items.length ? ` · ${globalThis.SCCPlayersList.percent(mine.length,items.length)}% of ${items.length}` : ""}`);
+    for (const {league,item,trade} of mine) {
+      const line = cardLeagueRow(box,row,item,trade,null), record = item && globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
+      appendCardLeagueName(line,league,trade);
+      appendRankingsTeam(line,{record:record?.record,rank:record?.rank,stake:teamStake(item,item?.myRoster)});
+      const said = append(line,"span",cardLeagueKind(item,true),"card-league-wants");
+      append(line,"span",`${league.status} ${formatPoints(scoreForPlayer(league.id,row.id))}`,"card-league-points");
+      if (line.tagName === "BUTTON") { append(line,"span"); append(line,"span","Trade","card-league-go"); }
+      wants.push([item,({mine:me}) => [me.goal,me.rank && `your\u00a0${row.position}s\u00a0${ordinal(me.rank)}`].filter(Boolean).join(" · "),said]);
+    }
+  } else {
+    append(host,"p",!items.length ? "No leagues to show with these filters."
+      : items.length === 1 ? "Not on your roster in the league shown."
+      : `Not on any of your rosters in the ${items.length} leagues shown.`,"rankings-none");
+  }
+
+  const all = [...open,...closed], shown = playersState.allManagers ? all : open.slice(0,LEAGUES_SHOWN);
+  const list = append(host,"div","","card-leagues");
+  for (const manager of shown) {
+    const item = byId.get(manager.leagueId), line = cardLeagueRow(list,row,item,manager.trade,manager);
+    // Top line: that manager's team. Second line: my team in the same league.
+    append(line,"strong",rankingsManagerName(manager));
+    appendRankingsTeam(line,manager);
+    appendCardLeagueName(line,{id:manager.leagueId,name:manager.leagueName},manager.trade);
+    appendRankingsTeam(line,manager.mine,"Me");
+    if (manager.trade.state === "closed") continue;
+    const said = append(line,"span",cardLeagueKind(item),"card-league-wants");
+    if (line.tagName === "BUTTON") append(line,"span","Trade","card-league-go");
+    wants.push([item,({mine:me,theirs}) => [theirs?.goal,theirs?.rank && `${row.position}s\u00a0${ordinal(theirs.rank)}${me.rank ? `,\u00a0yours\u00a0${ordinal(me.rank)}` : ""}`].filter(Boolean).join(" · "),said,manager.rosterId]);
+  }
+  const hidden = all.length - (playersState.allManagers ? Math.min(LEAGUES_SHOWN,open.length) : shown.length);
+  if (hidden) {
+    const more = appendPlayersButton(host,playersState.allManagers ? "Show fewer leagues"
+      : `Show ${hidden} ${open.length > LEAGUES_SHOWN ? "more" : "closed"} ${hidden === 1 ? "league" : "leagues"}`,"managers",() => { playersState.allManagers = !playersState.allManagers; });
+    more.classList.add("card-more");
+    more.setAttribute("aria-expanded",String(playersState.allManagers));
+  }
+  void fillCardLeagues(host,row,wants.filter(([item]) => item && leagueType(item.league) === "Dynasty"));
+}
+
+// A row; a button to the calculator when its league can trade. The calculator is for dynasty leagues.
+function cardLeagueRow(host, row, item, trade, manager) {
+  const opens = trade.state === "open" && tradeLeagues().includes(item), line = append(host,opens ? "button" : "div","","card-league");
+  if (!opens) return line;
+  const id = String(item.league.league_id);
+  line.type = "button";
+  line.dataset.focus = `card-league-${id}`;
+  line.addEventListener("click",() => openCardTrade(row,item,manager?.rosterId ?? null,line.dataset.focus));
+  return line;
+}
+
+function appendCardLeagueName(host, league, trade) {
+  const name = append(host,"span","","league-name-row");
+  appendLeagueNameLabel(name,league.name);
+  prependLeagueTypeIcon(name,league.id);
+  appendTradeIndicator(name,trade);
+}
+
+// What kind of league it is; dynasty rows say what the teams want once that is known.
+function cardLeagueKind(item, mine = false) {
+  const kind = item ? leagueType(item.league) : "";
+  if (kind !== "Chopped" || !mine) return kind === "Other" ? "" : kind;
+  const out = Number(item.myRoster?.settings?.eliminated);
+  return out > 0 ? `Chopped in week ${out}` : "Chopped, still alive";
+}
+
+// Each side's goal and rank at his position, as in Trade Suggestions. null until it is worked out.
+function cardLeagueTeams(item, position, rosterId, savedOnly) {
+  const now = teamOutlook(item,savedOnly), later = nextTeamOutlook(item,savedOnly);
+  if (!now.outlook || !later.outlook) return null;
+  const season = tradeSeason(item), {scored,teams} = now.outlook, module = globalThis.SCCPlayerCard;
+  const team = (id,goal) => {
+    const next = season.next(id), shown = (next ? later.outlook : now.outlook).teams.find(entry => entry.rosterId === id);
+    return shown && {goal:scored ? module.goalText(goal(shown,id),next ? NEXT_SEASON : "") : "",rank:shown.positions?.[position] ?? null};
+  };
+  const mine = team(Number(item.myRoster.roster_id),shown => tradePartnerGoal(item,shown));
+  return mine && teams.length ? {mine,theirs:rosterId === undefined ? null
+    : team(rosterId,(shown,id) => season.racing(id) ? "now" : globalThis.SCCTradePartners.goalOf(shown.label))} : null;
+}
+
+// Fills in the goals and ranks league by league, so the page stays responsive.
+async function fillCardLeagues(host, row, wants) {
+  const paint = ([item,say,where,rosterId],savedOnly) => {
+    const teams = cardLeagueTeams(item,row.position,rosterId,savedOnly);
+    if (teams) where.textContent = say(teams) || where.textContent;
+    return Boolean(teams);
+  };
+  const left = wants.filter(entry => !paint(entry,true));
+  if (!left.length) return;
+  // Once the card is on the page; a card that was closed or redrawn meanwhile stops here.
+  await new Promise(resolve => setTimeout(resolve,0));
+  if (!host.isConnected) return;
+  await loadTradeInputs();
+  await Promise.all(Array.from({length:4},async () => {
+    while (left.length && host.isConnected) {
+      const entry = left.shift();
+      if (portfolioHasPicks(entry[0])) await loadPortfolioPicks(entry[0]);
+      await new Promise(resolve => setTimeout(resolve,0));
+      if (host.isConnected) paint(entry,false);
+    }
+  }));
+}
+
+// The calculator with this league, the other manager and him filled in, and a way back to this card.
+function openCardTrade(row, item, rosterId, focus) {
+  const market = currentMarket(), him = [{entry:tradePlayer(row.id,market)}], mine = Number(item.myRoster.roster_id);
+  const back = {view:playersPrefs.view,open:playersState.open,allManagers:playersState.allManagers,showTrades:playersState.showTrades};
+  const other = rosterId ?? item.rosters.map(roster => Number(roster.roster_id)).find(id => id !== mine);
+  openTradeIdea(item,other,{sends:rosterId === null ? him : [],gets:rosterId === null ? [] : him},focus,{name:row.name,open:key => {
+    setPlayersPrefs({view:back.view});
+    Object.assign(playersState,CLOSED_PLAYER,{open:back.open,allManagers:back.allManagers,showTrades:back.showTrades});
+    renderPlayers();
+    const target = $("playerCard")?.querySelector(`[data-focus="${CSS.escape(key)}"]`);
+    target?.scrollIntoView({block:"center"});
+    target?.focus({preventScroll:true});
+  }});
 }

@@ -146,6 +146,7 @@
         leagueId: String(item.league.league_id),
         leagueName: item.league.name || "Unnamed league",
         ownerId: roster.owner_id == null ? null : String(roster.owner_id),
+        rosterId: Number(roster.roster_id),
         record: record?.record ?? null,
         rank: record?.rank ?? null,
         stake: stakeOf(item, roster),

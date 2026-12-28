@@ -200,7 +200,7 @@
     // How bad a spot is: struck by a pick line, over another label, off the chart, or on his line.
     const cost = (x, y, size, own) =>
       lines.filter(line => line !== own && line.y > y - RISE - 2 && line.y < y + 3).length * 60 +
-      placed.filter(label => x < label.x + label.size + 4 && x + size > label.x - 4 && Math.abs(label.y - y) < RISE + 3).length * 80 +
+      placed.filter(label => x < label.x + label.size + 4 && x + size > label.x - 4 && Math.abs(label.y - y) < RISE + 3).length * 200 +
       (y > bottom - 3 || y < RISE ? 300 : 0) +
       Math.min(40, path.filter(dot => dot.x > x - 2 && dot.x < x + size + 2 && dot.y > y - RISE - 2 && dot.y < y + 4).length * 5);
     const inside = (x, size) => Math.min(right - size, Math.max(left + 3, x));

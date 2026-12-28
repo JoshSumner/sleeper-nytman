@@ -27,10 +27,6 @@
 .mnm-league-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Player card league rows: status sits right beside the points. */
-.league-item{grid-template-columns:minmax(0,1fr) auto 44px;column-gap:10px}
-.league-item > [class^="status-"],.league-item > [class*=" status-"]{text-align:right;white-space:nowrap}
-.league-item span:first-child{overflow-wrap:normal}
-@media (max-width:700px){.league-item{grid-template-columns:minmax(0,1fr) auto 40px;column-gap:8px}}
 
 /* Trophy Case and All Dynasty Picks as their own Teams sections. */
 #portfolioTrophyCase,#portfolioAllPicks{--section-accent:var(--blue)}
