@@ -122,12 +122,14 @@ function appendPricePoints(host, row, picks, week) {
   if (!file.status) void loadValueHistory();
   const section = append(host,"section","","price-points"), head = append(section,"div","","price-points-head");
   append(head,"h4","Price and points");
-  const all = file.status === "ready" ? module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data)) : [];
+  // The line is in points above waiver level, which comes from the market values. Either file can arrive first.
+  const values = marketFiles.values, ready = file.status === "ready" && Boolean(values.data);
+  const all = ready ? module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(values.data)) : [];
   const moved = module.change(all), said = date => `${marketDay(Date.parse(`${date}T12:00:00`) / 1000)}, ${date.slice(0,4)}`;
   if (moved) append(head,"span",`${moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)}` : "No change"} since ${said(moved.from.date)}`,
     moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
-  if (file.status !== "ready") {
-    append(section,"p",file.status === "failed" ? "The value history did not load." : "Loading value history…","rankings-none");
+  if (!ready) {
+    append(section,"p",file.status === "failed" ? "The value history did not load." : values.status === "failed" ? "The value line needs the market values." : "Loading value history…","rankings-none");
     if (file.status === "failed") appendPlayersButton(section,"Try again","history-retry",() => { file.status = ""; });
   }
   const read = append(section,"p","Tap a week to read it.","value-read"), plot = append(section,"div","","price-points-plot");

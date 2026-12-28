@@ -9561,6 +9561,42 @@ test("PLAYER-CARD.3 missing history, few values, and a player without a value", 
   expect(diagnostics.errors).toEqual([]);
 });
 
+for (const outcome of ["arrive last", "fail"]) {
+  test(`PLAYER-CARD.5 the card stays whole when the market values ${outcome}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let answer, failing = outcome === "fail";
+    const held = new Promise(resolve => { answer = resolve; });
+    const { diagnostics } = await openMarket(page, { routes: async () => {
+      await page.route("**/player_value_history.jsonl", route => route.fulfill({ status: 200, contentType: "application/octet-stream", body: valueHistory }));
+      await page.route("**/player_market_values.json", async route => {
+        await held;
+        return failing ? route.fulfill({ status: 503, body: "" })
+          : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketValues) });
+      });
+    } });
+    await page.locator('[data-players-view="shares"]').click();
+    await page.locator('.players-row[data-player-id="123"]').click();
+    const card = page.locator("#playerCard"), section = card.locator(".price-points");
+    // The history is here and the values are not: the points and the leagues show, the line waits.
+    await expect.poll(() => page.evaluate(() => marketFiles.history.status)).toBe("ready");
+    expect(await page.evaluate(() => marketFiles.values.status)).toBe("loading");
+    await expect(section.locator(".rankings-none")).toHaveText("Loading value history…");
+    await expect(section.locator(".season-title")).toBeVisible();
+    await expect(section.locator(".value-line")).toHaveCount(0);
+    await expect(card.locator(".card-trade-head")).toBeVisible();
+    answer();
+    if (failing) {
+      await expect(section.locator(".rankings-none")).toHaveText("The value line needs the market values.");
+      await expect(card.locator(".card-trade-head")).toBeVisible();
+      failing = false;
+      await card.getByRole("button", { name: "Try again" }).click();
+    }
+    await expect(section.locator(".value-line")).toHaveCount(1);
+    await expect(section.locator(".rankings-none")).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 test("PLAYER-CARD.3 this week's game counts in the average only when it is over", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics } = await openMarket(page);
