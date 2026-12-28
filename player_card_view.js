@@ -14,6 +14,7 @@ function buildTradingCard(card, row, market, context) {
   const inner = append(card,"div","","trading-card-inner"), body = document.createElement("div");
   body.className = "trading-card-body";
   appendCardHero(inner,row,market);
+  if (celebrates(row)) globalThis.SCCIceman?.card(inner.querySelector(".exposure-profile"));
   inner.append(body);
   appendAgeLine(body,row);
   const picks = globalThis.pickReference(row.position === "PICK" ? row : {...row,points:market?.points ?? null},context.priced);
@@ -26,6 +27,12 @@ function buildTradingCard(card, row, market, context) {
   const trade = append(body,"section","","card-trade");
   appendCardLeagues(trade,row,context);
   appendSymbolKey(body,market);
+}
+
+// CALEB-CARD.1: Caleb Williams celebrates in his photo each time his card is opened. The
+// pictures show him in a Bears uniform, so only while he plays there.
+function celebrates(row) {
+  return String(row.id) === "11560" && normalizeTeam(row.team) === "CHI";
 }
 
 // The photo, with his value and his scoring on both sides of it.

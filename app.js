@@ -13380,6 +13380,8 @@ function renderPlayers() {
   if (!module || !rankings || !markets || !list) return;
   const {view,position,trades:tradesOnly} = playersPrefs;
   const query = playersState.query, active = playersTabActive(), weekly = rosterMode === "weekly";
+  // His card was closed: the next time it opens, he celebrates again.
+  if (playersState.open !== "11560") globalThis.SCCIceman?.leaveCard();
   const week = Number($("gameWeek").value) || currentNFLWeek || null;
   const marketView = savedChoice(MARKET_VIEW_KEY,markets.isView,"everyone");
 
