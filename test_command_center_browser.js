@@ -68,22 +68,24 @@ for (const width of [390, 1440]) {
     await expect(practice.locator(".suggestion-practice-value").first()).toHaveText("LP");
     await practice.locator("summary").first().click();
     await expect(practice).toContainText("Example Player Jr.");
-    const chart = host.locator(".ppr-chart-svg");
+    const chart = host.locator(".price-points-svg"), bars = chart.locator(".points-bar");
     await expect(chart).toBeVisible();
-    await expect(chart.locator('rect[fill="currentColor"] > title')).toHaveText([
+    await expect(chart.locator(".points-bar:not(.points-projected) > title")).toHaveText([
       "Week 1: 10.0 PPR (actual)", "Week 2: 0.0 PPR (actual)", "Week 3: -2.0 PPR (actual)"
     ]);
-    await expect(chart.locator("rect.ppr-high > title")).toHaveText("Week 1: 10.0 PPR (actual)");
-    await expect(chart.locator("rect.ppr-low > title")).toHaveText("Week 3: -2.0 PPR (actual)");
-    await expect(chart.locator('rect[fill^="url(#ppr-projection-"] > title')).toHaveCount(5);
-    await expect(chart.locator(".ppr-average")).toHaveCount(4);
-    await expect(host.locator(".ppr-avg")).toHaveText("Avg 2.7");
-    await expect(chart.locator('text[pointer-events="none"]')).toHaveCount(8);
+    await expect(chart.locator(".points-bar.points-high > title")).toHaveText("Week 1: 10.0 PPR (actual)");
+    await expect(chart.locator(".points-bar.points-low > title")).toHaveText("Week 3: -2.0 PPR (actual)");
+    await expect(chart.locator(".points-bar.points-projected > title").first()).toContainText("PPR (projected)");
+    await expect(bars).toHaveCount(8);
+    await expect(chart.locator(".points-value")).toHaveCount(8);
+    // Without a season average from Sleeper, the chart works one out from the games.
+    await expect(host.locator(".card-hero-points")).toHaveText("–No games");
+    await expect(chart.locator(".points-average-name")).toHaveText("average 2.7");
     await toggle.click();
     await expect(host).toBeHidden();
     await toggle.click();
     await expect(host.locator(".exposure-profile")).toHaveCount(1);
-    await expect(host.locator(".ppr-chart")).toHaveCount(1);
+    await expect(host.locator(".price-points")).toHaveCount(1);
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
@@ -8643,10 +8645,9 @@ for (const width of [320, 390, 1280]) {
     await expect(irving).toHaveAttribute("aria-expanded", "true");
     await expect(irving).toBeFocused();
     await expect(card.locator(".exposure-profile-number")).toHaveText("7");
-    await expect(card.locator(".players-tiles .rankings-year strong").nth(0)).toHaveText("1");
-    await expect(card.locator(".players-tiles .rankings-year strong").nth(1)).toHaveText("RB9");
-    await expect(card.locator(".players-block").first().locator(".rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
-    await expect(card.locator(".rankings-mine .rankings-managers-heading")).toHaveText("My leagues1 share");
+    await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
+    await expect(card.locator(".rankings-years .rankings-year strong")).toHaveText(["RB9", "RB34", "–", "–"]);
+    await expect(card.locator(".rankings-mine .rankings-managers-heading")).toHaveText("My leagues1 share · 33% of 3");
     const mine = card.locator(".rankings-mine .league-item");
     await expect(mine).toHaveCount(1);
     await expect(mine.locator(".league-type-icon")).toHaveCount(1);
@@ -8662,7 +8663,7 @@ for (const width of [320, 390, 1280]) {
     await expect(card.locator(".rankings-manager .stake-glyph, .rankings-mine .stake-glyph")).toHaveCount(0);
     await expect(card.locator(".rankings-manager .trade-indicator").nth(0)).toHaveAttribute("aria-label", "Trades open, no deadline");
     await expect(card.locator(".rankings-manager .trade-indicator").nth(1)).toHaveAttribute("aria-label", "Trade deadline passed (week 11)");
-    await expect(card.locator(".ppr-chart")).toHaveCount(1);
+    await expect(card.locator(".price-points")).toHaveCount(1);
     expect(await page.evaluate(() => {
       const list = document.querySelector("#playersList");
       return [document.documentElement.scrollWidth <= innerWidth, list.scrollWidth <= list.clientWidth];
@@ -8690,7 +8691,7 @@ test("TWO-WAY.1 a DB who can play WR is found, ranked with the receivers and on 
   await page.locator("#playerSearch").fill("two way");
   await expect(seasonRow(page, "12530").locator(".rankings-rank")).toHaveText("WR2");
   await seasonRow(page, "12530").click();
-  await expect(page.locator("#playerCard")).toContainText("5.0 ppg");
+  await expect(page.locator("#playerCard")).toContainText("2026: 5.0");
   await expect(page.locator("#playerCard")).toContainText("WR1");
   await page.locator('[data-players-position="WR"]').click();
   await expect(seasonRow(page, "12530")).toHaveCount(1);
@@ -8790,7 +8791,7 @@ test("RANKINGS.1 league filters change shares and managers, never who is listed"
   // Dynasty only: the redraft share goes away.
   await redraft.evaluate(button => button.click());
   await expect(irving.locator(".players-mine")).toHaveCount(0);
-  await expect(page.locator("#playerCard > .rankings-none")).toHaveText("Not on any of your rosters in the 2 leagues shown.");
+  await expect(page.locator("#playerCard .card-trade > .rankings-none")).toHaveText("Not on any of your rosters in the 2 leagues shown.");
   await expect(managers).toHaveCount(2);
   await expect(page.locator(".players-row")).toHaveCount(3);
   // Redraft only: my share is back, no other managers.
@@ -8852,8 +8853,8 @@ test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchange
   await seasonRow(page, "9").click();
   const card = page.locator("#playerCard");
   await expect(card.locator(".rankings-manager-text > strong").first()).toHaveText("rival100");
-  await expect(card.locator(".players-market .rankings-managers-heading")).toContainText("Trades from the last");
-  await expect(card.locator(".ppr-chart-svg, .ppr-chart-plot")).not.toHaveCount(0);
+  await expect(card.locator(".card-hero-value")).toHaveText("–Few trades");
+  await expect(card.locator(".price-points-svg")).toHaveCount(1);
   await card.evaluate(element => { element.dataset.kept = "yes"; });
   await page.evaluate(() => renderDashboard());
   await expect(card).toHaveAttribute("data-kept", "yes");
@@ -9120,13 +9121,25 @@ for (const width of [320, 390, 1280]) {
 
     const irving = page.locator('.market-row[data-player-id="9"]');
     await irving.click();
-    const card = page.locator("#playerCard"), market = card.locator(".players-market");
+    const card = page.locator("#playerCard"), stats = card.locator(".card-stat"), market = card.locator(".card-trades");
     await expect(irving).toHaveAttribute("aria-expanded", "true");
     await expect(irving).toBeFocused();
-    // The same card as in the other views, with the market first.
-    await expect(card.locator(".players-tiles .rankings-year strong").nth(1)).toHaveText("RB9");
+    // The same card as in the other views: value left of his photo, scoring right of it.
+    await expect(card.locator(".card-hero-value")).toHaveText("700Value RB1");
+    await expect(card.locator(".card-hero-points")).toHaveText("18.3ppgRB9");
     await expect(card.locator(".rankings-mine .league-item")).toHaveCount(1);
-    await expect(market.locator(".rankings-year strong")).toHaveText(["2", "700", "680–720", "▲ 166"]);
+    await expect(stats.locator("strong").first()).toHaveText("2nd");
+    await expect(stats.nth(0)).toHaveText("2ndOverall, tier\u00a02");
+    await expect(stats.nth(1)).toContainText("680–72058 trades");
+    await expect(stats.nth(2).locator("strong")).toHaveText("▲166");
+    // The trades wait behind one button.
+    const toggle = card.locator(".card-trades-toggle");
+    await expect(toggle).toHaveText("Show 58 recent trades");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(requests).toEqual(["values"]);
+    await toggle.click();
+    await expect(toggle).toHaveText("Hide recent trades");
+    await expect(toggle).toBeFocused();
     await expect(market.locator(".market-count")).toHaveText("Trading is picking up: 58 trades in the last 4 weeks, 40 in the 4 weeks before. All trading was down 31%.");
     await expect(irving.locator(".market-busy")).toHaveCount(1);
     await expect(market.locator(".market-trade")).toHaveCount(5);
@@ -9136,7 +9149,7 @@ for (const width of [320, 390, 1280]) {
     // The player being looked at stands out in the accent color, not only in bold.
     expect(await first.locator(".market-asset").evaluateAll(list => list.map(item => getComputedStyle(item).color === getComputedStyle(list[2]).color)))
       .toEqual([false, true, true, true, true]);
-    await market.locator(".rankings-more").click();
+    await market.locator(".market-trades .rankings-more").click();
     await expect(market.locator(".market-trade")).toHaveCount(7);
     expect(requests).toEqual(["values", "trades"]);
     expect(await page.evaluate(() => {
@@ -9171,6 +9184,7 @@ test("MARKET.1 position, view and search; the choice is remembered; the board ha
     return [document.documentElement.scrollWidth <= innerWidth, box.scrollWidth > box.clientWidth];
   })).toEqual([true, true]);
   await page.locator('.market-row[data-player-id="123"]').click();
+  await page.locator(".card-trades-toggle").click();
   await expect(page.locator("#playerCard .market-trades h4")).toHaveText("Recent trades");
   await page.locator("#playerSearch").fill("hou");
   await expect(names).toHaveText(["Stroud"]);
@@ -9231,6 +9245,8 @@ test("MARKET.1 the period changes values, order and trades; Volume shows who is 
   await expect(numbers).toHaveText(["650", "600"]);
   await expect(page.locator(".market-about")).toContainText("6,671 trades from the last 8 weeks");
   await page.locator('.market-row[data-player-id="9"]').click();
+  await expect(page.locator(".card-stat-range")).toContainText("98 trades, 8 weeks");
+  await page.locator(".card-trades-toggle").click();
   await expect(page.locator(".market-count")).toHaveText("98 trades in the last 8 weeks.");
   await page.locator("#playerCard .market-trades .rankings-more").click();
   // The oldest trade is outside four weeks, inside eight.
@@ -9247,6 +9263,7 @@ test("MARKET.1 a file that fails can be tried again and an old one says so", asy
   await expect(page.locator("#playersRetry")).toBeHidden();
   await expect(page.locator("#playersStatus")).toContainText("the nightly update has not run since");
   await page.locator('.market-row[data-player-id="9"]').click();
+  await page.locator(".card-trades-toggle").click();
   await expect(page.locator("#playerCard .market-trades .rankings-none")).toHaveText("The trades did not load.");
   files.trades = marketTrades;
   await page.locator("#playerCard .market-trades .rankings-more").click();
@@ -9380,15 +9397,15 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of [320, 1280]) {
-  test(`VALUE-HISTORY.2 the value chart has 3 months, 1 year and All at ${width}px`, async ({ page }) => {
+  test(`VALUE-HISTORY.2 a pick's value chart has 3 months, 1 year and All at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     // Weekly from June 2025 to Nov 26, 2026; one odd week and one week without a value.
     const past = Array.from({ length: 78 }, (_, i) => {
       const date = new Date(Date.UTC(2026, 10, 26) - (77 - i) * 7 * 86400000).toISOString().slice(0, 10);
-      return JSON.stringify({ date, values: { ...(i === 30 ? {} : { "123": i === 20 ? 5000 : 700 + i }), ...(i > 70 ? { "9": 300 + i } : {}) } });
+      return JSON.stringify({ date, values: { ...(i === 30 ? {} : { "2027 R1 early": i === 20 ? 5000 : 700 + i }), ...(i > 70 ? { "9": 300 + i } : {}) } });
     }).join("\n");
     const { diagnostics } = await openPicks(page, { past });
-    await page.locator('.market-row[data-player-id="123"]').click();
+    await page.locator('[data-player-id="slot 1.01"]').click();
     const chart = page.locator("#playerCard .value-chart"), svg = chart.locator("> svg"), buttons = chart.locator(".value-ranges button");
     await expect(buttons).toHaveText(["3 months", "1 year", "All"]);
     await expect(buttons.nth(0)).toHaveAttribute("aria-pressed", "true");
@@ -9425,52 +9442,132 @@ for (const width of [320, 1280]) {
   });
 }
 
-test("PICK-SCREENS.1 the player card charts value over time; missing days stay gaps", async ({ page }) => {
+for (const width of [320, 390, 1280]) {
+  test(`PLAYER-CARD.3 one line since April 2025 opens into this season's points at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    // Weekly from June 2025 to Nov 26, 2026; one odd week and one week without a value.
+    const past = Array.from({ length: 78 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 10, 26) - (77 - i) * 7 * 86400000).toISOString().slice(0, 10);
+      return JSON.stringify({ date, values: i === 30 ? {} : { "123": i === 20 ? 5000 : 700 + i } });
+    }).join("\n");
+    const { diagnostics } = await openPicks(page, { past });
+    await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify([{ player_id: "123", stats: { pts_ppr: 12.3 } }]) }));
+    await page.locator('.market-row[data-player-id="123"]').click();
+    const section = page.locator("#playerCard .price-points"), svg = section.locator(".price-points-svg"), read = section.locator(".value-read");
+    await expect(section.locator(".price-points-head span")).toHaveText("▲ 77 since Jun 5, 2025");
+    await expect(svg.locator(".points-bar").first()).toBeVisible();
+    // Every game has 12.3 points here, but the average is Sleeper's own, as beside the photo.
+    const ppg = await page.locator("#playerCard .card-hero-points strong").evaluate(node => node.firstChild.textContent);
+    expect(ppg).toMatch(/^\d+\.\d$/);
+    expect(ppg).not.toBe("12.3");
+    await expect(svg.locator(".points-average-name")).toHaveText(`average ${ppg}`);
+    // One unbroken line over the week without a value; the year in place of January.
+    await expect(svg.locator(".value-line")).toHaveCount(1);
+    expect((await svg.locator(".value-line").getAttribute("d")).match(/M/g)).toHaveLength(1);
+    await expect(svg.locator(".value-year")).toHaveText(["’25", "’26"]);
+    expect(await svg.locator(".value-month:not(.value-year)").allTextContents()).toEqual(expect.arrayContaining(["J", "A", "S", "O", "N"]));
+    await expect(svg.locator(".season-name")).toHaveText("2026");
+    const labels = await svg.locator(".value-label-point").allTextContents();
+    expect(labels.length).toBeLessThanOrEqual(6);
+    expect(labels).toEqual(expect.arrayContaining(["700", "777"]));
+    expect(labels).not.toContain("5,000");
+    // Drawn at its own size, so its smallest words are never shrunk.
+    expect(await svg.evaluate(node => Math.abs(node.getBoundingClientRect().width / node.viewBox.baseVal.width - 1) < .02)).toBe(true);
+    // The keys start at the last value and read each week, also the odd one and the empty one.
+    await expect(read).toHaveText("Tap a week to read it.");
+    await svg.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(read).toHaveText("Nov 26, 2026 (Wk 12): 777, up 1");
+    const seen = [];
+    for (let i = 0; i < 77; i++) { await page.keyboard.press("ArrowLeft"); seen.push(await read.textContent()); }
+    expect(seen.filter(text => text.endsWith("too few trades for a value"))).toHaveLength(1);
+    expect(seen.filter(text => text.includes(": 5,000, up "))).toHaveLength(1);
+    expect(seen.at(-1)).toMatch(/^Jun 5, 2025: 700$/);
+    // A tap reads the closest week, above in values and below in points.
+    const frame = await svg.boundingBox(), scale = frame.width / await svg.evaluate(node => node.viewBox.baseVal.width);
+    await svg.click({ position: { x: frame.width - 5, y: 80 * scale } });
+    await expect(read).toHaveText("Nov 26, 2026 (Wk 12): 777, up 1");
+    await svg.click({ position: { x: 10, y: 250 * scale } });
+    await expect(read).toHaveText("Week 1, 2026: 12.3 points");
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    expect(await page.evaluate(() => {
+      const card = document.querySelector(".trading-card-body").getBoundingClientRect();
+      return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll(".trading-card-body *")].every(item => item.getBoundingClientRect().right <= card.right + 1)];
+    })).toEqual([true, true]);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("PLAYER-CARD.3 missing history, few values, and a player without a value", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics, pickFiles } = await openPicks(page, { past: "FAIL" });
   await page.locator('.market-row[data-player-id="123"]').click();
-  const chart = page.locator("#playerCard .value-chart");
-  await expect(chart.locator(".rankings-none")).toHaveText("The value history did not load.");
+  const card = page.locator("#playerCard"), section = card.locator(".price-points"), svg = section.locator(".price-points-svg");
+  await expect(section.locator(".rankings-none")).toHaveText("The value history did not load.");
   pickFiles.past = valueHistory;
-  await chart.getByRole("button", { name: "Try again" }).click();
-  await expect(chart.locator(".value-chart-head span")).toHaveText("▲ 300 points since Nov 5");
-  await expect(chart.locator("> svg")).toHaveAttribute("aria-label", /^Value from 900 on Nov 5 to 1200 on Nov 26, lowest 900 on Nov 5, highest 1200 on Nov 26\. Drafted 1\.01: 480\. /);
-  await expect(chart.locator(".pick-origin")).toHaveText("Drafted around 1.01 in 2023. Worth more than a 1.01 today.");
-  await expect(chart.locator(".value-dot")).toHaveCount(3);
-  // One line for the first two days; the last day stands alone after the gap.
-  await expect(chart.locator(".value-line")).toHaveCount(1);
-  // VALUE-CHART.1: both pick lines, the high and low, more dates and round shading.
-  await expect(chart.locator(".value-label")).toHaveText(["High 1200", "Low 900", "Drafted 1.01: 480"]);
-  await expect(chart.locator(".value-dot-high, .value-dot-low")).toHaveCount(2);
-  await expect(chart.locator(".value-day")).toHaveText(["Nov 5", "Nov 12", "Nov 19", "Nov 26"]);
-  await expect(chart.locator(".value-band")).toHaveCount(3);
-  // A tap reads the closest day, and the arrow keys move on from there.
-  const read = chart.locator(".value-read");
-  await expect(read).toHaveText("Tap the chart to read a day.");
-  const frame = await chart.locator("> svg").boundingBox();
-  await chart.locator("> svg").click({ position: { x: frame.width * .4, y: frame.height * .5 } });
-  await expect(read).toHaveText("Nov 12 (Wk 10): 1000, up 100 since Nov 5");
-  await chart.locator("> svg").focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(read).toHaveText("Nov 26 (Wk 12): 1200, up 200 since Nov 12");
-  await page.keyboard.press("ArrowRight");
-  await expect(read).toHaveText("Nov 26 (Wk 12): 1200, up 200 since Nov 12");
-  await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
-  // A player without any saved value has no chart, only what he is worth in picks.
+  await section.getByRole("button", { name: "Try again" }).click();
+  await expect(section.locator(".price-points-head span")).toHaveText("▲ 300 since Nov 5, 2026");
+  await expect(svg).toHaveAttribute("aria-label", /^Value from 900 on Nov 5, 2026 to 1200 on Nov 26, 2026\. Drafted 1\.01: 480\. /);
+  await expect(card.locator(".pick-origin")).toHaveText("Drafted 1.01 in 2023Worth over 1.01 today");
+  await expect(svg.locator(".value-line")).toHaveCount(1);
+  await svg.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(section.locator(".value-read")).toHaveText("Nov 19, 2026 (Wk 11): too few trades for a value");
+  // No saved values: the season's points stand alone.
   await page.locator('.market-row[data-player-id="9"]').click();
-  await expect(page.locator("#playerCard .market-trades h4")).toBeVisible();
-  await expect(page.locator("#playerCard .value-chart > svg")).toHaveCount(0);
-  await expect(page.locator("#playerCard .value-chart")).toHaveText("Worth more than a 1.01 today.");
-  // Other views show the same chart.
+  await expect(card.locator(".card-hero-value")).toHaveText("700Value RB1");
+  await expect(svg.locator(".value-line")).toHaveCount(0);
+  await expect(svg.locator(".season-title")).toHaveText("2026 points by week");
+  await expect(card.locator(".pick-origin")).toHaveText("Worth over 1.01 today");
+  // Taken in 40% of the drafts of his year: no usual spot, so no line for it.
+  await page.locator('.market-row[data-player-id="7"]').click();
+  await expect(card.locator(".pick-origin")).toHaveText("Rarely drafted in 2023Worth over 1.01 today");
+  await expect(svg.locator(".value-mark-own")).toHaveCount(0);
+  // The same card in the other views, and in the colors of his team.
   await page.locator('[data-players-view="shares"]').click();
   await page.locator('.players-row[data-player-id="123"]').click();
-  await expect(chart.locator("> svg")).toHaveCount(1);
+  await expect(svg.locator(".value-line")).toHaveCount(1);
+  const [field, wanted] = await card.evaluate(element => [element.style.getPropertyValue("--team-field"), SCCPlayerCard.TEAM_COLORS[normalizeTeam(playerDatabase["123"].team)][0]]);
+  expect(field).toBe(wanted);
+  // Traded too rarely for a value: it says so, and offers no trades.
+  await page.evaluate(() => {
+    marketFiles.values.data = structuredClone(marketFiles.values.data);
+    for (const period of marketFiles.values.data.periods) period.rows = period.rows.filter(row => row.id !== "123");
+    playersPainted = null;
+    renderPlayers();
+  });
+  await expect(card.locator(".card-hero-value")).toHaveText("–Few trades");
+  await expect(card).toContainText("Traded too rarely for a value.");
+  await expect(card.locator(".card-trades-toggle")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("PLAYER-CARD.3 this week's game counts in the average only when it is over", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics } = await openMarket(page);
+  const play = state => page.evaluate(state => {
+    window.gameInfo = () => ({ opponent: "DAL", home: true, state, date: "2026-09-01T00:00:00Z" });
+    playersWeek = { week: Number(document.querySelector("#gameWeek").value), status: "ready", projected: new Map([["123", 20]]), actual: new Map([["123", 31.4]]) };
+    playersPainted = null;
+    renderPlayers();
+    return [playersWeek.week, currentNFLWeek];
+  }, state);
+  const [week, current] = await play("Live");
+  expect(week).toBe(current);
+  await page.locator('.market-row[data-player-id="123"]').click();
+  const bars = page.locator("#playerCard .points-bar");
+  await expect(page.locator("#playerCard .points-live > title")).toHaveText(`Week ${week}: 31.4 PPR (so far)`);
+  await play("Final");
+  await expect(page.locator("#playerCard .points-live")).toHaveCount(0);
+  await expect(bars.locator("title").filter({ hasText: `Week ${week}: ` })).toHaveText(`Week ${week}: 31.4 PPR (actual)`);
   expect(diagnostics.errors).toEqual([]);
 });
 
 test("TREND.2 the drafted and worth lines match the sentence; gray while a change could be chance", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { diagnostics } = await openPicks(page);
+  await expect(page.locator('.market-row[data-player-id="123"]')).toHaveCount(1);
   // Two weeks, clear; four weeks, not clear.
   await page.evaluate(() => {
     const row = id => marketFiles.values.data.periods[0].rows.find(item => item.id === id);
@@ -9481,18 +9578,18 @@ test("TREND.2 the drafted and worth lines match the sentence; gray while a chang
     renderPlayers();
   });
   await page.locator('.market-row[data-player-id="123"]').click();
-  const card = page.locator("#playerCard"), chart = card.locator(".value-chart"), tiles = card.locator(".players-market .rankings-year");
+  const card = page.locator("#playerCard"), chart = card.locator(".trading-card-body"), trend = card.locator(".card-stat-trend");
   const color = locator => locator.evaluate(item => getComputedStyle(item).color), stroke = locator => locator.evaluate(item => getComputedStyle(item).stroke);
-  await expect(chart.locator(".pick-origin")).toContainText("Drafted around 1.01 in 2023. Worth about a ");
+  await expect(chart.locator(".pick-origin")).toHaveText(/^Drafted 1\.01 in 2023Worth \d\.\d\d today$/);
   await expect(chart.locator(".value-mark")).toHaveCount(2);
   expect(await stroke(chart.locator(".value-mark-own"))).toBe(await color(chart.locator("b.pick-drafted")));
   expect(await stroke(chart.locator(".value-mark-worth"))).toBe(await color(chart.locator("b.pick-worth")));
   expect(await color(chart.locator("b.pick-worth"))).not.toBe(await color(chart.locator("b.pick-drafted")));
-  await expect(tiles.nth(3)).toHaveText("Trend▲ 150Up 60%");
+  await expect(trend).toHaveText("▲1502 weeks, up 60%");
   await expect(card.locator(".market-trend-note")).toHaveText("Trend: last 2 weeks against the 4 weeks before.");
-  await expect(tiles.nth(3).locator("strong")).toHaveClass("market-up");
+  await expect(trend.locator("strong")).toHaveClass("market-up");
   await page.locator('.market-row[data-player-id="7"]').click();
-  await expect(tiles.nth(3).locator("strong")).toHaveClass("market-unclear");
+  await expect(trend.locator("strong")).toHaveClass("market-unclear");
   await expect(card.locator(".market-trend-note")).toHaveText("Trend: last 4 weeks against the 4 before; too few trades for 2 weeks. Gray: could be chance.");
   // The list and Trending only show clear moves.
   await expect(page.locator('.market-row[data-player-id="7"] .market-trend')).toHaveText("");
@@ -9540,15 +9637,15 @@ for (const width of [320, 390]) {
       host.remove();
       return !(name.width > 0 && now.width > 0) || (name.left < now.right + 2 && now.left < name.right + 2);
     }))).toEqual([]);
-    const plot = card.locator(".ppr-chart-svg");
-    await expect(plot).toBeVisible();
-    // Every average line has the color of its season's tile.
-    const lines = await plot.locator(".ppr-average").evaluateAll(list => list.map(line => [line.classList[1], getComputedStyle(line).stroke]));
-    expect(lines.length).toBeGreaterThanOrEqual(3);
-    expect(lines.at(-1)[0]).toBe("season-color-0");
-    for (const [name, stroke] of lines) {
-      expect(await card.locator(`.rankings-year.${name} > span`).first().evaluate(label => getComputedStyle(label).color)).toBe(stroke);
-    }
+    // His number stands on the color of his part of the line, only brighter.
+    const [tag, mark, band] = await card.evaluate(element => {
+      const line = element.querySelector(".age-line"), name = line.querySelector(".age-tag").classList[1];
+      return [line.querySelector(".age-tag"), line.querySelector(".age-mark"), line.querySelector(`.age-band.${name}`)].map(node => node && getComputedStyle(node).fill);
+    });
+    expect(tag).toBe(mark);
+    expect(band).toBeTruthy();
+    expect(band).not.toBe(tag);
+    await expect(card.locator(".rankings-year span")).toHaveText([/^2026: /, "2025: 15.0", "2024: 11.0", "2023: 7.0"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(diagnostics.errors).toEqual([]);
   });
@@ -9643,8 +9740,8 @@ test("WAIVER-LEVEL.1 a player at waiver level says so everywhere, and adds nothi
   await expect(rows.last()).toHaveAttribute("aria-label", /waiver level/);
   await expect(page.locator(".market-about")).toContainText("Values are points above waiver level");
   await rows.last().click();
-  await expect(page.locator("#playerCard .players-market .rankings-year strong").nth(1)).toHaveText("Waiver level");
-  await expect(page.locator("#playerCard .players-market .market-range")).toHaveText("Up to 10");
+  await expect(page.locator("#playerCard .card-hero-value")).toHaveText("0Waiver level");
+  await expect(page.locator("#playerCard .card-stat-range strong")).toHaveText("Up to 10");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.locator('[data-players-view="trade"]').click();

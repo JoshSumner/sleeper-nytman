@@ -1,0 +1,131 @@
+/* PLAYER-CARD.3: the player card as a trading card. --team-field and --team-trim are set on the card. */
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-style:normal;font-display:swap;src:url("fonts/barlow-condensed-700.woff2") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-style:normal;font-display:swap;src:url("fonts/barlow-condensed-800.woff2") format("woff2")}
+
+#playersList .player-card.trading-card{box-sizing:border-box;width:100%;max-width:480px;margin:6px auto 12px;padding:6px;border:0;border-radius:18px;background:var(--team-field);color:var(--text);
+  --card-display:"Barlow Condensed","Arial Narrow",sans-serif;--card-drafted:#7dbce6;--card-worth:#ffd166;--card-season:color-mix(in srgb,var(--panel) 80%,#4a5f9c);--card-bar:#8390a3}
+:root[data-theme="light"] #playersList .player-card.trading-card{--card-drafted:var(--blue);--card-worth:var(--yellow);--card-season:color-mix(in srgb,var(--panel) 86%,#4a5f9c);--card-bar:#7a8698}
+#playersList .market-columns + .player-card.trading-card{position:sticky;left:0;max-width:min(480px,calc(100vw - 48px));margin-inline:0}
+.trading-card-inner{overflow:hidden;border:2px solid var(--team-trim);border-radius:12px;background:var(--panel)}
+.trading-card-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:12px 12px 14px}
+.trading-card-body > *,.trading-card h4{margin:0}
+.trading-card h4{font:700 22px/1.1 var(--card-display)}
+.trading-card .rankings-none{margin:0}
+
+/* The photo. Everything on it stands on the team's color, in every theme. */
+.exposure-profile{position:relative;isolation:isolate;overflow:hidden;background:var(--team-field);color:#fff}
+.exposure-profile-logo{position:absolute;z-index:-1;top:26px;right:-15%;width:78%;opacity:.22;pointer-events:none}
+.exposure-profile-number{position:absolute;z-index:-1;left:-2%;top:52px;font:800 240px/1 var(--card-display);color:rgba(0,0,0,.2);pointer-events:none}
+.exposure-profile-portrait{height:clamp(228px,76vw,340px)}
+.exposure-profile-photo{position:absolute;left:50%;bottom:50px;width:116%;max-width:none;height:auto;transform:translateX(-50%)}
+.exposure-profile-portrait:not(:has(img)){height:150px}
+.exposure-profile-identity{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:10px;box-sizing:border-box;min-height:50px;padding:8px 12px 6px;border-top:3px solid var(--team-trim);background:var(--panel);color:var(--text)}
+.exposure-profile-identity strong{min-width:0;overflow-wrap:anywhere;font:800 34px/1 var(--card-display)}
+.exposure-profile-identity span{flex:none;font:700 19px/1 var(--card-display);color:var(--muted)}
+.card-hero-side{position:absolute;top:12px;text-shadow:0 1px 6px var(--team-field),0 0 2px var(--team-field)}
+.card-hero-side strong{display:block;font:800 44px/.95 var(--card-display)}
+.card-hero-side small{color:inherit;font-size:22px;font-weight:700}
+.card-hero-side span{display:block;font:700 20px/1.15 var(--card-display);color:color-mix(in srgb,var(--team-trim) 45%,#fff)}
+.card-hero-value{left:12px}
+.card-hero-value strong{font-size:62px;line-height:.9}
+.card-hero-points{right:12px;text-align:right}
+.card-hero-points span{font-size:24px}
+
+.age-line{display:block;width:100%;height:auto;overflow:visible}
+.age-band{fill:currentColor;opacity:.72}
+.age-behind{fill:var(--panel);opacity:.6}
+.age-tick{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.age-name{font-size:13px}
+.age-now{fill:#101820;font:800 18px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+/* His age in the color of his part of the line, but brighter. */
+:is(.age-tag,.age-mark).portfolio-rank-elite{fill:#3bd98a}
+:is(.age-tag,.age-mark).portfolio-rank-strong{fill:#58d0be}
+:is(.age-tag,.age-mark).portfolio-rank-good{fill:#cbd165}
+:is(.age-tag,.age-mark).portfolio-rank-middle{fill:#f5c35a}
+:is(.age-tag,.age-mark).portfolio-rank-low{fill:#f39255}
+:is(.age-tag,.age-mark).portfolio-rank-bottom{fill:#f4707a}
+
+.pick-origin{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 4px;padding:7px 0;border-block:1px solid var(--border);font-size:13.5px;line-height:24px}
+.pick-origin > span{white-space:nowrap}
+.pick-origin b{font:700 22px/1 var(--card-display)}
+.pick-origin b.pick-drafted{color:var(--card-drafted)}
+.pick-origin b.pick-worth{color:var(--card-worth)}
+.pick-origin svg{flex:none;width:26px;height:10px;margin-right:9px;fill:none;stroke:var(--card-worth);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.card-stats{display:grid;grid-template-columns:repeat(var(--stats),auto);justify-content:space-between;gap:10px}
+.card-stat strong{display:block;font:700 25px/26px var(--card-display);white-space:nowrap}
+.card-stat i{margin-right:5px;font:700 15px/1 sans-serif;vertical-align:3px}
+.card-stat .card-stat-long{font-size:20px}
+.card-stat span{display:block;max-width:92px;font-size:13px;line-height:17px;color:var(--muted)}
+.card-stat .market-busy{display:inline-block;max-width:none}
+.card-stat-played{color:var(--card-drafted)}
+.trading-card .exposure-practice{margin:0;padding:0;border:0}
+.trading-card .exposure-practice > strong{font-size:14px}
+.trading-card .exposure-practice > .status{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;min-height:0;margin:3px 0 0;font-size:13px}
+.trading-card .exposure-practice-days{flex:1 0 100%;flex-wrap:nowrap;gap:10px;margin:4px 0}
+/* A day on one line; its date is in the report details. */
+.trading-card .exposure-practice .suggestion-practice-day{display:flex;flex:1 1 0;flex-flow:row wrap;align-items:center;gap:2px 6px;min-width:0}
+.trading-card .exposure-practice .suggestion-practice-value{flex:1;width:auto;min-width:0}
+.trading-card .exposure-practice .suggestion-practice-label + small{display:none}
+.trading-card .exposure-practice .suggestion-practice-value ~ small{flex:1 0 100%}
+.trading-card .exposure-practice .practice-source-details{flex:1;margin:0;font-size:12px}
+.trading-card .exposure-practice .practice-source-details[open]{flex-basis:100%}
+
+.price-points-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 10px;font-size:13px}
+.price-points .value-read{min-height:18px;margin:4px 0 6px;font-size:13px;line-height:18px;color:var(--muted)}
+.price-points .rankings-none{margin:4px 0}
+.price-points-svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.price-points-svg:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.price-points-svg text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.price-points-svg .season-part,.price-points-svg .season-panel{fill:var(--card-season)}
+.price-points-svg :is(.season-name,.season-title){fill:var(--text);font-weight:700}
+.price-points-svg .season-title{font-size:14px}
+.price-points-svg .value-month{font-size:11px}
+.price-points-svg .value-year{fill:var(--text);font-size:12px;font-weight:800}
+.price-points-svg .value-fill{fill:var(--purple);opacity:.2}
+.price-points-svg .value-line{stroke-width:3}
+.price-points-svg .value-dot{stroke:none}
+.price-points-svg .value-mark-own{stroke:var(--card-drafted)}
+.price-points-svg .value-mark-worth{stroke:var(--card-worth)}
+.price-points-svg .value-label{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;font-weight:600}
+.price-points-svg .value-label-point{fill:var(--text);font-size:14px;font-weight:700}
+.price-points-svg .value-label-own{fill:var(--card-drafted)}
+.price-points-svg .value-label-worth{fill:var(--card-worth)}
+.price-points-svg .points-average{stroke:var(--card-worth);stroke-width:1.5;stroke-dasharray:5 4}
+.price-points-svg .points-average-name{fill:var(--card-worth);font-size:13px;font-weight:600}
+.price-points-svg .points-bar{fill:var(--card-bar)}
+.price-points-svg .points-bar.points-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
+.price-points-svg .points-bar.points-low{fill:var(--theme-ink-f08080, #f08080)}
+.price-points-svg .points-bar.points-live{fill:var(--card-drafted)}
+.price-points-svg .points-bar.points-projected{fill:transparent;stroke:var(--muted);stroke-dasharray:3 2}
+.price-points-svg .points-value{fill:var(--text);font-weight:600;paint-order:stroke;stroke:var(--card-season);stroke-width:3px;stroke-linejoin:round}
+.price-points-svg .points-value.points-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
+.price-points-svg .points-value.points-low{fill:var(--theme-ink-f08080, #f08080)}
+.price-points-svg .points-value.points-projected{fill:var(--muted)}
+.price-points-svg .points-value.points-live{fill:var(--card-drafted)}
+.price-points-svg .points-value-small{font-size:10.5px}
+
+.trading-card .rankings-years{gap:8px;max-width:none}
+.trading-card .rankings-year{padding:0;border:0;background:none;text-align:left;font-size:13px}
+.trading-card .rankings-years .rankings-year strong{font:700 23px/26px var(--card-display)}
+
+.card-trades-toggle{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;margin:0}
+.card-trades-toggle::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.card-trades-toggle[aria-expanded="true"]::after{transform:translateY(2px) rotate(-135deg)}
+.card-trades .market-trades{margin:0 0 12px}
+.card-trade .players-add-trade{margin:8px 0 14px}
+.card-trade .players-add-trade button{border-radius:8px}
+.card-trade .players-add-trade button:last-child{background:var(--accent);color:var(--bg)}
+.trading-card .players-key{margin-top:-6px}
+.trading-card .players-key p{margin:8px 0 0;line-height:17px}
+
+@media (max-width:350px){
+  .exposure-profile-identity strong{font-size:28px}
+  .exposure-profile-identity span{font-size:17px}
+  .card-hero-side strong{font-size:38px}
+  .card-hero-value strong{font-size:48px}
+  .card-hero-side span,.card-hero-points span{font-size:18px}
+  .card-stats{grid-template-columns:repeat(2,auto);justify-content:start;gap:12px 28px}
+  .card-stat span{max-width:none}
+  .trading-card .rankings-years .rankings-year strong{font-size:20px}
+}

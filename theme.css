@@ -139,8 +139,6 @@
 .theme-selector button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .theme-selector img{display:block;border-radius:50%;object-fit:cover;width:24px;height:24px}
 :root[data-theme="light"] .practice-card .practice-source-link:hover{color:var(--text)}
-:root[data-theme="light"] .exposure-profile-identity{background:linear-gradient(to bottom,transparent,rgba(255,255,255,.92))}
-:root[data-theme="light"] .exposure-profile-identity strong{text-shadow:none}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-day-value{background:#343945;color:white}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-fp .practice-day-value{background:#166534}
 :root[data-theme="light"] .practice-card.league-alert-practice .practice-lp .practice-day-value{background:#854d0e}

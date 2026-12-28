@@ -1,0 +1,264 @@
+"use strict";
+
+// PLAYER-CARD.3: the player card as a trading card in his team's colors. Loads after
+// app.js and pick_view.js and uses their globals; colors are in player_card.js, the
+// chart's math in value_history.js, and picks keep their own card.
+// Order: photo, age, picks, numbers, practice reports, chart, seasons, trades, leagues.
+
+function buildTradingCard(card, row, market, context) {
+  const {field,trim} = globalThis.SCCPlayerCard.teamColors(normalizeTeam(row.team));
+  card.classList.add("trading-card");
+  card.style.setProperty("--team-field",field);
+  card.style.setProperty("--team-trim",trim);
+  const inner = append(card,"div","","trading-card-inner"), body = document.createElement("div");
+  body.className = "trading-card-body";
+  appendCardHero(inner,row,market);
+  inner.append(body);
+  appendAgeLine(body,row);
+  const picks = globalThis.pickReference(row.position === "PICK" ? row : {...row,points:market?.points ?? null},context.priced);
+  appendCardPicks(body,picks);
+  appendCardStats(body,row,market,context);
+  appendPricePoints(body,row,picks,context.week);
+  appendCardSeasons(body,row);
+  if (market) appendCardTrades(append(body,"section","","card-trades"),market,context);
+  const trade = append(body,"section","","card-trade");
+  append(trade,"h4","Trade him");
+  appendCardTrade(trade,row,"");
+  appendCardLeagues(trade,row,context);
+  appendSymbolKey(body,market);
+}
+
+// The photo, with his value and his scoring on both sides of it.
+function appendCardHero(host, row, market) {
+  renderExposureProfile(host,row);
+  const profile = host.querySelector(".exposure-profile"), status = marketFiles.values.status;
+  const side = (className,big,unit,small) => {
+    const box = append(profile,"div","",`card-hero-side ${className}`), number = append(box,"strong",big);
+    if (unit) append(number,"small",unit);
+    append(box,"span",small);
+  };
+  if (market) side("card-hero-value",market.points.toLocaleString("en-US"),"",market.points > 0 ? `Value ${market.position}${market.positionRank}` : "Waiver level");
+  else side("card-hero-value",status === "ready" ? "–" : status === "failed" ? "?" : "…","",status === "ready" ? "Few trades" : status === "failed" ? "Unavailable" : "Loading");
+  side("card-hero-points",row.ppg == null ? "–" : row.ppg.toFixed(1),row.ppg == null ? "" : "ppg",row.rank == null ? "No games" : `${row.position}${row.rank}`);
+}
+
+// Where his age sits between 20 and 40, on the owner's age ratings for his position:
+// the years behind him dimmed, his age in the full color of the part he is on.
+function appendAgeLine(card, row) {
+  const {ageRating,ageColor} = globalThis.SCCPlayerRankings, age = Number(row.age), rating = ageRating(row.position,row.age);
+  if (rating === null) return;
+  const left = 6, right = 334, years = 21, x = value => left + Math.max(0,Math.min(years,value - 20)) / years * (right - left);
+  const svg = svgNode(card,"svg",{viewBox:"0 0 340 57",class:"age-line",role:"img",
+    "aria-label":`Age ${row.age}. Rated ${rating} of 5 for a ${row.position} of his age.`});
+  for (let from = 20; from <= 40;) {
+    let to = from + 1;
+    while (to <= 40 && ageRating(row.position,to) === ageRating(row.position,from)) to++;
+    svgNode(svg,"rect",{x:x(from) + 1,y:30,width:x(to) - x(from) - 2,height:9,rx:2,class:`age-band ${ageColor(row.position,from)}`});
+    from = to;
+  }
+  svgNode(svg,"rect",{x:left,y:29,width:x(age) - left,height:11,class:"age-behind"});
+  for (const tick of [20,25,30,35,40]) svgNode(svg,"text",{x:x(tick),y:54,"text-anchor":"middle",class:"age-tick"},tick);
+  const color = ageColor(row.position,age), tag = Math.max(left + 21,Math.min(right - 21,x(age)));
+  // The name of the line sits above its left end, or its right end when his own number is there.
+  const young = tag < 58;
+  svgNode(svg,"text",{x:young ? right : left,y:17,"text-anchor":young ? "end" : "start",class:"age-tick age-name"},"Age");
+  svgNode(svg,"rect",{x:tag - 21,y:1,width:42,height:22,rx:5,class:`age-tag ${color}`});
+  svgNode(svg,"rect",{x:x(age) - 1.5,y:22,width:3,height:20,rx:1.5,class:`age-mark ${color}`});
+  svgNode(svg,"text",{x:tag,y:18.5,"text-anchor":"middle",class:"age-now"},row.age);
+}
+
+// Where he was drafted and what he is worth in picks, each in the color of its line on the chart.
+function appendCardPicks(host, {origin,worth,best}) {
+  if (!origin && !worth) return;
+  const box = append(host,"p","","pick-origin"), said = (name,...parts) => {
+    const span = append(box,"span");
+    for (const part of parts) if (Array.isArray(part)) append(span,"b",part[0],name); else span.append(part);
+    return span;
+  };
+  if (origin?.slot) said("pick-drafted","Drafted ",[origin.slot],` in ${origin.season}`);
+  else if (origin) said("pick-drafted",["Rarely drafted"],` in ${origin.season}`);
+  if (!worth) return;
+  const now = said("pick-worth",best ? "Worth over " : "Worth ",[worth.slot]," today");
+  if (!origin) return;
+  const arrow = svgNode(now,"svg",{viewBox:"0 0 34 12","aria-hidden":"true"});
+  svgNode(arrow,"path",{d:"M1 6h30M25 1l6 5-6 5"});
+  now.prepend(arrow);
+}
+
+function appendCardStats(host, row, market, {week,period}) {
+  const status = marketFiles.values.status, grid = append(host,"div","","card-stats");
+  const stat = (name,value,note,className = "") => {
+    const box = append(grid,"div","",`card-stat card-stat-${name}`), strong = append(box,"strong","",className);
+    if (/^[▲▼]/.test(value)) append(strong,"i",value[0]);
+    strong.append(value.replace(/^[▲▼] /,""));
+    if (value.length > 8) strong.classList.add("card-stat-long");
+    return append(box,"span",note);
+  };
+  if (market) {
+    // Always the change; gray when it could be chance.
+    const {change,changePercent:percent} = market, moved = !change ? "" : !market.move ? "market-unclear" : change > 0 ? "market-up" : "market-down";
+    const weeks = (market.trendDays || 14) / 7;
+    stat("overall",ordinal(market.overall),`Overall, tier\u00a0${market.tier}`);
+    const trades = stat("range",marketRangeText(market.lowPoints,market.highPoints),`${market.trades} ${market.trades === 1 ? "trade" : "trades"}${period.days === 28 ? "" : `, ${period.days / 7} weeks`} `);
+    if (market.busy) appendMarketBusy(trades);
+    stat("trend",change === null ? "–" : change ? `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}` : "Steady",
+      change === null ? "Too few trades" : `${weeks} weeks${!change ? "" : moved === "market-unclear" ? ", may\u00a0be\u00a0chance" : percent === null ? "" : `, ${change > 0 ? "up" : "down"} ${Math.abs(percent)}%`}`,moved);
+  }
+  const {points,projected,game,when} = row.week;
+  stat("week",points == null ? game : points.toFixed(1),
+    `${week ? `Week ${week}` : "Week"}${points == null ? when ? `, ${when}` : "" : ` ${game}${projected ? ", projected" : ""}`}`,points == null || projected ? "" : "card-stat-played");
+  grid.style.setProperty("--stats",String(grid.childElementCount));
+  if (market) return;
+  append(host,"p",status === "ready" ? "Traded too rarely for a value." : status === "failed" ? "Market values did not load." : "Loading market values…","rankings-none");
+  if (status === "failed") appendPlayersButton(host,"Try again","market-retry",() => { marketFiles.values.status = ""; });
+}
+
+// ---- Price and points: his value over time, and this season's points under it ----
+
+const CARD_CHART = {left:30,top:30,bottom:142,panel:166,base:274,height:296};
+
+function appendPricePoints(host, row, picks, week) {
+  const module = globalThis.SCCValueHistory, file = marketFiles.history;
+  if (!file.status) void loadValueHistory();
+  const section = append(host,"section","","price-points"), head = append(section,"div","","price-points-head");
+  append(head,"h4","Price and points");
+  const all = file.status === "ready" ? module.series(file.data,row.id,globalThis.SCCMarketValues.waiverLevel(marketFiles.values.data)) : [];
+  const moved = module.change(all), said = date => `${marketDay(Date.parse(`${date}T12:00:00`) / 1000)}, ${date.slice(0,4)}`;
+  if (moved) append(head,"span",`${moved.change ? `${moved.change > 0 ? "▲" : "▼"} ${Math.abs(moved.change)}` : "No change"} since ${said(moved.from.date)}`,
+    moved.change > 0 ? "market-up" : moved.change < 0 ? "market-down" : "");
+  if (file.status !== "ready") {
+    append(section,"p",file.status === "failed" ? "The value history did not load." : "Loading value history…","rankings-none");
+    if (file.status === "failed") appendPlayersButton(section,"Try again","history-retry",() => { file.status = ""; });
+  }
+  const read = append(section,"p","Tap a week to read it.","value-read"), plot = append(section,"div","","price-points-plot");
+  read.setAttribute("aria-live","polite");
+  // This week's game, once it has begun: only a finished one counts in the average, as in Sleeper's own.
+  const now = week === currentNFLWeek && playersWeek.week === week && ["Live","Started","Final"].includes(row.week.when)
+    ? {week,points:row.week.points,live:row.week.when !== "Final"} : null;
+  const state = {points:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,...state});
+  draw();
+  // Drawn at the size it is shown, so its words keep their size on every screen.
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (Math.abs(plot.clientWidth - Number(plot.dataset.width)) > 1) draw(); }).observe(plot);
+  loadSeasonPoints(row.id).then(points => { state.points = points; },() => { state.failed = true; }).then(() => { if (section.isConnected) draw(); });
+}
+
+function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed}) {
+  const module = globalThis.SCCValueHistory, width = Math.max(240,Math.min(480,plot.clientWidth || 326));
+  const {left,top,bottom,panel,base,height} = CARD_CHART, right = width - 6;
+  plot.dataset.width = String(plot.clientWidth);
+  const focused = plot.contains(document.activeElement);
+  plot.replaceChildren();
+  const known = all.filter(point => point.value !== null), first = known[0], last = known[known.length - 1];
+  const chart = module.chart(all,{left,right,top,bottom,mark:Math.max(0,...picks.lines.map(line => line.value))});
+  const shift = chart ? 0 : panel, svg = svgNode(plot,"svg",{viewBox:`0 ${shift} ${width} ${height - shift}`,role:"img",tabindex:0,class:"price-points-svg"});
+  const spots = [];
+
+  if (chart) {
+    const {weeks,line} = module.flow(all,{apart:42 / (right - left) * (last.time - first.time)});
+    const at = point => ({x:chart.x(point.time),y:chart.y(point.value)}), path = line.map(at);
+    // This season's part of the line opens into the panel below it.
+    const span = module.seasonSpan(Number(SEASON)), from = Math.max(left,chart.x(span.start)), to = Math.min(right + 3,chart.x(span.end));
+    if (to - from > 3) {
+      svgNode(svg,"path",{d:`M${from} 0H${to}V${bottom}H${from}Z`,class:"season-part"});
+      svgNode(svg,"path",{d:`M${from} ${bottom}H${to}L${width} ${panel}H0Z`,class:"season-panel"});
+      if (to - from > 30) svgNode(svg,"text",{x:from + 4,y:11,class:"season-name"},SEASON);
+    }
+    for (const grid of chart.grid) {
+      svgNode(svg,"line",{x1:left,x2:width,y1:grid.y,y2:grid.y,class:"value-grid"});
+      svgNode(svg,"text",{x:left - 5,y:grid.y + 4,"text-anchor":"end"},grid.value.toLocaleString("en-US"));
+    }
+    for (const {time,text,year} of module.monthLetters(first.time,last.time,right - left)) {
+      svgNode(svg,"text",{x:chart.x(time),y:bottom + 15,"text-anchor":"middle",class:year ? "value-month value-year" : "value-month"},text);
+    }
+    const d = module.curve(path);
+    svgNode(svg,"path",{d:`${d}L${path[path.length - 1].x} ${bottom}L${path[0].x} ${bottom}Z`,class:"value-fill"});
+    const lines = picks.lines.map(mark => ({...mark,y:chart.y(mark.value),letter:6.8}));
+    for (const mark of lines) svgNode(svg,"line",{x1:left,x2:width,y1:mark.y,y2:mark.y,class:`value-mark value-mark-${mark.key}`});
+    svgNode(svg,"path",{d,class:"value-line"});
+    const labels = line.filter(point => point.label);
+    for (const point of labels) svgNode(svg,"circle",{cx:chart.x(point.time),cy:chart.y(point.own),r:point.time === last.time ? 5 : 4,class:"value-dot"});
+    const marks = labels.map((point,i) => {
+      // A high point's number goes above the line, a low one's below it if there is room.
+      const spot = line.indexOf(point), beside = line.slice(Math.max(0,spot - 4),spot + 5), y = chart.y(point.own);
+      return {key:"point",text:point.own.toLocaleString("en-US"),x:chart.x(point.time),y,letter:8.6,
+        above:!i || i === labels.length - 1 || y > bottom - 20 || point.own >= beside.reduce((sum,other) => sum + other.value,0) / beside.length};
+    });
+    for (const label of module.placeLabels({marks,lines,dots:path,left,right:width,bottom,reach:30})) {
+      svgNode(svg,"text",{x:label.x.toFixed(1),y:label.y.toFixed(1),class:`value-label value-label-${label.key}`},label.text);
+    }
+    for (const [i,point] of weeks.entries()) {
+      const before = weeks.slice(0,i).findLast(other => other.actual !== null && other.value !== null), week = module.nflWeek(point.date);
+      const day = `${said(point.date)}${week ? ` (Wk ${week})` : ""}`, change = before && point.value !== null ? point.value - before.value : 0;
+      spots.push({x:chart.x(point.time),upper:true,text:point.value === null ? `${day}: too few trades for a value`
+        : `${day}: ${point.value.toLocaleString("en-US")}${before ? `, ${change ? `${change > 0 ? "up" : "down"} ${Math.abs(change)}` : "no change"}` : ""}`});
+    }
+  }
+
+  // The panel: one bar a week, striped while it is a projection.
+  svgNode(svg,"rect",{x:0,y:panel,width,height:height - panel,class:"season-panel"});
+  svgNode(svg,"text",{x:8,y:panel + 17,class:"season-title"},`${SEASON} points by week`);
+  const actual = points ? [...points.actual] : [], begun = now && points && actual[now.week - 1] == null ? now : null;
+  if (begun && !begun.live) actual[begun.week - 1] = begun.points;
+  const games = actual.map((value,i) => ({week:i + 1,value,note:""})).filter(item => item.value != null);
+  const ahead = points ? points.projected.map((value,i) => ({week:i + 1,value,note:"projected"})).filter(item => item.value !== null && actual[item.week - 1] == null && item.week !== begun?.week) : [];
+  if (begun?.live && begun.points != null) ahead.push({week:begun.week,value:begun.points,note:"so far"});
+  // Sleeper's own average, the one at the top of the card: it also counts games without a point.
+  const average = !games.length ? null : ppg ?? games.reduce((sum,item) => sum + item.value,0) / games.length;
+  if (!games.length && !ahead.length) {
+    svgNode(svg,"text",{x:width / 2,y:(panel + height) / 2 + 12,"text-anchor":"middle"},failed ? "Points did not load." : points ? "No points this season." : "Loading points…");
+  } else {
+    const values = [...games,...ahead].map(item => item.value), most = Math.max(5,...values), least = Math.min(0,...values);
+    const slot = (width - 12) / 17, x = week => 6 + (week - .5) * slot, y = value => panel + 40 + (most - value) / (most - least) * (base - panel - 40);
+    const high = Math.max(...games.map(item => item.value)), low = Math.min(...games.map(item => item.value));
+    const kind = item => item.note ? item.note === "projected" ? " points-projected" : " points-live" : high === low ? "" : item.value === high ? " points-high" : item.value === low ? " points-low" : "";
+    if (average !== null) {
+      svgNode(svg,"text",{x:width - 8,y:panel + 17,"text-anchor":"end",class:"points-average-name"},`average ${average.toFixed(1)}`);
+      svgNode(svg,"line",{x1:6,x2:width - 6,y1:y(average),y2:y(average),class:"points-average"});
+    }
+    const byWeek = new Map([...games,...ahead].map(item => [item.week,item]));
+    for (let week = 1; week <= 17; week += 1) {
+      const item = byWeek.get(week);
+      if (item) {
+        const bar = svgNode(svg,"rect",{x:x(week) - slot / 2 + 2,y:Math.min(y(0),y(item.value)),width:slot - 4,height:Math.max(1.5,Math.abs(y(item.value) - y(0))),rx:1.5,class:`points-bar${kind(item)}`});
+        svgNode(bar,"title",{},`Week ${week}: ${item.value.toFixed(1)} PPR (${item.note || "actual"})`);
+        svgNode(svg,"text",{x:x(week),y:Math.min(y(0),y(item.value)) - 4,"text-anchor":"middle",class:`points-value${kind(item)}${slot < 17 ? " points-value-small" : ""}`},String(Math.round(item.value)));
+      } else svgNode(svg,"text",{x:x(week),y:y(0) - 4,"text-anchor":"middle"},"–");
+      if (week % (slot < 17 ? 4 : 2) === 1) svgNode(svg,"text",{x:x(week),y:height - 6,"text-anchor":"middle",class:"points-week"},`W${week}`);
+      spots.push({x:x(week),upper:false,text:`Week ${week}, ${SEASON}: ${item ? `${item.value.toFixed(1)} points${item.note ? `, ${item.note}` : ""}` : "no points"}`});
+    }
+  }
+
+  svg.setAttribute("aria-label",[
+    chart ? `Value from ${moved.from.value} on ${said(moved.from.date)} to ${moved.to.value} on ${said(moved.to.date)}.` : "No value over time.",
+    ...picks.lines.map(line => `${line.text}.`),
+    average === null ? "" : `${SEASON} points: average ${average.toFixed(1)}.`,
+    spots.length ? "Left and right arrow keys read each week." : ""].filter(Boolean).join(" "));
+  if (!spots.length) { read.hidden = true; return; }
+  read.hidden = false;
+  const guide = svgNode(svg,"line",{x1:0,x2:0,y1:0,y2:0,class:"value-guide",visibility:"hidden"});
+  // The keys start at today's value and go on into the season's weeks.
+  let shown = Math.max(0,spots.filter(spot => spot.upper).length - 1), used = false;
+  const show = index => {
+    shown = Math.max(0,Math.min(spots.length - 1,index));
+    used = true;
+    const {x,upper,text} = spots[shown];
+    for (const [name,value] of Object.entries({x1:x,x2:x,y1:upper ? 0 : panel + 24,y2:upper ? bottom : base,visibility:"visible"})) guide.setAttribute(name,String(value));
+    read.textContent = text;
+  };
+  const point = event => {
+    const frame = svg.getBoundingClientRect(), scale = width / frame.width, x = (event.clientX - frame.left) * scale;
+    const upper = (event.clientY - frame.top) * scale + shift < (panel + bottom) / 2;
+    const near = spots.map((spot,i) => ({i,away:Math.abs(spot.x - x) + (spot.upper === upper ? 0 : 1e4)}));
+    show(near.reduce((best,item) => item.away < best.away ? item : best).i);
+  };
+  svg.addEventListener("pointermove",point);
+  svg.addEventListener("pointerdown",point);
+  svg.addEventListener("keydown",event => {
+    const step = {ArrowLeft:-1,ArrowRight:1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    show(used ? shown + step : shown);
+  });
+  if (focused) svg.focus({preventScroll:true});
+}

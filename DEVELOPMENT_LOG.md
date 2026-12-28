@@ -1,3 +1,17 @@
+### PLAYER-CARD.3 — The player card as a trading card (2026-12-27)
+
+- **Objective (owner request):** reorganize the player card: rich in information, simple in design, everything on one card without tabs, a large photo and the feel of a trading card. This is part 1 of 2.
+- **Branch / baseline:** `feature/player-card-design` from `main` at `36ec1ac`.
+- **Decisions (owner, over three rounds of mockups):** value left and points per game right of the photo; team colors; drafted and worth stays; no summary sentence; the age number in a brighter shade of the line's color, not a team color; one smooth connected value line with purple below and a few white numbers, opening into this season's points; one-letter months with a bold year; one button for recent trades; You send and You get right above the leagues.
+- **Decisions (assistant, changeable):** the frame has the team's color too; "Rarely drafted" when fewer than half of the drafts took him; the chart always shows everything since April 2025, without the 3 months and 1 year buttons (picks keep them); a finished game of this week is a normal bar, and one in progress is blue and outside the average; a desktop card is 480px wide.
+- **No longer on the card:** the average lines of past seasons on the points chart (their averages are under the season ranks), the shading of what each round costs, the green and red marks for the highest and lowest value, and the number of places gained or lost at his position.
+- **Files:** new `player_card.js`, `player_card_view.js`, `player_card.css`, `fonts/` (Barlow Condensed 700 and 800 with the Open Font License), `test_player_card.js`; changed `app.js`, `index.html`, `pick_view.js`, `pick_view.css`, `value_history.js`, `player_rankings.css`, `players_list.css`, `theme.css`, `prepare_command_center_pages.js`, `test_value_history.js`, `test_command_center_browser.js`, `help/players.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`. The old points chart and its styles are deleted.
+- **Tests (locally run by the assistant):** 1,156 Node tests passed; packaging works. Browser: 345 of 346 passed; `TREND.2 the drafted and worth lines` changed the market values before the page had loaded them. The test now waits for the list, and passed 5 of 5 with five tests at once. Before the tests were updated, 21 failed, all about the old card. Sixteen real players viewed at 390 and 320px, some at 768 and 1280px, in the dark, light and Bears themes: free agents, injured players with practice reports, a player with too few trades, missing photos, open trades, no sideways scrolling, no page errors.
+- **Known limitations:** the average counts games in which he played without a point, as Sleeper does. The league rows are the earlier ones until part 2.
+- **Next:** part 2: players at the same price and at other positions, and league rows with goals and position ranks that open the calculator with the league and manager filled in.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+
 ### AGE-LINE.2 — A name for the age line (2026-12-27)
 
 - **Objective (owner request):** a subtle "Age" label, so the line under a player's picture explains itself.
@@ -6,7 +20,7 @@
 - **Files:** `app.js`, `test_command_center_browser.js`, `DESIGN_SYSTEM.md`, `HELP_REFERENCE.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** 1,146 Node tests passed; packaging works. Browser: 341 of 342 passed; `automatic refresh retrieves and displays a newer staging snapshot` ran out of its 30 seconds with five tests at once (it slows the browser six times on purpose, and did the same in TWO-WAY.1), then passed 8 of 8 with two at once. Ages 21.4, 22.9, 27.7 and 39.9 viewed at 390 and 320px in the light theme.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** pull request opened on the owner's word; CI, merge and deployment pending.
+- **Status:** merged by the owner as `85d9e3e` (#201); the branch is deleted. CI passed on the pull request and on `main`, deployment succeeded, the live files matched, and the owner's phone showed the label.
 
 ### VALUE-HISTORY.2 — Player values back to April 2025 (2026-12-27)
 

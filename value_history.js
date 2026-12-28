@@ -77,6 +77,67 @@
     });
   }
 
+  // PLAYER-CARD.3: the one line of a player's card. Weekly points, softened, and joined
+  // over weeks without a value. `actual` keeps the week's own value (null: too few trades),
+  // `value` is where the line runs, `label` marks the few points worth a number: the first,
+  // the last, and the biggest turns at least `apart` from each other, where the line passes
+  // through the value shown.
+  function flow(points, { apart = 90 * DAY, most = 6 } = {}) {
+    const weekly = points.reduceRight((kept, point) =>
+      !kept.length || kept[0].time - point.time >= 6.5 * DAY ? [point, ...kept] : kept, []);
+    const known = smooth(weekly).filter(point => point.value !== null), n = known.length;
+    if (n < 2) return { weeks: weekly, line: [] };
+    const own = known.map(point => point.value);
+    const near = (i, reach, days) => known.map((_, j) => j).filter(j => Math.abs(j - i) <= reach && Math.abs(known[j].time - known[i].time) <= days * DAY);
+    const soft = known.map((_, i) => { const beside = near(i, 2, 15); return beside.reduce((sum, j) => sum + own[j], 0) / beside.length; });
+    const labels = new Set([0, n - 1]), top = Math.max(...own);
+    const turns = known.map((_, i) => {
+      const beside = near(i, 5, 200).map(j => own[j]), wide = near(i, 14, 400).map(j => own[j]);
+      const turn = own[i] === Math.max(...beside) || own[i] === Math.min(...beside);
+      return { i, size: turn ? Math.max(...wide.map(value => Math.abs(value - own[i]))) : 0 };
+    }).filter(({ size }) => size > .12 * top).sort((a, b) => b.size - a.size || a.i - b.i);
+    for (const { i } of turns) {
+      if (labels.size < most && [...labels].every(j => Math.abs(known[i].time - known[j].time) >= apart)) labels.add(i);
+    }
+    const shift = known.map(() => 0);
+    for (const i of labels) for (const j of near(i, 3, 22)) {
+      const pull = (own[i] - soft[i]) * (1 - Math.abs(i - j) / 4);
+      if (i === j || !labels.has(j) && Math.abs(pull) > Math.abs(shift[j])) shift[j] = pull;
+    }
+    return { weeks: weekly, line: known.map((point, i) => ({ ...point, value: Math.max(0, soft[i] + shift[i]), own: own[i], label: labels.has(i) })) };
+  }
+
+  // A smooth path through {x, y} points that never swings past them.
+  function curve(points) {
+    if (points.length < 2) return "";
+    const slope = points.slice(1).map((to, i) => (to.y - points[i].y) / (to.x - points[i].x));
+    const tangent = points.map((_, i) => !i ? slope[0] : i === points.length - 1 ? slope[i - 1]
+      : slope[i - 1] * slope[i] <= 0 ? 0 : 2 * slope[i - 1] * slope[i] / (slope[i - 1] + slope[i]));
+    const at = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+    return points.slice(1).reduce((path, to, i) => {
+      const from = points[i], third = (to.x - from.x) / 3;
+      return `${path}C${at(from.x + third, from.y + tangent[i] * third)} ${at(to.x - third, to.y - tangent[i + 1] * third)} ${at(to.x, to.y)}`;
+    }, `M${at(points[0].x, points[0].y)}`);
+  }
+
+  // One-letter months for the axis, with the year at its start and at every January.
+  // width: the room for them. {time, text, year}: a letter too close to a year is left out.
+  function monthLetters(from, to, width) {
+    const perDay = width / Math.max(1, to - from) * DAY, step = [1, 2, 3, 6, 12].find(size => size * 30 * perDay >= 9) || 12;
+    const start = new Date(from), found = [{ time: from, text: `’${String(start.getUTCFullYear()).slice(2)}`, year: true }];
+    for (let month = start.getUTCFullYear() * 12 + start.getUTCMonth() + 1, time; (time = Date.UTC(Math.floor(month / 12), month % 12)) <= to; month++) {
+      if (month % step) continue;
+      const january = month % 12 === 0;
+      found.push({ time, text: january ? `’${String(Math.floor(month / 12)).slice(2)}` : "JFMAMJJASOND"[month % 12], year: january });
+    }
+    const far = (a, b, room) => Math.abs(a.time - b.time) / DAY * perDay >= room;
+    const years = found.filter((item, i) => item.year && (i || !found.some(other => other !== item && other.year && !far(item, other, 22))));
+    return found.filter(item => item.year ? years.includes(item) : years.every(year => far(item, year, 17)));
+  }
+
+  // The first and last day of a season's 18 weeks.
+  const seasonSpan = year => ({ start: seasonStart(year) + 2 * DAY, end: seasonStart(year) + 18 * 7 * DAY });
+
   // Months for the axis of a long view: first days of a month, evenly apart.
   function monthTicks(from, to, most = 6) {
     const start = new Date(from), first = start.getUTCFullYear() * 12 + start.getUTCMonth() + (start.getUTCDate() > 1 ? 1 : 0);
@@ -127,8 +188,10 @@
   // pick line nor each other, and stay inside the chart. Labels have no outline, so
   // every overlap would show.
   // marks: [{key, text, x, y, above}], lines: [{key, text, y}], dots: [{x, y}].
+  // `letter` on a mark or line: its width per letter, when its type is larger.
+  // reach: how far a mark's label may move up or down from its place.
   const LETTER = 6.1, RISE = 9;        // label width per letter, and height above its baseline
-  function placeLabels({ marks, lines, dots, left, right, bottom }) {
+  function placeLabels({ marks, lines, dots, left, right, bottom, reach = 40 }) {
     const placed = [], path = dots.slice(0, 1);
     for (const [i, dot] of dots.slice(1).entries()) {
       const from = dots[i], steps = Math.max(1, Math.ceil(Math.hypot(dot.x - from.x, dot.y - from.y) / 3));
@@ -138,11 +201,11 @@
     const cost = (x, y, size, own) =>
       lines.filter(line => line !== own && line.y > y - RISE - 2 && line.y < y + 3).length * 60 +
       placed.filter(label => x < label.x + label.size + 4 && x + size > label.x - 4 && Math.abs(label.y - y) < RISE + 3).length * 80 +
-      (y > bottom - 3 || y < RISE ? 100 : 0) +
+      (y > bottom - 3 || y < RISE ? 300 : 0) +
       Math.min(40, path.filter(dot => dot.x > x - 2 && dot.x < x + size + 2 && dot.y > y - RISE - 2 && dot.y < y + 4).length * 5);
     const inside = (x, size) => Math.min(right - size, Math.max(left + 3, x));
     for (const mark of marks) {
-      const size = mark.text.length * LETTER, middle = inside(mark.x - size / 2, size);
+      const size = mark.text.length * (mark.letter || LETTER), middle = inside(mark.x - size / 2, size);
       const over = mark.y - 9, under = mark.y + 17;
       const spots = [[middle, mark.above ? over : under]];
       // Next choices: past a pick line that is in the way, beside the dot, then its other side.
@@ -151,13 +214,13 @@
       for (const y of [mark.above ? under : over, over - 6, over - 12]) {
         for (const x of [mark.x - size / 2, mark.x - 4, mark.x - size + 4]) spots.push([inside(x, size), y]);
       }
-      const near = ([x, y]) => Math.abs(y - (mark.above ? over : under)) < 40;
+      const near = ([x, y]) => Math.abs(y - (mark.above ? over : under)) < reach;
       const [x, y] = spots.filter((spot, i) => !i || near(spot)).map((spot, i) => ({ spot, cost: cost(...spot, size) + i }))
         .reduce((best, item) => item.cost < best.cost ? item : best).spot;
       placed.push({ key: mark.key, text: mark.text, x, y, size });
     }
     for (const line of lines) {
-      const size = line.text.length * LETTER;
+      const size = line.text.length * (line.letter || LETTER);
       let best = null;
       for (const y of [line.y - 4, line.y + 12]) {
         for (let x = left + 5; x <= right - size; x += 6) {
@@ -197,7 +260,7 @@
     };
   }
 
-  const api = { RANGES, within, ranges, smooth, monthTicks, seasonStarts, parse, valid, series, change, extremes, ticks, nflWeek, placeLabels, chart };
+  const api = { RANGES, within, ranges, smooth, flow, curve, monthLetters, seasonSpan, monthTicks, seasonStarts, parse, valid, series, change, extremes, ticks, nflWeek, placeLabels, chart };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCValueHistory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
