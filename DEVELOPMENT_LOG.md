@@ -1,3 +1,14 @@
+### PLAYER-CARD.5 — The card no longer breaks when the value history arrives first (2026-12-27)
+
+- **Objective:** the browser tests failed on `main` after #203: `expanded player card renders at 390px`, "Cannot read properties of null (reading 'periods')".
+- **Branch / baseline:** `fix/card-values-order` from `main` at `d3fffce`.
+- **Root cause:** an app defect since PLAYER-CARD.3 (#202), not a test problem. The value line is in points above waiver level, which comes from the market values, but the card only waited for the value history. When the history arrived first, drawing stopped at the chart, so the trades and leagues below it were missing until the values arrived. If the values failed to load, they stayed missing. The order depends on the network, so earlier runs passed.
+- **Fix:** the line waits for both files. Until then the season's points and everything below the chart show, with "Loading value history…", or "The value line needs the market values." when those failed; the card's Try again button loads them.
+- **Files:** `player_card_view.js`, `test_command_center_browser.js`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** two new browser tests hold back or fail the market values; both failed before the fix and pass after it. The full run passed: 1,161 Node and 352 browser tests.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### PLAYER-CARD.4 — Same price, other positions, and league rows that open the calculator (2026-12-27)
 
 - **Objective (owner request):** part 2 of the new player card: players at about his price, and league rows rich in information that open the calculator with the league and manager filled in.
@@ -8,7 +19,7 @@
 - **Tests (locally run by the assistant):** all 350 browser tests passed. The first full Node run had 6 failures of 1,161, all in `test_ui_improvements.js`, which cut code out of `app.js` up to a function that this batch moved; after correcting those markers and moving the league name test to the new function, all 1,161 passed. Deployment packaging passed. The recent trades button was changed after those runs; the 19 browser tests for the card, market and trends passed again. Real cards of six players were viewed at 390, 320 and 1280 px without sideways overflow.
 - **Known limitations:** the goals and ranks appear a few seconds after the first card is opened, while picks and rosters load.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #203 (`d3fffce`) and deployed on 2026-12-27 (local time). All CI passed on the pull request. On `main` one browser test failed; see PLAYER-CARD.5.
 
 ### PLAYER-CARD.3 — The player card as a trading card (2026-12-27)
 
