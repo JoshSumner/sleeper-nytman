@@ -1559,7 +1559,8 @@ async function getWeeklyPpr(week) {
 }
 
 // A player's full-PPR points in the season's 17 weeks: played ones, and projections
-// for the rest. null is a week without a score. Rejects when no week could be read.
+// for the rest. null is a week without a score;
+// incomplete says that a played week could not be read. Rejects when no week could be read.
 async function loadSeasonPoints(playerId) {
   const currentWeek = currentNFLWeek, generation = weeklyPprGeneration;
   if (!Number.isInteger(currentWeek)) throw new Error("Current NFL week is unavailable");
@@ -1574,7 +1575,7 @@ async function loadSeasonPoints(playerId) {
   const actual = Array(17).fill(null), projected = Array(17).fill(null);
   actualResults.forEach((result,i) => { if (result.status === "fulfilled") actual[played[i] - 1] = extractWeeklyPpr(result.value,playerId); });
   projectedResults.forEach((result,i) => { if (result.status === "fulfilled") projected[ahead[i] - 1] = result.value.get(String(playerId)) ?? null; });
-  return {actual,projected};
+  return {actual,projected,incomplete:actualResults.some(result => result.status === "rejected")};
 }
 
 async function loadSeasonPprRanks(request) {

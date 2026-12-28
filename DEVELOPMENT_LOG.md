@@ -1,3 +1,14 @@
+### PLAYER-CARD.6 — Market and season beside a smaller photo (2026-12-28)
+
+- **Objective (owner request):** a slightly smaller photo; left of it "Market", the position rank in the large size, "#26 overall", the value in a smaller size and the tier; right of it "Season", points per game and season rank. Overall rank and tier leave the numbers below.
+- **Branch / baseline:** `feature/player-card-corners` from `main` at `d9ade25`.
+- **Decisions (assistant, changeable):** the free place below shows his average in his last four finished games; position rank and points per game have the same size; the photo is about 10% smaller; a player at waiver level now shows his ranks too, with "Waiver level" in place of value and tier.
+- **Safeguard:** if a played week could not be loaded, the average of the last games is a question mark, not an average of other games.
+- **Files:** `player_card_view.js`, `player_card.css`, `app.js`, `test_command_center_browser.js`, `help/players.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,161 Node and 360 browser tests passed, 4 of them new; packaging works. After the two big numbers were made smaller, the 24 card and celebration tests passed again. Real cards of nine players viewed at 390 and 320 px, among them players without a value or without games.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner after making the two big numbers smaller; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### CALEB-CARD.1 — Caleb Williams celebrates on his player card (2026-12-27)
 
 - **Objective (owner request):** opening his card plays the Iceman celebration, with snow, inside the photo frame, and ends on the still image.
@@ -7,7 +18,7 @@
 - **Tests (locally run by the assistant):** full run passed, 1,161 Node and 356 browser tests, 4 of them new. After that, a trail the snow could leave in the last row of the picture (also possible in the full-screen version) was fixed, and the celebration tests passed again. Real card viewed at 320, 390 and 1280 px.
 - **Known limitations:** the animation is a 637 KB picture, loaded only when his card opens; until it is here the usual photo shows.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #205 (`36f4868`) and deployed on 2026-12-28. All CI passed, also on `main`; the celebration was confirmed on the live site at 320, 390 and 1280 px.
 
 ### PLAYER-CARD.5 — The card no longer breaks when the value history arrives first (2026-12-27)
 
