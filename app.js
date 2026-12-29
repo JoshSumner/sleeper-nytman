@@ -1652,6 +1652,31 @@ async function loadSeasonPoints(playerId) {
   return {actual,projected,incomplete:actualResults.some(result => result.status === "rejected")};
 }
 
+// WEEKLY-FINISHES.1: his finish at his position in every week that is over, from the
+// same answers. Rejects when a week is missing, because its games would be left out.
+const weeklyFinishes = new WeakMap();
+
+async function loadWeeklyFinishes(playerId, position) {
+  const module = globalThis.SCCWeeklyFinishes, last = Math.min(17,lastCompletedNFLWeek());
+  if (!module.KINDS[position] || !last) return null;
+  const weeks = await Promise.all(Array.from({length:last},(_,i) => getWeeklyPpr(i + 1)));
+  return module.summary(weeks.map(data => {
+    if (!data || typeof data !== "object") throw new Error("A week's points are missing");
+    if (!weeklyFinishes.has(data)) weeklyFinishes.set(data,module.rankWeek(weeklyEntries(data)));
+    return weeklyFinishes.get(data);
+  }),playerId,position);
+}
+
+function weeklyEntries(data) {
+  const rows = Array.isArray(data) ? data : Array.isArray(data.data) ? data.data : Object.entries(data).map(([id,row]) => ({player_id:id,...row}));
+  const number = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+  return rows.filter(row => row && typeof row === "object" && row.player_id != null).map(row => {
+    const id = String(row.player_id), known = playerDatabase?.[id], stats = row.stats || row;
+    return {id,points:number(stats.pts_ppr),games:number(stats.gp),position:globalThis.SCCPlayerRankings.listPosition({
+      position:known?.position || row.player?.position,fantasy_positions:known?.fantasy_positions || row.player?.fantasy_positions})};
+  });
+}
+
 async function loadSeasonPprRanks(request) {
   // This is an optional enhancement: a stats failure must not
   // interrupt league loading, alerts or the optimizer.

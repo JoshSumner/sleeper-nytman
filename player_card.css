@@ -110,6 +110,28 @@
 .price-points-svg .points-bar.points-low{fill:var(--theme-ink-f08080, #f08080)}
 .price-points-svg .points-bar.points-live{fill:var(--card-drafted)}
 .price-points-svg .points-bar.points-projected{fill:transparent;stroke:var(--muted);stroke-dasharray:3 2}
+/* Kinds of weeks: the bars, the boxes under them and the shares below use the same colors. */
+.price-points{--week-0:#43c98d;--week-0-ink:#07130d;--week-1:#267f61;--week-1-ink:#fff;--week-2:#2c5450;--week-2-ink:#fff;--week-bench:#5a6476;--week-bench-ink:#fff}
+:root[data-theme="light"] .price-points{--week-0:#1a7d50;--week-0-ink:#fff;--week-1:#5fb98f;--week-1-ink:#07130d;--week-2:#a3d6bd;--week-2-ink:#07130d;--week-bench:#b7becb;--week-bench-ink:#202332}
+.week-kind-0{--week:var(--week-0);--week-ink:var(--week-0-ink)}
+.week-kind-1{--week:var(--week-1);--week-ink:var(--week-1-ink)}
+.week-kind-2{--week:var(--week-2);--week-ink:var(--week-2-ink)}
+.week-bench{--week:var(--week-bench);--week-ink:var(--week-bench-ink)}
+.price-points-svg :is(.points-bar,.week-box):is(.week-kind-0,.week-kind-1,.week-kind-2,.week-bench){fill:var(--week)}
+.price-points-svg .week-finish{fill:var(--week-ink);font:700 14px/1 var(--card-display)}
+.week-kinds{display:grid;gap:8px;padding:8px 8px 12px;border-radius:0 0 8px 8px;background:var(--card-season);font-size:13px;line-height:18px;color:var(--muted)}
+.week-kinds-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.week-kinds h5{margin:0;font-size:14px;color:var(--text)}
+.week-kinds p{margin:0}
+.week-kinds-head span,.week-kinds-key span{white-space:nowrap}
+.week-kinds-bar{display:flex;gap:2px;height:22px}
+.week-kinds-bar span{flex:0 1 0;min-width:3px;border-radius:4px;background:var(--week);color:var(--week-ink);font:700 16px/22px var(--card-display);text-align:center}
+.week-kinds-own{height:36px}
+.week-kinds-own span{font-size:22px;line-height:36px}
+.week-kinds-key{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px}
+.week-kinds-key i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:3px;background:var(--week);vertical-align:-1px}
+.week-kinds-typical{margin-top:4px}
+.week-kinds-typical b{color:var(--text)}
 .price-points-svg .points-value{fill:var(--text);font-weight:600;paint-order:stroke;stroke:var(--card-season);stroke-width:3px;stroke-linejoin:round}
 .price-points-svg .points-value.points-high{fill:var(--theme-ink-5dd6a0, #5dd6a0)}
 .price-points-svg .points-value.points-low{fill:var(--theme-ink-f08080, #f08080)}
