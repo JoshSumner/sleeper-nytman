@@ -15,6 +15,30 @@ test("sides add up in points above waiver level, so small pieces do not make a s
   assert.deepEqual([result.diff, result.level, result.favors], [367, "lopsided", 1]);
 });
 
+test("TRADE-SUMS.1 the parts of a side always make its total", () => {
+  const side = (...values) => trade.side(values.map((value, i) => item(`x${i}`, value)), config);
+  // Four pieces cost more than the star in trades, and less once their spots are paid.
+  const star = side(900), four = side(380, 360, 240, 280);
+  assert.ok(four.price > star.price && four.total < star.total);
+  assert.deepEqual([star.spots, four.spots], [100, 400]);
+  assert.ok(star.boost > four.boost);
+  // A piece below waiver level pays only its own price; one without a price is left out.
+  const cheap = side(300, 60, null);
+  assert.deepEqual([cheap.price, cheap.spots, cheap.total, cheap.missing], [360, 160, 211, 1]);
+  for (const s of [star, four, cheap, side()]) assert.equal(s.price - s.spots + s.boost, s.total);
+  // On screen only the side with more pieces pays, for the spots the other does not use.
+  const extra = (a, b) => {
+    const parts = trade.breakdown([a, b]);
+    for (const part of parts) assert.equal(part.base - part.extra + part.boost, part.total);
+    return parts.map(part => part.extra);
+  };
+  assert.deepEqual(extra(star, four), [0, 300]);
+  assert.deepEqual(extra(four, star), [300, 0]);
+  assert.deepEqual(extra(side(300, 200), side(400, 60)), [0, 0]);
+  // Throw-ins that cost less than one spot never charge the other side.
+  assert.deepEqual(extra(side(500), side(20, 20, 20)), [0, 0]);
+});
+
 test("a piece at or below waiver level adds nothing and costs nothing", () => {
   const total = (...values) => trade.side(values.map((value, i) => item(`x${i}`, value)), config).total;
   assert.deepEqual([total(300), total(300, 100), total(300, 50), total(50)], [211, 211, 211, 0]);

@@ -374,7 +374,31 @@ function appendTradeSide(host, side, {title,entries,result,pool}) {
   if (open) appendTradePicker(card,side,pool);
 }
 
-function appendTradeVerdict(host, result, names) {
+// How the two totals come about. The pieces above already have both adjustments.
+function appendTradeSums(box, sides, names, config) {
+  if (!config.level) return;
+  const table = append(box,"table","","trade-sums"), signed = (sign,n) => n ? `${sign}${tradeNumber(n)}` : "0";
+  append(table,"caption","What each side sends, added up");
+  const row = (label,cells,className = "",tag = "td") => {
+    const line = append(append(table,tag === "th" ? "thead" : "tbody"),"tr","",className);
+    append(line,"th",label).scope = tag === "th" ? "col" : "row";
+    for (const cell of cells) {
+      const made = append(line,tag,cell);
+      if (tag === "th") made.scope = "col";
+    }
+  };
+  row("Points",names.map(name => name === "you" ? "You" : name),"","th");
+  const parts = globalThis.SCCTrade.breakdown(sides), payer = parts.findIndex(part => part.extra);
+  row("Value",parts.map(part => tradeNumber(part.base)));
+  if (payer >= 0) row("Extra roster spots",parts.map(part => part.extra ? signed("−",part.extra) : ""),"trade-sums-spots");
+  row("Star boost",parts.map(part => signed("+",part.boost)),"trade-sums-boost");
+  row("Total",parts.map(part => tradeNumber(part.total)),"trade-sums-total");
+  const {more} = parts[payer] || {}, who = names[payer];
+  append(box,"div",(payer < 0 ? "" : `${who === "you" ? "You send" : `${who} sends`} ${more} more ${more === 1 ? "piece" : "pieces"}, and each extra roster spot costs up to ${tradeNumber(config.level)} points. `) +
+    "The boost grows with the value.","trade-sums-note");
+}
+
+function appendTradeVerdict(host, result, names, config) {
   const who = result.favors === null ? "" : names[result.favors];
   const uncounted = tradeSides().flat().filter(entry => !currentMarket()?.byId.has(entry.id)).map(entry => entry.name);
   let title = "Add to both sides", body = "Put at least one player or pick on each side.";
@@ -406,6 +430,7 @@ function appendTradeVerdict(host, result, names) {
     append(ends,"span",`Favors ${names[1]}`);
     append(ends,"span","Fair");
     append(ends,"span",`Favors ${names[0]}`);
+    appendTradeSums(box,result.sides,names,config);
   }
   const announced = result.level === "empty" ? "" : `${title}. ${body}`;
   if ($("tradeAnnounce").textContent !== announced) text("tradeAnnounce",announced);
@@ -548,7 +573,7 @@ function drawTrade(host, market, config, mode, item) {
     appendTradeSide(host,side,{title:titles[side],entries:entries[side],result:result.sides[side],
       pool:pools[side].filter(entry => entry.position === "PICK" && mode === "custom" || !used.has(entry.key))});
   }
-  appendTradeVerdict(host,result,names);
+  appendTradeVerdict(host,result,names,config);
   if (result.level === "leans" || result.level === "lopsided") {
     appendTradeFixes(host,{mode,sends:entries,pools,config,names});
   }

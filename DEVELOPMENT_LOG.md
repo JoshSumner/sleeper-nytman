@@ -1,3 +1,17 @@
+### TRADE-SUMS.1 — The calculator shows its adjustments (2026-12-29)
+
+- **Objective (owner request):** show the adjustments behind a trade's totals, above all when one side takes on several extra players.
+- **Branch / baseline:** `feature/trade-adjustments` from `main` at `3a83b13`.
+- **What changed:** a table in the verdict card: value, less extra roster spots, plus star boost, total. No value, total or verdict changes.
+- **Decision (owner, after trying it):** only the net roster spots, on the side with more pieces.
+- **Decision (owner):** no extra bonus for the side that gets the best player. In 2,539 real trades a 10% bonus lowered the share rated fair from 51% to 50%, and from 42% to 39% where the best player was at least 200 points better (one-for-one trades left out).
+- **Decisions (assistant, changeable):** one table for both sides instead of the two lines that WAIVER-LEVEL.1 and TOP-VALUES.1 removed, because the values in the rows already have both adjustments; the words "Extra roster spots" and "Star boost".
+- **Evidence (trades of the last 4 weeks, all pieces priced; the values are fitted to these trades):** when one side had the best piece and the other sent three or more extra pieces (100 trades), the many pieces came out a median 1.4% ahead, against 40.1% without the adjustments. With one extra piece (694) the best piece's side came out 8.3% ahead, with two (241) 5.9%.
+- **Files:** `trade_calculator.js`, `trade_view.js`, `trade_view.css`, `test_trade_calculator.js`, `test_command_center_browser.js`, `help/trades.html`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,184 Node and 386 browser tests passed, one Node test new and two browser tests extended; packaging works. A real trade was viewed at 390 px dark and 320 px light. The change to net roster spots came after that run; all 1,184 Node tests and the 31 trade browser tests passed again, and the same trade was viewed again.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. Pull request, CI, merge and deployment pending.
+
 ### YEAR.2 — Renewed leagues, trade goals and the offseason Portfolio Summary (2026-12-29)
 
 - **Objective:** second part of Release 1, "Works all year" (#208, #210): the app moves to each league's new season by itself, and Portfolio Summary makes sense when no games are played.
@@ -11,7 +25,7 @@
 - **Real leagues:** the 2025 leagues as finished: 30 of 30, and with the 2026 ones as renewed: 34 of 34 (29 newest, 5 not renewed), none missing or twice. The 85 picks held before and after renewal have the same estimated slot. In today's week `main` and this branch show the same text on every tab and on a player card.
 - **Known limitations:** Sleeper's exact answers in January are unknown until then. The preview shows 2026 rosters, which already include the 2026 rookies. With a renewed league that has new rosters but no draft yet, the forecast and rank use last season's points adjusted for age. Renewing adds up to three requests per league at load. Dates of the next drafts and Today's offseason content follow in YEAR.4.
 - **Rollback:** revert the commit. Goals already moved to a renewed league's new id are then not found, and the suggested goal shows.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #236 (`3a83b13`) and deployed on 2026-12-29. All CI passed, also on `main`; the live site was checked with 29 real leagues at 390 and 1280 px.
 
 ### TITLE-GAMES.1 — Playing for 1st and for 3rd (2026-12-29)
 

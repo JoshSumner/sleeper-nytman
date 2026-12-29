@@ -37,12 +37,29 @@
   const sum = list => list.reduce((total, n) => total + n, 0);
 
   // items: [{value}]. value null = not traded often enough to price.
+  // How the total comes about: prices - spots + boost. price: what the pieces cost
+  // in real trades. spots: the roster spot each one takes, never more than its own
+  // price. boost: how much the values are raised, the higher the more.
   function side(items, config) {
     const known = items.filter(item => Number.isFinite(item.value));
+    const total = sum(known.map(item => market().above(item.value, config.level)));
+    const price = sum(known.map(item => item.value)), spots = sum(known.map(item => Math.min(item.value, config.level)));
     return {
-      total: sum(known.map(item => market().above(item.value, config.level))),
+      total, price, spots, boost: total - price + spots,
       priced: known.length, missing: items.length - known.length
     };
+  }
+
+  // The two totals as base - extra + boost, for the screen. Roster spots that both
+  // sides use cancel out, so only the side with more pieces has extra spots.
+  function breakdown(sides) {
+    const net = side => {
+      const other = sides[1 - side];
+      return sides[side].priced > other.priced ? Math.max(0, sides[side].spots - other.spots) : 0;
+    };
+    return sides.map(({ total, boost, priced }, side) => ({
+      total, boost, extra: net(side), base: total - boost + net(side), more: Math.max(0, priced - sides[1 - side].priced)
+    }));
   }
 
   // sends: what each of the two teams gives up. favors: the team that comes out
@@ -155,7 +172,7 @@
     };
   }
 
-  const api = { FAIR, LOPSIDED, settings, side, evaluate, suggestions, pickAsset, rosterPicks, lineupImpact };
+  const api = { FAIR, LOPSIDED, settings, side, breakdown, evaluate, suggestions, pickAsset, rosterPicks, lineupImpact };
   if (node) module.exports = api;
   else root.SCCTrade = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
