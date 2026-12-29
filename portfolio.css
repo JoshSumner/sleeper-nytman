@@ -44,6 +44,7 @@
   outline:2px solid var(--accent);
   outline-offset:2px;
 }
+.portfolio-standing-name > .stake-game { margin-right:6px; vertical-align:-3px; }
 .portfolio-standing-toggle .portfolio-standing-name {
   position:relative;
   /* The name clips its overflow, so its box starts left of the arrow. */

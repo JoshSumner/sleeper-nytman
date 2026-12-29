@@ -414,6 +414,8 @@
       hadBye: false,
       // Final place this week's placement game is for (3, 5, 7), or null.
       place: null,
+      // 1 or 3 in the week of the game for that place, else null.
+      playingFor: null,
       titleAlive: status === "championship" || status === "bye",
       ...extra
     };
@@ -486,13 +488,15 @@
     if (inWinners && !lostTitle && !wonTitle) {
       const match = currentMatch(winners, round, me);
       if (match && isTitlePath(match)) {
-        return result("championship", { ...base, round, roundName: name, ...vs(match, name) });
+        return result("championship", { ...base, round, roundName: name, playingFor: round === rounds ? 1 : null, ...vs(match, name) });
       }
       if (!match && round === 1 && entrants.byes.has(me)) {
         const next = roundName(2, rounds);
         return result("bye", { ...base, round, roundName: name, detail: `Bye · ${next.toLowerCase()} week ${schedule.rounds[1]?.firstWeek ?? "?"}` });
       }
-      return result("championship", { ...base, round, roundName: name, detail: `${name} · opponent pending` });
+      const feed = pendingFeed(winners, me);
+      const final = round === rounds && feed && isTitlePath(feed) && Number(feed.r) === round;
+      return result("championship", { ...base, round, roundName: name, playingFor: final ? 1 : null, detail: `${name} · opponent pending` });
     }
     if (wonTitle) return result("eliminated", { ...base, detail: "Champion" });
 
@@ -501,11 +505,11 @@
     if (inWinners) {
       const match = currentMatch(winners, round, me);
       if (match && !isTitlePath(match)) {
-        return result("championship", { ...base, round, roundName: placeLabel(match.p), place: Number(match.p), titleAlive: false, ...vs(match, placeLabel(match.p)) });
+        return result("championship", { ...base, round, roundName: placeLabel(match.p), place: Number(match.p), playingFor: Number(match.p) === 3 && !isPlayed(match) ? 3 : null, titleAlive: false, ...vs(match, placeLabel(match.p)) });
       }
       const feed = pendingFeed(winners, me);
       if (feed && !isTitlePath(feed) && Number(feed.r) >= round) {
-        return result("championship", { ...base, round, roundName: placeLabel(feed.p), place: Number(feed.p), titleAlive: false, detail: `${placeLabel(feed.p)} · opponent pending` });
+        return result("championship", { ...base, round, roundName: placeLabel(feed.p), place: Number(feed.p), playingFor: Number(feed.p) === 3 && Number(feed.r) === round ? 3 : null, titleAlive: false, detail: `${placeLabel(feed.p)} · opponent pending` });
       }
       return result("eliminated", { ...base, detail: "Out of the title bracket" });
     }
@@ -541,6 +545,32 @@
     counts.placement = results.filter(r => filterKey(r) === "placement").length;
     counts.championship -= counts.placement;
     return counts;
+  }
+
+  // TITLE-GAMES.1: the lists of Playoffs? Playoffs!!! by what the game is for.
+  // Only once a listed league plays for 1st or 3rd; before that, one list
+  // without headings: [{key: "", label: "", rows}].
+  const GAME_GROUPS = [
+    ["first", "Championship game", "Championship games"],
+    ["third", "3rd-place game", "3rd-place games"],
+    ["race", "Title bracket", "Title bracket"],
+    ["placement", "5th place and lower", "5th place and lower"],
+    ["consolation", "Consolation", "Consolation"]
+  ];
+
+  function gameGroup(row) {
+    if (row?.playingFor === 1) return "first";
+    if (Number(row?.place) === 3) return "third";
+    if (row?.status === "consolation") return "consolation";
+    return filterKey(row) === "placement" ? "placement" : "race";
+  }
+
+  function groupGames(rows) {
+    if (!rows.some(row => row?.playingFor)) return rows.length ? [{ key: "", label: "", rows }] : [];
+    return GAME_GROUPS.map(([key, one, many]) => {
+      const list = rows.filter(row => gameGroup(row) === key);
+      return { key, label: list.length === 1 ? one : many, rows: list };
+    }).filter(group => group.rows.length);
   }
 
   const ORDER = ["bye", "championship", "placement", "consolation", "regular", "unknown", "eliminated", "not_applicable"];
@@ -599,6 +629,8 @@
     winValue,
     classify,
     countByStatus,
-    compareStandings
+    compareStandings,
+    gameGroup,
+    groupGames
   };
 });

@@ -181,7 +181,7 @@
         : { text: "CONS", label: "Consolation", status: "consolation" };
     }
     const place = String(game.roundName || "").match(/^(\d+)(st|nd|rd|th)-place/i);
-    if (place) return { text: `${place[1]}${place[2].toUpperCase()}`, label: game.roundName, status: "championship" };
+    if (place) return { text: `${place[1]}${place[2].toUpperCase()}`, label: game.roundName, status: Number(place[1]) === 3 ? "third" : "championship" };
     return { text: "CHAMP", label: `Championship bracket · ${game.roundName}`, status: "championship" };
   }
 
@@ -225,6 +225,8 @@
       shortLabel: status.shortLabel,
       roundName: status.roundName || status.label,
       titleAlive: status.titleAlive !== false && status.status === "championship",
+      place: status.place ?? null,
+      playingFor: status.playingFor ?? null,
       myRosterId: String(myRosterId),
       opponentRosterId: String(status.opponentRosterId),
       mySeed: status.seed ?? null,

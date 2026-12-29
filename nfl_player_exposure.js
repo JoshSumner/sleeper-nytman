@@ -47,7 +47,11 @@ function teamRecord(league,mine,rosters){
 }
 // GAMEDAY-LIVE.1: what a start is worth, one glyph per start. Keys, words and
 // colors are the playoff filter tiles' (playoff_status.js, playoffs.css).
+// TITLE-GAMES.1: first and third only in the week of the game for that place;
+// filled squares, so they stand out from "still in it".
 const STAKES={
+ first:['Playing for 1st','<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3c0 3.6 1.6 5 4 5M17 5h4c0 3.6-1.6 5-4 5M12 14v6M7.5 21h9"/>'],
+ third:['Playing for 3rd','<path d="M7 3.5h9L11.5 10c3.4 0 5.5 1.9 5.5 5s-2.4 5.5-5.6 5.5c-2.2 0-3.9-.8-5.1-2.4"/>'],
  championship:['Title','<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 3 1.5 5 4 5M16 6h4c0 3-1.5 5-4 5M12 14v4M8 20h8"/>'],
  bye:['Bye','<path d="M19 14.5A8 8 0 1 1 10 4.5a6.5 6.5 0 0 0 9 10z"/>'],
  placement:['5th place','<circle cx="12" cy="12" r="9.5"/><path d="M14.8 7.5h-5l-.5 4.5c3-1 5.7 0 5.7 2.4 0 2.6-3.7 3.4-5.8 1.6"/>'],
@@ -57,7 +61,8 @@ const STAKES={
 const STAKE_ORDER=Object.keys(STAKES);
 function stakeGlyph(key,labelled=true){
  const stake=STAKES[key];if(!stake)return '';
- return `<span class="stake-glyph playoff-${key}" title="${esc(stake[0])}" ${labelled?`role="img" aria-label="${esc(stake[0])}"`:'aria-hidden="true"'}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${stake[1]}</svg></span>`;
+ const game=key==='first'||key==='third';
+ return `<span class="stake-glyph playoff-${key}${game?' stake-game':''}" title="${esc(stake[0])}" ${labelled?`role="img" aria-label="${esc(stake[0])}"`:'aria-hidden="true"'}><svg aria-hidden="true" width="${game?11:14}" height="${game?11:14}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${game?3.2:2.2}" stroke-linecap="round" stroke-linejoin="round">${stake[1]}</svg></span>`;
 }
 // stake(league) puts the playoff glyph on that league's rows, for my starts and
 // for opponents' starts against me. The closed row has dots only.

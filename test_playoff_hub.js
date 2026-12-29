@@ -125,6 +125,8 @@ test("Players tab rows count each game once with the opponent's username and a p
 test("playoff badges abbreviate the game", () => {
   assert.equal(H.gameBadge({ status: "championship", roundName: "Semifinal" }).text, "CHAMP");
   assert.equal(H.gameBadge({ status: "championship", roundName: "3rd-place game" }).text, "3RD");
+  assert.equal(H.gameBadge({ status: "championship", roundName: "3rd-place game" }).status, "third");
+  assert.equal(H.gameBadge({ status: "championship", roundName: "5th-place game" }).status, "championship");
   assert.equal(H.gameBadge({ status: "championship", roundName: "5th-place game" }).text, "5TH");
   assert.equal(H.gameBadge({ status: "consolation", shortLabel: "Consolation" }).text, "CONS");
   assert.equal(H.gameBadge({ status: "consolation", shortLabel: "Toilet bowl" }).text, "TOILET");

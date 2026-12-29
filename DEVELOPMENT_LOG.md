@@ -1,3 +1,15 @@
+### TITLE-GAMES.1 — Playing for 1st and for 3rd (2026-12-29)
+
+- **Objective (owner request):** in finals week, a different glyph for leagues playing for 1st and for 3rd, without a separate filter, and separate lists of those games in Playoffs? Playoffs!!!.
+- **Branch / baseline:** `feature/title-game-glyphs` from `main` at `4991074`, updated to `713be8f` after #234 was merged.
+- **Decisions (owner, after trying a first version):** the league type glyph stays; the new glyph takes the place of the old trophy next to the record. In Portfolio Summary it stands in for the league type.
+- **Decisions (assistant, changeable):** filled gold trophy and filled bronze 3; only in the week of the game and until it is decided; a 3rd-place badge says "3rd place" instead of "Title"; the headings in Matchups replace the bracket symbols; the section's summary reads "7 for 1st · 3 for 3rd".
+- **Files:** `playoff_status.js`, `playoff_hub.js`, `nfl_player_exposure.js`, `app.js`, `player_exposure.css`, `playoffs.css`, `portfolio.css`, `test_playoff_status.js`, `test_playoff_hub.js`, `test_nfl_gameday.js`, `test_command_center_browser.js`, `help/games.html`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,176 Node and 378 browser tests passed, 5 and 4 of them new; packaging works. Real leagues viewed at 390 and 1280 px, dark and light, and at 320 px in the first version.
+- **Known limitations:** Chopped leagues have no bracket, so they never show these glyphs.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### YEAR.1 — Season calendar and finished leagues (2026-12-28)
 
 - **Objective:** first part of Release 1, "Works all year" (#207, #86, part of #209): the app knows which part of the year it is, and leagues that are finished no longer ask for lineups.
@@ -9,7 +21,7 @@
 - **Real leagues:** the four previews were viewed at 320, 390 and 1280 px without page errors or sideways scrolling. In today's week, `main` and this branch show the same on every tab, except the order of two leagues in one GameDay row, which also changes on `main` from load to load.
 - **Known limitations:** Sleeper's exact answers in January are unknown until then. Renewed leagues, Portfolio Summary in the offseason, trade goals and pick estimates follow in YEAR.2, more for Today in YEAR.4. GameDay does not show NFL playoff games.
 - **Rollback:** revert the commit; the saved season (`scc_season_v1`) is then ignored.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #234 (`713be8f`) and deployed on 2026-12-29. All CI passed, also on `main`, and the live files match `main`.
 
 ### PLAYER-CARD.6 — Market and season beside a smaller photo (2026-12-28)
 

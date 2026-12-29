@@ -55,6 +55,9 @@
 /* Playoff glyph on league rows, in the playoff filter tile's color. */
 .stake-glyph{display:inline-flex;flex:none;color:var(--playoff-ink, var(--muted))}
 .exposure-league > .stake-glyph{margin-left:-3px;width:14px}
+/* TITLE-GAMES.1: playing for 1st or 3rd this week, filled in gold or bronze. */
+.stake-game{display:inline-grid;place-items:center;box-sizing:border-box;width:16px;height:16px;border-radius:4px;background:var(--playoff-ink);color:var(--panel)}
+.exposure-league > .stake-game{width:16px;margin-left:-4px;margin-right:-1px}
 .exposure-legend .legend-stake{display:inline-flex;align-items:center;gap:3px;color:var(--playoff-ink, var(--muted))}
 /* GAMEDAY-LIVE.1B: first name over last name, sized as in Player Performance. */
 .exposure-identity.is-stacked{display:flex;align-items:center;gap:8px;overflow-wrap:normal}

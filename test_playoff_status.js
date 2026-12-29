@@ -343,3 +343,58 @@ test("badge words match the short labels on the filter tiles", () => {
     assert.equal(text, label, key);
   }
 });
+
+// TITLE-GAMES.1
+function finalsWeek() {
+  const b = weekTwoFixed();
+  Object.assign(b[2], { w: 1, l: 12 });
+  Object.assign(b[3], { w: 3, l: 9 });
+  Object.assign(b[4], { w: 11, l: 8 });
+  Object.assign(b[5], { t1: 1, t2: 3 });
+  Object.assign(b[6], { t1: 12, t2: 9 });
+  return b;
+}
+
+test("playing for 1st or 3rd only in the week of that game", () => {
+  assert.deepEqual([1, 3, 12, 9, 11].map(id => run(id, 17, finalsWeek()).playingFor), [1, 1, 3, 3, null]);
+  // Semifinals and first round: nobody yet, 5th place never.
+  assert.deepEqual([1, 9, 12, 11].map(id => run(id, 16, weekTwoFixed()).playingFor), [null, null, null, null]);
+  assert.deepEqual([1, 12].map(id => run(id, 15).playingFor), [null, null]);
+  assert.equal(run(1, 14).playingFor, null);
+  assert.equal(run(1, 17, null, { bracketError: true }).playingFor, null);
+});
+
+test("a decided game is no longer played for", () => {
+  const b = finalsWeek();
+  Object.assign(b[5], { w: 1, l: 3 });
+  Object.assign(b[6], { w: 9, l: 12 });
+  assert.deepEqual([1, 3, 9, 12].map(id => run(id, 17, b).playingFor), [null, null, null, null]);
+});
+
+test("a finalist whose opponent is not known yet still plays for 1st, a semifinal loser for 3rd", () => {
+  const b = finalsWeek();
+  Object.assign(b[5], { t1: null, t2: null });
+  Object.assign(b[6], { t1: null, t2: null });
+  assert.deepEqual([1, 12].map(id => run(id, 17, b).playingFor), [1, 3]);
+  // The semifinal itself is undecided: not a finalist as far as anyone knows.
+  Object.assign(b[2], { w: null, l: null });
+  assert.equal(run(1, 17, b).playingFor, null);
+});
+
+test("a two-week final counts in both weeks", () => {
+  const extra = { league: { settings: { ...settings, playoff_round_type: 1 } } };
+  assert.deepEqual([17, 18].map(week => run(3, week, finalsWeek(), extra).playingFor), [1, 1]);
+});
+
+test("games are listed by what they are for, once finals are played", () => {
+  const rows = [["a", 9], ["b", 1], ["c", 11], ["d", 3]].map(([leagueName, id]) => ({ leagueName, ...run(id, 17, finalsWeek()) }));
+  rows.push({ leagueName: "e", ...run(1, 16, weekTwoFixed()) }, { leagueName: "f", status: "consolation" });
+  const names = list => P.groupGames(list).map(group => [group.label, group.rows.map(row => row.leagueName).join("")]);
+  // c finished its 5th-place game a week ago; My Teams lists it with the eliminated leagues.
+  assert.equal(rows[2].status, "eliminated");
+  assert.deepEqual(names(rows.filter(row => row.status !== "eliminated")),
+    [["Championship games", "bd"], ["3rd-place game", "a"], ["Title bracket", "e"], ["Consolation", "f"]]);
+  // Before finals: one list, no headings.
+  assert.deepEqual(names([rows[4], rows[5]]), [["", "ef"]]);
+  assert.deepEqual(P.groupGames([]), []);
+});
