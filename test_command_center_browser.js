@@ -8479,6 +8479,66 @@ test("SMALL-GAIN.1 a Points change under 1.5 is still listed, with its own dot a
   expect(diagnostics.errors).toEqual([]);
 });
 
+for (const width of [320, 390, 1280]) {
+  test(`CLOSE-CALLS.1 bench players within 2 points show their chances at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const person = (id, name, position, team, injury_status = null) => ({ ...player, player_id: id, full_name: name, first_name: name.split(" ")[0],
+      last_name: name.split(" ")[1], position, fantasy_positions: [position], team, injury_status });
+    const people = { "201": person("201", "Quarter One", "QB", "PHI"), "202": person("202", "Quarter Two", "QB", "PHI"), "203": person("203", "Runner One", "RB", "PHI"),
+      "204": person("204", "Wide One", "WR", "PHI"), "205": person("205", "Wide Flex", "WR", "PHI"), "206": person("206", "Wide Better", "WR", "PHI"),
+      "207": person("207", "Runner Bench", "RB", "PHI", "Questionable"), "208": person("208", "Wide Close", "WR", "PHI"), "209": person("209", "Wide Far", "WR", "PHI"),
+      "210": person("210", "Wide Taxi", "WR", "PHI"), "211": person("211", "Wide Out", "WR", "PHI", "Out"), "212": person("212", "Wide Unknown", "WR", "PHI") };
+    const diagnostics = await prepare(page, {
+      players: people,
+      league: { ...league, roster_positions: ["QB", "RB", "WR", "FLEX", "BN", "BN", "BN", "BN", "BN", "BN", "BN"] },
+      roster: { ...roster, players: Object.keys(people), starters: ["201", "203", "204", "205"], taxi: ["210"] },
+      projections: { "201": 18, "202": 17, "203": 16, "204": 14, "205": 9, "206": 10, "207": 8.6, "208": 8, "209": 7.9, "210": 9.5, "211": 9.5 }
+    });
+    await loadRecommendationDashboard(page);
+    await page.locator("#tabbtn-lineups").click();
+    const section = page.locator("#suggestionsSection"), card = section.locator(".league-card"), block = card.locator(".close-calls");
+    if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+    await expect(card.locator(".close-call-count")).toHaveText("2 close calls");
+    // One suggestion as before, and nothing is drawn until the card opens.
+    await expect(card.locator(".suggestion-count strong")).toHaveText("1");
+    await expect(block.locator(".close-call")).toHaveCount(0);
+    await card.locator(":scope > summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(card.locator(".suggestion-body > .suggestion .suggestion-name")).toHaveText(["Wide Better → FLEX"]);
+    await expect(block.locator(".close-call-slot")).toHaveText(["QB", "FLEX"]);
+    const [passers, flex] = [0, 1].map(i => block.locator(".close-call").nth(i));
+    await expect(passers.locator(".start-chance-line small")).toHaveText(["START", "BENCH"]);
+    await expect(passers.locator(".week-kinds-bar").first()).toHaveAttribute("aria-label", "Quarter One, chances: 20+ points 32%, 8–19 53%, Under 8 15%");
+    await expect(passers.locator(".week-kinds-bar").nth(1)).toHaveAttribute("aria-label", "Quarter Two, chances: 20+ points 29%, 8–19 54%, Under 8 17%");
+    await expect(passers.locator(".week-kinds-key span")).toHaveText(["20+ points", "8–19", "Under 8"]);
+    // The suggested starter, then his options; not the taxi squad, a player who is out, one
+    // without a projection, or one 2.1 points behind.
+    await expect(flex.locator(".start-chance-line strong")).toHaveText(["Wide Better", "Wide Flex", "Runner Bench", "Wide Close"]);
+    await expect(flex.locator(".start-chance-points")).toHaveText(["10.0", "9.0", "8.6", "8.0"]);
+    await expect(flex.locator(".start-chance").nth(2).locator(".tag")).toHaveText("Q");
+    await expect(flex.locator(".week-kinds-key span")).toHaveText(["20+ points", "8–19", "Under 8"]);
+    await expect(flex.locator(".week-kinds-bar").first()).toHaveAttribute("aria-label", "Wide Better, chances: 20+ points 8%, 8–19 42%, Under 8 50%");
+    // Every number fits in its part, in both themes.
+    for (const theme of ["dark", "light"]) {
+      expect(await page.evaluate(theme => {
+        document.documentElement.dataset.theme = theme;
+        const luminance = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number).map(v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        return [...document.querySelectorAll(".close-calls .week-kinds-bar span")].filter(part => {
+          const {backgroundColor, color} = getComputedStyle(part), [a, b] = [luminance(backgroundColor), luminance(color)].sort((x, y) => y - x);
+          return part.scrollWidth > part.clientWidth || (a + .05) / (b + .05) < 4.5;
+        }).length;
+      }, theme)).toBe(0);
+    }
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth,
+      [...document.querySelectorAll(".close-calls .week-kinds-key")].every(key => key.lastChild.offsetTop === key.firstChild.offsetTop)])).toEqual([true, true]);
+    // Drawing the list again keeps the card open and its bars.
+    await page.evaluate(() => renderSuggestions(selectedLeagues()));
+    await expect(block.locator(".close-call")).toHaveCount(2);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
 test("POLISH.1 Lineup Suggestions shows one dot legend instead of a label on every league", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);

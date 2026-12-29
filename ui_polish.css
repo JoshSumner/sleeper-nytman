@@ -58,3 +58,21 @@ body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-too
 .filter-empty-item{font-size:13px;color:var(--text)}
 .filter-empty-item > .league-name-clip{flex:0 1 auto}
 .filter-empty-reason{margin-left:auto;padding-left:8px;font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* CLOSE-CALLS.1: both players' chances, in the colors of the player card's kinds of weeks. */
+.close-calls{display:grid;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.suggestion + .close-calls{margin-top:0;border-top:0}
+.close-calls h4{margin:0;font-size:15px}
+.close-calls > p{margin:-10px 0 0}
+.close-call{display:grid;gap:8px;padding:10px 12px 12px;border:1px solid var(--border);border-radius:10px}
+.close-call-slot{font-size:12px;font-weight:700;color:var(--muted)}
+.close-call-count{margin-top:3px}
+.start-chances{--card-display:"Barlow Condensed","Arial Narrow",sans-serif;display:grid;gap:10px;font-size:13px;line-height:18px;color:var(--muted)}
+.start-chances .week-kinds-key{column-gap:8px}
+.start-chances .week-kinds-bar span:not(:empty){min-width:25px}
+.start-chance{display:grid;gap:4px}
+.start-chance-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.start-chance-line{display:flex;flex-wrap:wrap;min-width:0;align-items:baseline;gap:0 7px}
+.start-chance-line small{font-size:10px;font-weight:700}
+.start-chance-line strong{font-size:14px;color:var(--text)}
+.start-chance-points{flex:none;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}

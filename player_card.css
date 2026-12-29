@@ -111,8 +111,8 @@
 .price-points-svg .points-bar.points-live{fill:var(--card-drafted)}
 .price-points-svg .points-bar.points-projected{fill:transparent;stroke:var(--muted);stroke-dasharray:3 2}
 /* Kinds of weeks: the bars, the boxes under them and the shares below use the same colors. */
-.price-points{--week-0:#43c98d;--week-0-ink:#07130d;--week-1:#267f61;--week-1-ink:#fff;--week-2:#2c5450;--week-2-ink:#fff;--week-bench:#5a6476;--week-bench-ink:#fff}
-:root[data-theme="light"] .price-points{--week-0:#1a7d50;--week-0-ink:#fff;--week-1:#5fb98f;--week-1-ink:#07130d;--week-2:#a3d6bd;--week-2-ink:#07130d;--week-bench:#b7becb;--week-bench-ink:#202332}
+:is(.price-points,.start-chances){--week-0:#43c98d;--week-0-ink:#07130d;--week-1:#267f61;--week-1-ink:#fff;--week-2:#2c5450;--week-2-ink:#fff;--week-bench:#5a6476;--week-bench-ink:#fff}
+:root[data-theme="light"] :is(.price-points,.start-chances){--week-0:#1a7d50;--week-0-ink:#fff;--week-1:#5fb98f;--week-1-ink:#07130d;--week-2:#a3d6bd;--week-2-ink:#07130d;--week-bench:#b7becb;--week-bench-ink:#202332}
 .week-kind-0{--week:var(--week-0);--week-ink:var(--week-0-ink)}
 .week-kind-1{--week:var(--week-1);--week-ink:var(--week-1-ink)}
 .week-kind-2{--week:var(--week-2);--week-ink:var(--week-2-ink)}

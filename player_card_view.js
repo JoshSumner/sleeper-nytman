@@ -197,31 +197,39 @@ function appendPricePoints(host, row, picks, week) {
 // WEEKLY-FINISHES.1: his games by kind of week, right under the bars in the same colors,
 // so it is their legend too. Below it, the same for a typical player of his level.
 function appendWeekKinds(section, {position,games,shares,typical,best}) {
-  const names = globalThis.SCCWeeklyFinishes.kindNames(position), last = names.length - 1;
-  const percent = share => `${Math.round(100 * share)}%`, color = i => i === last ? "week-bench" : `week-kind-${i}`;
+  const names = globalThis.SCCWeeklyFinishes.kindNames(position);
   const host = append(section,"div","","week-kinds"), head = append(host,"div","","week-kinds-head");
   append(head,"h5","Kinds of weeks");
   append(head,"span",`${games} ${games === 1 ? "game" : "games"}`);
-  const bar = (values,said,className) => {
-    const box = append(host,"div","",`week-kinds-bar ${className}`);
-    box.setAttribute("role","img");
-    box.setAttribute("aria-label",`${said}: ${values.map((share,i) => `${names[i]} week ${percent(share)}`).join(", ")}`);
-    values.forEach((share,i) => {
-      if (!share) return;
-      // A narrow part keeps its color; its number would not fit.
-      const part = append(box,"span",share < .06 ? "" : percent(share),color(i));
-      part.style.flexGrow = String(share);
-    });
-  };
-  bar(shares,"His games","week-kinds-own");
-  const key = append(host,"div","","week-kinds-key");
-  names.forEach((name,i) => { append(key,"span",name).prepend(Object.assign(document.createElement("i"),{className:color(i)})); });
+  appendShareBar(host,shares,names,"His games",{className:"week-kinds-own"});
+  appendShareKey(host,names);
   if (!typical) return;
   const line = append(host,"p","","week-kinds-typical");
   append(line,"b",`A typical ${typical.name}`);
   line.append(` (${position} ${typical.from}–${typical.to} by points per game)`);
-  bar(typical.shares,`A typical ${typical.name}`,"");
+  appendShareBar(host,typical.shares,names,`A typical ${typical.name}`);
   if (best) append(host,"p",`His share of ${names[0]} weeks ranks ${ordinal(best)} among ${position}s.`,"week-kinds-best");
+}
+
+// Shares of a whole, best kind first; the last one is always the bench gray. Also used by
+// Close calls (close_calls_view.js).
+const shareColor = (i, names) => i === names.length - 1 ? "week-bench" : `week-kind-${i}`;
+
+function appendShareBar(host, shares, names, said, {className = "", unit = " week", least = .06} = {}) {
+  const percent = share => `${Math.round(100 * share)}%`, box = append(host,"div","",`week-kinds-bar ${className}`.trim());
+  box.setAttribute("role","img");
+  box.setAttribute("aria-label",`${said}: ${shares.map((share,i) => `${names[i]}${unit} ${percent(share)}`).join(", ")}`);
+  shares.forEach((share,i) => {
+    if (!share) return;
+    // A narrow part keeps its color; its number would not fit.
+    const part = append(box,"span",share < least ? "" : percent(share),shareColor(i,names));
+    part.style.flexGrow = String(share);
+  });
+}
+
+function appendShareKey(host, names) {
+  const key = append(host,"div","","week-kinds-key");
+  names.forEach((name,i) => { append(key,"span",name).prepend(Object.assign(document.createElement("i"),{className:shareColor(i,names)})); });
 }
 
 function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,finishes,failed}) {

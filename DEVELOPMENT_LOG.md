@@ -1,3 +1,16 @@
+### CLOSE-CALLS.1 — Chances for close calls in Lineup Suggestions (2026-12-29)
+
+- **Objective (owner request, part of #67):** help with ceiling or floor decisions: show the chance of a top week and of a bench week next to the projected points, for "anyone within a couple points".
+- **Branch / baseline:** `feature/close-calls` from `main` at `b4b2680`.
+- **Tested first (Sleeper projections against points, about 7,800 player games of 2025 and 2026 Weeks 1-16; about 3,600 matchups of the owner's leagues):** chances fitted on 2025 held up in 2026. At one position the higher projection has both the better ceiling and the better floor. Past top-12 or bench shares, yards per catch, deep catches, touchdown share and past swings did not pick better among players within a point in both seasons. A projected point adds about 1 percentage point to the chance to win; a quarterback's own receiver adds at most 0.3. So the chances explain a decision and never make one, and nobody is called a ceiling or floor player.
+- **Decisions (owner):** show close calls within 2 points; 20+ points, 8-19 and under 8 for every position, chosen over finishes (WR1, WR2, bench) after seeing both; suggestions stay as they are. Showing the points needed late in the week is a possible next step.
+- **Decisions (assistant, changeable):** all bars in one place under the suggestions; each bench player once, with the lowest starter he could replace; 5 projected points at least; the count on closed cards; not in the Thursday, Friday and Saturday sections.
+- **Files:** new `close_calls.js`, `close_calls_view.js`, `fit_start_chances.js`, `test_close_calls.js`; changed `app.js`, `player_card_view.js`, `player_card.css`, `ui_polish.css`, `index.html`, `test_command_center_browser.js`, `test_thursday_suggestions.js`, `help/lineups.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,195 Node and 392 browser tests passed. A first full run found that a league without the user's roster would have stopped the section; fixed, and an existing test covers it. Real league cards were checked at 320 px light and 390 px dark: 19 of 22 leagues had a close call, nearly always for one spot. Packaging works. CI pending.
+- **Known limitations:** a chance follows the projection only: it knows nothing about the matchup, weather or a questionable player's health, and assumes he plays. The fit uses the last projection of each week; early in the week they are less certain. The fit is on full PPR; applied to half-PPR, standard and 6-point passing touchdowns it stayed within about 5 percentage points, and it is too high on big weeks only for a TE projected for 20 or more in a league with a full extra point per catch.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### WEEKLY-FINISHES.1 — Kinds of weeks on the player card (2026-12-29)
 
 - **Objective (owner request):** show how often a player finishes high at his position, and whether that is good for his position, in a simple way. Possibly useful for lineup decisions later.
@@ -9,7 +22,7 @@
 - **Tests (locally run by the assistant):** 1,189 Node tests passed. In the full browser run 388 of 389 passed; the staging snapshot refresh test failed under load, as it has before, and passed 3 of 3 alone. Six real player cards were checked at 320 and 390 px, in dark and light. Packaging works. CI pending.
 - **Known limitations:** this season only; 2025 would need 17 more large downloads per visit or a small saved file. Finishes use full PPR, as the card does, not a league's own scoring. A game he left early counts, because the reason is not in the data.
 - **Rollback:** revert the commit.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #240 (`b4b2680`) and deployed on 2026-12-29. All CI passed, also on `main`; the live files match.
 
 ### YEAR.3 — Daily draft positions and resting injury jobs (2026-12-29)
 
