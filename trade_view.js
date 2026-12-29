@@ -58,20 +58,20 @@ function syncTradeTeams(item) {
 // Before the playoffs a lineup is today's healthy one; after, full strength.
 function tradeInSeason(item) {
   const playoffs = Number(item.league.settings?.playoff_week_start);
-  return Number.isInteger(currentNFLWeek) && (!(playoffs > 0) || currentNFLWeek < playoffs);
+  return !leagueAhead(item.league) && Number.isInteger(currentNFLWeek) && (!(playoffs > 0) || currentNFLWeek < playoffs);
 }
 
 // Which season a trade is for. A team goes by this one only while its league can
 // trade and it can still win the title; otherwise by the next. When the bracket
-// can't tell, nobody is called out.
+// can't tell, nobody is called out. A renewed league is all about the next.
 const NEXT_SEASON = Number(SEASON) + 1;
 const tradeSeasons = new WeakMap();   // item -> {inputs, season}
 function tradeSeason(item) {
   const inputs = [currentNFLWeek,item.playoff,item.rosters,item.league], saved = tradeSeasons.get(item);
   if (saved?.inputs.every((input,i) => input === inputs[i])) return saved.season;
-  const closed = globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed";
+  const closed = leagueTrading(item.league).state === "closed", ahead = leagueAhead(item.league);
   const over = item.league.status === "complete", out = new Set(), racing = new Set();
-  for (const roster of item.rosters) {
+  if (!ahead) for (const roster of item.rosters) {
     const {status,titleAlive} = globalThis.SCCPlayoffStatus.classify({
       league:item.league, rosters:item.rosters, myRoster:roster,
       winners:item.playoff?.resolvedWinners || item.playoff?.winners, losers:item.playoff?.losers,
@@ -81,7 +81,7 @@ function tradeSeason(item) {
     if (titleAlive) racing.add(id);
     else if (["championship","consolation","eliminated"].includes(status)) out.add(id);
   }
-  const season = {closed, over, next:id => closed || over || out.has(id), racing:id => !closed && !over && racing.has(id)};
+  const season = {closed, over, ahead, next:id => ahead || closed || over || out.has(id), racing:id => !closed && !over && racing.has(id)};
   season.key = item.rosters.map(roster => Number(roster.roster_id)).map(id => season.next(id) ? "n" : season.racing(id) ? "r" : "-").join("");
   tradeSeasons.set(item,{inputs,season});
   return season;
@@ -129,7 +129,7 @@ function tradeTeamAssets(item, rosterId, market) {
   if (entry?.status === "ready") {
     const module = globalThis.SCCTrade;
     const rows = module.rosterPicks({
-      league:item.league, rosters:item.rosters, winners:item.playoff?.winners,
+      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item),
       traded:entry.traded, drafts:entry.drafts, rosterId, usernames:portfolioUsernames(item,entry.users)
     });
     for (const pick of rows) {
@@ -286,7 +286,7 @@ function appendTradeLeague(host, item) {
       tradeState.picker = null;
     });
   }
-  const trade = globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek);
+  const trade = leagueTrading(item.league);
   if (trade.state === "closed") append(box,"p",`${trade.label}. This league cannot trade right now.`,"trade-warning");
   const slots = (item.league.roster_positions || []).map(slot => String(slot).toUpperCase());
   const superflex = slots.includes("SUPER_FLEX") || slots.filter(slot => slot === "QB").length > 1;
@@ -488,7 +488,7 @@ function appendTradeImpact(host, item, sends) {
     if (impact.unknown.length) append(block,"p",`Under ${globalThis.SCCTeamOutlook.MIN_GAMES} games in ${SEASON}, so not counted: ${names(impact.unknown)}`);
   }
   if (nexts.includes(false)) append(box,"p",`Best lineup by ${SEASON} points per game in this league’s scoring, ${inSeason ? "without players who are out today" : "with everyone healthy"}. Byes are not considered.`,"rankings-none");
-  if (nexts.includes(true)) append(box,"p",`${NEXT_SEASON} is for a team that ${season.closed ? "can't trade any more this season" : "is out of the title race"}: ${SEASON} points per game, lowered by what players of that position and age usually lose by the next season. Rookies you draft are not in it.`,"rankings-none");
+  if (nexts.includes(true)) append(box,"p",`${season.ahead || season.over ? `The ${NEXT_SEASON} season is next` : `${NEXT_SEASON} is for a team that ${season.closed ? "can't trade any more this season" : "is out of the title race"}`}: ${SEASON} points per game, lowered by what players of that position and age usually lose by the next season. Rookies you draft are not in it.`,"rankings-none");
 }
 
 function drawTrade(host, market, config, mode, item) {

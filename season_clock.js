@@ -55,11 +55,13 @@
 
   // Any part of the year on the real, finished 2025 season. On this computer only,
   // like the practice report preview: ?season=playoffs, offseason or preseason.
-  // lastweek is week 18, when most leagues are finished and the NFL is not.
+  // lastweek is week 18, when most leagues are finished and the NFL is not. In
+  // renewed and preseason the 2026 leagues are shown as if they were just renewed.
   const PREVIEWS = {
     lastweek: { season: "2025", season_type: "regular", week: 18 },
     playoffs: { season: "2025", season_type: "post", week: 1, season_has_scores: true },
     offseason: { season: "2025", season_type: "off", week: 0, season_has_scores: true },
+    renewed: { season: "2025", season_type: "off", week: 0, season_has_scores: true },
     preseason: { season: "2026", season_type: "pre", week: 2, season_start_date: "2026-09-09" }
   };
 
@@ -67,6 +69,11 @@
     if (!["localhost", "127.0.0.1", "[::1]"].includes(place?.hostname)) return null;
     const name = new URLSearchParams(place.search).get("season");
     return name && Object.hasOwn(PREVIEWS, name) ? { ...PREVIEWS[name] } : null;
+  }
+
+  // In a preview: whether next season's leagues are there yet. Null outside one.
+  function previewRenewed(place = root.location) {
+    return preview(place) ? ["renewed", "preseason"].includes(new URLSearchParams(place.search).get("season")) : null;
   }
 
   function saved(store) {
@@ -102,7 +109,7 @@
     return shown ? Promise.resolve(shown) : get();
   }
 
-  const api = { LAST_WEEK, STORE, seasonFor, read, leagueFinished, preview, startSeason, adopt, load };
+  const api = { LAST_WEEK, STORE, seasonFor, read, leagueFinished, preview, previewRenewed, startSeason, adopt, load };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.SCCSeasonClock = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

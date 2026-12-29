@@ -99,7 +99,7 @@ function teamOutlook(item, savedOnly = false) {
   const history = marketFiles.picks;
   if (!playerDatabase || !seasonStats.size || values.status !== "ready" || picks?.status !== "ready" ||
       !picks.none && !["ready","failed"].includes(history.status) || !outlookWeeks.status) return {status:"loading"};
-  const inputs = [item.rosters,item.playoff?.winners,playerDatabase,seasonStats,values.data,picks.none || picks,history.data,outlookWeeks.weeks];
+  const inputs = [item.rosters,item.playoff?.winners,item.previous,playerDatabase,seasonStats,values.data,picks.none || picks,history.data,outlookWeeks.weeks];
   const saved = outlookResults.get(item);
   if (saved && saved.inputs.every((input,i) => input === inputs[i])) return {status:"ready",outlook:saved.outlook};
   if (savedOnly) return {status:"loading"};
@@ -114,7 +114,7 @@ function teamOutlook(item, savedOnly = false) {
   const teams = item.rosters.map(roster => {
     const taxi = new Set((roster.taxi || []).map(String));
     const owned = picks.none ? [] : trade.rosterPicks({
-      league:item.league, rosters:item.rosters, winners:item.playoff?.winners,
+      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item),
       traded:picks.traded, drafts:picks.drafts, rosterId:roster.roster_id
     });
     const pickList = owned.map(pick => ({
@@ -237,7 +237,7 @@ function appendOutlookLeague(host, context, position) {
     const body = append(row,"div"), heading = append(body,"div","","outlook-league-heading"), season = recordOf(team.rosterId);
     append(heading,"span",`${team === mine ? "You" : nameOf(team.rosterId)}${picks ? "" : ` · ${Math.round(team.groups[position].score)}`}`,"outlook-team-name");
     if (season) append(heading,"span",`${season.record}${season.rank ? ` · ${ordinal(season.rank)}` : ""}`,
-      `inline-league-record ${portfolioRankColor(season.rank)}`).title = "Record and estimated place this season";
+      `inline-league-record ${portfolioRankColor(season.rank)}`).title = `Record and estimated place in ${SEASON}`;
     // Name and number stay together on a line.
     const add = (line,entry,behindRank) => {
       const span = append(line,"span","",`outlook-entry${behindRank ? " counts" : ""}`);
@@ -299,7 +299,7 @@ function appendOutlookTeam(host, context, team, open) {
   if (outlook.hasPicks) box("PICK","Picks",team.ranks.picks,"outlook-picks");
   if (buttons.every(([position]) => position !== open.position)) open.position = null;
   paint();
-  appendOutlookFacts(host,outlook,team,Number(SEASON),{mine:team === context.mine});
+  appendOutlookFacts(host,outlook,team,context.season,{mine:team === context.mine});
 }
 
 function appendOutlookTable(host, context, state) {
@@ -345,8 +345,9 @@ function appendOutlookTable(host, context, state) {
 function renderTeamOutlook(host, item) {
   host.replaceChildren();
   const heading = append(host,"div","","portfolio-detail-heading");
-  append(heading,"h3","Team Outlook","portfolio-detail-title");
-  const {status,outlook} = teamOutlook(item);
+  const next = !seasonRunning();
+  append(heading,"h3",next ? `${NEXT_SEASON} Outlook` : "Team Outlook","portfolio-detail-title");
+  const {status,outlook} = portfolioOutlook(item);
   if (status !== "ready") {
     append(host,"p",status === "failed" ? "Team Outlook is unavailable right now." : "Loading Team Outlook…","status");
     return;
@@ -360,8 +361,9 @@ function renderTeamOutlook(host, item) {
   const entry = portfolioPicksCache.get(String(item.league.league_id));
   const names = portfolioUsernames(item,entry?.users || []), state = outlookOpenState(item);
   const context = {outlook,mine,nameOf:id => names.get(id) || `Team ${id}`,
-    // {record, rank} this season, as in the Portfolio table; null when unknown.
-    recordOf:id => globalThis.NFL_PlayerExposure.teamRecord(item.league,item.rosters.find(roster => Number(roster.roster_id) === id),item.rosters)};
+    // {record, rank} in the season on screen, as in the Portfolio table; null when unknown.
+    season:next ? Number(NEXT_SEASON) : Number(SEASON),
+    recordOf:id => leagueRecord(item,item.rosters.find(roster => Number(roster.roster_id) === id))};
   if (mine) {
     if (outlook.scored) {
       appendOutlookHead(host,mine,teams);
@@ -372,10 +374,24 @@ function renderTeamOutlook(host, item) {
     append(host,"p","No score here: market values come from superflex leagues, and this league starts one quarterback.","outlook-note");
   }
   appendOutlookTable(host,context,state);
+  if (next) append(host,"p",`For ${NEXT_SEASON}, with everyone healthy: ${SEASON} points per game, lowered by what players of that position and age usually lose by the next season.`,"outlook-note");
   if (outlook.scored) {
     append(host,"p","* Prime: how much of the lineup is at a good age for its position (rated 4 or 5) this year and the next two. " +
       "For the score and the bars, 50 is an average team in this league. For a position, 100 is the league's best players in every spot.","outlook-note outlook-footnote");
   }
+}
+
+// What Portfolio Summary goes by: once the season is over, the next one.
+function portfolioOutlook(item, savedOnly = false) {
+  return (seasonRunning() ? teamOutlook : nextTeamOutlook)(item,savedOnly);
+}
+
+// My team's rank for next season, the same way: undefined while it is worked out.
+function outlookRowRank(item) {
+  if (leagueType(item.league) !== "Dynasty") return null;
+  const {status,outlook} = portfolioOutlook(item,true);
+  if (status === "loading") return undefined;
+  return outlook?.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id))?.rank ?? null;
 }
 
 // The score in a closed league row: "…" until it is worked out, a dash when
@@ -392,22 +408,29 @@ function appendOutlookScore(row, item) {
 
 // The score a league row shows: undefined until it is worked out, null without one.
 function outlookRowScore(item) {
-  const {status,outlook} = teamOutlook(item,true);
+  const {status,outlook} = portfolioOutlook(item,true);
   if (status === "loading") return undefined;
   const mine = outlook?.scored && outlook.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id));
   return mine ? mine.score : null;
 }
 
 function paintOutlookScore(cell, item, savedOnly = false) {
-  const {status,outlook} = teamOutlook(item,savedOnly);
+  const {status,outlook} = portfolioOutlook(item,savedOnly);
   const mine = outlook?.teams.find(team => team.rosterId === Number(item.myRoster?.roster_id));
   const scored = mine && outlook.scored;
   cell.replaceChildren();
   cell.className = `portfolio-standing-place outlook-row-score ${scored ? portfolioRankColor(mine.rank) : ""}`.trim();
   cell.toggleAttribute("data-waiting",status === "loading");
   append(cell,"span",scored ? String(mine.score) : status === "loading" ? "…" : "—",scored ? "outlook-row-number" : "portfolio-rank-empty");
+  const row = cell.closest(".portfolio-standing-toggle"), place = row?.querySelector("[data-outlook-rank]");
+  if (place) {
+    place.className = `portfolio-standing-place ${mine ? portfolioRankColor(mine.rank) : ""}`.trim();
+    place.replaceChildren();
+    append(place,"span",mine ? String(mine.rank) : status === "loading" ? "…" : "—",mine ? "portfolio-rank-chip" : "portfolio-rank-empty");
+    if (mine) row.setAttribute("aria-label",`${row.getAttribute("aria-label")}, ranked ${ordinal(mine.rank)} of ${outlook.teams.length} for ${NEXT_SEASON}`);
+  }
   if (!scored) return;
-  const row = cell.closest(".portfolio-standing-toggle"), label = globalThis.SCCTeamOutlook.LABELS[mine.label];
+  const label = globalThis.SCCTeamOutlook.LABELS[mine.label];
   cell.title = `${label}, ${ordinal(mine.rank)} of ${outlook.teams.length}`;
   if (row) row.setAttribute("aria-label",`${row.getAttribute("aria-label")}, Team Outlook score ${mine.score}, ${label}`);
 }
@@ -441,7 +464,10 @@ async function fillOutlookScores() {
         if (cell) paintOutlookScore(cell,item);
       }
     }));
-    if (!waiting().length) reorderPortfolioDynasties();
+    if (!waiting().length) {
+      reorderPortfolioDynasties();
+      renderPortfolioPlaces();
+    }
   } finally {
     outlookFilling = false;
   }
@@ -458,7 +484,7 @@ function appendTeamOutlook(host, item) {
   const section = append(host,"section","","team-outlook");
   const draw = () => { if (section.isConnected) renderTeamOutlook(section,item); };
   renderTeamOutlook(section,item);
-  if (teamOutlook(item).status !== "loading") return;
+  if (portfolioOutlook(item).status !== "loading") return;
   void loadOutlookWeeks().then(draw);
   void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues).then(draw);
   if (!portfolioHasPicks(item)) return;

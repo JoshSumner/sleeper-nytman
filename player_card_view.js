@@ -339,7 +339,7 @@ const LEAGUES_SHOWN = 8;
 function appendCardLeagues(host, row, {items,managers,freeAgent}) {
   const module = globalThis.SCCPlayerRankings, byId = new Map(items.map(item => [String(item.league.league_id),item]));
   const mine = [...row.leagues].sort(globalThis.NFL_PlayerExposure.compareExposureLeagues)
-    .map(league => ({league,item:byId.get(league.id),trade:module.tradeStatus(byId.get(league.id)?.league,currentNFLWeek)}));
+    .map(league => ({league,item:byId.get(league.id),trade:leagueTrading(byId.get(league.id)?.league)}));
   const closed = managers.filter(manager => manager.trade.state === "closed"), open = managers.filter(manager => manager.trade.state !== "closed");
   const openCount = open.length + mine.filter(entry => entry.trade.state === "open").length;
 
@@ -356,7 +356,7 @@ function appendCardLeagues(host, row, {items,managers,freeAgent}) {
     append(title,"b","My leagues");
     append(title,"span",`${plainShares(mine.length)}${items.length ? ` · ${globalThis.SCCPlayersList.percent(mine.length,items.length)}% of ${items.length}` : ""}`);
     for (const {league,item,trade} of mine) {
-      const line = cardLeagueRow(box,row,item,trade,null), record = item && globalThis.NFL_PlayerExposure.teamRecord(item.league,item.myRoster,item.rosters);
+      const line = cardLeagueRow(box,row,item,trade,null), record = item && leagueRecord(item,item.myRoster);
       appendCardLeagueName(line,league,trade);
       appendRankingsTeam(line,{record:record?.record,rank:record?.rank,stake:teamStake(item,item?.myRoster)});
       const said = append(line,"span",cardLeagueKind(item,true),"card-league-wants");

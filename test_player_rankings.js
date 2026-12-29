@@ -71,6 +71,12 @@ test("trade status: deadline week counts as open, 99 is no deadline, unknown sta
     assert.equal(status(settings, week), "unknown");
   }
   assert.equal(R.tradeStatus(null, 3).state, "unknown");
+  // YEAR.2: a finished league waits for its renewal, whatever its deadline was.
+  for (const trade_deadline of [11, 99, 0]) {
+    const over = R.tradeStatus({ status: "complete", settings: { trade_deadline } }, 18);
+    assert.deepEqual([over.state, over.over, over.label], ["closed", true, "Season over. Trading opens when the league is renewed"]);
+  }
+  assert.equal(R.tradeStatus({ status: "complete", settings: { trade_deadline: 99, disable_trades: 1 } }, 18).label, "Trades are off in this league");
 });
 
 test("other managers: my leagues left out, open trades first, then lowest place, chopped last, free agents counted", () => {
@@ -86,7 +92,8 @@ test("other managers: my leagues left out, open trades first, then lowest place,
     { league: { league_id: "new", status: "pre_draft", settings: {} }, rosters: [roster(1, 0, null)], myRoster: roster(1, 0, null) },
     { league: { league_id: "none", settings: {} }, rosters: [roster(2, 5, ["1"])] }
   ];
-  const result = R.otherManagers(items, "1", teamRecord, 16);
+  const record = (item, roster) => teamRecord(item.league, roster, item.rosters);
+  const result = R.otherManagers(items, "1", record, () => 16);
   assert.deepEqual(result.managers.map(m => m.leagueId), ["openLast", "openFirst", "closedLast", "chopped"]);
   assert.deepEqual(result.managers.map(m => m.record), ["1-9", "9-1", "1-9", null]);
   assert.equal(result.tradable, 2);
@@ -95,7 +102,7 @@ test("other managers: my leagues left out, open trades first, then lowest place,
   assert.deepEqual(result.managers.map(m => m.mine.record), ["5-5", "5-5", "9-1", null]);
   assert.deepEqual(result.managers.map(m => [m.stake, m.mine.stake]), Array(4).fill(["", ""]));
   // What each team plays for is asked for both teams.
-  const asked = R.otherManagers(items, "1", teamRecord, 16, (item, roster) =>
+  const asked = R.otherManagers(items, "1", record, () => 16, (item, roster) =>
     roster === item.myRoster ? "placement" : item.league.league_id === "openLast" ? "championship" : "eliminated");
   assert.deepEqual(asked.managers.map(m => [m.stake, m.mine.stake]),
     [["championship", "placement"], ["eliminated", "placement"], ["eliminated", "placement"], ["eliminated", "placement"]]);

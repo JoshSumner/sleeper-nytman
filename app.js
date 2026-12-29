@@ -356,12 +356,16 @@ function portfolioRankColor(rank) {
 }
 
 
+// Shows next season's leagues as just renewed in the local previews (?season=).
+const previewAnswer = globalThis.SCCSeasonClock.previewRenewed() ? globalThis.SCCLeagueSeasons.asRenewed(Number(SEASON) + 1) : null;
+
 async function getData(url) {
   const response = await fetch(url,{cache:"no-store"});
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-  return response.json();
+  const data = await response.json();
+  return previewAnswer ? previewAnswer(url,data) : data;
 }
 
 // ----------------------------------
@@ -398,6 +402,33 @@ function leagueType(league) {
     3:"Chopped"
   })[Number(league.settings.type)] || "Other";
 }
+
+// YEAR.2: a renewed league is loaded in its new season, with the one on screen as
+// item.previous (league_seasons.js).
+const leagueAhead = league => globalThis.SCCLeagueSeasons.isAhead(league,SEASON);
+
+// The league as it was played in the season on screen: records, places, results.
+const seasonItem = item => globalThis.SCCLeagueSeasons.inSeason(item,SEASON);
+
+// The league's own week: a new season has not begun, whatever week the NFL is in.
+const leagueWeek = league => leagueAhead(league) && currentNFLWeek != null ? 1 : currentNFLWeek;
+const leagueTrading = league => globalThis.SCCPlayerRankings.tradeStatus(league,leagueWeek(league));
+
+// {record, rank} of a team in the season on screen, or null.
+function leagueRecord(item, roster = item?.myRoster) {
+  const played = seasonItem(item);
+  const team = played === item ? roster : played?.rosters.find(other => String(other.roster_id) === String(roster?.roster_id));
+  return played && team ? globalThis.NFL_PlayerExposure.teamRecord(played.league,team,played.rosters) : null;
+}
+
+// The results that decide the draft order of a renewed league, or null.
+function lastResults(item) {
+  const played = leagueAhead(item.league) ? item.previous : null;
+  return played ? {league:played.league,rosters:played.rosters,winners:played.playoff?.resolvedWinners || played.playoff?.winners} : null;
+}
+
+// Finished for good: a redraft or Chopped roster means nothing after its season.
+const rosterExpired = item => globalThis.SCCSeasonClock.leagueFinished(item.league) && ["Redraft","Chopped"].includes(leagueType(item.league));
 
 function isBestBall(league) {
   return Number(league.settings?.best_ball) === 1;
@@ -568,8 +599,8 @@ async function resolvePlayoffBrackets() {
   const module = globalThis.SCCPlayoffStatus;
   const week = currentNFLWeek;
   if (!module || week == null) return;
-  const pending = leagueData.filter(item =>
-    !item.failed && item.playoff && !item.playoff.error && item.playoff.resolvedWeek !== week
+  const pending = leagueData.map(seasonItem).filter(item =>
+    item && !item.failed && item.playoff && !item.playoff.error && item.playoff.resolvedWeek !== week
   );
   let changed = false;
   await Promise.all(pending.map(async item => {
@@ -588,6 +619,8 @@ async function resolvePlayoffBrackets() {
 function playoffStatus(item) {
   const module = globalThis.SCCPlayoffStatus;
   if (!module || !item || item.failed) return null;
+  const played = seasonItem(item);
+  if (played && played !== item) return playoffStatus(played);
   const cached = playoffStatusCache.get(item);
   if (cached && cached.week === currentNFLWeek) return cached.result;
   const result = module.classify({
@@ -597,7 +630,7 @@ function playoffStatus(item) {
     winners:item.playoff?.resolvedWinners || item.playoff?.winners,
     losers:item.playoff?.losers,
     bracketError:!item.playoff || item.playoff.error,
-    week:currentNFLWeek
+    week:leagueWeek(item.league)
   });
   playoffStatusCache.set(item,{week:currentNFLWeek,result});
   return result;
@@ -891,7 +924,7 @@ function playoffGameItems() {
   const hub = globalThis.SCCPlayoffHub;
   if (!hub) return [];
   return leagueData.filter(item =>
-    !item.failed && item.myRoster && hub.hasGame(playoffStatus(item))
+    !item.failed && item.myRoster && !leagueAhead(item.league) && hub.hasGame(playoffStatus(item))
   );
 }
 
@@ -1864,9 +1897,10 @@ function seasonRunning() {
   return !seasonClock || seasonClock.phase === "season";
 }
 
-// Lineups can still matter in this league: the season is on and it isn't finished.
+// Lineups can still matter in this league: the season is on, and the league is
+// neither finished nor already renewed.
 function lineupOpen(item) {
-  return seasonRunning() && !globalThis.SCCSeasonClock.leagueFinished(item?.league);
+  return seasonRunning() && !leagueAhead(item?.league) && !globalThis.SCCSeasonClock.leagueFinished(item?.league);
 }
 
 // Outside the season, or once every league shown is finished, Lineups and Live say
@@ -3062,8 +3096,11 @@ async function loadScores(version) {
   try {
     const results = await Promise.allSettled(
       items.map(async item => {
+        // A renewed league's weeks were played in the league before it.
+        const played = seasonItem(item);
+        if (!played) throw new Error("Weekly roster unavailable");
         const rows = await getData(
-          `${API}/league/${item.league.league_id}` +
+          `${API}/league/${played.league.league_id}` +
           `/matchups/${week}`
         );
 
@@ -3189,6 +3226,9 @@ function scoreSetting(settings,field) {
 }
 
 function leagueRanks(item) {
+  const played = seasonItem(item);
+  if (!played) return {record:"",standing:null,pf:null,maxPf:null};
+  if (played !== item) return leagueRanks(played);
   const rosters = item.rosters || [];
   const settings = item.myRoster?.settings || {};
   const id = String(item.myRoster?.roster_id || "");
@@ -3244,6 +3284,8 @@ function leagueRanks(item) {
 }
 
 function leaguePriorityData(item) {
+  const source = seasonItem(item);
+  if (source && source !== item) return {...leaguePriorityData(source),activeChopped:false};
   const settings = item?.myRoster?.settings || {};
   const validCount = value => value != null && value !== "" &&
     Number.isInteger(Number(value)) && Number(value) >= 0;
@@ -3445,7 +3487,7 @@ function renderPortfolioHealth(ranked) {
 
   indicator.setAttribute(
     "aria-label",
-    `Estimated standings for ${places.length} ranked teams. ${distribution}.`
+    `${seasonRunning() ? "Estimated standings" : `Ranks for ${NEXT_SEASON}`} for ${places.length} ranked teams. ${distribution}.`
   );
 
   indicator.hidden = false;
@@ -3524,16 +3566,17 @@ function renderPortfolioStandings(items) {
       chop:globalThis.SCCPortfolioHistory?.choppedStanding(item.rosters,item.myRoster.roster_id) ?? null
     }));
   const choppedFinished = row => row.chop?.status === "out" || row.chop?.status === "won";
-  const choppedAlive = chopped.filter(row => !choppedFinished(row))
+  const running = seasonRunning(), closed = row => rosterExpired(row.item);
+  const choppedAlive = chopped.filter(row => !choppedFinished(row) && !closed(row))
     .sort((a,b) =>
       (a.chop?.teamsLeft ?? Infinity) - (b.chop?.teamsLeft ?? Infinity) ||
       a.name.localeCompare(b.name));
-  const choppedOut = chopped.filter(choppedFinished)
+  const choppedOut = chopped.filter(row => choppedFinished(row) && !closed(row))
     .sort((a,b) => a.chop.place - b.chop.place || a.name.localeCompare(b.name));
 
   const ranked = items
     .filter(item =>
-      item.myRoster &&
+      item.myRoster && !rosterExpired(item) &&
       leagueType(item.league) !== "Chopped"
     )
     .map(item => {
@@ -3560,7 +3603,17 @@ function renderPortfolioStandings(items) {
   const titleRace = seasonal.filter(row => !portfolioTitleGone(row.item));
   const titleGone = seasonal.filter(row => portfolioTitleGone(row.item));
 
-  renderPortfolioHealth(ranked);
+  // Finished redraft and Chopped leagues, best finish first, in a closed group.
+  const finished = [...items, ...eliminatedEmpty].filter(item => item.myRoster && rosterExpired(item))
+    .map(item => ({
+      id:String(item.league.league_id), item, name:item.league.name || "Unnamed league",
+      chop:chopped.find(row => row.item === item)?.chop, result:portfolioCurrentSeason(item)
+    }))
+    .sort((a,b) => (a.result?.place ?? Infinity) - (b.result?.place ?? Infinity) || a.name.localeCompare(b.name));
+
+  if (running) renderPortfolioHealth(ranked);
+  else renderPortfolioPlaces();
+  renderPortfolioNote();
 
   const header = append(
     container,"div","","portfolio-standing-row"
@@ -3568,12 +3621,15 @@ function renderPortfolioStandings(items) {
   // TEAM-OUTLOOK.1: the Score column is there only with dynasty leagues.
   const scores = ranked.some(league => leagueType(league.item.league) === "Dynasty");
   container.classList.toggle("has-scores",scores);
+  container.classList.toggle("is-offseason",!running);
 
   for (const [label,title] of [
     ["League",""],
-    ["Place*","Estimated place"],
-    ["PF","Points for rank"],
-    ["Max","Reverse Max PF rank (Dynasty leagues)"],
+    ...(running ? [
+      ["Place*","Estimated place"],
+      ["PF","Points for rank"],
+      ["Max","Reverse Max PF rank (Dynasty leagues)"]
+    ] : [[`${NEXT_SEASON}*`,`Rank for the ${NEXT_SEASON} season (Dynasty leagues)`]]),
     ...(scores ? [["Score","Team Outlook score, 0 to 100 (Dynasty leagues)"]] : [])
   ]) {
     const cell = append(
@@ -3585,7 +3641,7 @@ function renderPortfolioStandings(items) {
 
   header.firstChild.classList.add("portfolio-standing-header-league");
 
-  for (const league of [...choppedAlive, ...titleRace, ...dynasties, ...titleGone, ...choppedOut]) {
+  const addRow = (container,league) => {
     const expanded = portfolioExpanded.has(league.id);
     const detailId = `portfolio-detail-${league.id}`;
     const row = append(
@@ -3608,9 +3664,18 @@ function renderPortfolioStandings(items) {
     const isChoppedRow = leagueType(league.item.league) === "Chopped";
     row.setAttribute("aria-label",`${league.name}. ${game ? `${globalThis.NFL_PlayerExposure.STAKES[game][0]}. ` : ""}${isChoppedRow
       ? portfolioChoppedSummary(league.chop)
-      : portfolioRankSummary(league)}`);
+      : closed(league) ? portfolioFinishText(league.result)
+      : running ? portfolioRankSummary(league) : portfolioOffseasonText(league.item)}`);
 
-    if (isChoppedRow) {
+    if (closed(league)) {
+      const place = league.result?.place;
+      append(row,"span",portfolioFinishText(league.result),`portfolio-finish ${portfolioRankColor(place)}`);
+    } else if (!running) {
+      const alive = isChoppedRow && league.chop?.status === "alive";
+      const cell = append(row,"span","",`portfolio-standing-place${alive ? " portfolio-chopped-left" : ""}`);
+      if (leagueType(league.item.league) === "Dynasty") cell.dataset.outlookRank = "";
+      append(cell,"span",alive ? `${league.chop.teamsLeft} teams` : leagueType(league.item.league) === "Dynasty" ? "…" : "—","portfolio-rank-empty");
+    } else if (isChoppedRow) {
       row.classList.add("portfolio-standing-chopped");
       renderPortfolioChoppedCells(row,league.chop);
     } else for (const rank of [
@@ -3627,13 +3692,23 @@ function renderPortfolioStandings(items) {
         Number.isInteger(rank) && rank > 0 ? "portfolio-rank-chip" : "portfolio-rank-empty"
       );
     }
-    if (scores && !(isChoppedRow && league.chop?.status === "alive")) appendOutlookScore(row,league.item);
+    if (scores && !closed(league) && !(isChoppedRow && league.chop?.status === "alive")) appendOutlookScore(row,league.item);
 
     if (expanded) {
       const detail = append(container,"div","","portfolio-league-detail");
       detail.id = detailId;
       renderPortfolioLeagueDetail(detail, league.item);
     }
+  };
+  // Outside the season there is no title race: the leagues with a rank come first.
+  for (const league of running ? [...choppedAlive, ...titleRace, ...dynasties, ...titleGone, ...choppedOut]
+    : [...dynasties, ...seasonal, ...choppedAlive, ...choppedOut]) addRow(container,league);
+  if (finished.length) {
+    const group = append(container,"details","","portfolio-finished");
+    group.open = portfolioFinishedOpen;
+    group.addEventListener("toggle",() => { portfolioFinishedOpen = group.open; });
+    append(group,"summary",`Finished ${SEASON} leagues (${finished.length})`);
+    for (const league of finished) addRow(group,league);
   }
 
   paintCommissionerDots();
@@ -3704,6 +3779,31 @@ function renderPortfolioChoppedCells(row, chop) {
     if (index === 0 && finished) append(cell,"span",portfolioChoppedPlace(chop),"portfolio-rank-chip");
     else append(cell,"span","—","portfolio-rank-empty");
   }
+}
+
+// The dots in the section's header, once the season is over: ranks for the next.
+function renderPortfolioPlaces() {
+  if (seasonRunning()) return;
+  renderPortfolioHealth(selectedLeagues().filter(item => item.myRoster).map(item => ({place:outlookRowRank(item)})));
+}
+
+function portfolioFinishText(result) {
+  return result?.place ? `${ordinal(result.place)} of ${result.teams}` : "Finished";
+}
+
+function portfolioOffseasonText(item) {
+  if (leagueAhead(item.league)) return `Renewed for ${item.league.season}`;
+  return item.league.status === "complete" ? `Not renewed for ${NEXT_SEASON} yet` : `Not finished for ${SEASON} yet`;
+}
+
+let portfolioFinishedOpen = false;
+function renderPortfolioNote() {
+  const running = seasonRunning();
+  $("portfolioNoteSeason").hidden = !running;
+  const note = $("portfolioNoteOffseason");
+  note.hidden = running;
+  note.textContent = running ? "" : `Tap a league to see your roster and franchise history. *${NEXT_SEASON} ranks your team for the next season, ` +
+    `and Score rates it from 0 to 100, both with everyone healthy. PF and Max are back when games are played.`;
 }
 
 function portfolioRankSummary(league) {
@@ -3966,6 +4066,7 @@ function portfolioPickRows(item, entry) {
     league:item.league,
     rosters:item.rosters,
     winners:item.playoff?.winners,
+    previous:lastResults(item),
     traded:entry.traded,
     drafts:entry.drafts,
     myRosterId:item.myRoster?.roster_id,
@@ -4181,7 +4282,7 @@ function renderPortfolioPicks(host, item) {
 function portfolioCurrentSeason(item) {
   const H = globalThis.SCCPortfolioHistory;
   const status = String(item?.league?.status || "");
-  if (!["in_season","post_season","complete"].includes(status)) return null;
+  if (leagueAhead(item?.league) || !["in_season","post_season","complete"].includes(status)) return null;
   const userId = commissionerAccountId ?? item?.myRoster?.owner_id;
   const live = status !== "complete";
   return H.seasonResult({
@@ -5681,7 +5782,8 @@ globalThis.SCCGameDayHost = {
       userId:commissionerAccountId,
       account:loadedUsername ? accountVersion : null,
       directory:playerDatabase,
-      items:leagueData.filter(item => !item.failed),
+      // The season being played: GameDay asks for its lineups.
+      items:leagueData.filter(item => !item.failed).map(seasonItem).filter(Boolean),
       failed:leagueData.filter(item => item.failed).map(item => item.league?.name || "Unnamed league")
     };
   },
@@ -5703,7 +5805,7 @@ globalThis.SCCGameDayHost = {
     return !status || ["regular","not_applicable"].includes(status.status)
       ? undefined : status.opponentRosterId ?? null;
   },
-  icon:item => leagueTypeIconHtml({id:item.league.league_id})
+  icon:item => globalThis.SCCLeagueTypeIcons?.iconHtml(leagueType(item.league)) || ""
 };
 
 function resetDashboard() {
@@ -5851,22 +5953,35 @@ async function loadLeagues() {
       throw new Error("Invalid league response");
     }
 
+    // Next season's leagues exist once a league here is finished or the season is over.
+    const seasons = globalThis.SCCLeagueSeasons, finished = globalThis.SCCSeasonClock.leagueFinished;
+    let nextLeagues = [], nextFailed = false;
+    if (globalThis.SCCSeasonClock.previewRenewed() ?? (!seasonRunning() || leagues.some(finished))) {
+      nextLeagues = await getData(`${API}/user/${userId}/leagues/nfl/${Number(SEASON) + 1}`).catch(() => null);
+      if (request !== accountVersion) return;
+      nextFailed = !Array.isArray(nextLeagues);
+    }
+    const entries = seasons.join(leagues,nextFailed ? [] : nextLeagues);
+
     text("status",
-      `Loading ${leagues.length} rosters...`
+      `Loading ${entries.length} rosters...`
     );
 
     let done = 0;
     const progress = () => {
-      if (request === accountVersion) globalThis.SCCAccount?.set("loading",{done:done++,total:leagues.length});
+      if (request === accountVersion) globalThis.SCCAccount?.set("loading",{done:done++,total:entries.length});
     };
     progress();
     const results = await Promise.allSettled(
-      leagues.map(async league => {
-        const [rosters,playoff] = await Promise.all([
+      entries.map(async ({league,old}) => {
+        const [rosters,playoff,oldRosters,oldPlayoff] = await Promise.all([
           getData(
             `${API}/league/${league.league_id}/rosters`
           ),
-          loadPlayoffBrackets(league)
+          loadPlayoffBrackets(league),
+          // Without last season's rosters its places and pick estimates are unknown.
+          old && getData(`${API}/league/${old.league_id}/rosters`).catch(() => null),
+          old && loadPlayoffBrackets(old)
         ]).finally(progress);
 
         if (!Array.isArray(rosters)) {
@@ -5885,7 +6000,14 @@ async function loadLeagues() {
           rosters,
           myRoster,
           playoff,
-          empty:isEmptyLeague(rosters, myRoster)
+          empty:isEmptyLeague(rosters, myRoster),
+          ...(Array.isArray(oldRosters) && {previous:{
+            league:old,
+            rosters:oldRosters,
+            // The same team: its number doesn't change when a league is renewed.
+            myRoster:oldRosters.find(r => String(r.roster_id) === String(myRoster?.roster_id)),
+            playoff:oldPlayoff
+          }})
         };
       })
     );
@@ -5896,7 +6018,7 @@ async function loadLeagues() {
       result.status === "fulfilled"
         ? result.value
         : {
-            league:leagues[i],
+            league:entries[i].league,
             failed:true
           }
     );
@@ -5940,6 +6062,8 @@ async function loadLeagues() {
     commissionerAccountId = userId;
     loadedUsername = username;
     saveUsername(username);
+    const goals = seasons.moveChoices(savedTradeGoals(),leagueData.map(item => item.league));
+    if (goals) saveChoice(TRADE_GOALS_KEY,JSON.stringify(goals));
 
 
 
@@ -5958,12 +6082,13 @@ trackEvent("load_leagues", {
     ).length;
 
     text("status",
-      `Loaded ${leagues.length-failed} of ` +
-        `${leagues.length} leagues for ${username}.`
+      `Loaded ${entries.length-failed} of ` +
+        `${entries.length} leagues for ${username}.`
     );
     account = {
-      name:username, avatar:user.avatar, busy:true, done:leagues.length-failed, total:leagues.length, at:portfolioLastLoaded,
-      warning:failed ? `${failed} ${failed === 1 ? "league" : "leagues"} did not load. Try Reload.` : ""
+      name:username, avatar:user.avatar, busy:true, done:entries.length-failed, total:entries.length, at:portfolioLastLoaded,
+      warning:failed ? `${failed} ${failed === 1 ? "league" : "leagues"} did not load. Try Reload.`
+        : nextFailed ? `Leagues renewed for ${Number(SEASON) + 1} did not load. Try Reload.` : ""
     };
     globalThis.SCCAccount?.set("in",account);
 
@@ -5995,7 +6120,7 @@ trackEvent("load_leagues", {
 
     // Unlock cosmetic personalization only for a current, successful account load.
     // A valid empty league list is successful; a nonempty list with every roster request failed is not.
-    if (request === accountVersion && (leagues.length === 0 || failed < leagues.length)) {
+    if (request === accountVersion && (entries.length === 0 || failed < entries.length)) {
       window.SCCTheme?.setLoadedAccount(username);
     }
 
@@ -7562,9 +7687,7 @@ function exposureData(items,mode=rosterMode) {
     }
 
     const leagueId = String(item.league.league_id);
-    const teamRecord = globalThis.NFL_PlayerExposure.teamRecord(
-      item.league,item.myRoster,item.rosters
-    );
+    const teamRecord = leagueRecord(item);
     const priority = leaguePriorityData(item);
     const match = weeklyMatchup(leagueId);
 
@@ -12938,6 +13061,9 @@ const teamStakeCache = new WeakMap();
 function teamStake(item, roster) {
   const module = globalThis.SCCPlayoffStatus;
   if (!module || !item || !roster) return "";
+  const played = seasonItem(item);
+  if (!played) return "";
+  if (played !== item) return teamStake(played,played.rosters.find(other => String(other.roster_id) === String(roster.roster_id)));
   if (leagueType(item.league) === "Chopped") {
     if (item.league.status !== "in_season") return "";
     if (Number(roster.settings?.eliminated) > 0) return "eliminated";
@@ -13502,8 +13628,8 @@ function renderPlayers() {
     Number(savedChoice(MARKET_PERIOD_KEY,markets.isPeriod,markets.DEFAULT_PERIOD))) : null;
   paintPlayersControls({view,position,marketView,period,week,weekly});
 
-  const items = loadedUsername ? selectedLeagues().filter(item => item.myRoster &&
-    (!tradesOnly || rankings.tradeStatus(item.league,currentNFLWeek).state === "open")) : [];
+  const items = loadedUsername ? selectedLeagues().filter(item => item.myRoster && (weekly || !rosterExpired(item)) &&
+    (!tradesOnly || leagueTrading(item.league).state === "open")) : [];
   const owned = exposureData(items).players;
   const listed = playerDatabase && loadedUsername ? rankings.listPlayers({
     ranks:seasonPprRanks,
@@ -13587,6 +13713,8 @@ function renderPlayers() {
     status = !loadedUsername && !everyone ? "Load your leagues to see your players."
       : query ? `No ${who} matches “${query}”.`
       : view === "market" && marketView === "trending" ? "No clear movers right now."
+      : !everyone && !items.length && selectedLeagues().some(rosterExpired)
+        ? `These leagues are finished for ${SEASON}. Your players are back once a league is renewed and drafted.`
       : tradesOnly && !items.length ? "None of the leagues shown can still trade."
       : "No player matches these choices.";
   } else if (view === "market" && markets.isStale(values.data,Date.now())) {
@@ -13618,14 +13746,14 @@ function renderPlayers() {
       : {...module.joinPlayers([{...openRow,...markets.splitName(openRow.name)}],[])[0],rank:null,ppg:null});
     cardRow = row;
     const context = {items,week,view,period,byId:byAsset,priced,
-      ...rankings.otherManagers(items,row.id,globalThis.NFL_PlayerExposure.teamRecord,currentNFLWeek,teamStake)};
+      ...rankings.otherManagers(items,row.id,leagueRecord,leagueWeek,teamStake)};
     cardKey = JSON.stringify([
       row,asset,view,week,context.managers,context.freeAgent,items.length,period?.days,
       playersState.allManagers,playersState.showTrades,playersState.trades,
       values.status,marketFiles.trades.status,picks.status,marketFiles.history.status,weeklyPprGeneration,practiceSnapshotGeneration,lastCompletedNFLWeek(),currentNFLWeek,
       row.leagues.map(league => scoreForPlayer(league.id,row.id)),
       items.filter(item => row.leagues.some(league => league.id === String(item.league.league_id)))
-        .map(item => [teamStake(item,item.myRoster),rankings.tradeStatus(item.league,currentNFLWeek).state]),
+        .map(item => [teamStake(item,item.myRoster),leagueTrading(item.league).state]),
       [...rankingsUsers].map(([id,entry]) => [id,entry.status]),savedChoice(TRADE_GOALS_KEY,Boolean,"")
     ]);
     card = () => kept && playersCardKey === cardKey ? kept : buildPlayerCard(row,asset,context);
@@ -13712,9 +13840,9 @@ function renderDashboard() {
   const items = selectedLeagues();
   const {totals,players} = exposureData(items);
 
-  const currentExposure = rosterMode === "current"
+  const currentExposure = rosterMode === "current" && !items.some(rosterExpired)
     ? {players}
-    : exposureData(items,"current");
+    : exposureData(items.filter(item => !rosterExpired(item)),"current");
 
   updateLeagueFilterCounts(items.length);
   updatePlayoffFilterCounts();
