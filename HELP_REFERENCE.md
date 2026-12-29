@@ -237,6 +237,12 @@ Select this button to resume automatic week following. Reloading the dashboard a
 
 Live games, incomplete schedules and unknown game states prevent premature completion-based rollover. Automatic selection does not advance beyond Week 18 of the regular season.
 
+#### After the season
+
+A league that is finished no longer raises lineup alerts, suggestions, Auto-Subs or Monday Night Miracles, even while the NFL plays on.
+
+When the regular season is over, Lineups, Live and Today say so and tell you when they are back, with the date once Sleeper has it. GameDay does not show NFL playoff games. Teams and Players keep working with the finished season's points and ranks, and the player card has no number for this week. A new season starts by itself.
+
 ### 👥 Rosters to Display
 
 Choose which roster assignments are used on the Players tab. Fantasy points follow Week to Display in either mode.

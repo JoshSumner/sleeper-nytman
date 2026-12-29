@@ -1,3 +1,16 @@
+### YEAR.1 — Season calendar and finished leagues (2026-12-28)
+
+- **Objective:** first part of Release 1, "Works all year" (#207, #86, part of #209): the app knows which part of the year it is, and leagues that are finished no longer ask for lineups.
+- **Branch / baseline:** `feature/season-calendar` from `main` at `47e11ab`.
+- **Decisions (owner, Release 1 plan):** four parts of the year, worked out from Sleeper's season status; outside the season the app stays on week 18 of the last finished season; finished leagues are left out of Lineup Alerts, Lineup Suggestions, Auto-Subs and Monday Night Miracles; one short note replaces empty sections; previews on the owner's computer.
+- **Decisions (assistant, changeable):** when only the shown leagues are finished, GameDay stays; the season typed into `app.js` is gone, and the page loads again once when Sleeper names a new season; a season status the app does not understand is an error, not a guess.
+- **Files:** new `season_clock.js`, `test_season_clock.js`; changed `app.js`, `gameday.js`, `nav.js`, `player_card_view.js`, `index.html`, `ux_improvements.css`, `test_command_center_browser.js`, `test_thursday_suggestions.js`, `LOCAL_TESTING.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,171 Node tests passed, 10 of them new; packaging works. The full browser run passed 373 of 374, 14 of them new. The failure was a new test that counted finished page loads, although a reload can start before the first load is over; it now counts requests for the page, and the 14 new tests passed four times each. In the first Node run five tests of the day sections failed, because they run code cut out of `app.js` without the new setting; they now have it. No app code changed after the full browser run.
+- **Real leagues:** the four previews were viewed at 320, 390 and 1280 px without page errors or sideways scrolling. In today's week, `main` and this branch show the same on every tab, except the order of two leagues in one GameDay row, which also changes on `main` from load to load.
+- **Known limitations:** Sleeper's exact answers in January are unknown until then. Renewed leagues, Portfolio Summary in the offseason, trade goals and pick estimates follow in YEAR.2, more for Today in YEAR.4. GameDay does not show NFL playoff games.
+- **Rollback:** revert the commit; the saved season (`scc_season_v1`) is then ignored.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### PLAYER-CARD.6 — Market and season beside a smaller photo (2026-12-28)
 
 - **Objective (owner request):** a slightly smaller photo; left of it "Market", the position rank in the large size, "#26 overall", the value in a smaller size and the tier; right of it "Season", points per game and season rank. Overall rank and tier leave the numbers below.
@@ -7,7 +20,7 @@
 - **Files:** `player_card_view.js`, `player_card.css`, `app.js`, `test_command_center_browser.js`, `help/players.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** all 1,161 Node and 360 browser tests passed, 4 of them new; packaging works. After the two big numbers were made smaller, the 24 card and celebration tests passed again. Real cards of nine players viewed at 390 and 320 px, among them players without a value or without games.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner after making the two big numbers smaller; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner after making the two big numbers smaller; merged as #206 (`fd77031`) and deployed on 2026-12-28. All CI passed, also on `main`; cards were checked on the live site at 320, 390 and 1280 px.
 
 ### CALEB-CARD.1 — Caleb Williams celebrates on his player card (2026-12-27)
 

@@ -362,6 +362,9 @@
     const review = readCount("questionableCount");
     const loaded = action != null && review != null;
     const swaps = suggestionCount();
+    // YEAR.1: outside the season the same words as on Lineups, in place of the counts.
+    const note = byId("lineupsSeasonNote");
+    const rest = note && !note.hidden ? { title: note.querySelector("h2").textContent, text: note.querySelector("p").textContent } : null;
     const monday = isMondayCentral();
     const shortcuts = SHORTCUTS.filter(item => sectionShown(item.section) && textOf(item.summary) &&
         (!item.mondayOnly || monday) && (!item.needsDots || dotsShown(item.dots)))
@@ -378,7 +381,7 @@
             : [textOf(item.summary), item.extra && !byId(item.extra)?.hidden ? textOf(item.extra) : ""].filter(Boolean).join(" · ")
         };
       });
-    return { loaded, action: action || 0, review: review || 0, swaps, shortcuts };
+    return { loaded, action: action || 0, review: review || 0, swaps, shortcuts, rest };
   }
 
   function statButton(kind, label, section) {
@@ -395,7 +398,7 @@
     if (!host) return;
     const model = todayModel();
     const clear = model.loaded && !model.action && !model.review && !model.swaps;
-    const key = [model.loaded, clear, model.shortcuts.map(item => item.section + (item.locked ? ":locked" : "")).join(",")].join("|");
+    const key = [model.loaded, clear, model.rest?.title, model.rest?.text, model.shortcuts.map(item => item.section + (item.locked ? ":locked" : "")).join(",")].join("|");
     if (key !== todayKey) {
       todayKey = key;
       host.replaceChildren();
@@ -405,7 +408,11 @@
         return;
       }
       host.hidden = false;
-      if (clear) {
+      if (model.rest) {
+        const card = el("div", "season-note");
+        card.append(el("h2", "", model.rest.title), el("p", "", model.rest.text));
+        host.append(card);
+      } else if (clear) {
         const card = el("div", "today-clear");
         card.insertAdjacentHTML("afterbegin",
           '<svg aria-hidden="true" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>');
