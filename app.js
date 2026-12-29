@@ -62,7 +62,9 @@ async function loadNFLInjuryData() {
 
 "use strict";
 
-const SEASON = "2026";
+// YEAR.1: the season being played, or the last one played. Sleeper's own answer wins:
+// see refreshCurrentWeek.
+const SEASON = globalThis.SCCSeasonClock.startSeason();
 const API = "https://api.sleeper.app/v1";
 const STATS_API = "https://api.sleeper.com/stats/nfl";
 const PROJ_API = "https://api.sleeper.com/projections/nfl";
@@ -287,6 +289,8 @@ let selectedScheduleWeek = null;
 
 
 let currentNFLWeek = null;
+// Which part of the year it is (season_clock.js), or null until Sleeper answers.
+let seasonClock = null;
 
 // Follow the current NFL week unless the user
 // explicitly selects another week.
@@ -707,7 +711,7 @@ function renderPlayoffStandings() {
     !["regular","unknown"].includes(row.status)
   );
   // Hide the section until at least one league's playoffs have begun.
-  section.hidden = !loadedUsername || !started;
+  section.hidden = !loadedUsername || !started || !rows.some(row => lineupOpen(row.item));
   const filterBar = $("playoffFilterBar");
   if (filterBar) filterBar.hidden = section.hidden;
   if (section.hidden) {
@@ -1523,6 +1527,7 @@ function statusClass(status) {
 // Full-PPR season game log, loaded lazily when a player is expanded.
 function lastCompletedNFLWeek() {
   if (!Number.isInteger(currentNFLWeek)) return 0;
+  if (!seasonRunning()) return globalThis.SCCSeasonClock.LAST_WEEK;
   const games = [...currentSchedule.values()];
   const allFinal = games.length > 0 && games.every(g => g.state === "Final");
   return Math.max(0, Math.min(18, currentNFLWeek - (allFinal ? 0 : 1)));
@@ -1813,6 +1818,42 @@ function gameInfo(team) {
 // ----------------------------------
 
 
+function loadNFLState() {
+  return globalThis.SCCSeasonClock.load(() => getData(`${API}/state/nfl`));
+}
+
+// While weeks are being played; true as well while that is still unknown, so
+// nothing is hidden because an answer is late.
+function seasonRunning() {
+  return !seasonClock || seasonClock.phase === "season";
+}
+
+// Lineups can still matter in this league: the season is on and it isn't finished.
+function lineupOpen(item) {
+  return seasonRunning() && !globalThis.SCCSeasonClock.leagueFinished(item?.league);
+}
+
+// Outside the season, or once every league shown is finished, Lineups and Live say
+// when they are back instead of showing sections with nothing to say.
+let lineupsResting = false;
+function renderSeasonNotes(items = loadedUsername ? selectedLeagues() : []) {
+  const mine = items.filter(item => item.myRoster), over = !seasonRunning();
+  const finished = !over && mine.length > 0 && !mine.some(lineupOpen);
+  lineupsResting = over || finished;
+  const opening = seasonClock?.starts ? new Date(`${seasonClock.starts}T12:00:00`) : null;
+  const starts = opening ? ` The season starts ${opening.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}.` : "";
+  const title = over ? `The ${SEASON} season is over` : "These leagues are finished";
+  for (const [id,shown,back] of [["lineupsSeasonNote",lineupsResting,"Lineups are back"],["liveSeasonNote",over,"Games and scores are back"]]) {
+    const note = $(id);
+    if (!note) continue;
+    note.hidden = !shown;
+    note.querySelector("h2").textContent = title;
+    note.querySelector("p").textContent = `${back} for Week 1 of ${Number(SEASON) + 1}.${starts}`;
+  }
+  for (const id of ["lineupAlertsSection","suggestionsSection","autoSubsSection","mondayMiraclesSection"]) $(id).hidden = lineupsResting;
+  $("gamedaySection").hidden = over;
+}
+
 async function refreshCurrentWeek() {
   const request = ++currentVersion;
   const previousPracticePeriod =
@@ -1834,33 +1875,32 @@ async function refreshCurrentWeek() {
   renderDashboard();
 
   try {
-    const state = await getData(`${API}/state/nfl`);
+    const clock = globalThis.SCCSeasonClock.read(await loadNFLState());
 
     if (request !== currentVersion) return;
 
-    const week = Number(state.week);
+    if (!clock) throw new Error("Sleeper's NFL season status could not be read.");
 
-    if (
-      String(state.season) !== SEASON ||
-      String(state.season_type).toLowerCase() !== "regular" ||
-      !Number.isInteger(week) ||
-      week < 1 || week > 18
-    ) {
-      throw new Error(
-        "Current-week data unavailable outside " +
-        "the 2026 regular season."
-      );
+    // A new season began, or the date guessed wrong: start again with the right one.
+    if (String(clock.season) !== SEASON) {
+      if (globalThis.SCCSeasonClock.adopt(clock.season)) {
+        location.reload();
+        return;
+      }
+      throw new Error(`Sleeper is in the ${clock.season} season. Load this page again.`);
     }
 
-    
-        currentNFLWeek = week;
+    seasonClock = clock;
+    // Once the season is over this stays its last week.
+    const week = clock.week;
+    currentNFLWeek = week;
 
-
-currentNFLReportingPeriod = {
-  season: Number(state.season),
+// Practice reports are for a week that is still to be played.
+currentNFLReportingPeriod = seasonRunning() ? {
+  season: clock.season,
   week,
-  season_type: state.season_type
-};
+  season_type: "regular"
+} : null;
 
 const nextPracticePeriod =
   getStagingReportingPeriod();
@@ -1956,7 +1996,7 @@ if (
       : "Bye schedule unverified";
 
     text("currentWeekStatus",
-      `Current NFL week: ${week} · ${byeNote}.` +
+      (seasonRunning() ? `Current NFL week: ${week} · ${byeNote}.` : `The ${SEASON} season is over. Week ${week} was its last week.`) +
       (schedule.statusLagCount ? " Weekly scores used for delayed season game status." : "")
     );
 
@@ -2790,7 +2830,7 @@ function renderNFLWeekSelection() {
 
   indicator.textContent =
     resolvedWeek !== null
-      ? `Current: Week ${resolvedWeek}`
+      ? seasonRunning() ? `Current: Week ${resolvedWeek}` : `Last week of ${SEASON}: Week ${resolvedWeek}`
       : "Current week unverified";
 
   mode.classList.toggle(
@@ -2813,8 +2853,9 @@ function renderNFLWeekSelection() {
     mode.textContent =
       "Keeping the previously selected week";
   } else {
-    mode.textContent =
-      "Automatically follows the current NFL week";
+    mode.textContent = seasonRunning()
+      ? "Automatically follows the current NFL week"
+      : `Follows the NFL week again in ${Number(SEASON) + 1}`;
   }
 
     returnButton.hidden = !manualWeekSelection;
@@ -5939,7 +5980,7 @@ trackEvent("load_leagues", {
 
 
 function isMondayMiraclesAvailable(now = new Date()) {
-  return globalThis.MondayMatchupView.available(now,mondayLatestSchedule?.week === currentNFLWeek ? mondayLatestSchedule : currentSchedule);
+  return seasonRunning() && globalThis.MondayMatchupView.available(now,mondayLatestSchedule?.week === currentNFLWeek ? mondayLatestSchedule : currentSchedule);
 }
 
 function mondayScheduleReady() {
@@ -6053,7 +6094,8 @@ async function loadMondayNightMiracles(force = false) {
     !item.failed &&
     item.league &&
     item.myRoster &&
-    !M.isChopped(item.league)
+    !M.isChopped(item.league) &&
+    lineupOpen(item)
   );
 
   
@@ -6705,6 +6747,7 @@ function renderMondayNightMiracles() {
     item.league &&
     item.myRoster &&
     !module.isChopped(item.league) &&
+    lineupOpen(item) &&
     playoffFilterIncludes(item)
   );
   // PLAYOFF.1: matchups load for every league; the playoff filter applies
@@ -6958,7 +7001,7 @@ function renderAutoSubs() {
   }
 
   const items = selectedLeagues().filter(
-    item => !item.failed
+    item => !item.failed && lineupOpen(item)
   );
 
   const detected =
@@ -9816,7 +9859,7 @@ async function refreshPracticeReports() {
     }
 
     const groups = collectLineupAlerts(
-      selectedLeagues()
+      selectedLeagues().filter(lineupOpen)
     );
 
     const players = [
@@ -11414,7 +11457,7 @@ function slateLockedToday(key, now = new Date()) {
 }
 
 function deadlineSectionVisible(key, now = new Date()) {
-  return activeDeadlineSlate(now) === key || slateLockedToday(key,now);
+  return !lineupsResting && (activeDeadlineSlate(now) === key || slateLockedToday(key,now));
 }
 
 // One deadline view (Thursday Night, Friday or Saturday) filtering the weekly cards.
@@ -13615,6 +13658,7 @@ function renderPlayers() {
 function renderDashboard() {
   
   renderNFLWeekSelection();
+  renderSeasonNotes();
 
   globalThis.SCCGameDay?.sync();
 
@@ -13649,13 +13693,14 @@ function renderDashboard() {
   );
   renderEmptyLeagueList();
 
-  const groups = collectLineupAlerts(items);
+  const lineupItems = items.filter(lineupOpen);
+  const groups = collectLineupAlerts(lineupItems);
 
   const sort = (a,b) =>
     b.leagues.length-a.leagues.length ||
     a.name.localeCompare(b.name);
 
-  const emptySlotAlerts = items.flatMap(item =>
+  const emptySlotAlerts = lineupItems.flatMap(item =>
     getEmptyStartingSlots(item).map(slot => ({
       name:`Empty ${displayPosition(slot.slot)} slot`,
       reasons:["EMPTY SLOT"],
@@ -13754,7 +13799,7 @@ function renderDashboard() {
       : "Current-week alert classification is unavailable."
   );
 
-  renderSuggestions(items);
+  renderSuggestions(lineupItems);
   renderMondayNightMiracles();
 // Update Auto-Subs section
   renderAutoSubs();
@@ -14217,23 +14262,17 @@ async function checkNFLWeekRollover({ skipCooldown = false } = {}) {
   const history = historyVersion;
 
   try {
-    const state = await getData(
-      `${API}/state/nfl`
-    );
+    const clock = globalThis.SCCSeasonClock.read(await loadNFLState());
 
-    const week = Number(state.week);
+    if (!clock) return false;
 
-    if (
-      String(state.season) !== SEASON ||
-      String(state.season_type).toLowerCase() !==
-        "regular" ||
-      !Number.isInteger(week) ||
-      week < 1 ||
-      week > 18
-    ) {
+    // Another season: refreshCurrentWeek starts again with it.
+    if (String(clock.season) !== SEASON) {
+      await refreshCurrentWeek();
       return false;
     }
 
+    const week = clock.week;
     const schedule = await fetchSchedule(week);
 
     if (
@@ -14254,7 +14293,7 @@ async function checkNFLWeekRollover({ skipCooldown = false } = {}) {
     );
 
     const reportingChanged =
-      week !== currentNFLWeek;
+      week !== currentNFLWeek || clock.phase !== seasonClock?.phase;
 
     const selectionChanged =
       !manualWeekSelection &&
@@ -14364,7 +14403,7 @@ function refreshThursdaySuggestionWindow() {
     `${game.date}:${Date.now() >= Date.parse(game.date)}`
   ).join("|");
   if (windowSignature !== lastThursdayWindow || (inWindow && kickoffSignature !== lastThursdayKickoffs)) {
-    renderSuggestions(selectedLeagues());
+    renderSuggestions(selectedLeagues().filter(lineupOpen));
   }
   lastThursdayKickoffs = kickoffSignature;
   lastThursdayWindow = windowSignature;

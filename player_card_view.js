@@ -121,7 +121,8 @@ function appendCardStats(host, row, market, {week,period}) {
       change === null ? "Too few trades" : `${weeks} weeks${!change ? "" : moved === "market-unclear" ? ", may\u00a0be\u00a0chance" : percent === null ? "" : `, ${change > 0 ? "up" : "down"} ${Math.abs(percent)}%`}`,moved);
   }
   const {points,projected,game,when} = row.week;
-  stat("week",points == null ? game : points.toFixed(1),
+  // Once the season is over there is no "this week" for him.
+  if (seasonRunning()) stat("week",points == null ? game : points.toFixed(1),
     `${week ? `Week ${week}` : "Week"}${points == null ? when ? `, ${when}` : "" : ` ${game}${projected ? ", projected" : ""}`}`,points == null || projected ? "" : "card-stat-played");
   grid.style.setProperty("--stats",String(grid.childElementCount));
   if (market) return;
@@ -359,7 +360,7 @@ function appendCardLeagues(host, row, {items,managers,freeAgent}) {
       appendCardLeagueName(line,league,trade);
       appendRankingsTeam(line,{record:record?.record,rank:record?.rank,stake:teamStake(item,item?.myRoster)});
       const said = append(line,"span",cardLeagueKind(item,true),"card-league-wants");
-      append(line,"span",`${league.status} ${formatPoints(scoreForPlayer(league.id,row.id))}`,"card-league-points");
+      append(line,"span",seasonRunning() ? `${league.status} ${formatPoints(scoreForPlayer(league.id,row.id))}` : league.status,"card-league-points");
       if (line.tagName === "BUTTON") { append(line,"span"); append(line,"span","Trade","card-league-go"); }
       wants.push([item,({mine:me}) => [me.goal,me.rank && `your\u00a0${row.position}s\u00a0${ordinal(me.rank)}`].filter(Boolean).join(" · "),said]);
     }

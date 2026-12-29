@@ -124,7 +124,7 @@ function sectionController(){
     constructor(...args){ if(args.length) super(...args); else super(state.now); }
     static now(){ return Date.parse(state.now); }
   }
-  const ctx=vm.createContext({Date:TestDate,Intl,$,JSON,commissionerAccountId:null,loadedUsername:'',SEASON:'2026',
+  const ctx=vm.createContext({lineupsResting:false,Date:TestDate,Intl,$,JSON,commissionerAccountId:null,loadedUsername:'',SEASON:'2026',
     localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v))},
     document:{createElement:tag=>({tag,className:'',textContent:''})},
     text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,
@@ -576,6 +576,8 @@ test('one day at a time: the next day shows only when every earlier game has loc
   // Christmas week: Thursday 24, two Friday games, two Saturday games, Sunday.
   load(game(24,18),game(25,18),game(25,20),game(26,18),game(26,20),game(27,18));
   for(const d of [22,23]) assert.equal(visible(at(d,12)),'thursday');
+  // YEAR.1: nothing to set when the season or every shown league is over.
+  ctx.lineupsResting=true;assert.equal(visible(at(23,12)),'');ctx.lineupsResting=false;
   assert.equal(visible(before(24,18)),'thursday');
   assert.equal(ctx.activeDeadlineSlate(kick(24,18)),'friday');
   // The locked Thursday copy stays (on Live) until midnight; Saturday still waits.

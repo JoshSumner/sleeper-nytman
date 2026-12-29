@@ -48,9 +48,11 @@ async function loadGames(){
     refresh.disabled=true;
     if(!games.length)status.textContent='Loading NFL games…';
     try{
-      const state=await get('/v1/state/nfl');
-      const season=Number(state.season);let week=Number(state.week);
-      if(season!==2026||String(state.season_type).toLowerCase()!=='regular'||!Number.isInteger(week)||week<1||week>18)throw Error('Current regular-season week unavailable');
+      const now=SCCSeasonClock.read(await SCCSeasonClock.load(()=>get('/v1/state/nfl')));
+      if(!now)throw Error('Sleeper\'s NFL season status could not be read');
+      // Outside the season app.js hides this section, so nothing is requested.
+      if(now.phase!=='season'){games=[];loadedAt=0;status.textContent=`NFL games are back for Week 1 of ${now.next}.`;return;}
+      const season=now.season;let week=now.week;
       const weekly=async w=>{
         const result=await NFL_SleeperWeeklySchedule.loadBrowserWeeklySchedule(()=>get(`/schedule/nfl/regular/${season}`),()=>get(`/scores/nfl/regular/${season}/${w}`),{season,week:w,season_type:'REG'});
         if(!result.valid)throw Error('Schedule validation failed: '+result.errors.map(e=>e.code).join(', '));

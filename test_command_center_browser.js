@@ -11468,3 +11468,120 @@ test("ACCOUNT-ANYWHERE.1 leagues that did not load are marked on the name", asyn
   await expect(page.locator("#accountDetail")).toContainText("0 of 1 leagues loaded");
   await expect(page.locator("#accountWarning")).toHaveText("1 league did not load. Try Reload.");
 });
+
+// YEAR.1: the app all year. week18 is a schedule on which every game is over.
+const yearStates = {
+  playoffs: { season: "2026", season_type: "post", week: 1, season_has_scores: true },
+  offseason: { season: "2027", season_type: "off", week: 0, season_has_scores: false },
+  preseason: { season: "2027", season_type: "pre", week: 2, season_start_date: "2027-09-09" }
+};
+
+async function openYear(page, state, { status = "complete", width = 390, options = {}, search = "" } = {}) {
+  await page.setViewportSize({ width, height: 844 });
+  const diagnostics = await prepare(page, {
+    league: { ...league, status }, ...options,
+    sleeperRoute: path => path === "/v1/state/nfl" ? typeof state === "function" ? state() : state : options.sleeperRoute?.(path)
+  });
+  await page.goto(`${base}/${search}`);
+  await signIn(page);
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  return diagnostics;
+}
+
+for (const [phase, state] of Object.entries(yearStates)) for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`YEAR.1 every tab works in the ${phase} at ${width}px`, async ({ page }) => {
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const diagnostics = await openYear(page, state, { width });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const back = phase === "preseason" ? " The season starts Thursday, September 9." : "";
+    const today = page.locator("#todaySummary .season-note");
+    await expect(today).toHaveText(`The 2026 season is overLineups are back for Week 1 of 2027.${back}`);
+    await expect(page.locator("#todaySummary .today-stats, #todaySummary .today-clear")).toHaveCount(0);
+    // No way from Today into a section that is not there.
+    await expect(page.locator("#todaySummary .today-shortcut-title")).toHaveText(["Portfolio Summary", "Players"]);
+    for (const [tab, note, words] of [["lineups", "#lineupsSeasonNote", "Lineups are back"], ["live", "#liveSeasonNote", "Games and scores are back"]]) {
+      await page.locator(`#tabbtn-${tab}`).click();
+      await expect(page.locator(note)).toHaveText(`The 2026 season is over${words} for Week 1 of 2027.${back}`);
+      await expect(page.locator(`#tab-${tab} > .tab-panel-inner > details:visible`)).toHaveCount(0);
+    }
+    await expect(page.locator("#tabBadge_lineups")).toBeHidden();
+    await page.locator("#tabbtn-teams").click();
+    await expect(page.locator("#portfolioSection")).toBeVisible();
+    await page.locator("#tabbtn-players").click();
+    await page.locator("#playersList [data-player-id='123']").first().click();
+    const card = page.locator("#playerCard");
+    await expect(card).toBeVisible();
+    // His season stays; there is no "this week" any more.
+    await expect(card.locator(".card-stat-form")).toBeVisible();
+    await expect(card.locator(".card-stat-week")).toHaveCount(0);
+    await expect(card.locator(".price-points")).toContainText("2026");
+    expect(await page.evaluate(() => [currentNFLWeek, lastCompletedNFLWeek(), currentDataReady, document.documentElement.scrollWidth <= innerWidth])).toEqual([18, 18, true, true]);
+    await expect(page.locator("#currentWeekStatus")).toHaveText("The 2026 season is over. Week 18 was its last week.");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("YEAR.1 a finished league raises no alerts, an unfinished one still does", async ({ page }) => {
+  const week = 14, players = { "123": { ...player, injury_status: "Out" } };
+  const state = { season: "2026", season_type: "regular", week };
+  const diagnostics = await openYear(page, state, { status: "post_season", options: { players } });
+  await page.locator("#tabbtn-lineups").click();
+  await expect(page.locator("#highPriorityCount")).not.toHaveText(/^(0|—)$/);
+  await expect(page.locator("#lineupsSeasonNote")).toBeHidden();
+  // The same league, now finished, while the NFL season goes on.
+  await page.evaluate(() => { leagueData[0].league.status = "complete"; renderDashboard(); });
+  await expect(page.locator("#highPriorityCount")).toHaveText("0");
+  await expect(page.locator("#lineupsSeasonNote")).toHaveText("These leagues are finishedLineups are back for Week 1 of 2027.");
+  await expect(page.locator("#lineupAlertsSection, #suggestionsSection, #autoSubsSection").filter({ visible: true })).toHaveCount(0);
+  await page.locator("#tabbtn-live").click();
+  await expect(page.locator("#gamedaySection")).toBeVisible();
+  await expect(page.locator("#liveSeasonNote")).toBeHidden();
+  await expect(page.locator("#mondayMiraclesSection")).toBeHidden();
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("YEAR.1 week 18 turns into the playoffs while the page is open", async ({ page }) => {
+  let state = { season: "2026", season_type: "regular", week: 18 };
+  await openYear(page, () => state, { status: "post_season" });
+  await page.locator("#tabbtn-lineups").click();
+  await expect(page.locator("#lineupAlertsSection")).toBeVisible();
+  state = yearStates.playoffs;
+  await page.evaluate(() => checkNFLWeekRollover({ skipCooldown: true }));
+  await expect(page.locator("#lineupsSeasonNote")).toBeVisible();
+  await expect(page.locator("#lineupAlertsSection")).toBeHidden();
+});
+
+test("YEAR.1 a new season loads the page again once, and never in circles", async ({ page }) => {
+  // Requests for the page itself: a reload may start before the first load is over.
+  let loads = 0;
+  page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1; });
+  await page.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = "1"; localStorage.setItem("scc_season_v1", "2025"); } });
+  await prepare(page);
+  await page.goto(`${base}/`);
+  await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 13");
+  await signIn(page);
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  expect(await page.evaluate(() => [SEASON, localStorage.getItem("scc_season_v1")])).toEqual(["2026", "2026"]);
+  expect(loads).toBe(2);
+});
+
+test("YEAR.1 without storage a new season asks for a reload instead of looping", async ({ page }) => {
+  // Requests for the page itself: a reload may start before the first load is over.
+  let loads = 0;
+  page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1; });
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("blocked"); }; });
+  await prepare(page, { sleeperRoute: path => path === "/v1/state/nfl" ? { season: "2027", season_type: "regular", week: 1 } : undefined });
+  await page.goto(`${base}/`);
+  await expect(page.locator("#currentWeekStatus")).toContainText("Sleeper is in the 2027 season. Load this page again.");
+  await page.waitForTimeout(500);
+  expect(loads).toBe(1);
+});
+
+test("YEAR.1 an unreadable season status hides nothing and says so", async ({ page }) => {
+  await openYear(page, { season: "2026", season_type: "summer", week: 3 }, { status: "in_season" });
+  await expect(page.locator("#currentWeekStatus")).toContainText("could not be read");
+  await page.locator("#tabbtn-lineups").click();
+  await expect(page.locator("#lineupAlertsSection")).toBeVisible();
+  await expect(page.locator("#lineupsSeasonNote")).toBeHidden();
+});
