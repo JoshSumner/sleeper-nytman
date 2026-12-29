@@ -117,6 +117,20 @@ test("before this season's rookie draft, this season and next are listed", () =>
   assert.ok(rows.every(r => r.text === ""));
 });
 
+test("YEAR.2 a renewed league's next draft goes by the results of the season before", () => {
+  const fresh = rosters().map(r => ({ ...r, settings: { wins: 0, losses: 0, ties: 0, fpts: 0 } }));
+  const previous = { league: league("in_season"), rosters: rosters(), winners: null };
+  const next = { ...league("pre_draft"), season: "2027" };
+  const input = { league: next, rosters: fresh, winners: [], previous, traded: [], drafts: [], myRosterId: 1 };
+  const before = P.pickRows({ ...previous, traded: [], drafts: [], myRosterId: 1 }), after = P.pickRows(input);
+  assert.equal(slot(after, "2027", 1, 1).text, "1.12");
+  assert.equal(slot(after, "2027", 1, 1).text, slot(before, "2027", 1, 1).text);
+  // The draft after that has no results yet, and 0-0 says nothing about places.
+  assert.equal(slot(after, "2028", 1, 1).text, "");
+  assert.equal(slot(P.pickRows({ ...input, previous: null }), "2027", 1, 1).text, "");
+  assert.equal(slot(P.pickRows({ ...input, league: { ...next, status: "in_season" } }), "2028", 1, 1).text, "");
+});
+
 test("all dynasty picks: one row per slot, ranges at their middle, deep slots only when held", () => {
   const row = (season, round, slot, slotMax = slot) => ({ season, round, slot, slotMax, estimated: true, text: "" });
   const board = P.allPicksBoard([

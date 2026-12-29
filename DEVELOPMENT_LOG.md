@@ -1,3 +1,18 @@
+### YEAR.2 — Renewed leagues, trade goals and the offseason Portfolio Summary (2026-12-29)
+
+- **Objective:** second part of Release 1, "Works all year" (#208, #210): the app moves to each league's new season by itself, and Portfolio Summary makes sense when no games are played.
+- **Branch / baseline:** `feature/league-seasons` from `main` at `ba0a6a0`.
+- **Decisions (owner, Release 1 plan):** one row per league, always the newest; finished redraft and Chopped leagues leave Shares and move to a closed "Finished" group; outside the season the rank for next season and the Score, without PF and Max; saved goals and pick estimates carry over.
+- **Decisions (assistant, changeable):** a league still being played is not replaced, even if its new season exists; keeper leagues stay in Shares and the main list, without a rank; in the offseason dynasty leagues come first; when next season's leagues can't be loaded, last season's stay with a warning; a Players list that is empty because its leagues are finished says so.
+- **Checked in Sleeper:** in all renewed dynasty leagues (250 teams) every team kept its number, so last season's results can be used by team number; 30 teams have a new manager.
+- **Correction to #208:** a renewed league did not disappear; its finished version stayed, frozen.
+- **Files:** new `league_seasons.js`, `test_league_seasons.js`; changed `app.js`, `season_clock.js`, `player_rankings.js`, `portfolio_picks.js`, `trade_calculator.js`, `trade_view.js`, `trade_partners_view.js`, `team_outlook_view.js`, `player_card_view.js`, `portfolio.css`, `index.html`, their tests, `help/teams.html`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `LOCAL_TESTING.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,183 Node and 386 browser tests passed, 7 and 8 of them new; packaging works. After that, spoken row labels and a hidden note were changed; the 87 browser tests for these parts and all Node tests passed again. The new tests cover 320, 390 and 1280 px, dark and light, and the keyboard.
+- **Real leagues:** the 2025 leagues as finished: 30 of 30, and with the 2026 ones as renewed: 34 of 34 (29 newest, 5 not renewed), none missing or twice. The 85 picks held before and after renewal have the same estimated slot. In today's week `main` and this branch show the same text on every tab and on a player card.
+- **Known limitations:** Sleeper's exact answers in January are unknown until then. The preview shows 2026 rosters, which already include the 2026 rookies. With a renewed league that has new rosters but no draft yet, the forecast and rank use last season's points adjusted for age. Renewing adds up to three requests per league at load. Dates of the next drafts and Today's offseason content follow in YEAR.4.
+- **Rollback:** revert the commit. Goals already moved to a renewed league's new id are then not found, and the suggested goal shows.
+- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+
 ### TITLE-GAMES.1 — Playing for 1st and for 3rd (2026-12-29)
 
 - **Objective (owner request):** in finals week, a different glyph for leagues playing for 1st and for 3rd, without a separate filter, and separate lists of those games in Playoffs? Playoffs!!!.
@@ -8,7 +23,7 @@
 - **Tests (locally run by the assistant):** all 1,176 Node and 378 browser tests passed, 5 and 4 of them new; packaging works. Real leagues viewed at 390 and 1280 px, dark and light, and at 320 px in the first version.
 - **Known limitations:** Chopped leagues have no bracket, so they never show these glyphs.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner; pull request opened on the owner's word. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #235 (`ba0a6a0`) and deployed on 2026-12-29. All CI passed, also on `main`; the live site was viewed with real leagues at 390 and 1280 px.
 
 ### YEAR.1 — Season calendar and finished leagues (2026-12-28)
 

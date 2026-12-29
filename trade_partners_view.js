@@ -34,7 +34,7 @@ const tradeGoalName = (goal, next) => goal === "now" && next ? `Win in ${NEXT_SE
 
 function tradeSuggestionLeagues() {
   if (!loadedUsername) return [];
-  const closed = item => globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed";
+  const closed = item => leagueTrading(item.league).state === "closed";
   return selectedLeagues().filter(item => item.myRoster && leagueType(item.league) === "Dynasty")
     .sort((a,b) => Number(closed(a)) - Number(closed(b)) || String(a.league.name || "").localeCompare(String(b.league.name || "")));
 }
@@ -268,7 +268,7 @@ function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,
     appendOutlookParts(card,outlook,mine);
     appendTradeReasons(card,mine,outlook.teams.length);
     appendOutlookFacts(card,outlook,mine,next ? Number(NEXT_SEASON) : Number(SEASON),{brief:true});
-    if (next) append(card,"p",`These trades are for ${NEXT_SEASON}: ${season.closed ? "this league can't trade any more this season" : season.over ? `the ${SEASON} season is over` : `your team is out of the ${SEASON} title race`}. ` +
+    if (next) append(card,"p",`These trades are for ${NEXT_SEASON}: ${season.over ? `the ${SEASON} season is over, and trading opens when the league is renewed` : season.ahead ? `the league is renewed, so the ${NEXT_SEASON} season is next` : season.closed ? "this league can't trade any more this season" : `your team is out of the ${SEASON} title race`}. ` +
       `Points are ${SEASON}'s, lowered by what players of that position and age usually lose by the next season.`,"partner-note");
     append(card,"p","* Prime: how much of the lineup is at a good age for its position (rated 4 or 5), this year and the next two.","partner-note");
     appendTradeGoals(host,item,mine,goal,next);
@@ -301,7 +301,7 @@ const tradeSuggestionRow = item => $("tradeSuggestionsBody").querySelector(`[dat
 
 function drawTradeSuggestionRow(row, item) {
   const id = String(item.league.league_id), known = tradeSuggestion(item), count = tradeSuggestionCount(known);
-  const open = tradeSuggestions.open.has(id), name = item.league.name || "Unnamed league";
+  const trade = leagueTrading(item.league), open = tradeSuggestions.open.has(id), name = item.league.name || "Unnamed league";
   row.replaceChildren();
   row.classList.toggle("is-open",open);
   const toggle = tradeButton(row,"",`suggest-${id}`,"suggest-toggle",() => {
@@ -315,7 +315,7 @@ function drawTradeSuggestionRow(row, item) {
   appendLeagueNameLabel(title,name);
   const facts = [known.mine && globalThis.SCCTeamOutlook.LABELS[known.mine.label],
     known.goal && `Goal: ${tradeGoalName(known.goal,known.next)}`,
-    globalThis.SCCPlayerRankings.tradeStatus(item.league,currentNFLWeek).state === "closed" && "Trading closed"].filter(Boolean);
+    trade.state === "closed" && (trade.over ? "Not renewed yet" : "Trading closed")].filter(Boolean);
   append(text,"small",facts.join(" · "));
   const total = append(toggle,"span","",`suggest-count${count ? " has-trades" : ""}`);
   append(total,"strong",count === null ? known.status === "loading" ? "…" : "–" : String(count));

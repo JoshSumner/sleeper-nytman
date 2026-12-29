@@ -163,6 +163,11 @@
     return History.bracketTeams(winners).size > 0;
   }
 
+  // Standings mean something once a game has been played.
+  function gamesPlayed(rosters) {
+    return rosters.some(r => ["wins", "losses", "ties"].some(key => finite(r?.settings?.[key]) > 0));
+  }
+
   /*
    * Estimated final place range for every roster, for next season's draft.
    * Returns Map roster id -> {min, max} (null when unknown).
@@ -212,7 +217,7 @@
     }
 
     // Regular season.
-    if (!standingsComplete(list)) {
+    if (!standingsComplete(list) || !gamesPlayed(list)) {
       for (const r of list) result.set(rosterId(r.roster_id), null);
       return result;
     }
@@ -276,8 +281,10 @@
   /*
    * Rows for the Draft Picks group, sorted by season, round, slot.
    * users: Map roster id -> username for original owners.
+   * previous: {league, rosters, winners} of the season before, for a league that
+   * was renewed and has not drafted yet; its results set the order of that draft.
    */
-  function pickRows({ league, rosters, winners, traded, drafts, myRosterId, usernames }) {
+  function pickRows({ league, rosters, winners, previous = null, traded, drafts, myRosterId, usernames }) {
     const season = finite(league?.season);
     const rounds = finite(league?.settings?.draft_rounds);
     if (season == null) return [];
@@ -290,7 +297,8 @@
       ? season + 1 : season;
     const seasons = [first, first + 1];
     const picks = ownedPicks({ rosters: list, traded, rounds, seasons, myRosterId });
-    const ranges = first === season + 1 ? placeRanges({ league, rosters: list, winners }) : new Map();
+    const results = first === season + 1 ? { league, rosters: list, winners } : previous;
+    const ranges = results ? placeRanges(results) : new Map();
     const names = usernames instanceof Map ? usernames : new Map();
 
     const rows = picks.map(pick => {
@@ -313,7 +321,7 @@
         row.slot = slot;
         row.slotMax = slot;
         row.text = slotLabel(pick.round, slot);
-      } else if (Number(pick.season) === season + 1 && first === season + 1) {
+      } else if (Number(pick.season) === first && results) {
         const range = ranges.get(pick.originalRosterId);
         if (range) {
           row.estimated = true;

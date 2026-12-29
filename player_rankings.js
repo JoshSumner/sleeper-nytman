@@ -109,10 +109,12 @@
 
   // Can this league still trade? settings.trade_deadline is the last NFL week
   // with trades (inclusive); 99 means no deadline; disable_trades turns trades
-  // off. Anything else missing or odd is unknown, never "open".
+  // off. A finished league trades again once it is renewed, whatever its
+  // deadline was. Anything else missing or odd is unknown, never "open".
   function tradeStatus(league, week) {
     const settings = league?.settings || {};
     if (Number(settings.disable_trades) === 1) return { state: "closed", label: "Trades are off in this league" };
+    if (league?.status === "complete") return { state: "closed", over: true, label: "Season over. Trading opens when the league is renewed" };
     const deadline = settings.trade_deadline == null || settings.trade_deadline === "" ? NaN : Number(settings.trade_deadline);
     if (!Number.isInteger(deadline) || deadline < 1) return { state: "unknown", label: "Trade deadline unknown" };
     if (deadline >= NO_DEADLINE) return { state: "open", label: "Trades open, no deadline" };
@@ -126,7 +128,8 @@
   // first, then lowest in the standings; leagues without a record (Chopped)
   // last. freeAgent counts drafted leagues where nobody has him.
   // stakeOf(item, roster): what that team plays for in the playoffs, or "".
-  function otherManagers(items, id, teamRecord, week = null, stakeOf = () => "") {
+  // teamRecord(item, roster): {record, rank} or null. weekOf(league): its week.
+  function otherManagers(items, id, teamRecord, weekOf = () => null, stakeOf = () => "") {
     const key = String(id), managers = [];
     let freeAgent = 0;
     for (const item of items || []) {
@@ -140,8 +143,8 @@
         if (drafted) freeAgent++;
         continue;
       }
-      const record = teamRecord(item.league, roster, item.rosters);
-      const mine = teamRecord(item.league, item.myRoster, item.rosters);
+      const record = teamRecord(item, roster);
+      const mine = teamRecord(item, item.myRoster);
       managers.push({
         leagueId: String(item.league.league_id),
         leagueName: item.league.name || "Unnamed league",
@@ -151,7 +154,7 @@
         rank: record?.rank ?? null,
         stake: stakeOf(item, roster),
         mine: { record: mine?.record ?? null, rank: mine?.rank ?? null, stake: stakeOf(item, item.myRoster) },
-        trade: tradeStatus(item.league, week)
+        trade: tradeStatus(item.league, weekOf(item.league))
       });
     }
     const open = manager => Number(manager.trade.state === "open");

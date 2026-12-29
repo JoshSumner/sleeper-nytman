@@ -80,6 +80,10 @@ test("previews work on this computer only, and each is a part of the year", () =
   const phase = name => clock.read(clock.preview(place("localhost", `?season=${name}`)), on("2026-12-28"));
   assert.deepEqual(["lastweek", "playoffs", "offseason", "preseason"].map(name => phase(name).phase), ["season", "playoffs", "offseason", "preseason"]);
   assert.deepEqual(["lastweek", "playoffs", "offseason", "preseason"].map(name => phase(name).season), [2025, 2025, 2025, 2025]);
+  // Next season's leagues are there in renewed and preseason only; outside a preview Sleeper says.
+  assert.deepEqual(["offseason", "renewed", "preseason"].map(name => clock.previewRenewed(place("localhost", `?season=${name}`))), [false, true, true]);
+  assert.equal(phase("renewed").phase, "offseason");
+  assert.equal(clock.previewRenewed(place("joshsumner.github.io", "?season=renewed")), null);
   for (const where of [place("joshsumner.github.io", "?season=offseason"), place("localhost"), place("localhost", "?season=constructor"), undefined]) assert.equal(clock.preview(where), null);
 });
 

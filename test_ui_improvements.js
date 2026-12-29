@@ -149,7 +149,7 @@ test('league priority metadata uses the authoritative Chopped elimination rule a
   const ctx=vm.createContext({
     leagueType:league=>Number(league?.settings?.type)===3?'Chopped':'Dynasty',
     isEliminatedChoppedRoster:item=>Number.isInteger(item?.myRoster?.settings?.eliminated)&&item.myRoster.settings.eliminated>0,
-    leagueRanks:item=>({standing:2})
+    leagueRanks:item=>({standing:2}),seasonItem:item=>item?.previous||item
   });
   vm.runInContext(section('function leaguePriorityData(item) {','function sortSuggestionCardsByLeaguePriority('),ctx);
   const roster=(id,wins,losses,ties=0)=>({roster_id:id,settings:{wins,losses,ties}});
@@ -159,6 +159,9 @@ test('league priority metadata uses the authoritative Chopped elimination rule a
   assert.equal(ctx.leaguePriorityData(item).activeChopped,true);
   item.myRoster.settings.eliminated=1;
   assert.equal(ctx.leaguePriorityData(item).activeChopped,false);
+  // A renewed league goes by the season before, and is never an alive Chopped one.
+  item.myRoster.settings.eliminated=0;
+  assert.deepEqual({...ctx.leaguePriorityData({previous:item})},{activeChopped:false,place:2,winPercentage:8.5/13});
   item.rosters[1].settings.wins=undefined;
   assert.equal(ctx.leaguePriorityData(item).place,null);
 });

@@ -579,3 +579,11 @@
   color:var(--muted);
   font-size:12px;
 }
+
+/* YEAR.2: finished redraft and Chopped leagues, closed under the others. Outside
+   the season the table has the rank for next season and the score. */
+.portfolio-finished { margin-top:10px; border-top:1px solid var(--border); }
+.portfolio-finished > summary { padding:12px 0; color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; }
+.portfolio-finish { grid-column:2 / -1; justify-self:end; font-size:12px; font-weight:700; white-space:nowrap; }
+.portfolio-standings.is-offseason .portfolio-standing-row { grid-template-columns:minmax(0,1fr) 52px; }
+.portfolio-standings.is-offseason.has-scores .portfolio-standing-row { grid-template-columns:minmax(0,1fr) 52px 48px; }

@@ -367,6 +367,9 @@ async function prepare(page, options = {}) {
         return json([options.league || league]);
       }
 
+      // Nothing renewed yet, as Sleeper answers it.
+      if (path === "/v1/user/200/leagues/nfl/2027") return json([]);
+
       if (path === "/v1/league/100/rosters") {
         if (options.icemanRosterFailure) return route.fulfill({ status: 503, body: "Unavailable" });
         return json(options.rosters || [options.roster || roster]);
@@ -11479,7 +11482,8 @@ const yearStates = {
 async function openYear(page, state, { status = "complete", width = 390, options = {}, search = "" } = {}) {
   await page.setViewportSize({ width, height: 844 });
   const diagnostics = await prepare(page, {
-    league: { ...league, status }, ...options,
+    // Dynasty: a finished redraft league leaves Shares (YEAR.2).
+    league: { ...league, status, settings: { ...league.settings, type: 2 } }, ...options,
     sleeperRoute: path => path === "/v1/state/nfl" ? typeof state === "function" ? state() : state : options.sleeperRoute?.(path)
   });
   await page.goto(`${base}/${search}`);
@@ -11689,4 +11693,163 @@ test("TITLE-GAMES.1 the filled glyph takes the trophy's place, and the league ty
   await expect(card.locator(".stake-game")).toHaveCount(2);
   await expect(card.locator(".league-type-icon")).toHaveCount(2);
   expect(diagnostics.errors).toEqual([]);
+});
+
+// YEAR.2: five finished leagues. Two were renewed for 2027 (900 from 100, and 904,
+// not drafted yet, from 104), and 905 is new. Team 2 beat mine in every final.
+function renewalOptions({ state = yearStates.offseason, status = "complete", next } = {}) {
+  const fixture = outlookFixture(), base = fixture.league;
+  const make = (id, name, type, extra = {}) => ({ ...base, league_id: id, name, season: "2026", status, previous_league_id: null, settings: { ...base.settings, type, trade_deadline: 11 }, ...extra });
+  const old = [make("100", "Renewed Dynasty", 2, { status: "complete" }), make("101", "Waiting Dynasty", 2), make("102", "Old Redraft", 0), make("103", "Old Guillotine", 3), make("104", "Friends Redraft", 0)];
+  const coming = (id, name, type, before) => make(id, name, type, { season: "2027", status: "pre_draft", previous_league_id: before });
+  const renewed = [coming("904", "Friends Redraft", 0, "104"), coming("905", "Brand New Dynasty", 2, null), coming("900", "Renewed Dynasty", 2, "100")];
+  const fresh = fixture.rosters.map(roster => ({ ...roster, settings: { wins: 0, losses: 0, ties: 0, fpts: 0 } }));
+  const asked = [];
+  return {
+    ...fixture, asked, renewed,
+    sleeperRoute: path => {
+      asked.push(path);
+      if (path === "/v1/state/nfl") return state;
+      if (path === "/v1/user/200/leagues/nfl/2026") return old;
+      if (path === "/v1/user/200/leagues/nfl/2027") return next ? next() : renewed;
+      const whole = [...old, ...renewed].find(entry => path === `/v1/league/${entry.league_id}`);
+      if (whole) return whole;
+      const [, id, part] = path.match(/^\/v1\/league\/(\d+)\/(.+)$/) || [];
+      if (part === "rosters") {
+        if (id === "904") return fresh.map(roster => ({ ...roster, players: null, starters: null }));
+        if (id === "103") return fixture.rosters.map(roster => ({ ...roster, settings: { ...roster.settings, eliminated: roster.roster_id === 2 ? null : 6 - roster.roster_id } }));
+        return Number(id) >= 900 ? fresh : fixture.rosters;
+      }
+      if (part === "winners_bracket") return Number(id) >= 900 ? [] : [{ r: 1, m: 1, t1: 1, t2: 2, w: status === "complete" || id === "100" ? 2 : null, l: status === "complete" || id === "100" ? 1 : null, p: 1 }];
+      if (part === "losers_bracket" || part === "traded_picks" || part === "drafts") return [];
+      if (part === "users") return [{ user_id: "o2", display_name: "Second" }, { user_id: "o3", display_name: "Third" }];
+      if (part?.startsWith("matchups/")) return fixture.rosters.map(roster => ({ roster_id: roster.roster_id, matchup_id: roster.roster_id < 3 ? 1 : 2, players: roster.players, starters: roster.starters, players_points: {}, points: 0 }));
+      return undefined;
+    }
+  };
+}
+
+async function openRenewal(page, options, { width = 390, leagues = 6 } = {}) {
+  await page.setViewportSize({ width, height: 900 });
+  const diagnostics = await prepare(page, options);
+  await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(options.market) }));
+  await page.goto(base);
+  await signIn(page);
+  await expect(page.locator("#status")).toContainText(`Loaded ${leagues} of ${leagues} leagues`);
+  await expect(page.locator("#loadButton")).toBeEnabled();
+  await page.locator("#tabbtn-teams").click();
+  return diagnostics;
+}
+
+const portfolioNames = (page, scope = "#portfolioStandings > ") => page.locator(`${scope}[data-portfolio-league] .portfolio-standing-name`);
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`YEAR.2 the offseason shows each league once, ranked for next season, at ${width}px`, async ({ page }) => {
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const options = renewalOptions(), diagnostics = await openRenewal(page, options, { width });
+    await page.locator("#portfolioSection > summary").click();
+    const table = page.locator("#portfolioStandings");
+    await expect(table.locator("[data-waiting]")).toHaveCount(0);
+    await expect(table.locator(".portfolio-standing-header")).toHaveText(["League", "2027*", "Score"]);
+    // The renewed redraft league has no teams yet: it is an empty league.
+    await expect(portfolioNames(page)).toHaveCount(3);
+    expect((await portfolioNames(page).allTextContents()).sort()).toEqual(["Brand New", "Renewed", "Waiting"]);
+    const row = table.locator('[data-portfolio-league="900"]');
+    await expect(row.locator("[data-outlook-rank]")).toHaveText("1");
+    await expect(row.locator("[data-outlook-score]")).toHaveText(/^\d+$/);
+    await expect(row).toHaveAttribute("aria-label", /^Renewed Dynasty\. Renewed for 2027, ranked 1st of 4 for 2027, Team Outlook score \d+/);
+    await expect(table.locator('[data-portfolio-league="101"]')).toHaveAttribute("aria-label", /^Waiting Dynasty\. Not renewed for 2027 yet/);
+    await expect(page.locator("#portfolioHealthIndicator")).toHaveAttribute("aria-label", /^Ranks for 2027 for 3 ranked teams/);
+    await expect(page.locator("#portfolioNoteOffseason")).toContainText("*2027 ranks your team for the next season");
+    await expect(page.locator("#portfolioNoteSeason")).toBeHidden();
+
+    // Finished redraft and guillotine leagues, closed, by keyboard, with my final place.
+    const finished = table.locator(".portfolio-finished"), summary = finished.locator(":scope > summary");
+    await expect(summary).toHaveText("Finished 2026 leagues (2)");
+    await expect(finished.locator("[data-portfolio-league]").first()).toBeHidden();
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(finished.locator("[data-portfolio-league]")).toHaveText([/Old Guillotine2nd of 4/, /Old Redraft2nd of 4/]);
+    await finished.locator('[data-portfolio-league="102"]').click();
+    await expect(page.locator("#portfolio-detail-102")).toBeVisible();
+    await page.evaluate(() => renderDashboard());
+    await expect(finished).toHaveAttribute("open", "");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Shares: the three dynasty leagues; the finished rosters no longer count.
+    expect(await page.evaluate(() => leagueData.filter(rosterExpired).map(item => item.league.league_id))).toEqual(["102", "103"]);
+    await page.locator("#tabbtn-players").click();
+    await expect(page.locator("#exposureSectionSummary")).toContainText("3 leagues");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("YEAR.2 a renewed league trades again, keeps my goal, its story and its pick estimates", async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = "1"; localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: "both", 101: "future" })); } });
+  const options = renewalOptions(), diagnostics = await openRenewal(page, options);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_trade_goals_v1")))).toEqual({ 900: "both", 101: "future" });
+  expect(await page.evaluate(() => Object.fromEntries(leagueData.map(item => [item.league.league_id, leagueTrading(item.league).label]))))
+    .toMatchObject({ 900: "Trades open through week 11", 905: "Trades open through week 11", 101: "Season over. Trading opens when the league is renewed" });
+  const waiting = page.locator('#tradeSuggestionsBody [data-suggest-league="101"]'), open = page.locator('#tradeSuggestionsBody [data-suggest-league="900"]');
+  await page.locator("#tradeSuggestionsSection > summary").click();
+  await expect(waiting.locator("small").first()).toContainText("Not renewed yet");
+  await expect(open.locator("small").first()).toContainText("Goal: Both");
+  await expect(open.locator("small").first()).not.toContainText("renewed");
+  await open.locator("button").first().click();
+  await expect(open).toContainText("These trades are for 2027: the league is renewed, so the 2027 season is next.");
+  // Last season's record and place, not the new season's 0-0. A Chopped league has none.
+  expect(await page.evaluate(() => leagueData.map(item => leagueRecord(item)?.record ?? null))).toEqual(["7-5", "7-5", "7-5", null, "7-5", null]);
+
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="900"]').click();
+  const detail = page.locator("#portfolio-detail-900");
+  await expect(detail.locator(".portfolio-history-row")).toHaveCount(1);
+  await expect(detail.locator(".portfolio-history-row")).toHaveAttribute("aria-label", /^2026: 2nd of 4/);
+  // The 2027 draft goes by 2026: team 4 had the lowest Max PF, team 2 won.
+  await expect.poll(() => page.evaluate(() => { const item = leagueData.find(entry => entry.league.league_id === "900"), entry = portfolioPicksCache.get("900");
+    return entry?.status === "ready" ? [1, 2, 3, 4].map(rosterId => SCCTrade.rosterPicks({ league: item.league, rosters: item.rosters, previous: lastResults(item), traded: [], drafts: [], rosterId }).filter(pick => pick.season === "2027").map(pick => pick.text).join()) : null; })).toEqual(["1.03", "1.04", "1.02", "1.01"]);
+  // Weeks were played in the old league: nothing asks the new one for them.
+  expect(options.asked.filter(path => /\/9\d\d\/matchups/.test(path))).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("YEAR.2 during week 18 only the finished league moves on, and lineups go on without it", async ({ page }) => {
+  const options = renewalOptions({ state: { season: "2026", season_type: "regular", week: 18 }, status: "post_season" });
+  // The others have a new season too, but are still being played.
+  options.renewed.push({ ...options.renewed[2], league_id: "901", previous_league_id: "101" });
+  const diagnostics = await openRenewal(page, options);
+  expect(await page.evaluate(() => leagueData.map(item => [item.league.league_id, lineupOpen(item)]))).toEqual([["900", false], ["101", true], ["102", true], ["103", true], ["104", true], ["905", false]]);
+  await page.locator("#portfolioSection > summary").click();
+  await expect(page.locator("#portfolioStandings .portfolio-standing-header").nth(1)).toHaveText("Place*");
+  await expect(page.locator("#portfolioStandings .portfolio-finished")).toHaveCount(0);
+  // Its place is still the one of the season on screen.
+  await expect(page.locator('#portfolioStandings [data-portfolio-league="900"]')).toHaveAttribute("aria-label", /Place 1st, PF 1st/);
+  await page.locator("#tabbtn-live").click();
+  await expect(page.locator("#gamedaySection")).toBeVisible();
+  expect(options.asked.filter(path => /\/9\d\d\/matchups/.test(path))).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("YEAR.2 with only finished redraft leagues, the Players tab says why it is empty", async ({ page }) => {
+  await openYear(page, yearStates.offseason, { options: { league: { ...league, status: "complete" } } });
+  await page.locator("#tabbtn-players").click();
+  await expect(page.locator("#tab-players")).toContainText("These leagues are finished for 2026. Your players are back once a league is renewed and drafted.");
+  await page.locator('[data-players-view="market"]').click();
+  await expect(page.locator("#tab-players")).not.toContainText("These leagues are finished");
+});
+
+test("YEAR.2 when next season's leagues can't be loaded, last season's stay and it says so", async ({ page }) => {
+  const diagnostics = await openRenewal(page, renewalOptions({ next: () => "FAIL" }), { leagues: 5 });
+  await expect(page.locator("#accountChip")).toHaveClass(/account-chip-warn/);
+  await page.locator("#accountChip").click();
+  await expect(page.locator("#accountWarning")).toHaveText("Leagues renewed for 2027 did not load. Try Reload.");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("YEAR.2 in season nothing asks for next season's leagues", async ({ page }) => {
+  const asked = [];
+  page.on("request", request => asked.push(new URL(request.url()).pathname));
+  await prepare(page);
+  await loadDashboard(page, base);
+  expect(asked.filter(path => path.endsWith("/leagues/nfl/2027"))).toEqual([]);
 });
