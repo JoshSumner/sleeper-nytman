@@ -11604,6 +11604,7 @@ function renderSuggestions(items) {
     cards.push({
       item,
       suggestions,
+      closeCalls:buildCloseCalls(item,suggestions),
       coverageIssues:getLineupSuggestionCoverage(item)
     });
   }
@@ -11903,6 +11904,11 @@ cards.splice(0,cards.length,...sortedCards);
       ).length) > 0
   );
 
+  const closeCallNote = entries => {
+    const count = focus ? 0 : entries.reduce((sum,entry) => sum + entry.closeCalls.length,0);
+    return count ? ` · ${closeCallCount(count)}` : "";
+  };
+
   function createLeagueGroup(
     entries,key,title,description,color
   ) {
@@ -11933,7 +11939,7 @@ cards.splice(0,cards.length,...sortedCards);
       identity,"div",
       `${entries.length} ` +
         `${entries.length === 1 ? "league" : "leagues"}` +
-        ` · ${description}`,
+        ` · ${description}` + closeCallNote(entries),
       "suggestion-meta"
     );
 
@@ -11967,7 +11973,7 @@ cards.splice(0,cards.length,...sortedCards);
   );
 
   for (const {
-    item,suggestions,coverageIssues,deadlineCritical,deferredCount
+    item,suggestions,closeCalls,coverageIssues,deadlineCritical,deferredCount
   } of [
     ...actionableCards,
     ...clearCards,
@@ -12058,6 +12064,10 @@ cards.splice(0,cards.length,...sortedCards);
         "suggestion-meta"
       );
     }
+
+    if (!focus && closeCalls.length) append(
+      left,"div",closeCallCount(closeCalls.length),"suggestion-meta close-call-count"
+    );
 
     const compactDots = append(
       compactSummary,"span","",
@@ -12528,6 +12538,11 @@ cards.splice(0,cards.length,...sortedCards);
           "suggestion-note orange"
         );
       }
+    }
+
+    if (!focus && closeCalls.length) {
+      const section = append(body,"section","","close-calls");
+      drawWhenOpen(card,() => appendCloseCalls(section,closeCalls,item));
     }
 
     if (!focus) renderBenchInjuryMonitoring(

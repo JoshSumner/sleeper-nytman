@@ -129,7 +129,7 @@ function sectionController(){
     document:{createElement:tag=>({tag,className:'',textContent:''})},
     text:(id,value)=>{$(id).text=value},currentDataReady:true,currentDataError:"",playerDatabase:{},currentNFLWeek:14,
     currentSchedule:new Map([['MIN',{date:'2026-12-10T21:30:00Z'}],['DEN',{date:'2026-12-12T21:30:00Z'}]]),
-    isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],getLineupSuggestionCoverage:()=>[],
+    isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,buildSuggestions:()=>[],buildCloseCalls:()=>[],getLineupSuggestionCoverage:()=>[],
     getSlateCoverage:key=>state.coverage[key],hasVerifiedNFLSchedule:()=>true,
     isSlateSuggestion:(key,s)=>state.relevant[key](s),renderSuggestionCards:()=>{},renderDeadlineCountdown:(key,visible)=>countdowns.push([key,visible]),
     renderSectionSuggestionDots:(id,list)=>dotCalls.push([id,list===undefined?0:list.length])});

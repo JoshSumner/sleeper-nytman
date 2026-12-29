@@ -1205,6 +1205,16 @@ When you open Lineup Suggestions, a small box at the top reads "Starting lineup 
 
 A Points change worth 0.5 to 1.4 projected league points is still listed and counted, but it has a darker green dot and a "Small gain" tag, so you can tell which changes are optional fine-tuning. It is added to the Points totals. Replacements for unavailable starters are always red Alerts, whatever they gain.
 
+#### Close calls
+
+Open a league card to see its close calls: bench players within 2 projected league points of a starter they could replace. The card says how many there are before you open it. Close calls never change a suggestion or the number of suggestions.
+
+- Each player has a bar with three chances: 20 or more points (strong green), 8 to 19 points (darker green), and under 8 (gray). It is the same for every position, so you can compare a TE with a WR in FLEX.
+- The chances come from players with a similar projection at the same position in 2025 and 2026 who played. They follow the projection, so of two players at the same position, the one projected higher has both the better chance of a big week and the lower chance of a bad one. They say nothing about a player's own style or the matchup.
+- **START** is your starter once you follow the suggestions above. Each bench player is listed once, with the lowest projected starter he could replace. "2 moves" means another starter has to change spots first.
+- **Q** means questionable. The chances assume that he plays.
+- Players who are out, on bye, on injured reserve or on your taxi squad, players without a league projection, and players projected under 5 points are left out. Kickers and defenses have no close calls.
+
 #### Compact league cards
 
 Each compact card displays the league name, total suggestions and colored recommendation dots.
