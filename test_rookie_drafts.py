@@ -32,6 +32,8 @@ class Drafts(unittest.TestCase):
         for day, expected in (((2025, 4, 23), False), ((2025, 4, 24), True), ((2025, 7, 15), True), ((2025, 7, 16), False),
                               ((2024, 5, 10), False)):
             self.assertEqual(rd.in_window(draft(start_time=at(*day) * 1000)), expected, day)
+        for day, expected in ((28, False), (29, True)):
+            self.assertEqual(rd.in_window(draft(season="2027", start_time=at(2027, 4, day) * 1000)), expected, day)
         self.assertFalse(rd.in_window(draft(start_time=None)))
         self.assertFalse(rd.in_window(draft(season="2019")))
 
