@@ -52,6 +52,19 @@
 .trade-gauge-ends span{min-width:0;overflow-wrap:anywhere}
 .trade-gauge-ends span:last-child{text-align:right}
 
+/* How the totals come about: two number columns, names cut to two lines. */
+.trade-sums{width:100%;margin-top:14px;border-collapse:collapse;font-size:13px}
+.trade-sums caption{padding:10px 0 2px;border-top:1px solid var(--border);text-align:left;font-size:13px;font-weight:800;color:var(--text)}
+.trade-sums th,.trade-sums td{padding:4px 0 4px 8px;text-align:right;font-weight:600;vertical-align:baseline}
+.trade-sums th:first-child{padding-left:0;text-align:left;font-weight:500;color:var(--text)}
+.trade-sums thead th,.trade-sums thead th:first-child{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.trade-sums thead th + th{width:27%}
+.trade-sums-spots td{color:var(--theme-ink-ffb56b, #ffb56b)}
+.trade-sums-boost td{color:var(--theme-ink-f0c568, #f0c568)}
+.trade-sums-total th,.trade-sums-total td{border-top:1px solid var(--border)}
+.trade-sums .trade-sums-total th,.trade-sums .trade-sums-total td{font-weight:800}
+.trade-sums-note{margin-top:6px;font-size:12px;line-height:17px;color:var(--muted)}
+
 #tradeView .trade-fixes h3{padding:10px 12px;background:var(--panel);font-size:15px}
 .trade-fix{padding-right:8px}
 .trade-fix .trade-name{font-size:14px}

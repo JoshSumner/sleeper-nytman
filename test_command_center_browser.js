@@ -9954,6 +9954,11 @@ for (const width of [320, 390, 1280]) {
     await expect(tradeSide(page, 1).locator(".trade-asset > strong")).toHaveText(["495", "211"]);
     await expect(tradeSide(page, 1).locator(".trade-total")).toHaveText("706");
     await expect(verdict.locator("p")).toHaveText("The sides are 3 points apart.");
+    // TRADE-SUMS.1: both adjustments are shown, and each column adds up.
+    const sums = verdict.locator(".trade-sums");
+    await expect(sums.locator("thead th")).toHaveText(["Points", "Side 1", "Side 2"]);
+    await expect(sums.locator("tbody tr")).toHaveText(["Value600740", "Extra roster spots−100", "Star boost+103+66", "Total703706"]);
+    await expect(verdict.locator(".trade-sums-note")).toContainText("Side 2 sends 1 more piece, and each extra roster spot costs up to 100 points.");
     await expect(fixes).toHaveCount(0);
     await addToSide(page, 0, "2027 early 1st");
     await expect(tradeSide(page, 0).locator(".trade-total")).toHaveText("994");
@@ -10007,6 +10012,7 @@ test("TRADE.1 a league trade uses the two rosters and their picks, and unknown v
   await expect(tradeSide(page, 0).locator("h3")).toHaveText("You send");
   await expect(tradeSide(page, 1).locator("h3")).toHaveText("You get (rival100 sends)");
   await expect(page.locator(".trade-verdict h3")).toHaveText("Lopsided toward rival100");
+  await expect(page.locator(".trade-sums thead th")).toHaveText(["Points", "You", "rival100"]);
 
   await page.locator(".trade-impact summary").click();
   const impact = page.locator(".trade-impact-team").first();
@@ -10016,6 +10022,7 @@ test("TRADE.1 a league trade uses the two rosters and their picks, and unknown v
 
   await addToSide(page, 1, "Kick Er");
   await expect(page.locator(".trade-verdict h3")).toHaveText("Verdict incomplete");
+  await expect(page.locator(".trade-sums")).toHaveCount(0);
   await expect(page.locator(".trade-verdict p")).toContainText("Kick Er has no market value");
   await expect(tradeSide(page, 1).locator(".trade-asset", { hasText: "Kick Er" }).locator("strong")).toHaveText("–");
   await expect(page.locator(".trade-fixes")).toHaveCount(0);
