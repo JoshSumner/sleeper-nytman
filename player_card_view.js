@@ -159,7 +159,7 @@ function finishedPoints(points, now) {
 
 // ---- Price and points: his value over time, and this season's points under it ----
 
-const CARD_CHART = {left:30,top:30,bottom:142,panel:166,base:274,height:296};
+const CARD_CHART = {left:30,top:30,bottom:142,panel:166,base:274,height:296,box:17};
 
 function appendPricePoints(host, row, picks, week) {
   const module = globalThis.SCCValueHistory, file = marketFiles.history;
@@ -179,16 +179,55 @@ function appendPricePoints(host, row, picks, week) {
   const read = append(section,"p","Tap a week to read it.","value-read"), plot = append(section,"div","","price-points-plot");
   read.setAttribute("aria-live","polite");
   const now = weekGame(row,week);
-  const state = {points:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,...state});
+  const state = {points:null,finishes:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,...state});
   draw();
   // Drawn at the size it is shown, so its words keep their size on every screen.
   if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (Math.abs(plot.clientWidth - Number(plot.dataset.width)) > 1) draw(); }).observe(plot);
-  loadSeasonPoints(row.id).then(points => { state.points = points; },() => { state.failed = true; }).then(() => { if (section.isConnected) draw(); });
+  // Without his finishes the bars still show his points.
+  Promise.all([
+    loadSeasonPoints(row.id).then(points => { state.points = points; },() => { state.failed = true; }),
+    loadWeeklyFinishes(row.id,row.position).then(finishes => { state.finishes = finishes; },() => {})
+  ]).then(() => {
+    if (!section.isConnected) return;
+    draw();
+    if (state.points && state.finishes) appendWeekKinds(section,state.finishes);
+  });
 }
 
-function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed}) {
+// WEEKLY-FINISHES.1: his games by kind of week, right under the bars in the same colors,
+// so it is their legend too. Below it, the same for a typical player of his level.
+function appendWeekKinds(section, {position,games,shares,typical,best}) {
+  const names = globalThis.SCCWeeklyFinishes.kindNames(position), last = names.length - 1;
+  const percent = share => `${Math.round(100 * share)}%`, color = i => i === last ? "week-bench" : `week-kind-${i}`;
+  const host = append(section,"div","","week-kinds"), head = append(host,"div","","week-kinds-head");
+  append(head,"h5","Kinds of weeks");
+  append(head,"span",`${games} ${games === 1 ? "game" : "games"}`);
+  const bar = (values,said,className) => {
+    const box = append(host,"div","",`week-kinds-bar ${className}`);
+    box.setAttribute("role","img");
+    box.setAttribute("aria-label",`${said}: ${values.map((share,i) => `${names[i]} week ${percent(share)}`).join(", ")}`);
+    values.forEach((share,i) => {
+      if (!share) return;
+      // A narrow part keeps its color; its number would not fit.
+      const part = append(box,"span",share < .06 ? "" : percent(share),color(i));
+      part.style.flexGrow = String(share);
+    });
+  };
+  bar(shares,"His games","week-kinds-own");
+  const key = append(host,"div","","week-kinds-key");
+  names.forEach((name,i) => { append(key,"span",name).prepend(Object.assign(document.createElement("i"),{className:color(i)})); });
+  if (!typical) return;
+  const line = append(host,"p","","week-kinds-typical");
+  append(line,"b",`A typical ${typical.name}`);
+  line.append(` (${position} ${typical.from}–${typical.to} by points per game)`);
+  bar(typical.shares,`A typical ${typical.name}`,"");
+  if (best) append(host,"p",`His share of ${names[0]} weeks ranks ${ordinal(best)} among ${position}s.`,"week-kinds-best");
+}
+
+function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,finishes,failed}) {
   const module = globalThis.SCCValueHistory, width = Math.max(240,Math.min(480,plot.clientWidth || 326));
-  const {left,top,bottom,panel,base,height} = CARD_CHART, right = width - 6;
+  // With his finishes, every bar stands on a box with that week's finish.
+  const {left,top,bottom,panel,base,box} = CARD_CHART, height = CARD_CHART.height + (finishes ? box : 0), right = width - 6;
   plot.dataset.width = String(plot.clientWidth);
   const focused = plot.contains(document.activeElement);
   plot.replaceChildren();
@@ -240,8 +279,10 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed
 
   // The panel: one bar a week, striped while it is a projection.
   svgNode(svg,"rect",{x:0,y:panel,width,height:height - panel,class:"season-panel"});
-  svgNode(svg,"text",{x:8,y:panel + 17,class:"season-title"},`${SEASON} points by week`);
+  svgNode(svg,"text",{x:8,y:panel + 17,class:"season-title"},`${SEASON} points ${finishes ? "and finishes" : "by week"}`);
   const actual = finishedPoints(points,now), begun = now && points && points.actual[now.week - 1] == null ? now : null;
+  // Sleeper has no points for a game he played without a single one.
+  finishes?.finishes.forEach((game,i) => { if (game && actual[i] == null) actual[i] = game.points; });
   const games = actual.map((value,i) => ({week:i + 1,value,note:""})).filter(item => item.value != null);
   const ahead = points ? points.projected.map((value,i) => ({week:i + 1,value,note:"projected"})).filter(item => item.value !== null && actual[item.week - 1] == null && item.week !== begun?.week) : [];
   if (begun?.live && begun.points != null) ahead.push({week:begun.week,value:begun.points,note:"so far"});
@@ -253,21 +294,29 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,failed
     const values = [...games,...ahead].map(item => item.value), most = Math.max(5,...values), least = Math.min(0,...values);
     const slot = (width - 12) / 17, x = week => 6 + (week - .5) * slot, y = value => panel + 40 + (most - value) / (most - least) * (base - panel - 40);
     const high = Math.max(...games.map(item => item.value)), low = Math.min(...games.map(item => item.value));
-    const kind = item => item.note ? item.note === "projected" ? " points-projected" : " points-live" : high === low ? "" : item.value === high ? " points-high" : item.value === low ? " points-low" : "";
+    const weekKind = week => {
+      const game = finishes.finishes[week - 1], index = game && globalThis.SCCWeeklyFinishes.kindOf(finishes.position,game.finish);
+      return !game ? "" : index === finishes.shares.length - 1 ? " week-bench" : ` week-kind-${index}`;
+    };
+    const kind = item => item.note ? item.note === "projected" ? " points-projected" : " points-live" : finishes ? weekKind(item.week) : high === low ? "" : item.value === high ? " points-high" : item.value === low ? " points-low" : "";
     if (average !== null) {
-      svgNode(svg,"text",{x:width - 8,y:panel + 17,"text-anchor":"end",class:"points-average-name"},`average ${average.toFixed(1)}`);
+      svgNode(svg,"text",{x:width - 8,y:panel + 17,"text-anchor":"end",class:"points-average-name"},`${width < 290 ? "avg" : "average"} ${average.toFixed(1)}`);
       svgNode(svg,"line",{x1:6,x2:width - 6,y1:y(average),y2:y(average),class:"points-average"});
     }
     const byWeek = new Map([...games,...ahead].map(item => [item.week,item]));
     for (let week = 1; week <= 17; week += 1) {
-      const item = byWeek.get(week);
+      const item = byWeek.get(week), finish = item && !item.note ? finishes?.finishes[week - 1]?.finish : null;
+      if (finish) {
+        svgNode(svg,"rect",{x:x(week) - slot / 2 + 1,y:base + 1,width:slot - 2,height:box,rx:3,class:`week-box${weekKind(week)}`});
+        svgNode(svg,"text",{x:x(week),y:base + box - 3,"text-anchor":"middle",class:`week-finish${weekKind(week)}`},String(finish));
+      }
       if (item) {
         const bar = svgNode(svg,"rect",{x:x(week) - slot / 2 + 2,y:Math.min(y(0),y(item.value)),width:slot - 4,height:Math.max(1.5,Math.abs(y(item.value) - y(0))),rx:1.5,class:`points-bar${kind(item)}`});
         svgNode(bar,"title",{},`Week ${week}: ${item.value.toFixed(1)} PPR (${item.note || "actual"})`);
         svgNode(svg,"text",{x:x(week),y:Math.min(y(0),y(item.value)) - 4,"text-anchor":"middle",class:`points-value${kind(item)}${slot < 17 ? " points-value-small" : ""}`},String(Math.round(item.value)));
       } else svgNode(svg,"text",{x:x(week),y:y(0) - 4,"text-anchor":"middle"},"–");
       if (week % (slot < 17 ? 4 : 2) === 1) svgNode(svg,"text",{x:x(week),y:height - 6,"text-anchor":"middle",class:"points-week"},`W${week}`);
-      spots.push({x:x(week),upper:false,text:`Week ${week}, ${SEASON}: ${item ? `${item.value.toFixed(1)} points${item.note ? `, ${item.note}` : ""}` : "no points"}`});
+      spots.push({x:x(week),upper:false,text:`Week ${week}, ${SEASON}: ${item ? `${item.value.toFixed(1)} points${item.note ? `, ${item.note}` : ""}${finish ? `, ${ordinal(finish)} among ${finishes.position}s` : ""}` : "no points"}`});
     }
   }
 

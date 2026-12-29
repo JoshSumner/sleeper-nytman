@@ -1,3 +1,16 @@
+### WEEKLY-FINISHES.1 — Kinds of weeks on the player card (2026-12-29)
+
+- **Objective (owner request):** show how often a player finishes high at his position, and whether that is good for his position, in a simple way. Possibly useful for lineup decisions later.
+- **Branch / baseline:** `feature/weekly-finishes` from `main` at `7e600a7`.
+- **Decisions (owner):** from two rounds of mockups with real players: one bar of kinds of weeks above a typical player's, instead of "similar players"; the weekly finishes go into the existing points chart; QB and RB top 12, 24, bench; TE top 6, 7–12, bench; WR top 12, 24, 36, bench; missed games are not counted.
+- **Decisions (assistant, changeable):** levels are groups of 12 by points per game among players with at least half of the weeks; players below the third group are compared with it; a game without a point counts as 0; no comparison before Week 3; one line with the rank of his share of the best weeks.
+- **Found while designing:** a typical WR1 finishes in the top 12 in 44% of his games, in 2025 and in 2026. Beyond points per game, a WR's extra top-12 or top-36 weeks barely repeat from odd to even weeks, so this describes the past and is not used in Lineup Suggestions.
+- **Files:** new `weekly_finishes.js`, `test_weekly_finishes.js`; changed `app.js`, `player_card_view.js`, `player_card.css`, `index.html`, `test_command_center_browser.js`, `help/players.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 1,189 Node tests passed. In the full browser run 388 of 389 passed; the staging snapshot refresh test failed under load, as it has before, and passed 3 of 3 alone. Six real player cards were checked at 320 and 390 px, in dark and light. Packaging works. CI pending.
+- **Known limitations:** this season only; 2025 would need 17 more large downloads per visit or a small saved file. Finishes use full PPR, as the card does, not a league's own scoring. A game he left early counts, because the reason is not in the data.
+- **Rollback:** revert the commit.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### YEAR.3 — Daily draft positions and resting injury jobs (2026-12-29)
 
 - **Objective:** third part of Release 1 (#211): save Sleeper's draft positions every night, because past ones can't be loaded later, and keep the nightly jobs working outside the season.
@@ -11,7 +24,7 @@
 - **Tests (locally run by the assistant):** 47 Python tests of the touched parts, 1,184 Node and 386 browser tests passed; the workflow files parse and packaging works. The collector and the season check were run against Sleeper: the first day was saved, and the check says live. CI pending.
 - **Known limitations:** the workflows themselves only run on GitHub; the nightly job can be checked after the merge, the resting injury jobs only after the regular season. Before Week 1 of 2027 the injury schedule storage must be started again; its safeguards refuse a new season (#238).
 - **Rollback:** revert the commit; the saved days stay in the history of the repository.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #239 (`7e600a7`) and deployed on 2026-12-29. All CI passed, also on `main`. First nightly save pending.
 
 ### TRADE-SUMS.1 — The calculator shows its adjustments (2026-12-29)
 

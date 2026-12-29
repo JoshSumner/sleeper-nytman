@@ -73,8 +73,9 @@ for (const width of [390, 1440]) {
     await expect(chart.locator(".points-bar:not(.points-projected) > title")).toHaveText([
       "Week 1: 10.0 PPR (actual)", "Week 2: 0.0 PPR (actual)", "Week 3: -2.0 PPR (actual)"
     ]);
-    await expect(chart.locator(".points-bar.points-high > title")).toHaveText("Week 1: 10.0 PPR (actual)");
-    await expect(chart.locator(".points-bar.points-low > title")).toHaveText("Week 3: -2.0 PPR (actual)");
+    // Each game stands on a box with his finish; a projection has none.
+    await expect(chart.locator(".week-box")).toHaveCount(3);
+    await expect(chart.locator(".points-bar.points-projected.week-kind-0")).toHaveCount(0);
     await expect(chart.locator(".points-bar.points-projected > title").first()).toContainText("PPR (projected)");
     await expect(bars).toHaveCount(8);
     await expect(chart.locator(".points-value")).toHaveCount(8);
@@ -9497,7 +9498,65 @@ test("PLAYER-CARD.6 no average of his last games while a week is missing", async
   await page.locator('.market-row[data-player-id="123"]').click();
   await expect(page.locator("#playerCard .points-bar").first()).toBeVisible();
   await expect(page.locator("#playerCard .card-stat-form")).toHaveText("?Points did not load");
+  // Nor kinds of weeks: the bars keep their plain look.
+  await expect(page.locator("#playerCard .week-box, #playerCard .week-kinds")).toHaveCount(0);
+  await expect(page.locator("#playerCard .season-title")).toHaveText("2026 points by week");
 });
+
+for (const width of [320, 390, 1280]) {
+  test(`WEEKLY-FINISHES.1 bars, finishes and kinds of weeks share their colors at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { diagnostics } = await openPicks(page);
+    // 40 receivers score 80, 78 ... 2; his finishes are 1st, missed, 14th, 26th, 41st, then 1st again.
+    const mine = { 1: 90, 3: 54.5, 4: 30.5, 5: 1 };
+    await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => {
+      const week = Number(route.request().url().match(/2026\/(\d+)/)[1]), own = week === 2 ? null : mine[week] ?? 90;
+      const rows = Array.from({ length: 40 }, (_, i) => ({ player_id: `w${i}`, player: { position: "WR" }, stats: { gp: 1, pts_ppr: 80 - 2 * i } }));
+      rows.push({ player_id: "123", stats: own === null ? { gms_active: 1 } : { gp: 1, pts_ppr: own } });
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(rows) });
+    });
+    await page.locator('.market-row[data-player-id="123"]').click();
+    const section = page.locator("#playerCard .price-points"), svg = section.locator(".price-points-svg"), kinds = section.locator(".week-kinds");
+    await expect(svg.locator(".season-title")).toHaveText("2026 points and finishes");
+    const weeks = await page.evaluate(() => Math.min(17, lastCompletedNFLWeek())), games = weeks - 1, first = games - 3;
+    await expect(svg.locator(".week-finish")).toHaveText(["1", "14", "26", "41", ...Array(first - 1).fill("1")]);
+    await expect(kinds).toHaveCount(1);
+    await expect(kinds.locator(".week-kinds-head")).toHaveText(`Kinds of weeks${games} games`);
+    const percent = count => `${Math.round(100 * count / games)}%`;
+    await expect(kinds.locator(".week-kinds-own span")).toHaveText([percent(first), percent(1), percent(1), percent(1)]);
+    await expect(kinds.locator(".week-kinds-own")).toHaveAttribute("aria-label", `His games: WR1 week ${percent(first)}, WR2 week ${percent(1)}, WR3 week ${percent(1)}, Bench week ${percent(1)}`);
+    await expect(kinds.locator(".week-kinds-key span")).toHaveText(["WR1", "WR2", "WR3", "Bench"]);
+    await expect(kinds.locator(".week-kinds-typical")).toHaveText(/^A typical WR[123] \(WR \d+–\d+ by points per game\)$/);
+    await expect(kinds.locator(".week-kinds-best")).toHaveText(/^His share of WR1 weeks ranks \d+(st|nd|rd|th) among WRs\.$/);
+    for (const theme of ["dark", "light"]) {
+      const seen = await page.evaluate(theme => {
+        document.documentElement.dataset.theme = theme;
+        const card = document.querySelector("#playerCard"), fill = (selector, name) => getComputedStyle(card.querySelector(selector))[name];
+        const luminance = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number).map(v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        return ["week-kind-0", "week-kind-1", "week-kind-2", "week-bench"].map(kind => {
+          const part = `.week-kinds-own .${kind}`, back = luminance(fill(part, "backgroundColor")), ink = luminance(fill(part, "color"));
+          return { same: fill(`.points-bar.${kind}`, "fill") === fill(part, "backgroundColor") && fill(`.week-box.${kind}`, "fill") === fill(part, "backgroundColor"),
+            contrast: (Math.max(back, ink) + .05) / (Math.min(back, ink) + .05), color: fill(part, "backgroundColor") };
+        });
+      }, theme);
+      expect(new Set(seen.map(item => item.color)).size).toBe(4);
+      expect(seen.every(item => item.same)).toBe(true);
+      // The finishes are small bold words on these colors.
+      for (const item of seen) expect(item.contrast, `${theme} ${item.color}`).toBeGreaterThan(4.5);
+    }
+    expect(await page.evaluate(() => {
+      const apart = (a, b) => { const [x, y] = [a, b].map(part => document.querySelector(`#playerCard ${part}`).getBoundingClientRect()); return x.right < y.left; };
+      return [document.documentElement.scrollWidth <= innerWidth, apart(".season-title", ".points-average-name"),
+        [...document.querySelectorAll("#playerCard .week-kinds-key span")].every((item, _, all) => item.offsetTop === all[0].offsetTop)];
+    })).toEqual([true, true, true]);
+    // Reading a week says his finish, and a missed game has none.
+    await svg.focus();
+    const read = [];
+    for (let i = 0; i < 60 && !read.at(-1)?.startsWith("Week 3,"); i++) { await page.keyboard.press("ArrowRight"); read.push(await section.locator(".value-read").textContent()); }
+    expect(read.slice(-3)).toEqual(["Week 1, 2026: 90.0 points, 1st among WRs", "Week 2, 2026: no points", "Week 3, 2026: 54.5 points, 14th among WRs"]);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
 
 for (const width of [320, 390, 1280]) {
   test(`PLAYER-CARD.3 one line since April 2025 opens into this season's points at ${width}px`, async ({ page }) => {
@@ -9517,7 +9576,7 @@ for (const width of [320, 390, 1280]) {
     const ppg = await page.locator("#playerCard .card-hero-points strong").evaluate(node => node.firstChild.textContent);
     expect(ppg).toMatch(/^\d+\.\d$/);
     expect(ppg).not.toBe("12.3");
-    await expect(svg.locator(".points-average-name")).toHaveText(`average ${ppg}`);
+    await expect(svg.locator(".points-average-name")).toHaveText(`${width === 320 ? "avg" : "average"} ${ppg}`);
     // One unbroken line over the week without a value; the year in place of January.
     await expect(svg.locator(".value-line")).toHaveCount(1);
     expect((await svg.locator(".value-line").getAttribute("d")).match(/M/g)).toHaveLength(1);
@@ -9545,7 +9604,7 @@ for (const width of [320, 390, 1280]) {
     await svg.click({ position: { x: frame.width - 5, y: 80 * scale } });
     await expect(read).toHaveText("Nov 26, 2026 (Wk 12): 777, up 1");
     await svg.click({ position: { x: 10, y: 250 * scale } });
-    await expect(read).toHaveText("Week 1, 2026: 12.3 points");
+    await expect(read).toHaveText("Week 1, 2026: 12.3 points, 1st among WRs");
     await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
     expect(await page.evaluate(() => {
       const card = document.querySelector(".trading-card-body").getBoundingClientRect();
