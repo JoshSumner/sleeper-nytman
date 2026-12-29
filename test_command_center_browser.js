@@ -8910,7 +8910,7 @@ test("PLAYERS.1 playoff glyphs show what both managers' teams play for", async (
   // The words are one tap away, for all five glyphs and both trade symbols.
   await card.locator(".players-key summary").click();
   await expect(card.locator(".players-key .rankings-trade-legend > span"))
-    .toHaveText(["Trades open", "Trades closed", "Title", "Bye", "5th place", "Consol.", "Out"]);
+    .toHaveText(["Trades open", "Trades closed", "Playing for 1st", "Playing for 3rd", "Title", "Bye", "5th place", "Consol.", "Out"]);
 });
 
 test("PERFORMANCE.1 Trades open drops closed leagues for both sides and is remembered", async ({ page }) => {
@@ -11584,4 +11584,109 @@ test("YEAR.1 an unreadable season status hides nothing and says so", async ({ pa
   await page.locator("#tabbtn-lineups").click();
   await expect(page.locator("#lineupAlertsSection")).toBeVisible();
   await expect(page.locator("#lineupsSeasonNote")).toBeHidden();
+});
+
+// TITLE-GAMES.1: week 13 is finals week. League 100 plays for 1st, 101 for 3rd.
+const finalsLeague = (id, name) => ({ ...playoffLeague, league_id: id, name, status: "post_season", settings: { ...playoffLeague.settings, playoff_week_start: 11 } });
+const finalsBracket = title => {
+  const done = (index, w, l, extra = {}) => ({ ...playoffBrackets.winners[index], ...extra, w, l });
+  const pair = { t1: 1, t2: 8 }, others = { t1: 5, t2: 12 };
+  return [
+    done(0, 12, 11), { ...playoffBrackets.winners[1], t2: 7, w: 1, l: 7 },
+    done(2, ...(title ? [5, 12] : [12, 5]), { t2: 12 }), { ...playoffBrackets.winners[3], t1: 8, t2: 1, w: title ? 1 : 8, l: title ? 8 : 1 },
+    done(4, 11, 7, { t1: 11, t2: 7 }),
+    { ...playoffBrackets.winners[5], ...(title ? { t1: 8, t2: 1 } : { t1: 12, t2: 8 }) },
+    { ...playoffBrackets.winners[6], ...(title ? others : pair) }
+  ];
+};
+const finalsOptions = {
+  ...playoffHubOptions,
+  exposureFixtures: true,
+  sleeperRoute: path => {
+    if (path === "/v1/user/200/leagues/nfl/2026") return [finalsLeague("101", "Bronze League"), finalsLeague("100", "Gold League")];
+    if (/^\/v1\/league\/10[01]\/winners_bracket$/.test(path)) return finalsBracket(path.includes("/100/"));
+    if (/^\/v1\/league\/10[01]\/losers_bracket$/.test(path)) return [];
+    if (path === "/v1/league/101/rosters") return playoffHubOptions.rosters;
+    if (path === "/v1/league/101/users") return playoffHubOptions.leagueUsers;
+    if (/^\/v1\/league\/101\/matchups\/\d+$/.test(path)) return playoffHubOptions.matchupRows;
+    return undefined;
+  }
+};
+
+async function loadFinals(page) {
+  await page.goto(base);
+  await expect(page.locator("#currentWeekStatus")).toContainText("Current NFL week: 13");
+  await signIn(page);
+  await expect(page.locator("#status")).toContainText("Loaded 2 of 2 leagues");
+  await expect(page.locator("#loadButton")).toBeEnabled();
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TITLE-GAMES.1 championship and 3rd-place games are listed apart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const diagnostics = await prepare(page, finalsOptions);
+    await loadFinals(page);
+    await page.locator("#tabbtn-live").click();
+    const section = page.locator("#playoffStandingsSection");
+    await expect(page.locator("#playoffStandingsSummary")).toHaveText("Week 13 · 1 for 1st · 1 for 3rd");
+    await section.locator(":scope > summary").click();
+    const listed = list => page.locator(`${list} > :is(.playoff-group, .playoff-row, .playoff-game)`).evaluateAll(els => els.map(el => el.matches(".playoff-group")
+      ? `# ${[...el.querySelectorAll("span:not(.stake-glyph)")].map(e => e.textContent).join(" ")}` : el.querySelector(".league-name-clip").title));
+    expect(await listed("#playoffStandingsList")).toEqual(["# Championship game 1", "Gold League", "# 3rd-place game 1", "Bronze League"]);
+    await expect(page.locator("#playoffStandingsList .playoff-pill")).toHaveText(["Championship", "3rd place"]);
+    // The league type stays in front of the name.
+    await expect(page.locator("#playoffStandingsList .league-type-icon")).toHaveCount(2);
+    await page.locator("#playoffTab_matchups").click();
+    await expect(page.locator("#playoffMatchupsList .playoff-game")).toHaveCount(2);
+    expect((await listed("#playoffMatchupsList")).map(text => text.replace(/[01] of 1/, "n of 1")))
+      .toEqual(["# Championship game n of 1 ahead", "Gold League", "# 3rd-place game n of 1 ahead", "Bronze League"]);
+    // The headings say it, so the bracket symbols and their legend are gone.
+    await expect(section.locator(".playoff-bracket-symbol")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // No separate filter: a 3rd-place game still counts under Title.
+    await expect(page.locator("#countPlayoff_championship")).toHaveText("2");
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TITLE-GAMES.1 the filled glyph takes the trophy's place, and the league type's only in Portfolio Summary", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const diagnostics = await prepare(page, finalsOptions);
+  await loadFinals(page);
+  const games = row => row.locator(".stake-game").evaluateAll(list => list.map(el => el.title));
+  await page.locator("#tabbtn-lineups").click();
+  const suggestions = page.locator("#suggestionsSection");
+  if (await suggestions.getAttribute("open") === null) await suggestions.locator(":scope > summary").click();
+  const pill = name => suggestions.locator(".league-card").filter({ hasText: name }).locator(".playoff-pill").first();
+  await expect(pill("Gold")).toHaveText("Title");
+  await expect(pill("Bronze")).toHaveText("3rd place");
+  expect([await games(pill("Gold")), await games(pill("Bronze"))]).toEqual([["Playing for 1st"], ["Playing for 3rd"]]);
+  await expect(suggestions.locator(".playoff-inline-trophy")).toHaveCount(0);
+
+  await page.locator("#tabbtn-teams").click();
+  const rows = page.locator("#portfolioStandings .portfolio-standing-toggle"), named = name => rows.filter({ hasText: name });
+  await expect(rows).toHaveCount(2);
+  expect([await games(named("Gold")), await games(named("Bronze"))]).toEqual([["Playing for 1st"], ["Playing for 3rd"]]);
+  await expect(rows.locator(".league-type-icon")).toHaveCount(0);
+  await expect(named("Bronze")).toHaveAttribute("aria-label", /^Bronze League\. Playing for 3rd\. /);
+
+  await openGameDay(page);
+  const mine = page.locator("#gamedayPanel details.exposure-player");
+  for (const button of await page.locator(".gameday-day").all()) {
+    await button.click();
+    if (await mine.count()) break;
+  }
+  await mine.first().evaluate(el => { for (let d = el; d; d = d.parentElement?.closest("details")) d.open = true; });
+  const leagues = mine.first().locator(".exposure-league");
+  expect((await games(leagues)).sort()).toEqual(["Playing for 1st", "Playing for 3rd"]);
+  await expect(leagues.locator(".league-type-icon")).toHaveCount(2);
+
+  await page.locator("#tabbtn-players").click();
+  await page.locator("#playersList [data-player-id='123']").first().click();
+  const card = page.locator("#playerCard .card-mine");
+  await expect(card.locator(".stake-game")).toHaveCount(2);
+  await expect(card.locator(".league-type-icon")).toHaveCount(2);
+  expect(diagnostics.errors).toEqual([]);
 });

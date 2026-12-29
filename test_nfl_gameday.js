@@ -111,7 +111,10 @@ test('GAMEDAY-LIVE.1B stacked names drop the team and keep every dot',()=>{
 });
 test('GAMEDAY-LIVE.1 glyph words match the playoff filter tiles',()=>{
  const E=require('./nfl_player_exposure'),P=require('./playoff_status');
- assert.deepEqual(Object.fromEntries(Object.entries(E.STAKES).map(([k,v])=>[k,v[0]])),{...P.TILE_LABELS});
+ // TITLE-GAMES.1: plus the two games of finals week, which have no tile.
+ assert.deepEqual(Object.fromEntries(Object.entries(E.STAKES).map(([k,v])=>[k,v[0]])),{first:'Playing for 1st',third:'Playing for 3rd',...P.TILE_LABELS});
+ assert.match(E.stakeGlyph('third'),/class="stake-glyph playoff-third stake-game".*aria-label="Playing for 3rd"/);
+ assert.doesNotMatch(E.stakeGlyph('championship'),/stake-game/);
 });
 test('all channel mappings',()=>{assert.equal(Object.keys(names).length,32);for(const t of Object.keys(names))for(const n of ['ABC','CBS','NBC','FOX'])assert.ok(Number.isFinite(getChannel(t,n)));assert.equal(getChannel('JAC','CBS'),546);});
 test('missing and zero scores',()=>{assert.equal(points({players_points:{a:0}},'a'),0);assert.equal(points({},'a'),null);});

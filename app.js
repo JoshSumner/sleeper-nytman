@@ -603,6 +603,16 @@ function playoffStatus(item) {
   return result;
 }
 
+// TITLE-GAMES.1: "first" or "third" in the week this team plays for that
+// place, else "". The keys of the filled glyphs in nfl_player_exposure.js.
+function gameKey(row) {
+  return ({1:"first",3:"third"})[row?.playingFor] || "";
+}
+
+function leagueGame(item) {
+  return gameKey(playoffStatus(item));
+}
+
 function playoffFilterIncludes(item) {
   const module = globalThis.SCCPlayoffStatus;
   if (!module || !playoffFilter) return true;
@@ -661,8 +671,10 @@ function updatePlayoffFilterCounts() {
 function playoffInlineBadge(item) {
   const module = globalThis.SCCPlayoffStatus;
   const row = playoffStatus(item);
-  const key = module?.filterKey(row);
-  const label = module?.TILE_LABELS[key];
+  // A 3rd-place game counts under the Title tile, but says what it is.
+  const third = row?.place === 3;
+  const key = third ? "third" : module?.filterKey(row);
+  const label = third ? "3rd place" : module?.TILE_LABELS[key];
   if (!label) return null;
   const wrap = document.createElement("span");
   wrap.className = `playoff-inline playoff-${key}`;
@@ -676,7 +688,9 @@ function playoffInlineBadge(item) {
   }
   const pill = document.createElement("span");
   pill.className = "playoff-pill";
-  if (key === "championship") {
+  if (gameKey(row)) {
+    pill.innerHTML = globalThis.NFL_PlayerExposure.stakeGlyph(gameKey(row),false);
+  } else if (key === "championship") {
     const trophy = document.createElement("span");
     trophy.className = "playoff-inline-trophy";
     trophy.textContent = "🏆";
@@ -722,9 +736,15 @@ function renderPlayoffStandings() {
   }
   rows.sort(module.compareStandings);
   const counts = module.countByFilter(rows);
+  const playing = rows.filter(row => ["bye","championship","consolation"].includes(row.status));
+  const finals = playing.some(row => row.playingFor) ? module.groupGames(playing) : [];
   text(
     "playoffStandingsSummary",
-    [
+    finals.length ? [
+      `Week ${currentNFLWeek}`,
+      ...finals.map(group => group.key === "race" ? plural(group.rows.length,"title race") :
+        `${group.rows.length} ${({first:"for 1st",third:"for 3rd",placement:"for 5th place",consolation:"consolation"})[group.key]}`)
+    ].join(" · ") : [
       `Week ${currentNFLWeek}`,
       plural(counts.championship + counts.bye,"title race"),
       module.visibleTiles(rows).bye
@@ -736,7 +756,8 @@ function renderPlayoffStandings() {
   const rowElement = row => {
     const el = document.createElement("div");
     const placement = module.filterKey(row) === "placement";
-    el.className = `playoff-row playoff-${placement ? "placement" : row.status}`;
+    const third = row.place === 3;
+    el.className = `playoff-row playoff-${third ? "third" : placement ? "placement" : row.status}`;
     if (!playoffFilterIncludes(row.item)) el.classList.add("playoff-row-filtered");
 
     const seed = document.createElement("span");
@@ -770,8 +791,8 @@ function renderPlayoffStandings() {
 
     const pill = document.createElement("span");
     pill.className = "playoff-pill";
-    pill.textContent = placement ? `${ordinal(row.place)} place` : row.shortLabel;
-    pill.title = placement ? module.LABELS.placement : row.label;
+    pill.textContent = placement || third ? `${ordinal(row.place)} place` : row.shortLabel;
+    pill.title = placement ? module.LABELS.placement : third ? row.roundName : row.label;
 
     el.append(seed,body,pill);
     return el;
@@ -781,7 +802,11 @@ function renderPlayoffStandings() {
   const primary = rows.filter(row => ["bye","championship"].includes(row.status));
   const others = rows.filter(row => !["bye","championship"].includes(row.status));
   if (primary.length) {
-    list.replaceChildren(...primary.map(rowElement));
+    list.replaceChildren();
+    for (const group of module.groupGames(primary)) {
+      appendPlayoffGroup(list,group,String(group.rows.length));
+      list.append(...group.rows.map(rowElement));
+    }
   } else {
     const empty = document.createElement("p");
     empty.className = "status";
@@ -804,6 +829,15 @@ function renderPlayoffStandings() {
   }
   renderPlayoffHub();
   maybeLoadPlayoffHub();
+}
+
+// TITLE-GAMES.1: the heading of one kind of game, once finals are played.
+function appendPlayoffGroup(host, group, note) {
+  if (!group.label) return;
+  const head = append(host,"h4","",`playoff-group playoff-group-${group.key}`);
+  if (["first","third"].includes(group.key)) head.innerHTML = globalThis.NFL_PlayerExposure.stakeGlyph(group.key,false);
+  append(head,"span",group.label);
+  append(head,"span",note,"playoff-group-note");
 }
 
 // Loads once per account and week when the Players or Matchups tab is
@@ -1199,17 +1233,19 @@ function renderPlayoffMatchups(games) {
   // POLISH.1: the bracket symbol in front of each game, in its bracket
   // color, explained on the same legend line.
   legend.classList.add("playoff-bracket-legend");
-  for (const status of ["championship","consolation"]) {
+  const groups = globalThis.SCCPlayoffStatus.groupGames(games), named = groups.some(group => group.label);
+  for (const status of named ? [] : ["championship","consolation"]) {
     if (!games.some(game => game.status === status)) continue;
     const item = append(legend,"span","",`playoff-bracket-key playoff-${status}`);
     item.append(playoffBracketSymbol(status));
     append(item,"span",PLAYOFF_BRACKET_LABELS[status]);
   }
 
-  for (const game of games) {
+  for (const group of groups) for (const [index,game] of group.rows.entries()) {
+    if (!index) appendPlayoffGroup(list,group,`${hub.summarize(group.rows).ahead} of ${group.rows.length} ahead`);
     const value = game.final ? game.margin : game.projectedMargin;
     const tone = value > 0 ? "mnm-ahead" : value < 0 ? "mnm-behind" : "";
-    const row = append(list,"details","",`playoff-game playoff-${game.status}`);
+    const row = append(list,"details","",`playoff-game playoff-${game.place === 3 ? "third" : game.status}`);
     row.dataset.leagueId = game.leagueId;
     row.open = playoffOpenGames.has(game.leagueId);
     row.addEventListener("toggle",() => {
@@ -1222,7 +1258,7 @@ function renderPlayoffMatchups(games) {
     // POLISH.1: a flex row, so the league name keeps every character that
     // fits and only then ends in "…" (a clipped inline-block vanished).
     const gameName = append(top,"span","","playoff-game-name league-name-row");
-    gameName.append(playoffBracketSymbol(game.status));
+    if (!named) gameName.append(playoffBracketSymbol(game.status));
     append(gameName,"span",`${game.mySeed ? "#" + game.mySeed : "—"} v ${game.opponentSeed ? "#" + game.opponentSeed : "—"} ·`,"playoff-game-seeds");
     const gameLeague = leagueTypeIcon(game.leagueId);
     if (gameLeague) gameName.append(gameLeague);
@@ -3563,10 +3599,14 @@ function renderPortfolioStandings(items) {
 
     const shortName = portfolioShortName(league.name,leagueType(league.item.league));
     const name = append(row,"span",shortName,"portfolio-standing-name");
-    prependLeagueTypeIcon(name,league.id);
+    // TITLE-GAMES.1: no record or trophy in this row, so here the game for 1st
+    // or 3rd takes the place of the league type (owner, 2026-12-29).
+    const game = leagueGame(league.item);
+    if (game) name.insertAdjacentHTML("afterbegin",globalThis.NFL_PlayerExposure.stakeGlyph(game,false));
+    else prependLeagueTypeIcon(name,league.id);
     if (shortName !== league.name) name.title = league.name;
     const isChoppedRow = leagueType(league.item.league) === "Chopped";
-    row.setAttribute("aria-label",`${league.name}. ${isChoppedRow
+    row.setAttribute("aria-label",`${league.name}. ${game ? `${globalThis.NFL_PlayerExposure.STAKES[game][0]}. ` : ""}${isChoppedRow
       ? portfolioChoppedSummary(league.chop)
       : portfolioRankSummary(league)}`);
 
@@ -5652,7 +5692,8 @@ globalThis.SCCGameDayHost = {
   // The filter tile a league is counted under, or "" outside the playoffs.
   stake(item) {
     const module = globalThis.SCCPlayoffStatus;
-    const key = module?.filterKey(playoffStatus(item));
+    const row = playoffStatus(item), key = module?.filterKey(row);
+    if (gameKey(row)) return gameKey(row);
     return module?.TILE_LABELS[key] ? key : "";
   },
   // This week's opponent roster in the playoffs, from the bracket (null: no
@@ -12903,7 +12944,8 @@ function teamStake(item, roster) {
     return roster.players?.length ? "championship" : "";
   }
   const keyOf = result => {
-    const key = module.filterKey(result);
+    const game = gameKey(result), key = module.filterKey(result);
+    if (game) return game;
     return module.TILE_LABELS[key] ? key : "";
   };
   if (roster === item.myRoster) return keyOf(playoffStatus(item));
