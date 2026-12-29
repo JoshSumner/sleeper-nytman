@@ -22,7 +22,8 @@ MIN_DRAFTS = 20               # leave a class out below this
 CURVE_START = (2, 1)          # slots are known from February on
 MIN_SLOT_TRADES = 10
 # First day of each NFL draft. Add next year's before collecting its class.
-NFL_DRAFT = {2021: (4, 29), 2022: (4, 28), 2023: (4, 27), 2024: (4, 25), 2025: (4, 24), 2026: (4, 23)}
+NFL_DRAFT = {2021: (4, 29), 2022: (4, 28), 2023: (4, 27), 2024: (4, 25), 2025: (4, 24), 2026: (4, 23),
+             2027: (4, 29)}
 
 
 def _day(seconds):

@@ -1,3 +1,18 @@
+### YEAR.3 — Daily draft positions and resting injury jobs (2026-12-29)
+
+- **Objective:** third part of Release 1 (#211): save Sleeper's draft positions every night, because past ones can't be loaded later, and keep the nightly jobs working outside the season.
+- **Branch / baseline:** `feature/nightly-jobs` from `main` at `6353aba`.
+- **Decisions (owner, Release 1 plan):** dynasty superflex, redraft superflex and redraft PPR; no screen yet; a failure never stops the market values; injury jobs end quietly outside the regular season.
+- **Decisions (assistant, changeable):** a job of its own instead of a step in the market job; the newest season leagues are made for (2027 since December 2026); positions down to 400; one line a week after the daily months, as for values. The injury jobs rest only when Sleeper clearly says so.
+- **Found:** the live injury steps also run on every push to `main`, so after the season each merge would have shown a failed run. They now wait for the same check.
+- **2027 NFL Draft:** April 29 to May 1, from the NFL's announcement (nfl.com); added to `rookie_drafts.py`.
+- **Trades of renewed leagues:** the collector already reads them; a test now covers every part of the winter.
+- **Files:** new `collect_player_adp.py`, `player_adp_history.jsonl`, `nfl_season_gate.py`, `test_player_adp.py`, `test_nfl_season_gate.py`; changed `refresh-player-market-values.yml`, `test-player-market-values.yml`, `test-nfl-reporting-calendar.yml`, `rookie_drafts.py`, `test_rookie_drafts.py`, `test_market_values.py`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 47 Python tests of the touched parts, 1,184 Node and 386 browser tests passed; the workflow files parse and packaging works. The collector and the season check were run against Sleeper: the first day was saved, and the check says live. CI pending.
+- **Known limitations:** the workflows themselves only run on GitHub; the nightly job can be checked after the merge, the resting injury jobs only after the regular season. Before Week 1 of 2027 the injury schedule storage must be started again; its safeguards refuse a new season (#238).
+- **Rollback:** revert the commit; the saved days stay in the history of the repository.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### TRADE-SUMS.1 — The calculator shows its adjustments (2026-12-29)
 
 - **Objective (owner request):** show the adjustments behind a trade's totals, above all when one side takes on several extra players.
@@ -10,7 +25,7 @@
 - **Files:** `trade_calculator.js`, `trade_view.js`, `trade_view.css`, `test_trade_calculator.js`, `test_command_center_browser.js`, `help/trades.html`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** all 1,184 Node and 386 browser tests passed, one Node test new and two browser tests extended; packaging works. A real trade was viewed at 390 px dark and 320 px light. The change to net roster spots came after that run; all 1,184 Node tests and the 31 trade browser tests passed again, and the same trade was viewed again.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. Pull request, CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #237 (`6353aba`) and deployed on 2026-12-29. All CI passed, also on `main`; a four-for-one trade was checked on the live site at 320 and 390 px. The owner decided to leave the wording as it is.
 
 ### YEAR.2 — Renewed leagues, trade goals and the offseason Portfolio Summary (2026-12-29)
 

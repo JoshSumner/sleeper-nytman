@@ -297,6 +297,19 @@ class Collecting(unittest.TestCase):
         self.assertEqual(collect.legs_to_read(league(), spring, 1), [17, 18])
         self.assertEqual(collect.legs_to_read(league(season="2027"), spring, 1), [1])
 
+    def test_renewed_leagues_are_read_all_winter(self):
+        # A renewed league trades in week 1 of its new season, whatever Sleeper calls the old one by then.
+        renewed, old = league(season="2027"), league()
+        for state, last in (({"season": "2026", "season_type": "regular", "leg": 18, "league_create_season": "2027"}, [17, 18]),
+                            ({"season": "2026", "season_type": "post", "leg": 1, "league_create_season": "2027"}, [17, 18]),
+                            ({"season": "2026", "season_type": "off", "leg": 0, "league_create_season": "2027"}, None),
+                            ({"season": "2027", "season_type": "off", "leg": 0, "league_create_season": "2027"}, [17, 18]),
+                            ({"season": "2027", "season_type": "pre", "leg": 2, "league_create_season": "2027"}, [17, 18])):
+            self.assertIn(2027, collect.seasons_to_read(state), state)
+            self.assertEqual(collect.legs_to_read(renewed, state, 1), [1], state)
+            if last:
+                self.assertEqual(collect.legs_to_read({**old, "settings": {**old["settings"], "trade_deadline": 99}}, state, 1), last, state)
+
     def test_pick_tiers_use_last_season_before_the_draft(self):
         asked = []
 

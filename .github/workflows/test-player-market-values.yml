@@ -47,4 +47,4 @@ jobs:
       - name: Test the calculations
         run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3
-          python -m unittest test_market_values.py test_rookie_drafts.py
+          python -m unittest test_market_values.py test_rookie_drafts.py test_player_adp.py
