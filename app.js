@@ -83,7 +83,7 @@ const USERNAME_KEY = "sleeper_command_center_username";
 
 
 // =========================================
-// v7.7.10 — Google Analytics Feature Tracking
+// Google Analytics Feature Tracking
 // =========================================
 
 // Send anonymous feature usage events to GA4.
@@ -142,7 +142,7 @@ let seasonStats = new Map();
 let seasonRanksStatus = "Not loaded";
 const weeklyPprCache = new Map();
 
-// v7.7.9 — Future PPR projection cache
+// Future PPR projection cache
 const futurePprCache = new Map();
 
 async function getFuturePpr(week) {
@@ -1486,7 +1486,7 @@ async function loadPlayerDatabase() {
   playerDatabase = data;
 }
 
-// v7.7.7 — Calculate player age to one decimal place
+// Calculate player age to one decimal place
 function playerAge(player) {
   const birthDate = player.birth_date;
 
@@ -5847,6 +5847,7 @@ function resetDashboard() {
   seasonStoreMemo = null;
   $("portfolioTrophyCase").open = false;
   renderTrophyCase();
+  globalThis.resetCommissioner?.();
   commissionerCache = new Map();
   commissionerPending = new Set();
   commissionerRunning = false;
@@ -6093,7 +6094,7 @@ async function loadLeagues() {
 
 
 
-// v7.7.10 — Track successful league loads
+// Track successful league loads
 trackEvent("load_leagues", {
   league_count: leagueData.filter(
     item => !item.failed
@@ -7803,7 +7804,7 @@ function exposureData(items,mode=rosterMode) {
   }
 
   
-// v7.7.7 — Rostership, position, position rank
+// Rostership, position, position rank
 const positionOrder = {
   QB: 0,
   RB: 1,
@@ -13934,6 +13935,7 @@ function renderDashboard() {
   );
 
   renderPortfolioStandings(items);
+  globalThis.renderCommissioner?.();
 
   text("emptyLeagueStatus",
     `${leagueData.filter(x => x.empty).length} empty leagues. ` +
@@ -14421,7 +14423,7 @@ document.addEventListener("scc:tab",event => {
 renderPlayers();
 
 // =========================================
-// v7.7.10 — Dashboard Section Tracking
+// Dashboard Section Tracking
 // =========================================
 
 const trackedSections = {

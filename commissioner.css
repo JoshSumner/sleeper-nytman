@@ -1,0 +1,43 @@
+/* COMMISSIONER.1 — draft order and payouts on the Teams tab. Trophies are those of
+   the Trophy Case (portfolio.css). */
+.trophy-points { stroke:var(--accent); fill:var(--accent); }
+.trophy-jackpot { fill:none; }
+.commissioner-row { border-bottom:1px solid var(--border); }
+.commissioner-row > summary { display:flex; align-items:center; gap:8px; min-height:44px; position:relative; padding-left:15px; border-radius:8px; cursor:pointer; list-style:none; }
+.commissioner-row > summary::-webkit-details-marker { display:none; }
+.commissioner-row > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.commissioner-row > summary::before { content:""; position:absolute; left:1px; top:50%; width:5px; height:5px; margin-top:-4px; border-right:1.5px solid var(--muted); border-bottom:1.5px solid var(--muted); transform:rotate(-45deg); }
+.commissioner-row[open] > summary::before { transform:rotate(45deg); margin-top:-5px; }
+.commissioner-title { flex:1; min-width:0; font-size:14px; font-weight:700; }
+.commissioner-status { flex:none; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.commissioner-body { padding:0 0 14px 15px; }
+.commissioner-heading { margin:18px 0 2px; color:var(--muted); font-size:12px; font-weight:650; }
+.commissioner-note { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:17px; }
+.commissioner-warning { color:var(--text); }
+
+.commissioner-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
+.commissioner-table th { padding:0 0 4px; color:var(--muted); font-size:11px; font-weight:600; text-align:left; }
+.commissioner-table td { height:30px; padding:0; border-top:1px solid var(--border); }
+.commissioner-table th:first-child { width:64px; }
+.commissioner-table th:last-child { width:66px; }
+.commissioner-table th:last-child, .commissioner-table td:last-child { text-align:right; }
+.commissioner-pick { font-weight:700; white-space:nowrap; }
+.commissioner-pick.is-open { color:var(--muted); font-weight:500; }
+.commissioner-team { display:flex; align-items:center; gap:6px; min-width:0; }
+.commissioner-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.commissioner-name.is-open, .commissioner-table .commissioner-bonus { color:var(--muted); }
+.commissioner-name.is-open { white-space:normal; padding:6px 0; line-height:17px; }
+.commissioner-glyph { display:inline-flex; flex:none; }
+
+.commissioner-prizes, .commissioner-people, .commissioner-people ul { margin:0; padding:0; list-style:none; }
+.commissioner-prizes { margin-top:12px; font-size:13px; }
+.commissioner-prizes li { display:grid; grid-template-columns:14px 78px minmax(0,1fr) auto; align-items:baseline; column-gap:6px; padding:4px 0; }
+.commissioner-prizes .trophy-icon, .commissioner-prizes .stake-glyph { align-self:start; margin-top:2px; }
+.commissioner-prize { color:var(--muted); }
+.commissioner-winner { min-width:0; overflow-wrap:anywhere; }
+.commissioner-winner.is-open { color:var(--muted); }
+.commissioner-people > li { padding:8px 0; border-top:1px solid var(--border); }
+.commissioner-people > li:first-child { border-top:0; padding-top:0; }
+.commissioner-person { display:flex; justify-content:space-between; gap:8px; font-size:14px; }
+.commissioner-people ul li { display:flex; align-items:center; gap:6px; padding-top:3px; color:var(--muted); font-size:12px; }
+.commissioner-people ul .league-name-clip { flex:1; min-width:0; }

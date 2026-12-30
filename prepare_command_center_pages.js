@@ -44,6 +44,7 @@ function preparePages(root, destination) {
     "season_forecast.css",
     "trade_partners.css",
     "trade_targets.css",
+    "commissioner.css",
     "help/navigation.html",
     "help/portfolio-summary.html",
     "nfl_injuries_combined.json",

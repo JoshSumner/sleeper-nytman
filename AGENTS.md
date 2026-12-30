@@ -28,6 +28,10 @@ Run applicable syntax checks, unit/integration/browser tests and deployment pack
 
 Follow DESIGN_SYSTEM.md; reuse shared renderers and business logic. Prefer incremental modularization over broad rewrites. Use progressive disclosure and hide empty sections. Preserve accessibility and position-specific colors. Accuracy outranks coverage: unknown is not zero; actual, projected, estimated, conflicting and unverified data must remain distinct. Never weaken identity, freshness or verification safeguards to increase matching coverage. Prefer universal rules over player-specific alias lists. Review roster-source dependencies before changing historical Lineup Suggestions restrictions. Scoring or lineup behavior changes require approval; automatic live scoring is outside scope unless reprioritized.
 
+## Version number
+
+`version.js` holds the version of the site as season.feature.fix (1 = the 2026 season, 2 = 2027). Every pull request that changes the served site raises it by one step and adds a line at the top of the table in `VERSIONS.md`: the middle number for something new to see or do, the last number for a fix or refinement. Tests, documents and data alone need no new version. `check_version.js` checks this on every pull request. The first release for a new season raises the first number.
+
 ## Documentation and handoff
 
 Update DEVELOPMENT_LOG.md for meaningful batches, recording objective, branch/baseline, decisions, files, tests, failures, root causes, limitations and next steps. Mark future commit and CI results pending; reconcile after evidence arrives. Update architecture/design/help when affected. Use GitHub Issues for backlog; avoid copying the whole backlog into the journal. Help has short picture guides (`help/`) and one full reference (`HELP_REFERENCE.md`); keep both current and follow DESIGN_SYSTEM.md, "Help guides". Verify new help assets are deployed.
