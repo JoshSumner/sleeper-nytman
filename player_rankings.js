@@ -55,6 +55,21 @@
     return result;
   }
 
+  // Where players were drafted at their position in redraft leagues, from
+  // Sleeper's average pick: {player id: rank}. Full PPR; quarterbacks from
+  // superflex drafts, because the others take too few of them. Later than 18
+  // rounds of 12 teams Sleeper's order is chance, so those have no rank.
+  const LAST_PICK = 216;
+  function draftRanks(projections, positionOf) {
+    const picks = Object.fromEntries(POSITIONS.map(position => [position, []]));
+    for (const [id, row] of Object.entries(projections && typeof projections === "object" ? projections : {})) {
+      const position = positionOf(id), pick = row?.[position === "QB" ? "adp_2qb" : "adp_ppr"];
+      if (picks[position] && typeof pick === "number" && pick > 0 && pick <= LAST_PICK) picks[position].push([id, pick]);
+    }
+    return Object.fromEntries(Object.values(picks).flatMap(list =>
+      list.map(([id, pick]) => [id, 1 + list.filter(([, other]) => other < pick).length])));
+  }
+
   function validSeason(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
     const rows = Object.values(value);
@@ -192,7 +207,7 @@
 
   const ageColor = (position, age) => AGE_COLORS[ageRating(position, age)] || "";
 
-  const api = { ageRating, ageColor, POSITIONS, SORTS, isPosition, isSort, listPosition, rankAmong, realRank, compactSeason, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
+  const api = { ageRating, ageColor, POSITIONS, SORTS, isPosition, isSort, listPosition, rankAmong, realRank, compactSeason, draftRanks, validSeason, listPlayers, sortPlayers, tradeStatus, otherManagers, matches, tier };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerRankings = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

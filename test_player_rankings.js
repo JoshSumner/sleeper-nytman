@@ -27,6 +27,19 @@ test("filler ranks and seasons without a game are not ranks", () => {
   for (const bad of [null, {}, [], { 1: 4 }, { 1: ["x", 2] }]) assert.equal(R.validSeason(bad), false);
 });
 
+test("draft ranks: PPR drafts, superflex for quarterbacks, and nothing past 18 rounds", () => {
+  const at = { q1: "QB", q2: "QB", q3: "QB", r1: "RB", r2: "RB", r3: "RB", w: "WR", late: "WR", none: "TE", text: "TE", k: "K" };
+  const ranks = R.draftRanks({
+    // Superflex decides for quarterbacks, also for one the other drafts leave out.
+    q1: { adp_ppr: 40, adp_2qb: 9 }, q2: { adp_ppr: 20, adp_2qb: 12 }, q3: { adp_ppr: 999, adp_2qb: 190.8 },
+    // Two at the same pick share a rank, and the next one follows both.
+    r1: { adp_ppr: 5, adp_2qb: 50 }, r2: { adp_ppr: 5 }, r3: { adp_ppr: 6.1, adp_2qb: 1 },
+    w: { adp_ppr: 216 }, late: { adp_ppr: 216.1 }, none: { adp_ppr: 999 }, text: { adp_ppr: "12" }, k: { adp_ppr: 150 }, ghost: { adp_ppr: 3 }, empty: null
+  }, id => at[id]);
+  assert.deepEqual(ranks, { q1: 1, q2: 2, q3: 3, r1: 1, r2: 1, r3: 3, w: 1 });
+  for (const nothing of [null, {}, []]) assert.deepEqual(R.draftRanks(nothing, id => at[id]), {});
+});
+
 test("a two-way player is listed and ranked at the position he can be played at", () => {
   assert.equal(R.listPosition({ position: "DB", fantasy_positions: ["DB", "WR"] }), "WR");
   assert.equal(R.listPosition({ position: "FB", eligible: ["RB"] }), "RB");

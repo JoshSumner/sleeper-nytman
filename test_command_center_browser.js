@@ -8697,8 +8697,11 @@ function rankingsFixture() {
   };
   const requests = [];
   const failing = new Set();
+  // Average picks before the season. Nobody drafted "123".
+  const drafts = { "9": { adp_ppr: 70 }, "8": { adp_ppr: 30 }, "7": { adp_ppr: 999, adp_2qb: 88 }, "123": { adp_ppr: 999 } };
   const sleeperRoute = path => {
     requests.push(path);
+    if (path === "/v1/projections/nfl/regular/2026") return failing.has("drafts") ? "FAIL" : drafts;
     if (path === "/v1/user/200/leagues/nfl/2026") return leagues;
     let match = path.match(/^\/v1\/league\/(\d+)\/rosters$/);
     if (match) return rosters[match[1]];
@@ -8714,7 +8717,7 @@ function rankingsFixture() {
     }
   };
   return {
-    requests, failing,
+    requests, failing, drafts,
     options: {
       exposureFixtures: true, players, sleeperRoute,
       seasonStats: [row("9", 9, 183), row("7", 7, 190), row("123", 3, 200), row("5", 1, 120), row("8", 999, null, 0)]
@@ -8965,6 +8968,61 @@ test("RANKINGS.1 position and sort are remembered; past seasons load once per br
   await expect(page.locator("#playersSortValue")).toHaveText("Last name");
   await expect(page.locator(".players-row .rankings-past").first()).toHaveText("34");
   expect(seasons()).toBe(3);
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`PRESEASON-RANK.1 the Season view shows where he was drafted and the places since at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = rankingsFixture();
+    fixture.failing.add("drafts");
+    const diagnostics = await openRankings(page, fixture);
+    const drafted = id => seasonRow(page, id).locator(".players-adp");
+    await expect(page.locator("#playersStatus")).toHaveText("Ranks for the 2026 drafts did not load (shown as ?).");
+    await expect(drafted("9")).toHaveText("?");
+    fixture.failing.clear();
+    await page.locator("#playersRetry").click();
+    // The second running back drafted is RB9 now; quarterbacks count superflex drafts.
+    await expect(drafted("9")).toHaveText("RB2▼7");
+    await expect(drafted("9").locator(".pos-rb")).toHaveText("RB2");
+    await expect(drafted("7")).toHaveText("QB1▼6");
+    await expect(drafted("123")).toHaveText("–");
+    await expect(page.locator("#playersRetry")).toBeHidden();
+    await expect(seasonRow(page, "9")).toHaveAttribute("aria-label", /18\.3 points per game, drafted as RB2, down 7 since, 2025: RB34/);
+    await expect(seasonRow(page, "123")).toHaveAttribute("aria-label", /, not drafted, 2025/);
+    await expect(page.locator("#playersList .market-about")).toContainText("ADP = ’26 preseason: his rank at his position in redraft drafts before Week 1.");
+    // Better than drafted, and the same.
+    await page.evaluate(() => { Object.assign(rankingsDraft.rows, { "9": 88, "7": 7 }); playersPainted = null; renderPlayers(); });
+    await expect(drafted("9")).toHaveText("RB88▲79");
+    await expect(drafted("7")).toHaveText("QB7=");
+    await expect(seasonRow(page, "9")).toHaveAttribute("aria-label", /drafted as RB88, up 79 since/);
+    await expect(seasonRow(page, "7")).toHaveAttribute("aria-label", /drafted as QB7, the same now/);
+    await expect(drafted("9").locator("small")).toHaveClass("market-up");
+    expect(await page.locator(".players-cell:visible").evaluateAll(cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth).length)).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // A narrow phone leaves the oldest season to the card.
+    await expect(seasonRow(page, "9").locator(".rankings-past:visible")).toHaveCount(width < 431 ? 2 : 3);
+    await expect(page.locator(".players-head .players-cell:visible")).toHaveText(["PPG", "ADP", "’25", "’24", ...(width < 431 ? [] : ["’23", "Shares"])]);
+    await seasonRow(page, "9").click();
+    await expect(page.locator("#playerCard .rankings-years .rankings-year")).toHaveCount(4);
+    // Other views have no such column; one request serves them all.
+    await page.locator('[data-players-view="shares"]').click();
+    await expect(page.locator(".players-adp")).toHaveCount(0);
+    expect(fixture.requests.filter(path => path.includes("/projections/"))).toHaveLength(2);
+    // The one error is the answer that failed on purpose.
+    expect(diagnostics.errors.filter(error => !/503/.test(String(error)))).toEqual([]);
+  });
+}
+
+test("PRESEASON-RANK.1 without draft positions there is no column, and the last three seasons stay", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = rankingsFixture();
+  for (const id of Object.keys(fixture.drafts)) delete fixture.drafts[id];
+  const diagnostics = await openRankings(page, fixture);
+  await expect(seasonRow(page, "9").locator(".rankings-past").first()).toHaveText("34");
+  await expect(page.locator(".players-adp")).toHaveCount(0);
+  await expect(seasonRow(page, "9").locator(".rankings-past:visible")).toHaveCount(3);
+  await expect(page.locator("#playersStatus")).toHaveText("");
+  expect(diagnostics.errors).toEqual([]);
 });
 
 test("RANKINGS.1 a season that fails shows ? and can be tried again; an unchanged repaint keeps the card", async ({ page }) => {
