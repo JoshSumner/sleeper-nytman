@@ -1213,7 +1213,7 @@ For each player you see:
 
 - **The bar:** his games this season in this league's scoring: 20 or more points, 8–19, and under 8. Below it are his number of games and his average. Games he missed are not counted.
 - **Last 4:** his points in the last four games he played, above what he was projected for. Green is at or above the projection, red is below it.
-- **The opponent:** what the best at his position scored on average against this week's opponent in its last four games, and where that ranks among all teams. It counts the top 2 RBs and WRs of each game, and the top QB and TE. Tap it to see who they were, and how he did himself the last time he faced this team, up to two seasons back.
+- **The opponent:** what the best at his position scored on average against this week's opponent in its last four games, and where that ranks among all teams. It counts the top 2 RBs and WRs of each game, and the top QB and TE. The rank is bright green for the 8 teams that give up the most points to the position, darker green for the next 8, gray for the next 8, and red for the 8 that give up the least. Tap it to see who they were, and how he did himself the last time he faced this team, up to two seasons back.
 
 Good to know:
 

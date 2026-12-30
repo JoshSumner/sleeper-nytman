@@ -64,6 +64,14 @@
     return {games, average: own, place: all.filter(value => value < own).length + 1, fromMost: all.filter(value => value > own).length + 1, teams: all.length};
   }
 
+  // Owner's groups of 8 teams, by most points allowed: 1-8 is a great matchup, 9-16 a good
+  // one, 17-24 neither, and 25 or lower a bad one.
+  // Counted from the nearer end, as shown: teams with equal averages share words and color.
+  function matchup({place, fromMost}) {
+    const most = fromMost < place, number = most ? fromMost : place;
+    return {number, word: most ? "most" : "fewest", kind: most ? number <= 8 ? "great" : "good" : number <= 8 ? "bad" : "even"};
+  }
+
   // As shown, so a card reading 12.0 and 10.0 is always 2 points and not close.
   const gap = (a, b) => Math.abs(Math.round(a * 10) - Math.round(b * 10)) / 10;
   const isClose = (a, b) => Number.isFinite(a) && Number.isFinite(b) && gap(a, b) < UNDER && Math.max(a, b) >= LEAST;
@@ -89,7 +97,7 @@
     return [...calls.values()].sort((a, b) => a.index - b.index);
   }
 
-  const api = {UNDER, LEAST, BIG, SMALL, NAMES, TOP, POSITIONS, leaguePoints, season, against, isClose, find};
+  const api = {UNDER, LEAST, BIG, SMALL, NAMES, TOP, POSITIONS, leaguePoints, season, against, matchup, isClose, find};
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCCloseCalls = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

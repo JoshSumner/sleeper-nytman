@@ -1,3 +1,15 @@
+### CLOSE-CALLS.4 — Matchup colors in close calls (2026-12-30)
+
+- **Objective (owner request):** color "4th fewest" or "8th most" by how good the matchup is for the player.
+- **Branch / baseline:** `feature/matchup-colors` from `main` at `8e9f44d`.
+- **Decision (owner):** by most points allowed to the position, teams 1-8 bright green, 9-16 darker green, 17-24 gray, 25 and lower red. This replaces the choice of CLOSE-CALLS.2 to use no color.
+- **Decisions (assistant, changeable):** teams with equal averages share their rank, and the color always follows the words shown; only the rank is colored; bright green and red are bold, so the ends stand out without color too.
+- **Files:** `close_calls.js`, `close_calls_view.js`, `ui_polish.css`, `test_close_calls.js`, `test_command_center_browser.js`, `help/lineups.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,197 Node and 392 browser tests passed; the Close calls tests passed again after a last style change that keeps the rank on one line. Contrast of the four colors is tested in dark and light. Real cards were viewed at 390 px dark and 320 px light, and every rank in the real leagues has one color. CI pending.
+- **Known limitation:** the ranks come from each team's last four games, so one big game moves them. In the tests of CLOSE-CALLS.2 the opponent picked the better of two close players about half the time.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### CLOSE-CALLS.3 — One cutoff for small gains and close calls (2026-12-30)
 
 - **Objective (owner request):** the count of close calls on a card did not match its dots; use one cutoff and make both clear to users.
@@ -6,9 +18,9 @@
 - **Decision (same):** no count of close calls on closed cards and groups. Under the dots it read as if it counted them, and 20 of 22 leagues had close calls, nearly always one. A dot of their own would no longer add up to the number of suggestions. The group without changes says "Expand to review close calls and bench injuries".
 - **What does not change:** which changes are suggested, their order, counts and totals.
 - **Files:** `app.js`, `close_calls.js`, `close_calls_view.js`, `ui_polish.css`, `test_close_calls.js`, `test_ui_improvements.js`, `test_command_center_browser.js`, `help/lineups.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
-- **Tests (locally run by the assistant):** all 1,196 Node and 392 browser tests passed. The section was viewed with the real leagues at 390 px. CI pending.
+- **Tests (locally run by the assistant):** all 1,196 Node and 392 browser tests passed. The section was viewed with the real leagues at 390 px.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #243 (`8e9f44d`) and deployed on 2026-12-30. All CI passed, also on `main`; the live files match, and on the live site the dots equal the number in all 18 leagues with suggestions.
 
 ### CLOSE-CALLS.2 — Close calls show what the players really did (2026-12-30)
 
