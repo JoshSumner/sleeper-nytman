@@ -81,6 +81,11 @@ body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-too
 .close-call-games tbody tr:first-child td{font-size:14px;font-weight:700}
 .close-call-opponent summary{min-height:28px;padding:4px 0;line-height:20px;color:var(--muted);cursor:pointer}
 .close-call-opponent summary b{color:var(--text)}
+.close-call-opponent summary span{white-space:nowrap}
+.matchup-great{font-weight:700;color:var(--theme-ink-5dd6a0, #5dd6a0)}
+.matchup-good{color:#43a57a}
+:root[data-theme="light"] .matchup-good{color:#3a785a}
+.matchup-bad{font-weight:700;color:var(--theme-ink-f08080, #f08080)}
 .close-call-opponent p{margin:2px 0 8px;color:var(--text)}
 .close-call-against caption{padding-bottom:2px;text-align:left}
 .close-call-against :is(th,td){padding:2px 0;border:0;background:none;text-align:left;font-weight:400;color:var(--muted)}

@@ -100,10 +100,11 @@ function appendCloseCallOpponent(host, {id,position,name}, weeks, item) {
   const found = team && globalThis.SCCCloseCalls.against(weeks,team,position);
   if (!found) return;
   const key = `${item.league.league_id}:${id}`, box = append(host,"details","","close-call-opponent"), summary = append(box,"summary");
-  const place = found.place <= found.fromMost ? [found.place,"fewest"] : [found.fromMost,"most"];
+  const {number,word,kind} = globalThis.SCCCloseCalls.matchup(found);
   append(summary,"b",`${game.home ? "vs" : "@"} ${team}`);
   const top = globalThis.SCCCloseCalls.TOP[position], best = top === 1 ? `top ${position}` : `top ${top} ${position}s`;
-  summary.append(` ${best} ${top === 1 ? "averages" : "average"} ${found.average.toFixed(1)}, ${place[0] === 1 ? "" : `${ordinal(place[0])} `}${place[1]}`);
+  summary.append(` ${best} ${top === 1 ? "averages" : "average"} ${found.average.toFixed(1)}, `);
+  append(summary,"span",`${number === 1 ? "" : `${ordinal(number)} `}${word}`,`matchup-${kind}`);
   box.open = closeCallOpen.has(key);
   box.addEventListener("toggle",() => { closeCallOpen[box.open ? "add" : "delete"](key); });
   drawWhenOpen(box,() => {

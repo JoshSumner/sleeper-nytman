@@ -8544,6 +8544,7 @@ for (const width of [320, 390, 1280]) {
     // The opponent: the average on the closed line, the games and the last meeting behind it.
     const against = first.locator(".close-call-opponent");
     await expect(against.locator("summary")).toHaveText("vs DAL top QB averages 10.5, most");
+    await expect(against.locator("summary .matchup-great")).toHaveText("most");
     await expect(against.locator("table")).toHaveCount(0);
     await against.locator("summary").focus();
     await page.keyboard.press("Enter");
@@ -8572,7 +8573,11 @@ for (const width of [320, 390, 1280]) {
       expect(await page.evaluate(theme => {
         document.documentElement.dataset.theme = theme;
         const luminance = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number).map(v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
-        return [...document.querySelectorAll(".close-calls .week-kinds-bar span")].filter(part => {
+        // The four matchup colors on the card, and that no two are the same.
+        const summary = document.querySelector(".close-call-opponent summary"), behind = luminance(getComputedStyle(document.documentElement).getPropertyValue("--panel").trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => [r, g, b].map(v => parseInt(v, 16)).join(",")));
+        const inks = ["great", "good", "even", "bad"].map(name => { const word = Object.assign(document.createElement("span"), { className: `matchup-${name}` }); summary.append(word); const { color } = getComputedStyle(word); word.remove(); return color; });
+        const plain = inks.filter(ink => { const [a, b] = [luminance(ink), behind].sort((x, y) => y - x); return (a + .05) / (b + .05) < 4.5; }).length + 4 - new Set(inks).size;
+        return plain + [...document.querySelectorAll(".close-calls .week-kinds-bar span")].filter(part => {
           const {backgroundColor, color} = getComputedStyle(part), [a, b] = [luminance(backgroundColor), luminance(color)].sort((x, y) => y - x);
           return part.scrollWidth > part.clientWidth || (a + .05) / (b + .05) < 4.5;
         }).length;

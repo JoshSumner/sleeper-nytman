@@ -44,6 +44,14 @@ test("an opponent's last games: the best of the position, their average, and the
   assert.equal(calls.against([], "PIT", "QB"), null);
 });
 
+test("a matchup is colored in groups of eight teams, by most points allowed", () => {
+  const read = (fromMost, tied = 1) => { const {number, word, kind} = calls.matchup({fromMost, place: 34 - fromMost - tied}); return `${number} ${word} ${kind}`; };
+  assert.deepEqual([1, 8, 9, 16, 17, 24, 25, 32].map(fromMost => read(fromMost)),
+    ["1 most great", "8 most great", "9 most good", "16 most good", "16 fewest even", "9 fewest even", "8 fewest bad", "1 fewest bad"]);
+  // Equal averages: the words decide, so "8th fewest" is never gray.
+  assert.deepEqual([read(24, 2), read(24, 3), read(8, 3)], ["8 fewest bad", "7 fewest bad", "8 most great"]);
+});
+
 test("two points are two points as shown", () => {
   assert.ok(!calls.isClose(12.04, 9.96), "12.0 and 10.0");
   assert.ok(calls.isClose(12.04, 10.06), "12.0 and 10.1");
