@@ -45,8 +45,8 @@ test("an opponent's last games: the best of the position, their average, and the
 });
 
 test("two points are two points as shown", () => {
-  assert.ok(calls.isClose(12.04, 9.96), "12.0 and 10.0");
-  assert.ok(!calls.isClose(12.06, 9.96), "12.1 and 10.0");
+  assert.ok(!calls.isClose(12.04, 9.96), "12.0 and 10.0");
+  assert.ok(calls.isClose(12.04, 10.06), "12.0 and 10.1");
   assert.ok(calls.isClose(10, 10.4));
   assert.ok(!calls.isClose(4.9, 4), "neither is worth a start");
   assert.ok(!calls.isClose(null, 1));

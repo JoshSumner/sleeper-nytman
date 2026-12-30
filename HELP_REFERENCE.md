@@ -1203,11 +1203,11 @@ When you open Lineup Suggestions, a small box at the top reads "Starting lineup 
 
 #### Small gains
 
-A Points change worth 0.5 to 1.4 projected league points is still listed and counted, but it has a darker green dot and a "Small gain" tag, so you can tell which changes are optional fine-tuning. It is added to the Points totals. Replacements for unavailable starters are always red Alerts, whatever they gain.
+A Points change worth 0.5 to 1.9 projected league points is still listed and counted, but it has a darker green dot and a "Small gain" tag, so you can tell which changes are optional fine-tuning. It is added to the Points totals. Replacements for unavailable starters are always red Alerts, whatever they gain.
 
 #### Close calls
 
-Open a league card to see its close calls: bench players within 2 projected league points of a starter they could replace. The card says how many there are before you open it. Close calls never change a suggestion or the number of suggestions.
+Open a league card to see its close calls: bench players less than 2 projected league points from a starter they could replace. It is the same distance as a small gain. Close calls are extra information, so they have no dot and never change a suggestion or the number of suggestions.
 
 For each player you see:
 
@@ -1369,7 +1369,7 @@ A bench player appears on the injury report with limited practice participation.
 
 #### Recommendation safeguards
 
-- Suggestions start from the best legal lineup for your starting positions and league scoring. Every change that adds at least 0.5 projected league points is listed. Smaller differences are left out. Points changes under 1.5 are marked as a small gain.
+- Suggestions start from the best legal lineup for your starting positions and league scoring. Every change that adds at least 0.5 projected league points is listed. Smaller differences are left out. Points changes under 2 are marked as a small gain.
 - Availability replacements and replacements for empty starting slots use the best projected eligible player, and are suggested even when only a zero or missing projection is available.
 - Explicit zero-projection concerns use the orange Review category when the player has no higher-priority availability concern.
 - A starter who projects zero, or has no projection at all, is reviewed when a replacement projects for at least 2.5 league points.

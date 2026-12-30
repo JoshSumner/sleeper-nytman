@@ -8457,7 +8457,7 @@ test("POLISH.1 Matchups rows keep as much of a long league name as fits, with br
   expect(diagnostics.errors).toEqual([]);
 });
 
-test("SMALL-GAIN.1 a Points change under 1.5 is still listed, with its own dot and tag", async ({ page }) => {
+test("SMALL-GAIN.1 a Points change under 2 is still listed, with its own dot and tag", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
   await loadDashboard(page, base + "/?injuryPreview=1");
@@ -8466,7 +8466,7 @@ test("SMALL-GAIN.1 a Points change under 1.5 is still listed, with its own dot a
   if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
   await page.evaluate(() => {
     const change = (title, projectedGain) => ({ type: "points", title, detail: title, meta: "", projectedGain, playerIds: [] });
-    buildSuggestions = () => [change("Small", 0.8), change("Clear", 1.5)];
+    buildSuggestions = () => [change("Small", 0.8), change("Clear", 2)];
     renderSuggestions(selectedLeagues());
   });
   const card = page.locator("#suggestionsList .league-card").first();
@@ -8514,15 +8514,16 @@ for (const width of [320, 390, 1280]) {
       players: people,
       league: { ...league, roster_positions: ["QB", "RB", "WR", "FLEX", "BN", "BN", "BN", "BN", "BN", "BN", "BN"] },
       roster: { ...roster, players: Object.keys(people), starters: ["201", "203", "204", "205"], taxi: ["210"] },
-      projections: { "201": 18, "202": 17, "203": 16, "204": 14, "205": 9, "206": 10, "207": 8.6, "208": 8, "209": 7.9, "210": 9.5, "211": 9.5 },
+      projections: { "201": 18, "202": 17, "203": 16, "204": 14, "205": 9, "206": 10, "207": 8.6, "208": 8.1, "209": 8, "210": 9.5, "211": 9.5 },
       playerGames: games, weekStats
     });
     await loadRecommendationDashboard(page);
     await page.locator("#tabbtn-lineups").click();
     const section = page.locator("#suggestionsSection"), card = section.locator(".league-card"), block = card.locator(".close-calls");
     if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
-    await expect(card.locator(".close-call-count")).toHaveText("2 close calls");
-    // One suggestion as before, and nothing is drawn until the card opens.
+    // One suggestion as before. The closed card does not count close calls, because its dots
+    // count suggestions, and nothing is drawn until the card opens.
+    await expect(card.locator(":scope > summary")).not.toContainText("close call");
     await expect(card.locator(".suggestion-count strong")).toHaveText("1");
     await expect(block.locator(".close-call")).toHaveCount(0);
     await card.locator(":scope > summary").focus();
@@ -8552,9 +8553,9 @@ for (const width of [320, 390, 1280]) {
     await second.locator(".close-call-opponent summary").click();
     await expect(second.locator(".close-call-last")).toHaveText("Quarter Two last faced DAL in Week 9 of 2025: 13.4 points, projected 15.0.");
     // The suggested starter, then his options; not the taxi squad, a player who is out, one
-    // without a projection, or one 2.1 points behind.
+    // without a projection, or one 2 points behind.
     await expect(flex.locator(".start-chance-line strong")).toHaveText(["Wide Better", "Wide Flex", "Runner Bench", "Wide Close"]);
-    await expect(flex.locator(".start-chance-points")).toHaveText(["10.0", "9.0", "8.6", "8.0"]);
+    await expect(flex.locator(".start-chance-points")).toHaveText(["10.0", "9.0", "8.6", "8.1"]);
     await expect(flex.locator(".start-chance").nth(2).locator(".tag")).toHaveText("Q");
     await expect(flex.locator(".week-kinds-key span")).toHaveText(["20+ points", "8–19", "Under 8"]);
     await expect(flex.locator(".start-chance").nth(1).locator(".close-call-none")).toHaveText("1 game, 8.0 points a game");

@@ -1,3 +1,15 @@
+### CLOSE-CALLS.3 — One cutoff for small gains and close calls (2026-12-30)
+
+- **Objective (owner request):** the count of close calls on a card did not match its dots; use one cutoff and make both clear to users.
+- **Branch / baseline:** `feature/close-calls-cutoff` from `main` at `998ddb6`. It was meant for #242, which was merged before this was pushed.
+- **Decision (proposed by the assistant, approved by the owner):** a small gain and a close call are both under 2 points as shown. Before, a small gain was under 1.5 and a close call up to 2.0. A gain of exactly 2.0 stays a full Points change, as in the help picture.
+- **Decision (same):** no count of close calls on closed cards and groups. Under the dots it read as if it counted them, and 20 of 22 leagues had close calls, nearly always one. A dot of their own would no longer add up to the number of suggestions. The group without changes says "Expand to review close calls and bench injuries".
+- **What does not change:** which changes are suggested, their order, counts and totals.
+- **Files:** `app.js`, `close_calls.js`, `close_calls_view.js`, `ui_polish.css`, `test_close_calls.js`, `test_ui_improvements.js`, `test_command_center_browser.js`, `help/lineups.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,196 Node and 392 browser tests passed. The section was viewed with the real leagues at 390 px. CI pending.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner. CI, merge and deployment pending.
+
 ### CLOSE-CALLS.2 — Close calls show what the players really did (2026-12-30)
 
 - **Objective (owner request):** instead of chances of players projected alike, show what the players themselves score this season in the same groups, their last four games against their projections in the league's scoring, and the opponent: what the position scored against it lately and the player's own last game there.
@@ -11,7 +23,7 @@
 - **Tests (locally run by the assistant):** all 1,196 Node tests passed. In the full browser run 391 of 392 passed; the staging snapshot refresh test failed under load, as it has before, and passed 3 of 3 alone. The change to the top players came after that run; all Node tests and the browser tests of Close calls, suggestions, Team Outlook and help passed again. Real league cards were viewed at 320 px light, 390 px dark and 1280 px. Packaging works. CI pending.
 - **Known limitations:** a game he left early counts like any other. In leagues that score first downs the projections are estimates, while the points are exact. Early in the season there are few games; before Week 2 there are none.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #242 (`998ddb6`) and deployed on 2026-12-30. All CI passed on the pull request; the live files match.
 
 ### CLOSE-CALLS.1 — Chances for close calls in Lineup Suggestions (2026-12-29)
 

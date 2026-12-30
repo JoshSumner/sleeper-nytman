@@ -158,7 +158,7 @@ function appendCloseCallPlayers(parent, players, item, weeks) {
 
 function appendCloseCalls(section, calls, item) {
   append(section,"h4","Close calls");
-  append(section,"p","Within 2 projected points of a starter. The bars show each player's games this season in this league's scoring.","suggestion-note");
+  append(section,"p","Less than 2 projected points from a starter. The bars show each player's games this season in this league's scoring.","suggestion-note");
   const weeks = closeCallWeeks(item);
   for (const call of calls) {
     const group = append(section,"div","","close-call");
@@ -169,8 +169,6 @@ function appendCloseCalls(section, calls, item) {
     ],item,weeks);
   }
 }
-
-const closeCallCount = count => `${count} close ${count === 1 ? "call" : "calls"}`;
 
 // Drawn when a league card opens, so a page of closed cards stays quick.
 function drawWhenOpen(card, draw) {

@@ -5,8 +5,8 @@
 // opponent gave up lately. Pure functions so Node tests can run them; close_calls_view.js
 // draws the result. Shown only: nothing here decides who is suggested.
 (function initializeCloseCalls(root) {
-  // Owner's choice: "anyone within a couple points".
-  const WITHIN = 2;
+  // Owner's choice: "anyone within a couple points". The same as CLEAR_GAIN in app.js.
+  const UNDER = 2;
   // Below this a player is not worth a start, however close.
   const LEAST = 5;
   // Owner's choice: one scale for every position, a big week and a small one.
@@ -64,9 +64,9 @@
     return {games, average: own, place: all.filter(value => value < own).length + 1, fromMost: all.filter(value => value > own).length + 1, teams: all.length};
   }
 
-  // As shown, so a card reading 12.0 and 10.0 is always 2 points.
+  // As shown, so a card reading 12.0 and 10.0 is always 2 points and not close.
   const gap = (a, b) => Math.abs(Math.round(a * 10) - Math.round(b * 10)) / 10;
-  const isClose = (a, b) => Number.isFinite(a) && Number.isFinite(b) && gap(a, b) <= WITHIN && Math.max(a, b) >= LEAST;
+  const isClose = (a, b) => Number.isFinite(a) && Number.isFinite(b) && gap(a, b) < UNDER && Math.max(a, b) >= LEAST;
 
   // slots: {index, slot, id, points} that can still change, bench: {id, points}.
   // Each bench player is listed once, with the lowest projected starter he could replace.
@@ -89,7 +89,7 @@
     return [...calls.values()].sort((a, b) => a.index - b.index);
   }
 
-  const api = {WITHIN, LEAST, BIG, SMALL, NAMES, TOP, POSITIONS, leaguePoints, season, against, isClose, find};
+  const api = {UNDER, LEAST, BIG, SMALL, NAMES, TOP, POSITIONS, leaguePoints, season, against, isClose, find};
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCCloseCalls = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
