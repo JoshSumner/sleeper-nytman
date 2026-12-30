@@ -324,19 +324,21 @@ test('league cards rank title-contending leagues above consolation, toilet bowl 
   assert.deepEqual(order(regular),['a','b','c']);
 });
 
-test('Points changes shown as less than 1.5 get their own small gain dots, after the other points',()=>{
+test('Points changes shown as less than 2 get their own small gain dots, after the other points',()=>{
   const host={children:[],hidden:true,attrs:{},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}};
-  const ctx=vm.createContext({CLEAR_GAIN:1.5,$:()=>host,append:(parent,tag,value,className)=>{parent.children.push({className});}});
+  const ctx=vm.createContext({CLEAR_GAIN:2,$:()=>host,append:(parent,tag,value,className)=>{parent.children.push({className});}});
   vm.runInContext(section('function formatPoints(','function ordinal('),ctx);
   vm.runInContext(section('function lineupSuggestionSummaryRows(','// ----------------------------------\n// PORTFOLIO SUMMARY'),ctx);
   const gain=(projectedGain,type='points')=>({type,projectedGain});
-  assert.deepEqual([0.5,1.449,1.451,1.5,3].map(g=>ctx.isSmallGain(gain(g))),[true,true,false,false,false]);
+  assert.deepEqual([0.5,1.949,1.951,2,3].map(g=>ctx.isSmallGain(gain(g))),[true,true,false,false,false]);
   // Only Points can be small: replacing an OUT starter stays an Alert whatever it gains.
   assert.equal(ctx.isSmallGain(gain(0.5,'availability')),false);
   ctx.renderSectionSuggestionDots('x',[gain(0.8),gain(4),{type:'flex'},gain(1.2),{type:'availability'}]);
   assert.deepEqual(host.children.map(d=>d.className.split(' ')[1]),['red','green','small-gain','small-gain','purple']);
   assert.equal(host.attrs['aria-label'],'5 suggestions: 1 alerts, 3 points (2 small gains), 1 flex');
-  assert.match(source,/^const CLEAR_GAIN = 1\.5;$/m);
+  // A small gain and a close call are the same distance.
+  assert.match(source,/^const CLEAR_GAIN = 2;$/m);
+  assert.equal(require('./close_calls.js').UNDER,2);
   assert.match(source,/^const SMALL_GAIN = 0\.5;$/m);
 });
 

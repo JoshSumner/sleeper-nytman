@@ -75,8 +75,9 @@ const MIN_GAIN = 2.5;
 // extra move, or a move on an earlier day, must add.
 const SMALL_GAIN = 0.5;
 // Points changes below this are still listed, but marked as a small gain so a
-// quick scan can skip them. Display only: it never affects who is suggested.
-const CLEAR_GAIN = 1.5;
+// quick scan can skip them. Display only: it never affects who is suggested. The same
+// as UNDER in close_calls.js, so "small" and "close" mean one thing.
+const CLEAR_GAIN = 2;
 const USERNAME_KEY = "sleeper_command_center_username";
 
 
@@ -11904,11 +11905,6 @@ cards.splice(0,cards.length,...sortedCards);
       ).length) > 0
   );
 
-  const closeCallNote = entries => {
-    const count = focus ? 0 : entries.reduce((sum,entry) => sum + entry.closeCalls.length,0);
-    return count ? ` · ${closeCallCount(count)}` : "";
-  };
-
   function createLeagueGroup(
     entries,key,title,description,color
   ) {
@@ -11939,7 +11935,7 @@ cards.splice(0,cards.length,...sortedCards);
       identity,"div",
       `${entries.length} ` +
         `${entries.length === 1 ? "league" : "leagues"}` +
-        ` · ${description}` + closeCallNote(entries),
+        ` · ${description}`,
       "suggestion-meta"
     );
 
@@ -11960,7 +11956,7 @@ cards.splice(0,cards.length,...sortedCards);
     clearCards,
     "clear",
     "No Lineup Changes Needed",
-    focus ? "Expand to review leagues" : "Expand to review leagues and bench injuries",
+    focus ? "Expand to review leagues" : "Expand to review close calls and bench injuries",
     "green"
   );
 
@@ -12064,10 +12060,6 @@ cards.splice(0,cards.length,...sortedCards);
         "suggestion-meta"
       );
     }
-
-    if (!focus && closeCalls.length) append(
-      left,"div",closeCallCount(closeCalls.length),"suggestion-meta close-call-count"
-    );
 
     const compactDots = append(
       compactSummary,"span","",

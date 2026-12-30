@@ -66,7 +66,6 @@ body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-too
 .close-calls > p{margin:-10px 0 0}
 .close-call{display:grid;gap:8px;padding:10px 12px 12px;border:1px solid var(--border);border-radius:10px}
 .close-call-slot{font-size:12px;font-weight:700;color:var(--muted)}
-.close-call-count{margin-top:3px}
 .start-chances{--card-display:"Barlow Condensed","Arial Narrow",sans-serif;display:grid;gap:10px;font-size:13px;line-height:18px;color:var(--muted)}
 .start-chances .week-kinds-key{column-gap:8px}
 .start-chances .week-kinds-bar span:not(:empty){min-width:28px}
