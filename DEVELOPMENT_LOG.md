@@ -1,3 +1,18 @@
+### PRESEASON-RANK.1 — Where players were drafted, in the Season view (2026-12-30)
+
+- **Objective (owner request):** a column in Players > Season with the 2026 preseason redraft ADP rank at the position, and how many places the player moved up or down since.
+- **Branch / baseline:** `feature/preseason-rank` from `main` at `6534b6a`.
+- **Checked first:** Sleeper still gives the 2026 average draft positions. They follow the owner's drafts of July and August 2026 (correlation of the order 0.9 and higher for nearly every position and league) and leave this season's surprises low, so they are from before the season.
+- **Decisions (owner, after trying it):** the drafted rank on a small tile in the position's color (QB1, not 1); the note under the list says ’26 preseason; the drafts should be from July to early September 2026.
+- **Checked for that:** Sleeper gives no dates for its averages. About 300 completed redraft drafts of 2026, found through the owner's league mates, were ranked by period. Sleeper's ranks are closest to the 254 drafts from July 1 to September 9 (0.4 to 0.7 places apart on average; two halves of those drafts are 0.2 to 0.4 apart). Drafts from before July are 1.2 to 3.5 places away. So its averages stay the source.
+- **Decisions (assistant, changeable):** one ADP column with the change under the rank, because two columns leave no room for names; full PPR like the ranks beside it, but superflex drafts for quarterbacks, because the others leave out Kirk Cousins (QB8 now) altogether; nobody after pick 216 (18 rounds of 12 teams), where the order is chance; up to 430 px wide the oldest season is only on the card.
+- **Files:** `app.js`, `player_rankings.js`, `players_list.css`, `test_player_rankings.js`, `test_command_center_browser.js`, `help/players.html`, `help/images/players-season.png`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with real data:** the first 50 players of each position match a separate calculation, 196 of 200 directly. The other four are one place off there because it left out Travis Hunter, whom Sleeper lists as a defensive back and the app as a receiver.
+- **Tests (locally run by the assistant):** all 1,198 Node tests passed. In the full browser run 393 of 396 passed; the three others were the new test itself, which used a three-digit draft rank that cannot occur. With a real one it passed at all three widths, together with the other tests of the Players tab, player card and help. The view was checked with the real leagues at 320, 390, 483 and 1280 px in dark and at 390 px in light. Packaging works. CI pending.
+- **Known limitations:** the draft rank compares with the rank by season points, so a player who missed games falls. The match with July to early September was measured for 2026 only.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### CLOSE-CALLS.4 — Matchup colors in close calls (2026-12-30)
 
 - **Objective (owner request):** color "4th fewest" or "8th most" by how good the matchup is for the player.
@@ -8,7 +23,7 @@
 - **Tests (locally run by the assistant):** all 1,197 Node and 392 browser tests passed; the Close calls tests passed again after a last style change that keeps the rank on one line. Contrast of the four colors is tested in dark and light. Real cards were viewed at 390 px dark and 320 px light, and every rank in the real leagues has one color. CI pending.
 - **Known limitation:** the ranks come from each team's last four games, so one big game moves them. In the tests of CLOSE-CALLS.2 the opponent picked the better of two close players about half the time.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #244 (`6534b6a`) and deployed on 2026-12-30. All CI passed, also on `main`; the live files match, and all 78 ranks shown on the live site have the color of their words.
 
 ### CLOSE-CALLS.3 — One cutoff for small gains and close calls (2026-12-30)
 

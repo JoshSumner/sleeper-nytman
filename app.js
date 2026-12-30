@@ -12883,6 +12883,8 @@ let playersPainted = null, playersCardKey = null;
 let playersAlerted = new Set();
 // season -> {status:"loading" | "ready" | "failed", rows:{id:[rank, ppg]}}
 const rankingsSeasons = new Map();
+// Where players were drafted before this season. status: "" | "loading" | "ready" | "failed"
+const rankingsDraft = {status:"",rows:{}};
 // league id -> {status, users:Map user id -> display name}
 let rankingsUsers = new Map();
 // status: "" | "loading" | "ready" | "failed"
@@ -12965,6 +12967,28 @@ function loadRankingsHistory() {
   const needed = RANKINGS_PAST_SEASONS.filter(season => !rankingsSeasons.has(season));
   if (!needed.length) return;
   void Promise.all(needed.map(loadRankingsSeason)).then(renderPlayers);
+}
+
+// Sleeper's season projections carry the average draft position.
+function loadRankingsDraft() {
+  if (!playerDatabase || rankingsDraft.status) return;
+  rankingsDraft.status = "loading";
+  void loadSeasonProjections(SEASON).then(data => {
+    const module = globalThis.SCCPlayerRankings;
+    Object.assign(rankingsDraft,{status:"ready",rows:module.draftRanks(data,id => module.listPosition(playerDatabase?.[id]))});
+  }).catch(error => {
+    rankingsDraft.status = "failed";
+    console.warn("Draft positions unavailable:",error);
+  }).then(renderPlayers);
+}
+
+// His rank before the season and the places gained since. Null hides the column.
+function rankingsDrafted(id, rank) {
+  const {status,rows} = rankingsDraft;
+  if (status !== "ready") return {label:status === "failed" ? "?" : "…",note:"draft position unavailable"};
+  if (!Object.keys(rows).length) return null;
+  const drafted = rows[id];
+  return drafted ? {label:String(drafted),rank:drafted,moved:rank == null ? null : drafted - rank} : {label:"–",note:"not drafted"};
 }
 
 // Usernames of the other managers, one request per league, on first need.
@@ -13240,8 +13264,11 @@ function playerCells(row, view, weekly) {
   if (view === "season") {
     return [
       [row.ppg == null ? "–" : row.ppg.toFixed(1),"players-ppg","PPG"],
-      ...row.past.map(([season,value]) => [value.label,
-        `rankings-past rankings-tier-${globalThis.SCCPlayerRankings.tier(value.rank)}`,`’${String(season).slice(-2)}`]),
+      ...(row.drafted ? [[row.drafted.rank == null ? row.drafted.label : `${row.position}${row.drafted.rank}`,"players-adp","ADP",
+        movedText(row.drafted.moved),movedClass(row.drafted.moved),row.drafted.rank == null ? "" : `exposure-position pos-${row.position.toLowerCase()}`]] : []),
+      // Narrow phones have no room for the oldest season; the card shows it.
+      ...row.past.map(([season,value],i) => [value.label,
+        `rankings-past rankings-tier-${globalThis.SCCPlayerRankings.tier(value.rank)}${row.drafted && i === row.past.length - 1 ? " players-oldest" : ""}`,`’${String(season).slice(-2)}`]),
       [String(row.owned),`players-wide${row.owned ? "" : " players-zero"}`,"Shares"]
     ];
   }
@@ -13263,9 +13290,20 @@ function playerCells(row, view, weekly) {
   ];
 }
 
-function appendCell(host, [value,className,,note]) {
-  const cell = append(host,"span",value,`players-cell ${className}`);
-  if (note) append(cell,"small",note);
+const movedText = moved => moved == null ? "" : moved ? `${moved > 0 ? "▲" : "▼"}${Math.abs(moved)}` : "=";
+const movedClass = moved => moved ? moved > 0 ? "market-up" : "market-down" : "";
+
+function draftedWords(position, {rank,moved,note}) {
+  if (rank == null) return note;
+  const change = moved == null ? "" : moved ? `, ${moved > 0 ? "up" : "down"} ${Math.abs(moved)} since` : ", the same now";
+  return `drafted as ${position}${rank}${change}`;
+}
+
+// tile: the classes that put the value on a small colored tile.
+function appendCell(host, [value,className,,note,noteClass = "",tile = ""]) {
+  const cell = append(host,"span",tile ? "" : value,`players-cell ${className}`);
+  if (tile) append(cell,"span",value,tile);
+  if (note) append(cell,"small",note,noteClass);
 }
 
 function renderPlayerRow(host, row, view, weekly) {
@@ -13276,6 +13314,7 @@ function renderPlayerRow(host, row, view, weekly) {
     row.name,row.team || "free agent",row.rank == null ? `${row.position}, no ${SEASON} rank` : `${row.position}${rank} in ${SEASON}`,
     row.tag ? String(row.injury) : "",
     ...(view === "season" ? [row.ppg == null ? "" : `${row.ppg.toFixed(1)} points per game`,
+      row.drafted ? draftedWords(row.position,row.drafted) : "",
       ...row.past.map(([season,value]) => `${season}: ${value.rank == null ? value.note : row.position + value.rank}`)] : []),
     ...(view === "week" ? [`${row.week.game} ${row.week.when}`.trim(),
       row.week.points == null ? "no points yet" : `${row.week.points.toFixed(1)} points${row.week.projected ? " projected" : row.week.expected == null ? "" : `, ${row.week.expected.toFixed(1)} projected`}`] : []),
@@ -13647,6 +13686,7 @@ function renderPlayers() {
   const opened = playersState.open !== null;
   if (active) {
     if (playerDatabase && (view === "season" || opened)) loadRankingsHistory();
+    if (view === "season") loadRankingsDraft();
     if (view === "week" || opened) loadPlayersWeek(week);
     if ((view === "market" || opened || query) && !marketFiles.values.status) {
       void loadMarketFile("values","./player_market_values.json",markets.validValues);
@@ -13701,7 +13741,8 @@ function renderPlayers() {
   const found = module.matching(all,options);
   const full = row => ({
     ...row,week:playerWeek(row),share:row.owned ? `${module.percent(row.owned,items.length)}%` : "",
-    past:RANKINGS_PAST_SEASONS.map(season => [season,rankingsPast(season,row.id)])
+    past:RANKINGS_PAST_SEASONS.map(season => [season,rankingsPast(season,row.id)]),
+    drafted:view === "season" ? rankingsDrafted(row.id,row.rank) : null
   });
 
   let rows = [], total = 0, elsewhere = 0, marketRows = [];
@@ -13729,7 +13770,8 @@ function renderPlayers() {
   const inMarket = view !== "market" && query && !total && !elsewhere
     ? markets.select(bySlot,{query}).length : 0;
 
-  const failed = RANKINGS_PAST_SEASONS.filter(season => rankingsSeasons.get(season)?.status === "failed");
+  const failed = [...(rankingsDraft.status === "failed" ? [`the ${SEASON} drafts`] : []),
+    ...RANKINGS_PAST_SEASONS.filter(season => rankingsSeasons.get(season)?.status === "failed")];
   const seasonProblem = view === "season" && failed.length > 0;
   const marketProblem = view === "market" && values.status === "failed";
   const ranksMissing = seasonRanksStatus.startsWith("PPR ranks unavailable");
@@ -13839,6 +13881,10 @@ function renderPlayers() {
       appendPlayersButton(list,`Show ${Math.min(PLAYERS_PAGE,total - rows.length)} more of ${total}`,"more",() => {
         playersState.shown = rows.length + PLAYERS_PAGE;
       });
+    }
+    if (rows[0].drafted) {
+      append(list,"p",`ADP = ’${String(SEASON).slice(-2)} preseason: his rank at his position in redraft drafts before Week 1. The arrow shows how many places he is above or below it now. ` +
+        "Full PPR; quarterbacks from superflex drafts. – = not drafted in most leagues.","market-about");
     }
   }
   if (!total && elsewhere) {
@@ -14356,6 +14402,7 @@ $("clearPlayerSearch")?.addEventListener("click",() => {
 $("playersRetry")?.addEventListener("click",() => {
   if (playersPrefs.view === "market") marketFiles.values.status = "";
   for (const [season,entry] of rankingsSeasons) if (entry.status === "failed") rankingsSeasons.delete(season);
+  if (rankingsDraft.status === "failed") rankingsDraft.status = "";
   renderPlayers();
 });
 for (const id of ["playersOptions","playersSortButton"]) {
