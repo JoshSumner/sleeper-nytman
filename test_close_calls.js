@@ -4,24 +4,44 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const calls = require("./close_calls.js");
 
-const near = (value, expected) => assert.ok(Math.abs(value - expected) < 0.005, `${value} is not ${expected}`);
-
-test("the chances add up, and a better projection has both more big weeks and fewer small ones", () => {
-  for (const position of ["QB", "RB", "WR", "TE"]) for (let points = -2; points <= 45; points += .5) {
-    const shares = calls.chances(position, points), next = calls.chances(position, points + .5);
-    near(shares.reduce((sum, share) => sum + share, 0), 1);
-    assert.ok(shares.every(share => share >= 0 && share <= 1), `${position} ${points}`);
-    assert.ok(next[0] > shares[0] && next[2] < shares[2], `${position} ${points}`);
-  }
-  assert.deepEqual(calls.NAMES, ["20+ points", "8–19", "Under 8"]);
-  assert.equal(calls.chances("K", 9), null);
-  assert.equal(calls.chances("WR", null), null, "a missing projection is never a guess");
+test("a finished game is scored with every rule of the league", () => {
+  const stats = {rec: 6, rec_yd: 81, rec_td: 1, bonus_rec_te: 6, fum_lost: 1, pts_ppr: 20.1};
+  assert.equal(calls.leaguePoints(stats, {rec: .5, rec_yd: .1, rec_td: 6, bonus_rec_te: .5, fum_lost: -2, pass_td: 4}), 18.1);
+  assert.equal(calls.leaguePoints(stats, {rec: 0, rec_yd: "x"}), 0);
+  assert.equal(calls.leaguePoints(null, {rec: 1}), 0, "played without a stat");
 });
 
-test("the numbers are the ones of the fit", () => {
-  // A running back projected for 14: e^(-4.944 + 0.234 * 14) for a big week, and so on.
-  const [big, , small] = calls.chances("RB", 14);
-  near(big, .159); near(small, .251);
+test("a season is his share of games in each group, his average and his last four", () => {
+  const games = [20, 19.99, 8, 7.99, -1].map((points, i) => ({week: i + 1, points}));
+  const season = calls.season(games);
+  assert.deepEqual([season.games, season.shares], [5, [.2, .4, .4]]);
+  assert.ok(Math.abs(season.average - 10.996) < 1e-9);
+  assert.deepEqual(season.last.map(game => game.week), [2, 3, 4, 5]);
+  assert.deepEqual(calls.season(games.slice(0, 1)).shares, [1, 0, 0]);
+  assert.equal(calls.season([]), null, "no games is not a season of zeros");
+  assert.deepEqual(calls.NAMES, ["20+ points", "8–19", "Under 8"]);
+});
+
+const row = (id, position, opponent, points) => ({id, position, opponent, points, team: "XX"});
+
+test("an opponent's last games: the best of the position, their average, and the place among teams", () => {
+  // Out of order on purpose; PIT rests in week 3, so its fourth game back is week 1.
+  const weeks = [1, 5, 2, 4, 3].map(week => ({week, rows: [
+    ...(week === 3 ? [] : [row(`b${week}`, "QB", "PIT", 1), row(`a${week}`, "QB", "PIT", 10 + week),
+      row("low", "WR", "PIT", 5), row("one", "WR", "PIT", 20), row("two", "WR", "PIT", 10)]),
+    row("c", "QB", "CLE", 20), row("w", "WR", "BAL", 9)]}));
+  const pit = calls.against(weeks, "PIT", "QB");
+  assert.deepEqual(pit.games.map(game => [game.week, game.points, game.best.map(best => best.id)]), [[5, 15, ["a5"]], [4, 14, ["a4"]], [2, 12, ["a2"]], [1, 11, ["a1"]]]);
+  assert.deepEqual([pit.average, pit.place, pit.fromMost, pit.teams], [13, 2, 2, 3]);
+  // Two receivers a game, on average; one alone is not halved.
+  const wide = calls.against(weeks, "PIT", "WR");
+  assert.deepEqual([wide.average, wide.games[0].best.map(best => best.id)], [15, ["one", "two"]]);
+  assert.equal(calls.against(weeks, "BAL", "WR").average, 9);
+  // Nobody at the position is a real 0, and only the last four of five games count.
+  const bal = calls.against(weeks, "BAL", "QB");
+  assert.deepEqual([bal.average, bal.place, bal.games.length, bal.games[0].best], [0, 1, 4, []]);
+  assert.equal(calls.against(weeks, "SEA", "QB"), null, "a team without games is unknown");
+  assert.equal(calls.against([], "PIT", "QB"), null);
 });
 
 test("two points are two points as shown", () => {

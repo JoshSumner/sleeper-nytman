@@ -412,6 +412,11 @@ async function prepare(page, options = {}) {
     }
 
     if (url.hostname === "api.sleeper.com") {
+      const history = path.match(/^\/(stats|projections)\/nfl\/player\/([^/]+)$/);
+      if (history) {
+        const answer = options.playerGames?.(history[1], history[2], url.searchParams.get("season")) ?? {};
+        return answer === "fail" ? route.fulfill({ status: 503, body: "" }) : json(answer);
+      }
       if (path.startsWith("/projections/nfl/")) {
         const requestedWeek = Number(
           path.split("/").pop()
@@ -8480,7 +8485,7 @@ test("SMALL-GAIN.1 a Points change under 1.5 is still listed, with its own dot a
 });
 
 for (const width of [320, 390, 1280]) {
-  test(`CLOSE-CALLS.1 bench players within 2 points show their chances at ${width}px`, async ({ page }) => {
+  test(`CLOSE-CALLS.2 close calls show each player's season, last games and opponent at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const person = (id, name, position, team, injury_status = null) => ({ ...player, player_id: id, full_name: name, first_name: name.split(" ")[0],
       last_name: name.split(" ")[1], position, fantasy_positions: [position], team, injury_status });
@@ -8488,11 +8493,29 @@ for (const width of [320, 390, 1280]) {
       "204": person("204", "Wide One", "WR", "PHI"), "205": person("205", "Wide Flex", "WR", "PHI"), "206": person("206", "Wide Better", "WR", "PHI"),
       "207": person("207", "Runner Bench", "RB", "PHI", "Questionable"), "208": person("208", "Wide Close", "WR", "PHI"), "209": person("209", "Wide Far", "WR", "PHI"),
       "210": person("210", "Wide Taxi", "WR", "PHI"), "211": person("211", "Wide Out", "WR", "PHI", "Out"), "212": person("212", "Wide Unknown", "WR", "PHI") };
+    // Sleeper's answers per player: this season by week, two seasons back, and one that fails.
+    const rival = "DAL", stat = (points, opponent, gp = 1) => ({ team: "PHI", opponent, stats: gp ? { gp, rec: points, pts_ppr: 99 } : {} });
+    const plan = points => ({ stats: { pass_yd: points / .04, pass_td: 0, pass_int: 0, rush_yd: 0, rush_td: 0, fum_lost: 0 } });
+    let fail = true;
+    const games = (kind, id, season) => {
+      if (id === "208" && fail) return "fail";
+      if (id === "201" && season === "2026") return kind === "stats"
+        ? { "1": stat(24, "DAL"), "2": stat(20, "NYG"), "3": stat(12, "WAS"), "4": stat(0, "SF", 0), "5": stat(7.9, "LAR"), "6": null, "13": stat(50, rival) }
+        : { "2": plan(18), "3": plan(12.5), "5": plan(16), "13": plan(18) };
+      if (id === "202") return season === "2025" ? (kind === "stats" ? { "3": stat(11, rival), "9": stat(13.4, rival) } : { "9": plan(15) }) : {};
+      if (id === "205" && season === "2026" && kind === "stats") return { "7": stat(8, "DAL") };
+      return {};
+    };
+    // Everybody in the last weeks: a quarterback a game against each of two teams.
+    const weekStats = asked => [{ player_id: "201", team: "KC", opponent: rival, stats: { gp: 1, rec: asked } }, { player_id: "202", team: "KC", opponent: rival, stats: { gp: 1, rec: 1 } },
+      ...[["204", 14], ["205", 3], ["206", 9]].map(([id, rec]) => ({ player_id: id, team: "KC", opponent: rival, stats: { gp: 1, rec } })),
+      { player_id: "209", team: "SEA", opponent: "ARI", stats: { gp: 1, rec: 5 } }, { player_id: "203", team: "SEA", opponent: "ARI", stats: { rec: 90 } }];
     const diagnostics = await prepare(page, {
       players: people,
       league: { ...league, roster_positions: ["QB", "RB", "WR", "FLEX", "BN", "BN", "BN", "BN", "BN", "BN", "BN"] },
       roster: { ...roster, players: Object.keys(people), starters: ["201", "203", "204", "205"], taxi: ["210"] },
-      projections: { "201": 18, "202": 17, "203": 16, "204": 14, "205": 9, "206": 10, "207": 8.6, "208": 8, "209": 7.9, "210": 9.5, "211": 9.5 }
+      projections: { "201": 18, "202": 17, "203": 16, "204": 14, "205": 9, "206": 10, "207": 8.6, "208": 8, "209": 7.9, "210": 9.5, "211": 9.5 },
+      playerGames: games, weekStats
     });
     await loadRecommendationDashboard(page);
     await page.locator("#tabbtn-lineups").click();
@@ -8508,16 +8531,41 @@ for (const width of [320, 390, 1280]) {
     await expect(block.locator(".close-call-slot")).toHaveText(["QB", "FLEX"]);
     const [passers, flex] = [0, 1].map(i => block.locator(".close-call").nth(i));
     await expect(passers.locator(".start-chance-line small")).toHaveText(["START", "BENCH"]);
-    await expect(passers.locator(".week-kinds-bar").first()).toHaveAttribute("aria-label", "Quarter One, chances: 20+ points 32%, 8–19 53%, Under 8 15%");
-    await expect(passers.locator(".week-kinds-bar").nth(1)).toHaveAttribute("aria-label", "Quarter Two, chances: 20+ points 29%, 8–19 54%, Under 8 17%");
+    const [first, second] = [0, 1].map(i => passers.locator(".start-chance").nth(i));
+    // His games so far in the league's scoring; not this week's, and not one he missed.
+    await expect(first.locator(".week-kinds-bar")).toHaveAttribute("aria-label", "Quarter One, 4 games this season: 20+ points 50%, 8–19 25%, Under 8 25%");
+    await expect(first.locator(".close-call-none")).toHaveText("4 games, 16.0 points a game");
+    await expect(first.locator(".close-call-games tr")).toHaveText([/^Last 4\s*W1\s*W2\s*W3\s*W5$/, /^Points\s*24\.0\s*20\.0\s*12\.0\s*7\.9$/, /^Projected\s*—\s*18\.0\s*12\.5\s*16\.0$/]);
+    expect(await first.locator(".close-call-games tbody tr:first-child td").evaluateAll(cells => cells.map(cell => cell.className))).toEqual(["", "market-up", "market-down", "market-down"]);
+    await expect(second.locator(".close-call-season")).toHaveText("No games this season.");
+    await expect(second.locator(".week-kinds-bar")).toHaveCount(0);
     await expect(passers.locator(".week-kinds-key span")).toHaveText(["20+ points", "8–19", "Under 8"]);
+    // The opponent: the average on the closed line, the games and the last meeting behind it.
+    const against = first.locator(".close-call-opponent");
+    await expect(against.locator("summary")).toHaveText("vs DAL top QB averages 10.5, most");
+    await expect(against.locator("table")).toHaveCount(0);
+    await against.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(against.locator(".close-call-last")).toHaveText("Quarter One last faced DAL in Week 1: 24.0 points.");
+    await expect(against.locator("caption")).toHaveText("Top QB against DAL, last 4 games");
+    await expect(against.locator("tbody tr")).toHaveText([/^W12\s*Quarter One KC\s*12\.0$/, /^W11\s*Quarter One KC\s*11\.0$/, /^W10\s*Quarter One KC\s*10\.0$/, /^W9\s*Quarter One KC\s*9\.0$/]);
+    await second.locator(".close-call-opponent summary").click();
+    await expect(second.locator(".close-call-last")).toHaveText("Quarter Two last faced DAL in Week 9 of 2025: 13.4 points, projected 15.0.");
     // The suggested starter, then his options; not the taxi squad, a player who is out, one
     // without a projection, or one 2.1 points behind.
     await expect(flex.locator(".start-chance-line strong")).toHaveText(["Wide Better", "Wide Flex", "Runner Bench", "Wide Close"]);
     await expect(flex.locator(".start-chance-points")).toHaveText(["10.0", "9.0", "8.6", "8.0"]);
     await expect(flex.locator(".start-chance").nth(2).locator(".tag")).toHaveText("Q");
     await expect(flex.locator(".week-kinds-key span")).toHaveText(["20+ points", "8–19", "Under 8"]);
-    await expect(flex.locator(".week-kinds-bar").first()).toHaveAttribute("aria-label", "Wide Better, chances: 20+ points 8%, 8–19 42%, Under 8 50%");
+    await expect(flex.locator(".start-chance").nth(1).locator(".close-call-none")).toHaveText("1 game, 8.0 points a game");
+    await expect(flex.locator(".start-chance").nth(1).locator("thead th").first()).toHaveText("Last game");
+    // For receivers the best two of each game stand for the position.
+    await expect(flex.locator(".close-call-opponent summary").first()).toHaveText("vs DAL top 2 WRs average 11.5, most");
+    await flex.locator(".close-call-opponent summary").first().click();
+    await expect(flex.locator(".close-call-against").first().locator("tr")).toHaveCount(8);
+    await expect(flex.locator(".close-call-against").first().locator("tr").nth(1)).toHaveText(/^Wide Better KC\s*9\.0$/);
+    await expect(flex.locator(".close-call-last").first()).toHaveText("Wide Better has not faced DAL in 2024, 2025 or 2026.");
+    await expect(flex.locator(".start-chance").nth(3).locator(".close-call-season")).toHaveText("This season's games did not load.");
     // Every number fits in its part, in both themes.
     for (const theme of ["dark", "light"]) {
       expect(await page.evaluate(theme => {
@@ -8531,9 +8579,12 @@ for (const width of [320, 390, 1280]) {
     }
     expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth,
       [...document.querySelectorAll(".close-calls .week-kinds-key")].every(key => key.lastChild.offsetTop === key.firstChild.offsetTop)])).toEqual([true, true]);
-    // Drawing the list again keeps the card open and its bars.
+    // Drawing the list again keeps the card and the opponent open, and asks again for what failed.
+    fail = false;
     await page.evaluate(() => renderSuggestions(selectedLeagues()));
     await expect(block.locator(".close-call")).toHaveCount(2);
+    await expect(flex.locator(".start-chance").nth(3).locator(".close-call-season")).toHaveText("No games this season.");
+    await expect(against.locator("tbody tr")).toHaveCount(4);
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
