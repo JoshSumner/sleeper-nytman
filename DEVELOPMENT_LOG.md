@@ -1,3 +1,13 @@
+### COMMISSIONER.2 — Prizes of Milk Steak (2026-12-30)
+
+- **Objective (owner request):** Milk Steak pays $140, $70 and $30 by its bylaws, not the usual prizes.
+- **Branch / baseline:** `fix/milk-steak-prizes` from `main` at `d5a1a28`.
+- **Decision (assistant, changeable):** no prize for the most points there: the bylaws list none, and the three prizes are the whole $240 of 12 teams at $20.
+- **Files:** `commissioner_leagues.js`, `version.js` (1.57.1), `VERSIONS.md`, `test_commissioner.js`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** all 1,215 Node tests and the 9 Commissioner browser tests passed, and the league was viewed with real data. CI pending.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### COMMISSIONER.1, VERSION.1 — Draft order, payouts and a version number (2026-12-30)
 
 - **Objective (owner request):** for the leagues the owner runs, next year's draft order by Max PF, who won a prize, and what everyone is paid; and a version number that means something.
@@ -13,7 +23,7 @@
 - **Tests (locally run by the assistant):** all 1,214 Node and 402 browser tests passed. After the empire pot was added, all Node tests and the Commissioner browser tests passed again. The section was viewed with the real leagues at 320, 390 and 1280 px in dark and at 390 px in light. Packaging and `check_version.js` work. CI pending.
 - **Known limitations:** no order while the teams of an open game are unknown, such as before the semifinals in a re-seeded bracket. Finished games count once Sleeper has final scores. The username only hides the section.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #246 (`d5a1a28`) and deployed on 2026-12-30. All CI passed, also on `main`; the live files match, the section shows its 12 leagues for the owner and stays hidden for another username.
 
 ### PRESEASON-RANK.1 — Where players were drafted, in the Season view (2026-12-30)
 

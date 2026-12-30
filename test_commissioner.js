@@ -119,6 +119,12 @@ test("winner takes all: no prize for the others, not even a mark", () => {
   assert.ok(result.rows.every(row => !row.points));
 });
 
+test("every league pays out what its bylaws say", () => {
+  const total = name => Object.values({ ...real.usual, ...real.leagues[name]?.prizes }).reduce((sum, amount) => sum + amount, 0);
+  assert.deepEqual(real.leagues["Milk Steak 🥛🥩 Dynasty Bestball"].prizes, { first: 140, second: 70, points: 0 });
+  assert.deepEqual(["Milk Steak 🥛🥩 Dynasty Bestball", "Fight Milk - Hostile Takover!", "Bushleague 2.0", "Any other"].map(total), [240, 240, 250, 240]);
+});
+
 test("the consolation winner gets the bonus pick after the first round", () => {
   const own = withOwn({ bonus: true }), losers = [{ r: 1, m: 1, t1: 2, t2: 5, w: 5, l: 2 }, { r: 2, m: 2, t1: 5, t2: 7, w: null, l: null, p: 1 }];
   assert.deepEqual(run(done, { settings: own, losers }).bonus, { pick: 13, teams: [5, 7] });

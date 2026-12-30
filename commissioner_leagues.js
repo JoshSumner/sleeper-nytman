@@ -29,7 +29,8 @@
       "Fight Milk - Hostile Takover!": { last: [5, 6, 3, 4, 2, 1], prizes: { first: 240, second: 0, third: 0, points: 0 } },
       "Project Badass": { last: [5, 6, 4, 3, 2, 1], bonus: true, prizes: { first: 250, second: 125, third: 75, points: 50, bye: 50 } },
       "Fight Milk 6 Dynasty League": { last: [5, 6, 4, 3, 2, 1] },
-      "Fight Milk 8, The Ocho Dynasty": { jackpot: { yearly: 60, since: 2025 } }
+      "Fight Milk 8, The Ocho Dynasty": { jackpot: { yearly: 60, since: 2025 } },
+      "Milk Steak 🥛🥩 Dynasty Bestball": { prizes: { first: 140, second: 70, points: 0 } }
     }
   };
   if (typeof module === "object" && module.exports) module.exports = settings;
