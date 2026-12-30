@@ -40,6 +40,14 @@ jobs:
         run: |
           node --test $(ls test_*.js | grep -v '^test_command_center_browser.js$')
 
+      - name: Check that a changed site has a new version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE"
+          node check_version.js FETCH_HEAD
+
   # The browser tests, split over four machines. Each runs one test at a time.
   browser:
     name: browser (${{ matrix.part }} of 4)

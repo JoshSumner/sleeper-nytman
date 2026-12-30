@@ -8139,13 +8139,14 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   await loadDashboard(page, base);
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
-  expect(await tail("teams")).toEqual(["portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
+  expect(await tail("teams")).toEqual(["portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+  await expect(page.locator("#commissionerSection")).toBeHidden();
   expect((await tail("players")).slice(-3)).toEqual(["exposureSection", "playersSheet", "Waiver Suggestions"]);
   // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
-  // Teams order: Trade Suggestions, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks.
+  // Teams order: Trade Suggestions, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks, Commissioner.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeSuggestionsSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks"]);
+    .toEqual(["tradeSuggestionsSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
   await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
   await page.locator("#tabbtn-players").click();
   const box = page.locator("#tab-players .placeholder-section").first();
@@ -12093,4 +12094,139 @@ test("YEAR.2 in season nothing asks for next season's leagues", async ({ page })
   await prepare(page);
   await loadDashboard(page, base);
   expect(asked.filter(path => path.endsWith("/leagues/nfl/2027"))).toEqual([]);
+});
+
+// COMMISSIONER.1 — draft order and payouts for one username.
+function commissionerFixture({ failing = new Set(), runs = true } = {}) {
+  const requests = [], names = ["nytman", ...Array.from({ length: 11 }, (_, i) => i === 4 ? "a_manager_with_a_very_long_username" : `manager${i + 2}`)];
+  const rosters = names.map((_, i) => ({ ...roster, roster_id: i + 1, owner_id: i ? `o${i + 1}` : "200",
+    settings: { wins: 6, losses: 6, ties: 0, fpts: i === 7 ? 1900 : 1500 + i, ppts: 2000 + i * 10, ppts_decimal: 5 } }));
+  const league2 = { ...league, name: "Office Dynasty League", settings: { ...league.settings, type: 2, playoff_week_start: 12, playoff_teams: 6, last_scored_leg: 13 } };
+  const winners = [{ r: 1, m: 1, t1: 4, t2: 6, w: 6, l: 4 }, { r: 1, m: 2, t1: 9, t2: 3, w: 3, l: 9 },
+    { r: 2, m: 3, t1: 1, t2: 6, w: 1, l: 6 }, { r: 2, m: 4, t1: 11, t2: 3, w: 11, l: 3 }, { r: 2, m: 5, t1: 4, t2: 9, w: 4, l: 9, p: 5 },
+    { r: 3, m: 6, t1: 1, t2: 11, t1_from: { w: 3 }, t2_from: { w: 4 }, w: null, l: null, p: 1 },
+    { r: 3, m: 7, t1: 6, t2: 3, t1_from: { l: 3 }, t2_from: { l: 4 }, w: null, l: null, p: 3 }];
+  return { requests, failing, winners, griddyAccount: true, getNFLWeek: () => 14, league: league2, rosters, brackets: { winners, losers: [] },
+    sleeperRoute: path => {
+      if (path !== "/v1/league/100/users") return undefined;
+      requests.push(path);
+      return failing.has("users") ? "FAIL" : names.map((name, i) => ({ user_id: i ? `o${i + 1}` : "200", display_name: name, is_owner: i ? null : runs }));
+    } };
+}
+async function openCommissioner(page, username = "NYTman") {
+  await page.goto(base);
+  await page.locator("#sleeperUsername").fill(username);
+  await page.locator("#loadButton").click();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await page.locator("#tabbtn-teams").click();
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`COMMISSIONER.1 lists the draft order and payouts at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const fixture = commissionerFixture(), diagnostics = await prepare(page, fixture);
+    await openCommissioner(page);
+    const section = page.locator("#commissionerSection"), rows = section.locator(".commissioner-row");
+    await expect(section).toBeVisible();
+    await section.locator("summary").first().click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator("summary")).toContainText("$30 of $240 decided");
+    await expect(rows.nth(1).locator("summary")).toContainText("2 games left");
+    await expect(section).toContainText("Was it renamed?");
+    // By keyboard, like every other list that opens.
+    await rows.nth(1).locator("summary").focus();
+    await page.keyboard.press("Enter");
+    const teams = rows.nth(1).locator("tbody tr"), team = name => teams.filter({ hasText: name });
+    await expect(teams).toHaveCount(12);
+    await expect(teams.nth(0)).toHaveText(/^1manager22,010\.05$/);
+    await expect(teams.locator("td:first-child")).toHaveText(["1", "2 or 3", "2 or 10", "3 or 4", "4 or 10", "5", "6", "7", "8", "9", "11 or 12", "11 or 12"]);
+    await expect(team("nytman").getByRole("img", { name: "Playing for 1st" })).toBeVisible();
+    await expect(team("manager3").getByRole("img", { name: "Playing for 3rd" })).toBeVisible();
+    await expect(team("manager8").getByRole("img", { name: "Most points" })).toBeVisible();
+    await expect(rows.nth(1).locator(".commissioner-prizes li")).toHaveText([/nytman or manager11\$120$/, /nytman or manager11\$60$/, /manager3 or a_manager_with_a_very_long_username\$30$/, /manager8\$30$/]);
+    await rows.nth(0).locator("summary").click();
+    await expect(rows.nth(0).locator(".commissioner-people > li")).toHaveText([/manager8\$30/]);
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth + 1,
+      [...document.querySelectorAll(".commissioner-table td, .commissioner-prizes li")].filter(cell => cell.scrollWidth > cell.clientWidth + 1).length])).toEqual([false, 0]);
+
+    // The finals are decided while the section is open.
+    Object.assign(fixture.winners[5], { w: 11, l: 1 });
+    Object.assign(fixture.winners[6], { w: 6, l: 3 });
+    await page.evaluate(games => { leagueData[0].playoff.winners = games; delete leagueData[0].playoff.resolvedWinners; renderDashboard(); }, fixture.winners);
+    await expect(rows.nth(1).locator("summary")).toContainText("Final");
+    await expect(teams.locator("td:first-child")).toHaveText(Array.from({ length: 12 }, (_, i) => String(i + 1)));
+    await expect(teams.nth(11).getByRole("img", { name: "1st place" })).toBeVisible();
+    await expect(teams.nth(9)).toContainText("a_manager_with_a_very_long_username");
+    await expect(rows.nth(0).locator("summary")).toContainText("$240 of $240 decided");
+    await expect(rows.nth(0).locator(".commissioner-person")).toHaveText(["manager11$120", "nytman$60", "a_manager_with_a_very_long_username$30", "manager8$30"]);
+    expect(fixture.requests).toHaveLength(1);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("COMMISSIONER.1 is hidden for everyone else, and says when it can't check a league", async ({ page }) => {
+  const fixture = commissionerFixture({ failing: new Set(["users"]) }), diagnostics = await prepare(page, fixture);
+  await openCommissioner(page, "skol33");
+  await expect(page.locator("#portfolioAllPicks")).toBeVisible();
+  await expect(page.locator("#commissionerSection")).toBeHidden();
+  expect(fixture.requests).toEqual([]);
+  // Another account in the same visit.
+  await page.locator("#accountChip").click();
+  await expect(page.locator("#accountVersion")).toHaveText(`Version ${require("./version.js")}`);
+  await expect(page).toHaveTitle(`Sleeper Command Center v${require("./version.js")}`);
+  await page.locator("#accountSwitch").click();
+  await page.locator("#sleeperUsername").fill("nytman");
+  await page.locator("#loadButton").click();
+  const section = page.locator("#commissionerSection");
+  await section.locator("summary").first().click();
+  await expect(section).toContainText("1 league could not be checked.");
+  await expect(section).not.toContainText("You don't run");
+  fixture.failing.clear();
+  await section.getByRole("button", { name: "Try again" }).click();
+  await expect(section.locator(".commissioner-row")).toHaveCount(2);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("COMMISSIONER.1 leaves out leagues that someone else runs", async ({ page }) => {
+  const fixture = commissionerFixture({ runs: null });
+  await prepare(page, fixture);
+  await openCommissioner(page);
+  const section = page.locator("#commissionerSection");
+  await section.locator("summary").first().click();
+  await expect(section).toContainText("You don't run a dynasty league this season.");
+  await expect(section.locator(".commissioner-row")).toHaveCount(0);
+});
+
+test("COMMISSIONER.1 shows the bonus pick, top seeds and jackpot of a league that has them", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 1000 });
+  const fixture = commissionerFixture(), users = fixture.sleeperRoute;
+  fixture.league = { ...fixture.league, season: "2026", previous_league_id: "90" };
+  fixture.brackets.losers = [{ r: 1, m: 1, t1: 2, t2: 5, w: 5, l: 2 }, { r: 2, m: 2, t1: 7, t2: 5, w: null, l: null, p: 1 }];
+  fixture.sleeperRoute = path => path === "/v1/league/90/rosters" ? [{ roster_id: 8, owner_id: "200" }]
+    : path === "/v1/league/90/winners_bracket" ? [{ r: 3, m: 6, t1: 8, t2: 2, w: 8, l: 2, p: 1 }] : users(path);
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/commissioner_leagues.js", route => route.fulfill({ contentType: "application/javascript", body:
+    `globalThis.SCCCommissionerLeagues = { username: "nytman", usual: { first: 120, second: 60, third: 30, points: 30 }, leagues: {
+      "Office Dynasty League": { bonus: true, prizes: { third: 0, bye: 50 }, jackpot: { yearly: 60, since: 2025 } } } };` }));
+  await openCommissioner(page);
+  const section = page.locator("#commissionerSection");
+  await section.locator("summary").first().click();
+  const box = section.locator(".commissioner-row").nth(1);
+  await box.locator("summary").click();
+  await expect(box.locator("tbody tr").last()).toHaveText("13manager5 or manager7Bonus");
+  await expect(box).toContainText("bonus pick for the winner of the consolation bracket");
+  await expect(box.locator(".commissioner-prizes li")).toHaveText([/^1st place/, /^2nd place/, "Top 2 seednytman$50", "Top 2 seedmanager11$50", /^Most points/, "JackpotIf nytman wins again$120"]);
+  await expect(box.locator("tbody tr").filter({ hasText: "nytman" }).getByRole("img", { name: "Top 2 seed" })).toBeVisible();
+  // 3rd place wins nothing here, so nobody is marked as playing for it.
+  await expect(box.getByRole("img", { name: "Playing for 3rd" })).toHaveCount(0);
+  await expect(section).not.toContainText("Was it renamed?");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+  // Out of the final: the pot goes on, with next year's amount.
+  await expect(box).not.toContainText("Nobody can win");
+  await page.evaluate(() => { commissionerState.members.get("100").champion = "o4"; renderCommissioner(); });
+  await expect(box.locator(".commissioner-prizes li").last()).toHaveText("JackpotNot won this year$120");
+  await expect(box).toContainText("Nobody can win the jackpot this year. In 2027 it is $180, if this year's champion wins again.");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
 });

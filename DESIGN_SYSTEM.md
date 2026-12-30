@@ -323,3 +323,10 @@ Owner decisions (Release 1 plan, 2026-12-28): outside the season Portfolio Summa
 ### TITLE-GAMES.1 — Playing for 1st and for 3rd
 Owner decisions (2026-12-29): in the week of the game, a different glyph for championship games and for 3rd-place games, without a filter of its own. It takes the place of the old trophy next to the record; the league type glyph stays. Only Portfolio Summary, whose rows have no record or trophy, shows it instead of the league type. The glyph is a 16px filled square with 4px corners: a trophy on championship gold, a 3 on trophy-case bronze; 13px inside a badge. Outlined glyphs mean a status, filled ones a game being played now. A 3rd-place badge says "3rd place", not "Title".
 Playoffs? Playoffs!!! lists the games apart in My Teams and Matchups: a 14px heading with the glyph, and at the right the number of games or "4 of 7 ahead". The headings replace the bracket symbols in the rows. Weeks without such games keep one list without headings.
+
+### COMMISSIONER.1 — Draft order and payouts
+Owner decisions (2026-12-30): a section at the bottom of Teams with one list per league and everything about it together, and one total per person on top; prize amounts in the public code; Max PF order in nine leagues and the order of their real drafts in the other three.
+Pick, team and Max PF are a table with 30px rows. A certain pick is bold; a pick that depends on open games is gray, with "or" between two or three picks and a dash for more. Prizes use the Trophy Case trophies, games still to play the filled symbols of TITLE-GAMES.1, most points a star in the accent color, a top-2 seed the bye moon; a place without prize money has no symbol; each has its words for screen readers. Money is bold only where it is a person's or a prize's amount.
+
+### VERSION.1 — Version number
+Owner decision (2026-12-30): season.feature.fix, 1 for the 2026 season. It is in the browser title and, as a small link to `VERSIONS.md`, at the bottom of the account panel; nowhere else on the page.

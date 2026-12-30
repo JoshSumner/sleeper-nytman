@@ -20,7 +20,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101319">
-<title>Sleeper Command Center v7.7.5</title>
+<title>Sleeper Command Center</title>
+<script src="version.js"></script>
 <script src="theme.js"></script>
 <style>
 :root {
@@ -1312,7 +1313,7 @@ summary{cursor:pointer}
 }
 
 /* =========================================
-   v7.7.3 — Player Exposure Position Colors
+   Player Exposure Position Colors
    ========================================= */
 
 /* Default player card */
@@ -1387,7 +1388,7 @@ summary{cursor:pointer}
 .position-wr{--chart-color:var(--theme-ink-79b7dc, #79b7dc)}.position-te{--chart-color:var(--theme-ink-d9a665, #d9a665)}
 .position-k{--chart-color:var(--theme-ink-a99ad9, #a99ad9)}
 
-/* v7.7.8 — Lineup Suggestions typography */
+/* Lineup Suggestions typography */
 
 /* Larger league name */
 .league-card .league-title {
@@ -3289,6 +3290,7 @@ button.nfl-week-return:focus-visible {
 <link rel="stylesheet" href="season_forecast.css">
 <link rel="stylesheet" href="trade_partners.css">
 <link rel="stylesheet" href="trade_targets.css">
+<link rel="stylesheet" href="commissioner.css">
 <link rel="stylesheet" href="gameday.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="iceman.css">
@@ -4051,6 +4053,20 @@ button.nfl-week-return:focus-visible {
   </div>
 </details>
 
+<!-- COMMISSIONER.1: drawn by commissioner_view.js, for one username only -->
+<details id="commissionerSection" class="dashboard-section portfolio-own-section" hidden>
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Commissioner</span>
+      <span class="section-description">Draft order and payouts of the leagues you run</span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content">
+    <div id="commissionerBody"></div>
+  </div>
+</details>
+
 </div>
 </section>
 <section id="tab-players" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-players" data-tab="players" tabindex="-1">
@@ -4175,6 +4191,7 @@ button.nfl-week-return:focus-visible {
     <button type="button" id="accountSwitch">Use another username</button>
     <p class="account-note">Reload after a lineup change, trade or waiver claim.</p>
     <p class="account-note"><span id="accountWeeklyFantasyDataSummary">Checking current NFL week...</span></p>
+    <p class="account-note"><a id="accountVersion" href="https://github.com/JoshSumner/sleeper-nytman/blob/main/VERSIONS.md" target="_blank" rel="noopener noreferrer">Version</a></p>
     <div class="account-handle" aria-hidden="true"></div>
   </div>
 </dialog>
@@ -4307,7 +4324,7 @@ button.nfl-week-return:focus-visible {
 <script src="nfl_league_projections.js"></script>  
 <script src="nfl_sleeper_schedule_validation.js"></script>
 <script src="nfl_sleeper_weekly_schedule.js"></script>
-<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="weekly_finishes.js"></script><script src="close_calls.js"></script><script src="player_card.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="season_clock.js"></script><script src="league_seasons.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="player_card_view.js"></script><script src="close_calls_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="nav.js"></script><script src="account.js"></script><script src="help_cards.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
+<script src="league_type_icons.js"></script><script src="nfl_player_exposure.js"></script><script src="roster_availability.js"></script><script src="playoff_status.js"></script><script src="playoff_hub.js"></script><script src="portfolio_history.js"></script><script src="portfolio_picks.js"></script><script src="players_icon.js"></script><script src="exposure_sort.js"></script><script src="player_rankings.js"></script><script src="player_market_values.js"></script><script src="pick_history.js"></script><script src="value_history.js"></script><script src="weekly_finishes.js"></script><script src="close_calls.js"></script><script src="player_card.js"></script><script src="players_list.js"></script><script src="iceman.js"></script><script src="griddy.js"></script><script src="player_intelligence_preview.js"></script><script src="season_clock.js"></script><script src="league_seasons.js"></script><script src="app.js"></script><script src="pick_view.js"></script><script src="player_card_view.js"></script><script src="close_calls_view.js"></script><script src="trade_calculator.js"></script><script src="trade_view.js"></script><script src="team_outlook.js"></script><script src="team_outlook_view.js"></script><script src="season_forecast.js"></script><script src="season_forecast_view.js"></script><script src="trade_partners.js"></script><script src="trade_partners_view.js"></script><script src="trade_targets.js"></script><script src="trade_targets_view.js"></script><script src="commissioner_leagues.js"></script><script src="commissioner.js"></script><script src="commissioner_view.js"></script><script src="nav.js"></script><script src="account.js"></script><script src="help_cards.js"></script><script src="nfl_network_logos.js"></script><script src="nfl_gameday_channels.js"></script><script src="nfl_gameday_games.js"></script><script src="nfl_gameday_starters.js"></script><script src="gameday.js"></script><script src="nba_wolves_next_game.js"></script><script src="gameday_wolves.js"></script>
 
 </body>
 </html>

@@ -111,6 +111,7 @@
   byId("accountPanel").addEventListener("click", event => {
     if (event.target === byId("accountPanel")) byId("accountPanel").close();
   });
+  byId("accountVersion").textContent = `Version ${globalThis.SCCVersion}`;
   byId("accountReload").addEventListener("click", reload);
   byId("accountSwitch").addEventListener("click", useAnother);
   byId("accountCancel").addEventListener("click", cancel);

@@ -1,3 +1,20 @@
+### COMMISSIONER.1, VERSION.1 — Draft order, payouts and a version number (2026-12-30)
+
+- **Objective (owner request):** for the leagues the owner runs, next year's draft order by Max PF, who won a prize, and what everyone is paid; and a version number that means something.
+- **Branch / baseline:** `feature/commissioner` from `main` at `e9a1609`.
+- **Rule (owner):** draft order by Max PF of the regular season, lowest first; 1st, 2nd and 3rd pick 12th, 11th and 10th. Prizes $120, $60, $30 and $30 for the most points of the regular season.
+- **Checked first:** the rule gives 9 of the 12 real 2026 rookie draft orders. In the other three the teams that missed the playoffs picked first, then 5th, 6th and the last four. `ppts` and `fpts` hold the regular season only: recalculated from the weekly scores for 7 leagues, within 0.1 point.
+- **Decisions (owner):** one list per league at the bottom of Teams; the real order of those three leagues stays; prize amounts in the public code; versions as season.feature.fix.
+- **Bylaws (owner, after trying it):** they confirm the order of those three leagues, also 3rd before 4th in Hostile Takover!. New from them: Hostile Takover! is winner take all ($240, 12 teams at $20); Project Badass pays $250, $125, $75, $50 for the most points and $50 for a top two seed, and its consolation winner gets a bonus pick 1.13; Fight Milk 8 has a jackpot of $60 more each year since 2025 for a champion who wins again; Bushleague 2.0 is an empire league that pays $120, $70, $30 and $30 and adds $250 a year since 2024 to a pot of the same kind ($1,000 in 2027, called out in a note).
+- **Decisions (assistant, changeable):** dynasty leagues only; settings by league name, with a warning when a name matches nothing; the most-points prize does not move a pick (three such teams in 2025 confirm it); a tie for it is not paid out.
+- **Version:** the 125 merged pull requests were sorted into 56 features, 62 fixes and 7 without a visible change, which makes #245 1.56.0 and this release 1.57.0. The old 7.7.5 and similar numbers in comments are gone.
+- **Files:** new `commissioner.js`, `commissioner_leagues.js`, `commissioner_view.js`, `commissioner.css`, `version.js`, `check_version.js`, `VERSIONS.md`, `test_commissioner.js`, `test_version.js`; changed `app.js`, `index.html`, `account.js`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `.github/workflows/test-command-center-browser.yml`, `AGENTS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with real data:** with last season's results the module gives the real 2026 pick of all 142 teams in the 12 leagues. With the last games, and with the semifinals and later, taken out, the real pick is always among those shown.
+- **Tests (locally run by the assistant):** all 1,214 Node and 402 browser tests passed. After the empire pot was added, all Node tests and the Commissioner browser tests passed again. The section was viewed with the real leagues at 320, 390 and 1280 px in dark and at 390 px in light. Packaging and `check_version.js` work. CI pending.
+- **Known limitations:** no order while the teams of an open game are unknown, such as before the semifinals in a re-seeded bracket. Finished games count once Sleeper has final scores. The username only hides the section.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### PRESEASON-RANK.1 — Where players were drafted, in the Season view (2026-12-30)
 
 - **Objective (owner request):** a column in Players > Season with the 2026 preseason redraft ADP rank at the position, and how many places the player moved up or down since.
@@ -11,7 +28,7 @@
 - **Tests (locally run by the assistant):** all 1,198 Node tests passed. In the full browser run 393 of 396 passed; the three others were the new test itself, which used a three-digit draft rank that cannot occur. With a real one it passed at all three widths, together with the other tests of the Players tab, player card and help. The view was checked with the real leagues at 320, 390, 483 and 1280 px in dark and at 390 px in light. Packaging works. CI pending.
 - **Known limitations:** the draft rank compares with the rank by season points, so a player who missed games falls. The match with July to early September was measured for 2026 only.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #245 (`af21f77`) and deployed on 2026-12-30. All CI passed, also on `main`; the live files match and the live ADP column loads.
 
 ### CLOSE-CALLS.4 — Matchup colors in close calls (2026-12-30)
 
