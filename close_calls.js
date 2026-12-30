@@ -1,9 +1,9 @@
 "use strict";
 
-// CLOSE-CALLS.1: bench players within a couple of projected points of a starter they could
-// replace, and how often players projected like them scored a lot or a little. Pure
-// functions so Node tests can run them; close_calls_view.js draws the result. Shown only:
-// nothing here decides who is suggested.
+// CLOSE-CALLS.1, CLOSE-CALLS.2: bench players within a couple of projected points of a
+// starter they could replace, what each of them scored this season, and what his next
+// opponent gave up lately. Pure functions so Node tests can run them; close_calls_view.js
+// draws the result. Shown only: nothing here decides who is suggested.
 (function initializeCloseCalls(root) {
   // Owner's choice: "anyone within a couple points".
   const WITHIN = 2;
@@ -12,22 +12,56 @@
   // Owner's choice: one scale for every position, a big week and a small one.
   const BIG = 20, SMALL = 8, NAMES = [`${BIG}+ points`, `${SMALL}–${BIG - 1}`, `Under ${SMALL}`];
 
-  // From fit_start_chances.js: Sleeper's projections and full-PPR points of the 2025 season
-  // and Weeks 1-16 of 2026, players who played. Each pair is [a, b] in 1 / (1 + e^-(a + b * x)),
-  // x = projected points: first for 20 or more, then for under 8.
-  const MODEL = {
-    QB: [[-3.355, 0.144], [1.029, -0.154]],
-    RB: [[-4.944, 0.234], [2.377, -0.248]],
-    WR: [[-4.825, 0.238], [2.338, -0.232]],
-    TE: [[-5.530, 0.292], [2.492, -0.259]]
-  };
+  const LAST = 4;
+  // Owner's choice for WR: the best two of a game stand for the position, not everybody.
+  const TOP = {QB: 1, RB: 2, WR: 2, TE: 1}, POSITIONS = Object.keys(TOP);
 
-  // The chances of a big week, one between, and a small one. They add up to 1.
-  // points: his projection in the league's own scoring.
-  function chances(position, points) {
-    if (!MODEL[position] || !Number.isFinite(points)) return null;
-    const [big, small] = MODEL[position].map(([a, b]) => 1 / (1 + Math.exp(-a - b * points)));
-    return [big, 1 - big - small, small];
+  // CLOSE-CALLS.2: a finished game in a league's own scoring. Sleeper names its stats after
+  // its scoring rules, bonuses included; checked against the points of 28 leagues.
+  function leaguePoints(stats, settings) {
+    let points = 0;
+    for (const [rule, value] of Object.entries(settings || {})) {
+      const add = Number(value) * Number(stats?.[rule] ?? 0);
+      if (Number.isFinite(add)) points += add;
+    }
+    return Math.round(points * 100) / 100;
+  }
+
+  const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+  // One player's finished games in order, {points}: his average and his share of big games,
+  // ones between, and small ones. null without a game.
+  function season(games) {
+    if (!games.length) return null;
+    const points = games.map(game => game.points), share = test => points.filter(test).length / points.length;
+    const big = share(value => value >= BIG), small = share(value => value < SMALL);
+    return {games: games.length, average: average(points), shares: [big, share(value => value >= SMALL && value < BIG), small], last: games.slice(-LAST)};
+  }
+
+  // What the best players at a position (TOP) scored on average against a team in its last
+  // games, and who they were. weeks: {week, rows: [{id, position, team, opponent, points}]}
+  // of players who played. place counts from the fewest points among teams.
+  function against(weeks, team, position) {
+    const teams = new Map();
+    for (const {week, rows} of [...weeks].sort((a, b) => b.week - a.week)) {
+      const games = new Map();
+      for (const row of rows) {
+        if (!row.opponent) continue;
+        if (!games.has(row.opponent)) games.set(row.opponent, {week, best: []});
+        if (row.position === position) games.get(row.opponent).best.push(row);
+      }
+      for (const [name, game] of games) {
+        game.best = game.best.sort((a, b) => b.points - a.points).slice(0, TOP[position]);
+        // Nobody at the position is a real 0.
+        game.points = game.best.length ? average(game.best.map(row => row.points)) : 0;
+        if (!teams.has(name)) teams.set(name, []);
+        if (teams.get(name).length < LAST) teams.get(name).push(game);
+      }
+    }
+    const games = teams.get(team);
+    if (!games) return null;
+    const mean = list => Math.round(average(list.map(game => game.points)) * 10) / 10, own = mean(games), all = [...teams.values()].map(mean);
+    return {games, average: own, place: all.filter(value => value < own).length + 1, fromMost: all.filter(value => value > own).length + 1, teams: all.length};
   }
 
   // As shown, so a card reading 12.0 and 10.0 is always 2 points.
@@ -55,7 +89,7 @@
     return [...calls.values()].sort((a, b) => a.index - b.index);
   }
 
-  const api = {WITHIN, LEAST, BIG, SMALL, NAMES, chances, isClose, find};
+  const api = {WITHIN, LEAST, BIG, SMALL, NAMES, TOP, POSITIONS, leaguePoints, season, against, isClose, find};
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCCloseCalls = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

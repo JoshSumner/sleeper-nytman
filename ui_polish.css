@@ -59,7 +59,7 @@ body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-too
 .filter-empty-item > .league-name-clip{flex:0 1 auto}
 .filter-empty-reason{margin-left:auto;padding-left:8px;font-size:11px;color:var(--muted);white-space:nowrap}
 
-/* CLOSE-CALLS.1: both players' chances, in the colors of the player card's kinds of weeks. */
+/* CLOSE-CALLS.1, CLOSE-CALLS.2: what each player did, in the colors of the player card's kinds of weeks. */
 .close-calls{display:grid;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
 .suggestion + .close-calls{margin-top:0;border-top:0}
 .close-calls h4{margin:0;font-size:15px}
@@ -69,8 +69,26 @@ body[data-header-tab]:not([data-header-tab="today"]) .app-header .app-header-too
 .close-call-count{margin-top:3px}
 .start-chances{--card-display:"Barlow Condensed","Arial Narrow",sans-serif;display:grid;gap:10px;font-size:13px;line-height:18px;color:var(--muted)}
 .start-chances .week-kinds-key{column-gap:8px}
-.start-chances .week-kinds-bar span:not(:empty){min-width:25px}
-.start-chance{display:grid;gap:4px}
+.start-chances .week-kinds-bar span:not(:empty){min-width:28px}
+.start-chance-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 28px}
+.start-chance{display:grid;gap:6px;align-content:start;min-width:0}
+.close-call-season{display:grid;gap:6px;min-height:104px;align-content:start}
+.close-call-none{margin:0}
+.close-call-games{table-layout:fixed}
+.close-call-games th:first-child{width:31%}
+.close-call-games,.close-call-against{width:100%;border-collapse:collapse;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.close-call-games :is(th,td){padding:0;border:0;background:none;text-align:right;font-weight:400;text-transform:none;letter-spacing:0}
+.close-call-games :is(th,td):first-child{text-align:left}
+.close-call-games tbody tr:first-child td{font-size:14px;font-weight:700}
+.close-call-opponent summary{min-height:28px;padding:4px 0;line-height:20px;color:var(--muted);cursor:pointer}
+.close-call-opponent summary b{color:var(--text)}
+.close-call-opponent p{margin:2px 0 8px;color:var(--text)}
+.close-call-against caption{padding-bottom:2px;text-align:left}
+.close-call-against :is(th,td){padding:2px 0;border:0;background:none;text-align:left;font-weight:400;color:var(--muted)}
+.close-call-against th{width:40px;vertical-align:top}
+.close-call-against td{color:var(--text)}
+.close-call-against td span{color:var(--muted)}
+.close-call-against td:last-child{text-align:right;font-weight:700}
 .start-chance-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
 .start-chance-line{display:flex;flex-wrap:wrap;min-width:0;align-items:baseline;gap:0 7px}
 .start-chance-line small{font-size:10px;font-weight:700}

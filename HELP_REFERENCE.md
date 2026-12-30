@@ -1209,10 +1209,17 @@ A Points change worth 0.5 to 1.4 projected league points is still listed and cou
 
 Open a league card to see its close calls: bench players within 2 projected league points of a starter they could replace. The card says how many there are before you open it. Close calls never change a suggestion or the number of suggestions.
 
-- Each player has a bar with three chances: 20 or more points (strong green), 8 to 19 points (darker green), and under 8 (gray). It is the same for every position, so you can compare a TE with a WR in FLEX.
-- The chances come from players with a similar projection at the same position in 2025 and 2026 who played. They follow the projection, so of two players at the same position, the one projected higher has both the better chance of a big week and the lower chance of a bad one. They say nothing about a player's own style or the matchup.
+For each player you see:
+
+- **The bar:** his games this season in this league's scoring: 20 or more points, 8–19, and under 8. Below it are his number of games and his average. Games he missed are not counted.
+- **Last 4:** his points in the last four games he played, above what he was projected for. Green is at or above the projection, red is below it.
+- **The opponent:** what the best at his position scored on average against this week's opponent in its last four games, and where that ranks among all teams. It counts the top 2 RBs and WRs of each game, and the top QB and TE. Tap it to see who they were, and how he did himself the last time he faced this team, up to two seasons back.
+
+Good to know:
+
+- The higher projection is still the best guide. Over 2025 and 2026, the player projected higher scored more in 54% of close calls at the same position. The opponent, the last four games or the bars alone picked the better player only about half of the time, most likely because the projections already count them.
 - **START** is your starter once you follow the suggestions above. Each bench player is listed once, with the lowest projected starter he could replace. "2 moves" means another starter has to change spots first.
-- **Q** means questionable. The chances assume that he plays.
+- **Q** means questionable: check that he plays.
 - Players who are out, on bye, on injured reserve or on your taxi squad, players without a league projection, and players projected under 5 points are left out. Kickers and defenses have no close calls.
 
 #### Compact league cards

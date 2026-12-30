@@ -1,3 +1,18 @@
+### CLOSE-CALLS.2 — Close calls show what the players really did (2026-12-30)
+
+- **Objective (owner request):** instead of chances of players projected alike, show what the players themselves score this season in the same groups, their last four games against their projections in the league's scoring, and the opponent: what the position scored against it lately and the player's own last game there.
+- **Branch / baseline:** `feature/close-calls-actual` from `main` at `479f16c`.
+- **Tested first (2025 and 2026 Weeks 5-16, about 21,600 pairs at one position within 2 projected points):** the higher projection scored more in 54%. What the opponent gave up (last four games or season, total, best players or against projections) picked right in 48.5 to 51.2%, the last four games in 51.7 to 51.9%, the share of big less small games in 50.3 to 51.2%, and the last meeting in 50.3% and 41.7% of few cases. So these are facts to read: order, suggestions and which players are listed did not change, the opponent has no good or bad color, and the full reference says so.
+- **Decisions (assistant, changeable):** the opponent is one line that opens; the top 2 also for RB, the single best for QB and TE; the last meeting goes back two seasons; the last four games are the last ones he played.
+- **Decision (owner, after trying it):** the average of the top 2 WRs of each game instead of all WRs together.
+- **Removed:** the fitted chances and `fit_start_chances.js`.
+- **Files:** `close_calls.js`, `close_calls_view.js`, `team_outlook_view.js` (its weekly answers are shared now), `ui_polish.css`, `test_close_calls.js`, `test_command_center_browser.js`, `help/lineups.html`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`; deleted `fit_start_chances.js`.
+- **Checked with real data:** scoring by rule name equals Sleeper's recorded points in all 118,317 player weeks of the owner's leagues. For the 78 players in close calls, all 300 weekly scores that Sleeper recorded for the league match, and all opponent averages match a separate calculation. All 20 cards with close calls opened at once were filled in about one second.
+- **Tests (locally run by the assistant):** all 1,196 Node tests passed. In the full browser run 391 of 392 passed; the staging snapshot refresh test failed under load, as it has before, and passed 3 of 3 alone. The change to the top players came after that run; all Node tests and the browser tests of Close calls, suggestions, Team Outlook and help passed again. Real league cards were viewed at 320 px light, 390 px dark and 1280 px. Packaging works. CI pending.
+- **Known limitations:** a game he left early counts like any other. In leagues that score first downs the projections are estimates, while the points are exact. Early in the season there are few games; before Week 2 there are none.
+- **Rollback:** revert the commit; no data or saved settings change.
+- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+
 ### CLOSE-CALLS.1 — Chances for close calls in Lineup Suggestions (2026-12-29)
 
 - **Objective (owner request, part of #67):** help with ceiling or floor decisions: show the chance of a top week and of a bench week next to the projected points, for "anyone within a couple points".
@@ -9,7 +24,7 @@
 - **Tests (locally run by the assistant):** all 1,195 Node and 392 browser tests passed. A first full run found that a league without the user's roster would have stopped the section; fixed, and an existing test covers it. Real league cards were checked at 320 px light and 390 px dark: 19 of 22 leagues had a close call, nearly always for one spot. Packaging works. CI pending.
 - **Known limitations:** a chance follows the projection only: it knows nothing about the matchup, weather or a questionable player's health, and assumes he plays. The fit uses the last projection of each week; early in the week they are less certain. The fit is on full PPR; applied to half-PPR, standard and 6-point passing touchdowns it stayed within about 5 percentage points, and it is too high on big weeks only for a TE projected for 20 or more in a league with a full extra point per catch.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #241 (`4f330fd`) and deployed on 2026-12-29. All CI passed, also on `main`; the live files match. Its bars were replaced by CLOSE-CALLS.2.
 
 ### WEEKLY-FINISHES.1 — Kinds of weeks on the player card (2026-12-29)
 

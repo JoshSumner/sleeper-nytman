@@ -18,20 +18,23 @@ function outlookOpenState(item) {
 // than a game that we know of.
 const OUTLOOK_WEEKS = 5;
 const outlookWeeks = {status:"",key:"",weeks:[],pending:null};
-const outlookWeekData = new Map();      // "season:week" -> promise
+const playedWeekData = new Map();       // "season:week" -> promise
 
-function loadOutlookWeek(week) {
+// Everybody at QB, RB, WR and TE who played in a finished week: also read by Close calls.
+function loadPlayedWeek(week) {
   const key = `${SEASON}:${week}`;
-  if (!outlookWeekData.has(key)) {
+  if (!playedWeekData.has(key)) {
     const positions = globalThis.SCCTeamOutlook.POSITIONS.map(position => `position[]=${position}`).join("&");
-    outlookWeekData.set(key,getData(`${STATS_API}/${SEASON}/${week}?season_type=regular&${positions}`).then(rows => {
+    playedWeekData.set(key,getData(`${STATS_API}/${SEASON}/${week}?season_type=regular&${positions}`).then(rows => {
       const played = (Array.isArray(rows) ? rows : []).filter(row => Number(row?.stats?.gp) > 0);
       if (!played.length) throw new Error(`No stats for week ${week}`);
-      return {played:new Set(played.map(row => String(row.player_id))),teams:new Set(played.map(row => normalizeTeam(row.team)))};
-    }).catch(error => { outlookWeekData.delete(key); throw error; }));
+      return played.map(row => ({id:String(row.player_id),team:normalizeTeam(row.team),opponent:normalizeTeam(row.opponent),stats:row.stats}));
+    }).catch(error => { playedWeekData.delete(key); throw error; }));
   }
-  return outlookWeekData.get(key);
+  return playedWeekData.get(key);
 }
+
+const loadOutlookWeek = week => loadPlayedWeek(week).then(rows => ({played:new Set(rows.map(row => row.id)),teams:new Set(rows.map(row => row.team))}));
 
 function loadOutlookWeeks() {
   const last = lastCompletedNFLWeek(), key = `${SEASON}:${last}`;
