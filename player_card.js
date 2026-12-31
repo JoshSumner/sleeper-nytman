@@ -45,8 +45,9 @@
     return /^(early|mid|late)$/.test(parts[1]) ? `${parts[1][0].toUpperCase()}${parts[1].slice(1)} ${parts[0]} ${parts.slice(2).join(" ")}` : parts.join(" ");
   }
 
-  // What a team wants, in a few words. later: the season it plans for when this one is lost.
-  const goalText = (goal, later = "") => ({ now: later ? `Win in ${later}` : "Win now", build: "Building", both: "Win now or build" })[goal] || "";
+  // What a team wants, in a few words. season: the one the team goes by; a goal always
+  // names its season (owner, 2026-12-31).
+  const goalText = (goal, season) => ({ now: `Win in ${season}`, build: `Build for ${Number(season) + 1}`, both: `${season} and ${Number(season) + 1}` })[goal] || "";
 
   const api = { TEAM_COLORS, teamColors, peers, shortName, goalText };
   if (typeof module === "object" && module.exports) module.exports = api;

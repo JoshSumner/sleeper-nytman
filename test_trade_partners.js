@@ -20,6 +20,14 @@ test("goals start from the Team Outlook label", () => {
   assert.deepEqual(["contending", "allIn", "rising", "rebuilding", "middle", undefined].map(P.goalOf), ["now", "now", "build", "build", "both", "both"]);
 });
 
+test("a goal names its season: Win now the one the team goes by, Build the one after", () => {
+  assert.deepEqual(["now", "build", "both"].map(goal => P.goalName(goal, 2027)), ["Win now · 2027", "Build · 2028", "Both · 2027 + 2028"]);
+  assert.deepEqual(["now", "build", "both"].map(goal => P.goalText(goal, "2026")), ["Win now (2026)", "Build (2027)", "Both (2026 + 2027)"]);
+  assert.match(P.goalMeaning("now", 2027), /lineup for 2027\. It may cost .* 2028 and later\.$/);
+  assert.match(P.goalMeaning("build", 2027), /for 2028 and later\. It may cost points in 2027\.$/);
+  assert.match(P.goalMeaning("both", 2027), /for 2027, or more value for 2028 and later\.$/);
+});
+
 test("win now meets build: points for me, prime value for them", () => {
   const [idea] = run(me(), them(), "now", "build");
   assert.equal(names([idea])[0], "kid for oldR");

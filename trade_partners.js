@@ -18,6 +18,8 @@
  *   Every player must be of use to the team getting him, and a team with
  *   quarterbacks to spare does not get another (2026-12-25).
  *   A piece without a value or a player under three games is never offered.
+ * Owner rule (2026-12-31): a goal always shows the season it is for. Win now is the
+ *   season a team goes by, Build the one after it and later.
  */
 (function (root) {
   "use strict";
@@ -42,6 +44,15 @@
   const PAST = 1;             // age rating next season of a player past his prime
 
   const sum = list => list.reduce((total, n) => total + n, 0);
+  // The words for a goal, the same on every screen. season: the one the team goes by.
+  const goalYears = (goal, season) => goal === "now" ? String(season) : goal === "build" ? String(Number(season) + 1) : `${season} + ${Number(season) + 1}`;
+  const goalName = (goal, season) => `${GOALS[goal]} · ${goalYears(goal, season)}`;
+  const goalText = (goal, season) => `${GOALS[goal]} (${goalYears(goal, season)})`;
+  const goalMeaning = (goal, season) => ({
+    now: `Win now means a better lineup for ${season}. It may cost picks and young players, so value for ${Number(season) + 1} and later.`,
+    build: `Build means picks and players in their prime, for ${Number(season) + 1} and later. It may cost points in ${season}.`,
+    both: `Both takes either: a better lineup for ${season}, or more value for ${Number(season) + 1} and later.`
+  })[goal];
   const goalOf = label => LABEL_GOALS[label] || "both";
   // My starting goal is always one or the other: a team in the middle goes by
   // its stronger side, today's lineup or total value.
@@ -209,7 +220,7 @@
   const rank = partners => partners.filter(partner => partner.ideas.length)
     .sort((a, b) => b.ideas[0].score - a.ideas[0].score).slice(0, PARTNERS);
 
-  const api = { GOALS, CLOSE, PAST, ELITE_TE, welcome, MIN_PIECE, PARTNERS, IDEAS, LINEUP_GAIN, PRIME_GAIN, goalOf, suggest, bundles, gain, between, reasons, rank };
+  const api = { GOALS, goalYears, goalName, goalText, goalMeaning, CLOSE, PAST, ELITE_TE, welcome, MIN_PIECE, PARTNERS, IDEAS, LINEUP_GAIN, PRIME_GAIN, goalOf, suggest, bundles, gain, between, reasons, rank };
   if (node) module.exports = api;
   else root.SCCTradePartners = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

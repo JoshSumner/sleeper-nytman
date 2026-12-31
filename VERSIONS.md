@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.60.0 | 2026-12-31 | TITLE-PROFILE.1: Title Profile, your chance to win each dynasty league in the next two seasons and your team next to past winners (premium, for two usernames); every trade goal names its season, such as Win now · 2027 | #254 |
 | 1.59.2 | 2026-12-31 | LEAGUE-LOGO.1: the league's logo in an open league of Portfolio Summary; SPEED.1: a faster first load and Best Deals | #253 |
 | 1.59.1 | 2026-12-31 | ICON.1: the eyes as the icon in the browser tab and on a phone's home screen | #252 |
 | 1.59.0 | 2026-12-31 | BEST-DEALS.1: Best Deals, trades that favor you by manager, and players who could rise (premium, for two usernames); picks named and priced by their slot; the time of year in Buy Now and Sell Now; market values without startup drafts | #251 |

@@ -76,6 +76,6 @@ test("short names keep suffixes, and picks read as people say them", () => {
   assert.deepEqual(["2027 early 1st", "2028 1st", "2027 2nd"].map(name => short(name, "PICK")), ["Early 2027 1st", "2028 1st", "2027 2nd"]);
 });
 
-test("goals in words, with next season for a team that is out of this one", () => {
-  assert.deepEqual([goalText("now"), goalText("now", "2027"), goalText("build", "2027"), goalText("both"), goalText("")], ["Win now", "Win in 2027", "Building", "Win now or build", ""]);
+test("goals in words, always with the season they are for", () => {
+  assert.deepEqual([goalText("now", 2026), goalText("now", "2027"), goalText("build", "2027"), goalText("both", 2026), goalText("", 2026)], ["Win in 2026", "Win in 2027", "Build for 2028", "2026 and 2027", ""]);
 });

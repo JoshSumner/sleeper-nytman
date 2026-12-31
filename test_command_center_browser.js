@@ -8145,9 +8145,10 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
   await expect(page.locator("#bestDealsSection")).toBeHidden();
-  // Teams order: Trade Suggestions, Best Deals, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks, Commissioner.
+  await expect(page.locator("#titleProfileSection")).toBeHidden();
+  // Teams order: Trade Suggestions, Best Deals, Title Profile, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks, Commissioner.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeSuggestionsSection", "bestDealsSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+    .toEqual(["tradeSuggestionsSection", "bestDealsSection", "titleProfileSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
   await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
   await page.locator("#tabbtn-players").click();
   const box = page.locator("#tab-players .placeholder-section").first();
@@ -10970,7 +10971,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.locator('.market-row[data-player-id="402"]').click();
     const card = page.locator("#playerCard"), row = card.locator(".card-leagues button.card-league");
     // Last of four, so building; his team's receivers and mine by rank.
-    await expect(row.locator(".card-league-wants")).toHaveText(/^Building · WRs\s\d(st|nd|rd|th),\syours\s\d(st|nd|rd|th)$/);
+    await expect(row.locator(".card-league-wants")).toHaveText(/^Build for 2027 · WRs\s\d(st|nd|rd|th),\syours\s\d(st|nd|rd|th)$/);
     await expect(card.locator(".card-trade-head span")).toHaveText("1 league open");
     await expect(card.locator(".card-more")).toHaveCount(0);
     expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -11007,9 +11008,9 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     // My own player goes on the side I send. A goal I choose on Teams shows here.
     await page.locator('.market-row[data-player-id="102"]').click();
     const mine = card.locator(".card-mine button.card-league"), wants = mine.locator(".card-league-wants");
-    await expect(wants).toHaveText(/^Win now · your\sWRs\s\d(st|nd|rd|th)$/);
+    await expect(wants).toHaveText(/^Win in 2026 · your\sWRs\s\d(st|nd|rd|th)$/);
     await page.evaluate(() => { saveChoice(TRADE_GOALS_KEY, JSON.stringify({ "100": "build" })); playersPainted = null; renderPlayers(); });
-    await expect(wants).toHaveText(/^Building · /);
+    await expect(wants).toHaveText(/^Build for 2027 · /);
     await mine.click();
     await expect(page.locator('#tradeView [data-trade-side="0"]')).toContainText("Team1 Player2");
     expect(diagnostics.errors).toEqual([]);
@@ -11038,7 +11039,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     // First on the tab; the closed row already has the goal and the count.
     expect(await page.evaluate(() => document.querySelector("#tab-teams .dashboard-section").id)).toBe("tradeSuggestionsSection");
     const toggle = league.locator(".suggest-toggle");
-    await expect(toggle).toContainText("Contending · Goal: Win now");
+    await expect(toggle).toContainText("Contending · Goal: Win now (2026)");
     await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]\d*$/);
     const count = Number(await league.locator(".suggest-count strong").textContent());
     await expect(section.locator("#tradeSuggestionsSummary")).toHaveText(new RegExp(`^${count} fair trades? in 1 league$`));
@@ -11051,8 +11052,11 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(toggle).toBeFocused();
     await expect(league.locator(".partner-idea")).toHaveCount(count);
     const goal = name => league.locator(".partner-goals").getByRole("button", { name, exact: true });
-    await expect(goal("Win now")).toHaveAttribute("aria-pressed", "true");
-    await expect(league).toContainText("Win now is chosen because your team is Contending.");
+    // Every goal names its season, and the chosen one says what it means.
+    await expect(league.locator(".partner-goals button")).toHaveText(["Win now · 2026", "Build · 2027", "Both · 2026 + 2027"]);
+    await expect(goal("Win now · 2026")).toHaveAttribute("aria-pressed", "true");
+    await expect(league.locator(".partner-meaning")).toHaveText("Win now means a better lineup for 2026. It may cost picks and young players, so value for 2027 and later.");
+    await expect(league).toContainText("Win now (2026) is chosen because your team is Contending.");
     // My Team Outlook comes before the goal: the score line and four bars.
     await expect(league.locator(".suggest-outlook .outlook-label")).toHaveText("Contending");
     await expect(league.locator(".suggest-outlook .outlook-part-name")).toHaveText(["Lineup", "Value", "Depth", "Prime*"]);
@@ -11088,17 +11092,18 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(open).toBeInViewport();
 
     // Another goal is saved for this league and keeps the focus.
-    await goal("Build").focus();
+    await goal("Build · 2027").focus();
     await page.keyboard.press("Enter");
-    await expect(goal("Build")).toHaveAttribute("aria-pressed", "true");
-    await expect(goal("Build")).toBeFocused();
-    await expect(toggle).toContainText("Goal: Build");
-    await expect(league).toContainText("You chose Build. We suggest Win now because your team is Contending.");
+    await expect(goal("Build · 2027")).toHaveAttribute("aria-pressed", "true");
+    await expect(goal("Build · 2027")).toBeFocused();
+    await expect(toggle).toContainText("Goal: Build (2027)");
+    await expect(league).toContainText("You chose Build (2027). We suggest Win now (2026) because your team is Contending.");
+    await expect(league.locator(".partner-meaning")).toHaveText("Build means picks and players in their prime, for 2027 and later. It may cost points in 2026.");
     await expect(league).not.toContainText("Looking for trades");
     await page.evaluate(() => renderTradeSuggestions());
-    await expect(goal("Build")).toBeFocused();
+    await expect(goal("Build · 2027")).toBeFocused();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_trade_goals_v1")))).toEqual({ 100: "build" });
-    await goal("Win now").click();
+    await goal("Win now · 2026").click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("scc_trade_goals_v1")))).toEqual({});
     await expect(league.locator(".suggest-count strong")).toHaveText(String(count));
     expect(diagnostics.errors).toEqual([]);
@@ -11109,13 +11114,13 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
 test("TRADE-PARTNERS.1 a passed deadline turns suggestions and the calculator to next season; the calculator links here", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   const { league } = await openPartners(page, partnersFixture({ settings: { trade_deadline: 11 } }));
-  await expect(league.locator(".suggest-toggle")).toContainText("Goal: Win in 2027 · Trading closed");
+  await expect(league.locator(".suggest-toggle")).toContainText("Goal: Win now (2027) · Trading closed");
   await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]/);
   await league.locator(".suggest-toggle").click();
   await expect(league.locator(".suggest-outlook h3")).toHaveText("2027 Outlook");
   await expect(league.locator(".suggest-outlook .outlook-facts")).toContainText(/In prime\d of \d in 2027, \d in 2028, \d in 2029/);
   await expect(league).toContainText("These trades are for 2027: this league can't trade any more this season.");
-  await expect(league.getByRole("button", { name: "Win in 2027", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(league.getByRole("button", { name: "Win now · 2027", exact: true })).toHaveAttribute("aria-pressed", "true");
   const effects = await league.locator(".partner-idea").first().locator(".partner-effect").allTextContents();
   expect(effects[0]).toMatch(/^You: \+\d+\.\d points a week in 2027, /);
   expect(effects[1]).toMatch(/^They: .* points a week in 2027, /);
@@ -11214,7 +11219,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     const trades = [[targetDay, ["402", "101"], ["104"]], [targetDay - 86400, ["102"], ["402"]], [targetDay - 172800, ["100"], ["104"]]];
     const { diagnostics, section, served, row } = await openTargets(page, "buyNow", { trades });
     await expect(section.locator("#buyNowSummary")).toHaveText(/^\d+ players?, [1-9]\d* with a fair trade$/);
-    await expect(section.locator(".target-heading")).toHaveText(["For your win now teams"]);
+    await expect(section.locator(".target-heading")).toHaveText(["For your win now teams (2026)"]);
     const him = row("win:402"), toggle = him.locator(".suggest-toggle");
     await expect(toggle).toContainText("Team4 Player2");
     await expect(toggle).toContainText("WR · 29 · value");
@@ -11268,7 +11273,7 @@ test("TRADE-TARGETS.1 Sell Now lists fading starters of a building team, and fol
   await page.locator("#tradeSuggestionsSection > summary").click();
   const league = page.locator('[data-suggest-league="100"]');
   await league.locator(".suggest-toggle").click();
-  await league.getByRole("button", { name: "Win now", exact: true }).click();
+  await league.getByRole("button", { name: /^Win now · 20/ }).click();
   await page.locator("#sellNowSection > summary").click();
   await expect(section).toContainText("None of your teams is building.");
   expect(diagnostics.errors).toEqual([]);
@@ -11276,7 +11281,7 @@ test("TRADE-TARGETS.1 Sell Now lists fading starters of a building team, and fol
 
 test("TRADE-TARGETS.1 a building team is shown 1sts, and a closed league says so", async ({ page }) => {
   const { section, row } = await openTargets(page, "buyNow", { goal: "build", fixture: partnersFixture({ settings: { trade_deadline: 11 } }) });
-  await expect(section.locator(".target-heading")).toHaveText(["For your building teams"]);
+  await expect(section.locator(".target-heading")).toHaveText(["For your building teams (2028 and later)"]);
   await row("build:2027 1st").locator(".suggest-toggle").click();
   await expect(row("build:2027 1st")).toContainText("Future value that costs you nothing in the standings.");
   await expect(row("build:2027 1st")).toContainText("Trading closed.");
@@ -12499,6 +12504,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     const deal = him.locator(".target-league");
     await expect(deal).toHaveCount(1);
     await expect(deal.locator(".deal-gain")).toHaveText("+129 value for you, 15% in your favor");
+    await expect(deal).toContainText("Your goal here: Win now (2026).");
     await expect(deal.locator(".deal-pitch li").first()).toHaveText("They seem to like Team1 Player2: 4 of 5 leagues, where 0.7 is usual.");
     await expect(deal.locator(".partner-effect").last()).toHaveText(/^They: \+\d/);
     expect(await noSideways(page)).toBe(true);
@@ -12694,4 +12700,163 @@ test("BEST-DEALS.1 keeps its deals when past trades and other leagues do not loa
   await expect(him).toContainText("Some weeks could not be read, so counts may be low.");
   await expect(him.locator(".target-league")).toHaveCount(1);
   expect(diagnostics.errors).toEqual([]);
+});
+
+// ---- TITLE-PROFILE.1 ----
+// Twelve teams, mine one of the best except for its backs, past the trade deadline in Week 16.
+function titleFixture({ teams = 12, settings = {}, slots = ["QB", "RB", "WR", "TE", "SUPER_FLEX", "BN"] } = {}) {
+  const fixture = outlookFixture({ slots }), players = {}, seasonStats = [], assets = [], rows = [], ids = {}, order = [3, 1, 2, ...Array.from({ length: 11 }, (_, i) => i + 4)];
+  for (let team = 1; team <= teams; team++) ids[team] = ["QB", "RB", "WR", "TE", "QB"].map((position, i) => {
+    const id = `${team}${String(i).padStart(2, "0")}`, place = order[team - 1], name = `Team${team} Player${i}`;
+    players[id] = { player_id: id, full_name: name, position, fantasy_positions: [position], team: "DAL", age: 22 + (team + i) % 9, years_exp: 3, metadata: { rookie_year: i === 2 && team < 4 ? "2026" : "2023" } };
+    // My backs are the worst of the league.
+    const last = team === 1 && position === "RB";
+    seasonStats.push({ player_id: id, stats: { pts_ppr: 1, gp: 12, rec: 12 * (last ? 3 : team === 1 ? 23 : 20 - place) } });
+    assets.push({ id, name, position, team: "DAL", age: 25, rookie: false });
+    rows.push(marketRow(id, last ? 110 : 800 - 40 * place - 20 * i, 5));
+    return id;
+  });
+  for (const [round, value] of [[1, 350], [2, 200], [3, 150], [4, 120]]) {
+    assets.push({ id: `2027 R${round}`, name: `2027 round ${round}`, position: "PICK", team: null, age: null, rookie: false });
+    rows.push(marketRow(`2027 R${round}`, value, 4));
+  }
+  rows.sort((a, b) => b.value - a.value);
+  const inner = fixture.sleeperRoute;
+  return {
+    ...fixture, players, seasonStats, getNFLWeek: () => 16,
+    sleeperRoute: path => /\/matchups\/16$/.test(path) ? [] : /^\/v1\/projections\/nfl\/regular\/20\d\d$/.test(path) ? {} : inner(path),
+    league: { ...fixture.league, name: "Twelve Friends", total_rosters: teams, settings: { ...fixture.league.settings, playoff_week_start: 15, trade_deadline: 11, ...settings } },
+    rosters: Object.entries(ids).map(([id, own]) => ({ roster_id: Number(id), owner_id: id === "1" ? "200" : `o${id}`, players: own, starters: own, reserve: [], taxi: [],
+      settings: { wins: 12 - id, losses: 1 + Number(id), ties: 0, fpts: 1200 - id, ppts: 1400 - id } })),
+    market: { ...fixture.market, assets, periods: [{ ...fixture.market.periods[0], rows }] }
+  };
+}
+
+async function openTitle(page, fixture, username = "browser-test", serveValues) {
+  const diagnostics = await prepare(page, fixture), deals = require("./best_deals.js"), source = require("node:fs").readFileSync(require.resolve("./best_deals.js"), "utf8");
+  await page.route("**/best_deals.js", route => route.fulfill({ status: 200, contentType: "text/javascript",
+    body: source.replace(/const members = new Set\(\[.*?\]\)/, `const members = new Set(["${deals.code(username)}"])`) }));
+  await page.route("**/player_market_values.json", serveValues || (route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) })));
+  await loadRecommendationDashboard(page, fixture.getNFLWeek?.());
+  await page.locator("#tabbtn-teams").click();
+  return { diagnostics, section: page.locator("#titleProfileSection") };
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TITLE-PROFILE.1 my chance in both seasons, and my team next to past winners at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, section } = await openTitle(page, titleFixture());
+    await section.locator("summary").first().focus();
+    await page.keyboard.press("Enter");
+    const row = section.locator('[data-title-league="100"]'), toggle = row.locator(".title-toggle");
+    await expect(section.locator(".title-head")).toContainText(/2027.*2028/);
+    await expect(toggle).toHaveAttribute("aria-label", /^Twelve Friends\. Title chance: \d+% in 2027, \d+% in 2028\. Average team: 8%\.$/);
+    await expect(section.locator("#titleProfileSummary")).toHaveText("Above average in 1 of 1 league for 2027");
+    // What is on screen is what the module says, and the league adds up to 1.
+    const known = await page.evaluate(() => { const { league, mine } = titleChance(leagueData[0]); return { next: mine.next, after: mine.after, all: league.teams.reduce((sum, team) => sum + team.next, 0) }; });
+    expect(known.all).toBeCloseTo(1, 9);
+    await expect(toggle.locator(".title-next")).toHaveText(`${Math.round(100 * known.next)}%`);
+    await expect(toggle.locator(".title-after")).toHaveText(`${Math.round(100 * known.after)}%`);
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    // The two groups have the names of the goals, each with its season.
+    await expect(row.locator(".title-profile-box h4")).toHaveText(["Win now · 2027", "Build · 2028"]);
+    await expect(row.locator(".title-profile-count").first()).toHaveText(/^What teams had that won the title the season after\. For you that is 2027\. You match \d of 6\.$/);
+    await expect(row.locator(".title-profile-count").last()).toHaveText(/two seasons later\. For you that is 2028\. You match \d of 3\.$/);
+    // What is missing comes first.
+    const first = row.locator(".title-measure").first();
+    await expect(first.locator("strong")).toHaveText("Running backs");
+    await expect(first.locator(".title-measure-match")).toHaveText("Not yet");
+    await expect(first).toContainText("You: 12th of 12, value 10");
+    await expect(first).toContainText("Top third won 12%, bottom third 5%");
+    await expect(row.locator(".title-measure").filter({ hasText: "Receivers" }).locator(".title-measure-match")).toHaveText("Like a winner");
+    await expect(row.locator(".title-measure").filter({ hasText: "Rookies" })).toContainText("You: tied 1st of 12, 1 player");
+    const sure = section.locator("summary", { hasText: "How sure is this?" });
+    await sure.focus();
+    await page.keyboard.press("Enter");
+    await expect(section).toContainText("It is a chance, not a promise.");
+    await expect(section).toContainText("The 2026 title games were not final at that time, so both finalists count");
+    expect(await noSideways(page)).toBe(true);
+    expect(await page.evaluate(() => [...document.querySelectorAll("#titleProfileSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
+
+    // The same numbers under the score in Portfolio Summary.
+    await page.locator("#portfolioSection > summary").click();
+    await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+    const line = page.locator("#portfolio-detail-100 .title-line");
+    await expect(line).toHaveAttribute("aria-label", new RegExp(`^Title chance: ${Math.round(100 * known.next)}% in 2027, ${Math.round(100 * known.after)}% in 2028\\. Average team: 8%\\.$`));
+    expect(await line.evaluate(el => el.previousElementSibling.className)).toBe("outlook-head");
+    expect(await line.evaluate(el => [...el.querySelectorAll("*")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right).map(item => `${item.className} ${item.textContent} ${item.getBoundingClientRect().right} ${el.getBoundingClientRect().right}`))).toEqual([]);
+    expect(await noSideways(page)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TITLE-PROFILE.1 other accounts see neither the section nor the line", async ({ page }) => {
+  const { diagnostics, section } = await openTitle(page, titleFixture(), "somebody-else");
+  await expect(section).toBeHidden();
+  await page.locator("#portfolioSection > summary").click();
+  await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
+  await expect(page.locator("#portfolio-detail-100 .outlook-head")).toBeVisible();
+  await expect(page.locator(".title-line")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+for (const [name, options, why] of [
+  ["a team that can still win this season", { settings: { trade_deadline: 99 } }, "Your team can still win the 2026 title."],
+  ["a league of another size", { teams: 6 }, "Tested in leagues of 10 to 14 teams only."],
+  ["a league that starts one quarterback", { slots: ["QB", "RB", "WR", "TE", "BN"] }, "Market values come from superflex leagues, and this league starts one quarterback."]
+]) test(`TITLE-PROFILE.1 no number for ${name}, and the reason`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const fixture = titleFixture(options);
+  if (options.settings) fixture.getNFLWeek = () => 13;
+  const { diagnostics, section } = await openTitle(page, fixture);
+  await section.locator("summary").first().click();
+  const without = section.locator("summary", { hasText: "1 league without a title chance" });
+  await without.click();
+  await expect(section.locator(".target-rest")).toHaveText(`Twelve Friends${why}`);
+  await expect(section.locator("[data-title-league]")).toHaveCount(0);
+  await expect(section).not.toContainText("%.");
+  expect(await noSideways(page)).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TITLE-PROFILE.1 a closed trade deadline early in the season is no reason for a number", async ({ page }) => {
+  const fixture = titleFixture();
+  fixture.getNFLWeek = () => 13;
+  const { section } = await openTitle(page, fixture);
+  await section.locator("summary").first().click();
+  await section.locator("summary", { hasText: "1 league without a title chance" }).click();
+  await expect(section.locator(".target-rest")).toContainText("The 2026 season has to be nearly over first.");
+});
+
+test("TITLE-PROFILE.1 opened again while it still works for the last account: it finishes", async ({ page }) => {
+  const { diagnostics, section } = await openTitle(page, titleFixture());
+  await page.evaluate(() => {
+    const load = loadPortfolioPicks;
+    portfolioHasPicks = () => true;
+    loadPortfolioPicks = async item => {
+      loadPortfolioPicks = load;
+      titleState = newTitleState();
+      renderTitleProfile();
+      await new Promise(resolve => setTimeout(resolve, 50));
+    };
+  });
+  await section.locator("summary").first().click();
+  await expect(section.locator('[data-title-league="100"] .title-next')).toHaveText(/^\d+%$/);
+  await expect(section).not.toContainText("Working out");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TITLE-PROFILE.1 without market values it says so, and never shows 0%", async ({ page }) => {
+  const { section } = await openTitle(page, titleFixture(), "browser-test", route => route.fulfill({ status: 500, body: "" }));
+  await section.locator("summary").first().click();
+  await expect(section).toContainText("Title Profile is unavailable right now.");
+  await expect(section.locator("[data-title-league]")).toHaveCount(0);
+  await expect(section).not.toContainText("0%");
 });

@@ -3774,6 +3774,7 @@ function renderPortfolioStandings(items) {
   globalThis.renderTradeSuggestions?.();
   globalThis.renderTradeTargets?.();
   globalThis.renderBestDeals?.();
+  globalThis.renderTitleProfile?.();
   renderTrophyCase();
   renderAllPicks();
   if (!ranked.length && !chopped.length) {
@@ -12982,6 +12983,7 @@ function resetPlayers() {
   globalThis.resetTradeSuggestions?.();
   globalThis.resetTradeTargets?.();
   globalThis.resetBestDeals?.();
+  globalThis.resetTitleProfile?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");
