@@ -18,6 +18,9 @@
  *   still possible in the bracket; the rest by Max PF.
  *   Once Sleeper's draft for that season has a slot order, it is used and
  *   the pick is no longer an estimate.
+ * Leagues I run (2026-12-31): their own draft order from the Commissioner section
+ *   counts instead (order: roster id -> {min, max} pick). One pick left is no
+ *   estimate. Once the regular season is over, picks are named by their slot.
  * Unknown is never a slot: missing Max PF or standings leave it null.
  */
 
@@ -283,8 +286,10 @@
    * users: Map roster id -> username for original owners.
    * previous: {league, rosters, winners} of the season before, for a league that
    * was renewed and has not drafted yet; its results set the order of that draft.
+   * order: Map roster id -> {min, max}, the picks a team can still get by the league's
+   * own rule, or null. named: the regular season is over, so the slot can be its name.
    */
-  function pickRows({ league, rosters, winners, previous = null, traded, drafts, myRosterId, usernames }) {
+  function pickRows({ league, rosters, winners, previous = null, order = null, traded, drafts, myRosterId, usernames }) {
     const season = finite(league?.season);
     const rounds = finite(league?.settings?.draft_rounds);
     if (season == null) return [];
@@ -300,6 +305,7 @@
     const results = first === season + 1 ? { league, rosters: list, winners } : previous;
     const ranges = results ? placeRanges(results) : new Map();
     const names = usernames instanceof Map ? usernames : new Map();
+    const over = Boolean(results) && (String(results.league?.status) === "complete" || bracketStarted(results.winners));
 
     const rows = picks.map(pick => {
       const row = {
@@ -312,6 +318,7 @@
         slot: null,
         slotMax: null,
         estimated: false,
+        named: false,
         text: ""
       };
       const assigned = assignedSlots(drafts, pick.season, teams);
@@ -321,12 +328,14 @@
         row.slot = slot;
         row.slotMax = slot;
         row.text = slotLabel(pick.round, slot);
+        row.named = true;
       } else if (Number(pick.season) === first && results) {
-        const range = ranges.get(pick.originalRosterId);
-        if (range) {
-          row.estimated = true;
-          row.slot = teams - range.max + 1;
-          row.slotMax = teams - range.min + 1;
+        const range = ranges.get(pick.originalRosterId), own = order?.get(pick.originalRosterId);
+        if (own || range) {
+          row.slot = own ? own.min : teams - range.max + 1;
+          row.slotMax = own ? own.max : teams - range.min + 1;
+          row.estimated = !own || own.min !== own.max;
+          row.named = over;
           row.text = row.slot === row.slotMax
             ? slotLabel(pick.round, row.slot)
             : `${slotLabel(pick.round, row.slot)}–${slotLabel(pick.round, row.slotMax)}`;
@@ -417,8 +426,13 @@
     return { auction, byId };
   }
 
+  // A pick's name in a trade: "2027 1.04" once the regular season is over, with "est."
+  // while the slot can still change, else "2027 1st".
+  const pickName = pick => pick.named ? `${pick.season} ${pick.estimated ? "est. " : ""}${pick.text}` : `${pick.season} ${roundName(Number(pick.round))}`;
+
   const api = {
     draftCosts,
+    pickName,
     roundName,
     allPicksBoard,
     ownedPicks,

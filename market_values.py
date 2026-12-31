@@ -61,12 +61,18 @@ def pick_name(asset):
     return " ".join([season, *part, ROUND_NAMES[int(round_[1:])]])
 
 
-def parse_transaction(raw, position_of, tier_of=lambda season, roster_id: None):
-    """One Sleeper transaction as a trade, or None when it cannot be used."""
+def parse_transaction(raw, position_of, tier_of=lambda season, roster_id: None, startup=None):
+    """One Sleeper transaction as a trade, or None when it cannot be used.
+
+    startup: the season of a new league's startup draft. Its picks look like rookie
+    picks to Sleeper, but the 5th round of a startup is a real starter.
+    """
     if raw.get("type") != "trade" or raw.get("status") != "complete" or raw.get("waiver_budget"):
         return None
     rosters = raw.get("roster_ids") or []
     if len(rosters) != 2 or not raw.get("status_updated"):
+        return None
+    if startup and any(str(pick["season"]) == str(startup) for pick in raw.get("draft_picks") or []):
         return None
     sides = {roster: [] for roster in rosters}
     drops = raw.get("drops") or {}

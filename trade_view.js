@@ -121,6 +121,13 @@ function tradePlayer(id, market) {
   };
 }
 
+// The price of a pick whose slot is its name; null to go by its round.
+function tradePickPrice(pick, teams, market) {
+  if (!pick.named || !market || marketFiles.picks.status !== "ready") return null;
+  const {season,prices} = pickMarket(market.rows,market.period);
+  return prices && globalThis.SCCTeamOutlook.pickPoints(pick,teams,{season,points:prices},null);
+}
+
 // Every player and pick one team in the league can send.
 function tradeTeamAssets(item, rosterId, market) {
   const roster = tradeRoster(item,rosterId);
@@ -129,17 +136,18 @@ function tradeTeamAssets(item, rosterId, market) {
   if (entry?.status === "ready") {
     const module = globalThis.SCCTrade;
     const rows = module.rosterPicks({
-      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item),
+      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item), order:ownDraftOrder(item),
       traded:entry.traded, drafts:entry.drafts, rosterId, usernames:portfolioUsernames(item,entry.users)
     });
     for (const pick of rows) {
       const {id,tier} = module.pickAsset(pick,item.rosters.length,market?.byId);
-      const where = pick.text ? `${pick.estimated ? "est. " : ""}${pick.text}` : "";
+      const price = tradePickPrice(pick,item.rosters.length,market);
+      const where = pick.text && !pick.named ? `${pick.estimated ? "est. " : ""}${pick.text}` : "";
       assets.push({
         key:`pick:${pick.season}:${pick.round}:${pick.originalRosterId}`, id, position:"PICK",
-        name:`${pick.season} ${globalThis.SCCPortfolioHistory.ordinal(pick.round)}`, where,
+        name:globalThis.SCCPortfolioPicks.pickName(pick), where, price,
         meta:[pick.from ? `from ${pick.from}` : "Own pick",where,
-          tier && id.endsWith(tier) ? `priced as ${tier}` : ""].filter(Boolean).join(" · ")
+          price == null && tier && id.endsWith(tier) ? `priced as ${tier}` : ""].filter(Boolean).join(" · ")
       });
     }
   }
@@ -154,6 +162,7 @@ function tradeAllAssets(market) {
 
 function priced(entry, market) {
   const row = market?.byId.get(entry.id);
+  if (entry.price != null) return {...entry,value:entry.price,points:marketPoints(entry.price),overall:1 + market.rows.filter(other => other.value > entry.price).length};
   return {...entry,value:row ? row.value : null,points:row ? row.points : null,overall:row ? row.overall : Infinity};
 }
 

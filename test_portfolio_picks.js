@@ -181,3 +181,19 @@ test("DRAFT-COST.1 has nothing to show before the draft is done", () => {
   assert.equal(P.draftCosts({ status: "complete", type: "snake", settings: { teams: 12 } }, []), null);
   assert.equal(P.draftCosts(null, null), null);
 });
+
+test("BEST-DEALS.1 a league's own draft order counts, and names picks once the regular season is over", () => {
+  const order = new Map(rosters().map(({ roster_id: id }) => [id, id === 4 ? { min: 1, max: 1 } : { min: 11, max: 12 }]));
+  const name = (status, id, extra = {}) => P.pickName(slot(P.pickRows({ league: league(status), rosters: rosters(), winners: [], traded: [], drafts: [], myRosterId: id, ...extra }), "2027", 1, id));
+  // By finish, 4th of 12 picks 9th; the league's own order says first.
+  const bracket = [{ r: 1, m: 1, t1: 4, t2: 5, w: 4, l: 5 }, { r: 2, m: 2, t1: 1, t2: 4, w: null, l: null, p: 1 }];
+  assert.equal(name("post_season", 4, { winners: bracket, order }), "2027 1.01");
+  assert.equal(name("post_season", 1, { winners: bracket, order }), "2027 est. 1.11–1.12");
+  assert.match(name("post_season", 4, { winners: bracket }), /^2027 est\. 1\.\d\d$/);
+  // While games of the regular season are left, places still move: no slot in the name.
+  assert.equal(name("in_season", 4), "2027 1st");
+  // Sleeper's own order is final.
+  const drafts = [{ season: "2027", type: "linear", slot_to_roster_id: Object.fromEntries(rosters().map(row => [row.roster_id, row.roster_id])) }];
+  assert.equal(name("in_season", 4, { drafts, order }), "2027 1.04");
+  assert.equal(P.pickName({ season: "2028", round: 2, named: false, text: "" }), "2028 2nd");
+});

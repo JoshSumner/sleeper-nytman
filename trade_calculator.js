@@ -123,10 +123,10 @@
 
   // The picks one roster owns, with the same slot estimates as Portfolio
   // Summary for the next two drafts.
-  function rosterPicks({ league, rosters, winners, previous, traded, drafts, rosterId, usernames }) {
+  function rosterPicks({ league, rosters, winners, previous, order, traded, drafts, rosterId, usernames }) {
     const module = picks();
-    const rows = module.pickRows({ league, rosters, winners, previous, traded, drafts, myRosterId: rosterId, usernames });
-    const listed = module.pickRows({ league, rosters, winners, previous, traded: [], drafts, myRosterId: rosterId, usernames });
+    const rows = module.pickRows({ league, rosters, winners, previous, order, traded, drafts, myRosterId: rosterId, usernames });
+    const listed = module.pickRows({ league, rosters, winners, previous, order, traded: [], drafts, myRosterId: rosterId, usernames });
     const first = Math.min(...[...rows, ...listed].map(row => Number(row.season)));
     const rounds = Number(league?.settings?.draft_rounds);
     if (!Number.isFinite(first)) return rows;

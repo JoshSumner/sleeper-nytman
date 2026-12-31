@@ -75,6 +75,15 @@ def qualifies(league):
             and league.get("total_rosters") in (10, 12, 14))
 
 
+def startup_season(league):
+    """The season of a league's startup draft while that is its own season, else None.
+
+    A league without an earlier season is new. One that moved to Sleeper from
+    elsewhere looks the same, so its rookie picks of that season are left out too.
+    """
+    return league["season"] if str(league.get("previous_league_id") or "0") == "0" else None
+
+
 def current_leg(state):
     """The week trades are filed under now: 1 outside the season."""
     kind = state.get("season_type")
@@ -171,7 +180,7 @@ def collect(api, user, state, players, known, back, reread=frozenset()):
             new = recent and str(raw.get("transaction_id")) not in trades
             if not new and reread.isdisjoint(raw.get("adds") or {}):
                 continue
-            trade = mv.parse_transaction(raw, position_of, make_tier_of(api, league, cache))
+            trade = mv.parse_transaction(raw, position_of, make_tier_of(api, league, cache), startup_season(league))
             if trade:
                 trades[trade["id"]] = trade
     return list(trades.values()), len(leagues)

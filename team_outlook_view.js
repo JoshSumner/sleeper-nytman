@@ -114,10 +114,11 @@ function teamOutlook(item, savedOnly = false) {
     ? globalThis.SCCPickHistory.slotPrices(history.data,new Map([...byId].map(([id,row]) => [id,row.value]))) : null;
   const level = market.waiverLevel(values.data);
   const slots = priced && {season:priced.season,points:priced.prices.map(price => market.above(price,level))};
+  const order = ownDraftOrder(item);
   const teams = item.rosters.map(roster => {
     const taxi = new Set((roster.taxi || []).map(String));
     const owned = picks.none ? [] : trade.rosterPicks({
-      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item),
+      league:item.league, rosters:item.rosters, winners:item.playoff?.winners, previous:lastResults(item), order,
       traded:picks.traded, drafts:picks.drafts, rosterId:roster.roster_id
     });
     const pickList = owned.map(pick => ({
