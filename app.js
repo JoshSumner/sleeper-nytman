@@ -360,8 +360,10 @@ function portfolioRankColor(rank) {
 // Shows next season's leagues as just renewed in the local previews (?season=).
 const previewAnswer = globalThis.SCCSeasonClock.previewRenewed() ? globalThis.SCCLeagueSeasons.asRenewed(Number(SEASON) + 1) : null;
 
-async function getData(url) {
-  const response = await fetch(url,{cache:"no-store"});
+// cache "no-cache": the browser keeps the answer, but asks each time whether it is still
+// the newest (SPEED.1). For large files that seldom change.
+async function getData(url, cache = "no-store") {
+  const response = await fetch(url,{cache});
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -1487,7 +1489,7 @@ function initLeagueFilterTiles() {
 async function loadPlayerDatabase() {
   if (playerDatabase) return;
 
-  const data = await getData(`${API}/players/nfl`);
+  const data = await getData(`${API}/players/nfl`,"no-cache");
 
   if (!data || typeof data !== "object" ||
       Array.isArray(data)) {
@@ -1689,18 +1691,21 @@ function weeklyEntries(data) {
   });
 }
 
-async function loadSeasonPprRanks(request) {
+function seasonStatsRows() {
+  return getData(`${STATS_API}/${SEASON}?season_type=regular` +
+    `&position[]=QB&position[]=RB&position[]=WR` +
+    `&position[]=TE&position[]=K&order_by=pts_ppr`,"no-cache");
+}
+
+async function loadSeasonPprRanks(request, loading = seasonStatsRows()) {
   // This is an optional enhancement: a stats failure must not
   // interrupt league loading, alerts or the optimizer.
   seasonPprRanks = new Map();
   seasonStats = new Map();
   seasonRanksStatus = "Loading";
-  const url = `${STATS_API}/${SEASON}?season_type=regular` +
-    `&position[]=QB&position[]=RB&position[]=WR` +
-    `&position[]=TE&position[]=K&order_by=pts_ppr`;
 
   try {
-    const data = await getData(url);
+    const data = await loading;
     if (request !== accountVersion) return;
     const rows = Array.isArray(data) ? data :
       (Array.isArray(data?.data) ? data.data :
@@ -2210,7 +2215,22 @@ function hasZeroProjectionConcern(id, item = null) {
 
 
 
+// SPEED.1: one drawing asks this thousands of times. The answer is kept until the
+// running code is done, and nothing can change a schedule in between.
+let verifiedSchedules = null;
 function hasVerifiedNFLSchedule(week, schedule) {
+  if (!verifiedSchedules) {
+    verifiedSchedules = new Map();
+    queueMicrotask(() => { verifiedSchedules = null; });
+  }
+  const known = verifiedSchedules.get(schedule);
+  if (known?.week === week) return known.verified;
+  const verified = verifyNFLSchedule(week,schedule);
+  verifiedSchedules.set(schedule,{week,verified});
+  return verified;
+}
+
+function verifyNFLSchedule(week, schedule) {
   if (
     !Number.isInteger(week) ||
     week < 1 ||
@@ -3880,10 +3900,24 @@ function togglePortfolioLeague(id) {
   paintCommissionerDots();
 }
 
+// LEAGUE-LOGO.1: the league's picture on Sleeper. Decorative, because the name is in
+// the row above; a league without one, or one that does not load, shows nothing.
+function appendLeagueLogo(head, league) {
+  if (!/^\w+$/.test(league.avatar || "")) return;
+  const logo = append(head,"img","","portfolio-league-logo");
+  logo.alt = "";
+  // Size and place here too: right after an update a browser can still have the old portfolio.css.
+  logo.width = logo.height = 62;
+  logo.style.cssText = "float:right;margin-left:auto;order:1";
+  logo.addEventListener("error",() => logo.remove());
+  logo.src = `https://sleepercdn.com/avatars/${league.avatar}`;
+}
+
 function renderPortfolioLeagueDetail(host, item) {
   host.replaceChildren();
   const id = String(item.league.league_id);
   const head = append(host,"div","","portfolio-league-head");
+  appendLeagueLogo(head, item.league);
   const fullName = item.league.name || "Unnamed league";
   if (portfolioShortName(fullName,leagueType(item.league)) !== fullName) {
     append(head,"span",fullName,"portfolio-league-fullname");
@@ -5984,6 +6018,11 @@ async function loadLeagues() {
 
     const userId = String(user.user_id);
 
+    // SPEED.1: the two large files load next to the rosters, not after them. A failure
+    // is handled where they are used.
+    const directory = loadPlayerDatabase(), seasonRows = seasonStatsRows();
+    for (const loading of [directory,seasonRows]) loading.catch(() => {});
+
     const leagues = await getData(
       `${API}/user/${userId}/leagues/nfl/${SEASON}`
     );
@@ -6133,10 +6172,11 @@ trackEvent("load_leagues", {
     };
     globalThis.SCCAccount?.set("in",account);
 
+    const named = Boolean(playerDatabase);
     renderDashboard();
 
     try {
-      await loadPlayerDatabase();
+      await directory;
 
       if (request !== accountVersion) return;
 
@@ -6149,12 +6189,13 @@ trackEvent("load_leagues", {
       account.warning = "Player names did not load. Try Reload.";
     }
 
-    renderDashboard();
+    // Already drawn with names.
+    if (!named) renderDashboard();
 
     if (request === accountVersion) {
       // Rankings are independent of the selected scoring week.
       await Promise.all([
-        loadSeasonPprRanks(request),
+        loadSeasonPprRanks(request,seasonRows),
         refreshHistoricalData()
       ]);
     }
@@ -13046,13 +13087,17 @@ function loadMarketFile(name, file, valid, read = getData) {
 }
 
 // The market period chosen on the Players tab, as rows by asset id.
+let lastMarket = null;
 function currentMarket() {
   const module = globalThis.SCCMarketValues, file = marketFiles.values;
   if (file.status !== "ready") return null;
   const period = module.pickPeriod(file.data,
     Number(savedChoice(MARKET_PERIOD_KEY,module.isPeriod,module.DEFAULT_PERIOD)));
+  // SPEED.1: the same until the file or the period changes.
+  if (lastMarket?.data === file.data && lastMarket.market.period === period) return lastMarket.market;
   const rows = module.periodRows(file.data,period);
-  return {period,rows,byId:new Map(rows.map(row => [row.id,row]))};
+  lastMarket = {data:file.data,market:{period,rows,byId:new Map(rows.map(row => [row.id,row]))}};
+  return lastMarket.market;
 }
 
 // Player id -> full-PPR points, from one week of Sleeper stats.

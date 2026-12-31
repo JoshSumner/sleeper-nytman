@@ -12609,6 +12609,67 @@ test("BEST-DEALS.1 the time of year shows in Buy Now, Sell Now and Best Deals, a
   expect(diagnostics.errors).toEqual([]);
 });
 
+for (const width of [320, 1280]) {
+  test(`LEAGUE-LOGO.1 an open league shows its logo above its place, and nothing without one at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = outlookFixture();
+    fixture.league.avatar = "logo123";
+    const { diagnostics, outlook } = await openOutlook(page, fixture);
+    await page.route("https://sleepercdn.com/avatars/logo123", route => route.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="red"/></svg>' }));
+    await page.evaluate(() => { togglePortfolioLeague("100"); togglePortfolioLeague("100"); });
+    const detail = page.locator("#portfolio-detail-100"), logo = detail.locator(".portfolio-league-logo");
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("alt", "");
+    const box = await logo.boundingBox(), place = await outlook.locator(".outlook-place").boundingBox();
+    expect(box.width).toBe(62);
+    expect(box.y + box.height).toBeLessThanOrEqual(place.y + 1);
+    expect(Math.abs(box.x + box.width - place.x - place.width)).toBeLessThanOrEqual(2);
+    expect(await noSideways(page)).toBe(true);
+    // With an old portfolio.css in the browser's cache it is just as small, and on the right.
+    await page.evaluate(() => { for (const sheet of document.styleSheets) if (/portfolio\.css/.test(sheet.href || "")) for (let i = sheet.cssRules.length; i--;) if (sheet.cssRules[i].cssText.includes("league-logo")) sheet.deleteRule(i); });
+    const old = await logo.boundingBox(), panel = await detail.boundingBox();
+    expect([old.width, old.height]).toEqual([62, 62]);
+    expect(old.x).toBeGreaterThan(panel.x + panel.width / 2);
+    // A picture that does not load, an odd id and no picture leave no gap.
+    await logo.evaluate(image => image.dispatchEvent(new Event("error")));
+    await expect(logo).toHaveCount(0);
+    for (const avatar of [null, "../x"]) {
+      expect(await page.evaluate(value => { const head = document.createElement("div"); appendLeagueLogo(head, { avatar: value }); return head.childElementCount; }, avatar)).toBe(0);
+    }
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("SPEED.1 the large files load next to the rosters, and prices and schedule checks are not worked out again", async ({ page }) => {
+  const diagnostics = await prepare(page, partnersFixture()), order = [], modes = {};
+  page.on("request", request => order.push(new URL(request.url()).pathname));
+  await page.addInitScript(() => { const real = window.fetch; window.fetch = (url, options) => { (window.__modes ||= {})[String(url)] = options?.cache; return real(url, options); }; });
+  // The leagues answer late: the player list and season stats are asked for before that.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(/\/leagues\/nfl\/\d+$/, async route => { await held; await route.fallback(); });
+  const loading = loadRecommendationDashboard(page);
+  await expect.poll(() => order.some(path => path.endsWith("/players/nfl")) && order.some(path => /\/stats\/nfl\/\d+$/.test(path))).toBe(true);
+  expect(order.some(path => path.endsWith("/rosters"))).toBe(false);
+  release();
+  await loading;
+  Object.assign(modes, await page.evaluate(() => window.__modes));
+  // Asked again each time, but not downloaded again when nothing changed; all else is never kept.
+  expect(modes[Object.keys(modes).find(url => url.endsWith("/players/nfl"))]).toBe("no-cache");
+  expect(modes[Object.keys(modes).find(url => url.endsWith("/rosters"))]).toBe("no-store");
+  const checks = await page.evaluate(async () => {
+    const broken = new Map(currentSchedule);
+    Object.assign(broken, { week: currentSchedule.week, byeTeams: currentSchedule.byeTeams });
+    const before = hasVerifiedNFLSchedule(broken.week, broken);
+    broken.clear();
+    await null;
+    await null;
+    return { before, after: hasVerifiedNFLSchedule(broken.week, broken), otherWeek: hasVerifiedNFLSchedule(currentSchedule.week + 1, currentSchedule) };
+  });
+  expect(checks).toEqual({ before: true, after: false, otherWeek: false });
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("BEST-DEALS.1 is hidden from other usernames and asks for nothing", async ({ page }) => {
   const { diagnostics, section, asked } = await openDeals(page, {}, "someone-else");
   await expect(section).toBeHidden();

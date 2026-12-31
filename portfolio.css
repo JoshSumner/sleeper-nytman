@@ -587,3 +587,9 @@
 .portfolio-finish { grid-column:2 / -1; justify-self:end; font-size:12px; font-weight:700; white-space:nowrap; }
 .portfolio-standings.is-offseason .portfolio-standing-row { grid-template-columns:minmax(0,1fr) 52px; }
 .portfolio-standings.is-offseason.has-scores .portfolio-standing-row { grid-template-columns:minmax(0,1fr) 52px 48px; }
+
+/* LEAGUE-LOGO.1 — beside the headings, above the place in the league. */
+.portfolio-league-detail { display:flow-root; }
+.portfolio-league-head:has(> .portfolio-league-logo) { display:block; min-height:32px; max-width:620px; }
+.portfolio-league-logo { float:right; width:62px; height:62px; margin:0 0 0 10px !important; border-radius:12px; object-fit:cover; }
+.portfolio-league-head:has(+ .portfolio-chopped-note) { min-height:0; margin-bottom:0; }

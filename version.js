@@ -3,7 +3,7 @@
 // The version of the site: season.feature.fix. The rules are in AGENTS.md
 // ("Version number"), the list of versions in VERSIONS.md.
 (function (root) {
-  const VERSION = "1.59.1";
+  const VERSION = "1.59.2";
   if (typeof module === "object" && module.exports) module.exports = VERSION;
   else {
     root.SCCVersion = VERSION;

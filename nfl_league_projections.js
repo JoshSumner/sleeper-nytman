@@ -72,7 +72,22 @@
     return value != null && value !== "" && Number.isFinite(Number(value));
   }
 
+  // SPEED.1: one drawing asks for the same player and league many times. Results are kept
+  // for as long as the projection and the league settings themselves; new ones are new
+  // objects. Results are only read.
+  const scored = new WeakMap();
   function scoreLeagueProjection(stats, scoringSettings, position) {
+    if (!stats || typeof stats !== "object" || !scoringSettings || typeof scoringSettings !== "object" ||
+      typeof root.MondayNightScoring?.scorePlayer !== "function") return calculateLeagueProjection(stats, scoringSettings, position);
+    if (!scored.has(stats)) scored.set(stats, new WeakMap());
+    const leagues = scored.get(stats);
+    if (!leagues.has(scoringSettings)) leagues.set(scoringSettings, new Map());
+    const results = leagues.get(scoringSettings);
+    if (!results.has(position)) results.set(position, Object.freeze(calculateLeagueProjection(stats, scoringSettings, position)));
+    return results.get(position);
+  }
+
+  function calculateLeagueProjection(stats, scoringSettings, position) {
     const pos = String(position || "").toUpperCase();
     if (!stats || typeof stats !== "object" || Array.isArray(stats)) {
       return { status: "unavailable", points: null, estimated: false, reason: "Player projection components unavailable." };
