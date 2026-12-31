@@ -204,3 +204,12 @@ test("choppedStanding: alive, eliminated, shared week and winner", () => {
   assert.equal(H.choppedStanding(single, 99), null);
   assert.equal(H.choppedStanding(null, 1), null);
 });
+
+test("LIVE-OFFSEASON.1 a season's end: best place first, bigger league first, unknown last", () => {
+  const row = (name, place, teams = 12) => ({ name, place, teams });
+  const end = H.seasonEnd([row("Unknown", null), row("Fifth", 5), row("Title B", 1), row("Third", 3), null, row("Title of 18", 1, 18), row("Title A", 1), row("Fourth", 4)]);
+  assert.deepEqual(end.podium.map(entry => entry.name), ["Title of 18", "Title A", "Title B", "Third"]);
+  assert.deepEqual(end.others.map(entry => entry.name), ["Fourth", "Fifth", "Unknown"]);
+  assert.equal(end.titles, 3);
+  assert.deepEqual(H.seasonEnd(null), { podium: [], others: [], titles: 0 });
+});

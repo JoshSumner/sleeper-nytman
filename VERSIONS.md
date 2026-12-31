@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.61.0 | 2026-12-31 | LIVE-OFFSEASON.1: once the season is over, Live shows how it ended: your titles, top 3 finishes and final places; playoff boxes no longer hide leagues after the season | #256 |
 | 1.60.0 | 2026-12-31 | TITLE-PROFILE.1: Title Profile, your chance to win each dynasty league in the next two seasons and your team next to past winners (premium, for two usernames); every trade goal names its season, such as Win now · 2027 | #254 |
 | 1.59.2 | 2026-12-31 | LEAGUE-LOGO.1: the league's logo in an open league of Portfolio Summary; SPEED.1: a faster first load and Best Deals | #253 |
 | 1.59.1 | 2026-12-31 | ICON.1: the eyes as the icon in the browser tab and on a phone's home screen | #252 |

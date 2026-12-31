@@ -42,7 +42,7 @@ ruby -run -e httpd . -p 8000
 | `http://localhost:8000/?season=renewed` | The offseason, after your leagues are renewed |
 | `http://localhost:8000/?season=preseason` | The preseason, with the date of Week 1 and renewed leagues |
 
-The `season` addresses show your real, finished 2025 leagues as if it were that part of the year. They work only on your own computer. Rosters and results are from 2025; market values and injuries are today's. In `renewed` and `preseason` your 2026 leagues stand in for the renewed ones, with today's rosters, no games and no draft yet.
+The `season` addresses show your real, finished 2025 leagues as if it were that part of the year, so they say 2025 where the real app will say 2026; the note on Today, Lineups and Live says so. They work only on your own computer. Rosters and results are from 2025; market values and injuries are today's. In `renewed` and `preseason` your 2026 leagues stand in for the renewed ones, with today's rosters, no games and no draft yet.
 
 Stop the server with Control+C. If a change does not appear, check the branch with `git branch --show-current`, then hard-refresh the page (Command+Shift+R).
 

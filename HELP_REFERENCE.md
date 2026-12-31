@@ -259,7 +259,7 @@ Live games, incomplete schedules and unknown game states prevent premature compl
 
 A league that is finished no longer raises lineup alerts, suggestions, Auto-Subs or Monday Night Miracles, even while the NFL plays on.
 
-When the regular season is over, Lineups, Live and Today say so and tell you when they are back, with the date once Sleeper has it. GameDay does not show NFL playoff games. Teams and Players keep working with the finished season's points and ranks, and the player card has no number for this week. A new season starts by itself.
+When the regular season is over, Lineups, Live and Today say so and tell you when they are back, with the date once Sleeper has it. Live then shows **How 2026 ended**: titles first, then your other top 3 finishes; *See your other … leagues* opens the rest with place and record. Places are the ones of the [Trophy case](#portfolio-summary) and Franchise history. A league renewed for the next season keeps its result here, and so does a guillotine league that chopped you, although both can count as empty in the league count at the top. Leagues that are not final yet say so; the section waits for the first final place. The playoff boxes are gone after the season and hide nothing any more, whatever you chose in December. GameDay does not show NFL playoff games. Teams and Players keep working with the finished season's points and ranks, and the player card has no number for this week. A new season starts by itself.
 
 Leagues renewed for the next season replace their old version by themselves. A finished league that is not renewed yet says "Season over. Trading opens when the league is renewed". See [Portfolio Summary](#portfolio-summary-offseason).
 
