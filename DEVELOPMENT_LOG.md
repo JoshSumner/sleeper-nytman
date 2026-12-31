@@ -1,3 +1,20 @@
+### TITLE-PROFILE.1 — Title Profile, step 1: title chance and past winners (2026-12-31)
+
+- **Objective (owner request, #250):** a premium feature that shows how likely each dynasty team is to win the title in the next two seasons, how it compares with past winners, and moves that raise the chance. Three steps, before YEAR.4: this one, "Build my plan", and players who could outscore their price.
+- **Branch / baseline:** `feature/title-profile` from `main` at `57ba656`.
+- **Checked first:** the app's own code was run over 2,945 past leagues, each as it was in January 2023 to 2026, with the league's own lineup and main scoring settings, market values of that time and pick prices by slot. Weights from earlier seasons, tested on 2026 (1,176 leagues), six groups: expected 2.2, 3.8, 5.5, 7.6, 10.9, 20.7%, won 1.8, 3.4, 5.6, 7.9, 11.4, 20.5%. The season after, tested on 2025 (657 leagues): expected 3.3, 5.3, 6.7, 8.4, 10.6, 16.3%, won 3.1, 4.8, 6.8, 8.1, 11.0, 16.9%. That is within the limit set in the plan (about 2 points) and at least as good as the first study.
+- **Changed from the plan:** best ball dynasty leagues get a number. The plan left them out as too few; there are 325 in the data, and the chances fit there as well. The nine measures are new: only those that went the same way in every season tested are shown, six for the next title and three for the one after. "Not too much in quarterbacks" and "good weekly lineups" from the concept did not qualify or were not tested this way.
+- **Decisions (owner):** goals always name their season on every screen; one goal per league shared by all trade sections; running backs may come first in a plan for the next season (step 2).
+- **Decisions (assistant, changeable):** a number needs 14 played weeks, 10 to 14 teams and two quarterback spots; after the rookie draft next season goes by points and value with weights from 2,891 leagues in Week 1; the section follows Best Deals.
+- **Files:** new `title_chance.js`, `title_profile_view.js`, `title_profile.css`, `test_title_chance.js`; changed `trade_partners.js`, `trade_partners_view.js`, `trade_partners.css`, `trade_targets_view.js`, `best_deals_view.js`, `team_outlook_view.js`, `player_card.js`, `player_card_view.js`, `app.js`, `index.html`, `prepare_command_center_pages.js`, `version.js` (1.60.0), `VERSIONS.md`, `help/trades.html`, `help/images/trades-league.png`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`, `test_player_card.js`, `test_trade_partners.js`, `test_command_center_browser.js`.
+- **Tests (locally run by the assistant):** 1,259 Node tests passed. Browser: 427 of 428 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. After that run one fix with its own test and one sentence were added; the Node tests and all 10 browser tests of this section passed again, the rest of the browser tests were not repeated. Version check and packaging passed.
+- **Checked with the owner's real leagues:** 476 chances against a separate calculation, largest difference 0.2 points. All trades of Trade Suggestions (every goal), Best Deals, Sell Now and Buy Now are the same as in version 1.59.2; only words changed. The section opens in about 1.3 seconds and asks Sleeper only for the picks Trade Suggestions needs too. Looked at in dark at 320, 390 and 1280 px, and in light at 320 px with made-up teams.
+- **Found while checking:** a section left and opened again while it still worked could stay on "Working out"; it now goes on with what is missing. The screen now says that the 2026 title games were not final when the numbers were made.
+- **Found, not changed:** Best Deals never counts "rookies usually gain value now" for or against a trade, because `pieceSeason` in `trade_targets_view.js` asks `playerInfo` for `years_exp`, which it does not have. This matters only from mid-September to the end of November
+- **Known limitations:** the 2026 titles in the data are the two finalists until Week 17 is final; then the weights are worked out again. Past leagues had only the main scoring settings saved. During a season there is no chance for that season. The weights are the same for every league. The section is hidden, not protected (#231).
+- **Rollback:** revert the commit; nothing is saved in the browser.
+- **Status:** the owner approved opening the pull request (#254). CI, merge and deployment pending.
+
 ### LEAGUE-LOGO.1 and SPEED.1 — The league's logo, and faster loading (2026-12-31)
 
 - **Objective (owner request):** show the league's logo at the top right of an open league, above the place. Then, in the same pull request, faster loading: the owner found the first load slower since Best Deals.
@@ -11,7 +28,7 @@
 - **Found by the owner:** right after the change the logo filled the panel, because the browser still had the old `portfolio.css`. The size and place are now set on the picture too, with a test.
 - **Known limitations:** league pictures are part of the image rights in #230. The help pictures do not show a logo.
 - **Rollback:** revert the commit.
-- **Status:** commit and pull request approved by the owner (2026-12-31). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #253 (`57ba656`) after all CI checks passed; version 1.59.2 deployed and checked.
 
 ### ICON.1 — The eyes in the browser tab (2026-12-31)
 

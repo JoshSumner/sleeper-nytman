@@ -484,7 +484,7 @@ function cardLeagueTeams(item, position, rosterId, savedOnly) {
   const season = tradeSeason(item), {scored,teams} = now.outlook, module = globalThis.SCCPlayerCard;
   const team = (id,goal) => {
     const next = season.next(id), shown = (next ? later.outlook : now.outlook).teams.find(entry => entry.rosterId === id);
-    return shown && {goal:scored ? module.goalText(goal(shown,id),next ? NEXT_SEASON : "") : "",rank:shown.positions?.[position] ?? null};
+    return shown && {goal:scored ? module.goalText(goal(shown,id),goalSeason(next)) : "",rank:shown.positions?.[position] ?? null};
   };
   const mine = team(Number(item.myRoster.roster_id),shown => tradePartnerGoal(item,shown));
   return mine && teams.length ? {mine,theirs:rosterId === undefined ? null

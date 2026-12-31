@@ -371,6 +371,7 @@ function renderTeamOutlook(host, item) {
   if (mine) {
     if (outlook.scored) {
       appendOutlookHead(host,mine,teams);
+      globalThis.appendTitleChance?.(host,item);
     }
     appendOutlookTeam(host,context,mine,state.mine);
   } else append(host,"p","Your team has no players to rate.","status");

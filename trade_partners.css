@@ -1,5 +1,5 @@
 /* TRADE-PARTNERS.1 — Trade Suggestions, the first section on the Teams tab. */
-.tab-panel-inner > :is(#tradeSuggestionsSection,#sellNowSection,#buyNowSection) { --section-accent:var(--accent); }
+.tab-panel-inner > :is(#tradeSuggestionsSection,#sellNowSection,#buyNowSection,#titleProfileSection) { --section-accent:var(--accent); }
 .trade-cards { font-variant-numeric:tabular-nums; }
 .trade-cards p, .trade-cards h4 { margin:0; }
 .trade-cards button { font-family:inherit; }

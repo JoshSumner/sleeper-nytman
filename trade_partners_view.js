@@ -30,7 +30,9 @@ function tradePartnerGoal(item, mine) {
   return Object.hasOwn(globalThis.SCCTradePartners.GOALS,saved) ? saved : suggestedTradeGoal(item,mine);
 }
 
-const tradeGoalName = (goal, next) => goal === "now" && next ? `Win in ${NEXT_SEASON}` : globalThis.SCCTradePartners.GOALS[goal];
+// next: the team goes by next season. "Win now · 2027" on a button, "Win now (2027)" in a text.
+const goalSeason = next => next ? NEXT_SEASON : Number(SEASON);
+const tradeGoalName = (goal, next) => globalThis.SCCTradePartners.goalText(goal,goalSeason(next));
 
 function tradeSuggestionLeagues() {
   if (!loadedUsername) return [];
@@ -233,7 +235,7 @@ function appendTradeGoals(host, item, mine, goal, next) {
   goals.setAttribute("aria-label","My goal");
   append(goals,"span","My goal","partner-goal-name");
   for (const choice of Object.keys(module.GOALS)) {
-    const button = tradeButton(goals,tradeGoalName(choice,next),`partner-goal-${id}-${choice}`,"",() => {
+    const button = tradeButton(goals,module.goalName(choice,goalSeason(next)),`partner-goal-${id}-${choice}`,"",() => {
       const saved = savedTradeGoals();
       if (choice === suggested) delete saved[id];
       else saved[id] = choice;
@@ -245,6 +247,7 @@ function appendTradeGoals(host, item, mine, goal, next) {
     });
     button.setAttribute("aria-pressed",String(choice === goal));
   }
+  append(host,"p",module.goalMeaning(goal,goalSeason(next)),"partner-note partner-meaning");
   const because = tradeSeason(item).racing(mine.rosterId) ? "your team is still playing for the title" : mine.label === "middle"
     ? `your team is in the middle, and ${suggested === "now" ? "its lineup" : "its total value"} is its stronger side`
     : `your team is ${globalThis.SCCTeamOutlook.LABELS[mine.label]}${next ? ` for ${NEXT_SEASON}` : ""}`;

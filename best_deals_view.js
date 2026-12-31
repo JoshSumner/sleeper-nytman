@@ -64,7 +64,7 @@ async function findDeals(item) {
     const {thin} = partners.reasons(team.shown.positions,now.teams.length);
     const search = (focus, edge = true, least) => partners.between({least,slots:now.slots,mine:me.pieces(),theirs:team.pieces(),goal,theirGoal:team.goal,config,focus,
       edge:edge ? {...module.EDGE,rate:idea => module.rate(idea,{thin:thin?.position,rise,season:seasonSign})} : null});
-    entries.push({owner,item,league:item.league.name || "Unnamed league",closed:season.closed || season.over,next:season.next(mine.rosterId),
+    entries.push({owner,item,goal,league:item.league.name || "Unnamed league",closed:season.closed || season.over,next:season.next(mine.rosterId),
       team,thin:thin?.position || null,thinRank:thin?.rank,teams:now.teams.length,ideas:search({}),search});
   }
   dealResults.set(item,{inputs,entries});
@@ -412,7 +412,7 @@ function appendDeal(host, deal, index, profile, origin) {
   const gain = append(box,"p","","deal-gain");
   append(gain,"strong",idea.value ? `${tradeSigned(idea.value)} value` : "Fair trade");
   gain.append(idea.value ? ` for you, ${Math.round(100 * idea.pct)}% in your favor` : ` by market value${idea.little ? ", helps you more than them" : ""}`);
-  if (closed) append(box,"p","Trading closed. A plan for when it opens.","partner-note");
+  append(box,"p",`Your goal here: ${tradeGoalName(deal.goal,next)}.${closed ? " Trading closed. A plan for when it opens." : ""}`,"partner-note");
   const list = append(box,"ul","","partner-ideas");
   appendTradeIdea(list,item,team.shown,idea,index,next,team.next,origin);
   const reasons = dealPitch(deal,profile), pitch = document.createElement("ul");

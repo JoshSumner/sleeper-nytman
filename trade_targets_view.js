@@ -261,6 +261,12 @@ function targetsEmpty(kind, leagues) {
   return !builds && !wins ? "No team to buy for." : "Nobody to go after right now.";
 }
 
+// "2027", or "2028 and later" for teams that build: the seasons these rows are for.
+function targetYears(rows, kind) {
+  const years = rows.flatMap(row => row.leagues.map(entry => globalThis.SCCTradePartners.goalYears(kind === "win" ? "now" : "build",goalSeason(entry.next))));
+  return `${[...new Set(years)].sort().join(" + ")}${kind === "win" ? "" : " and later"}`;
+}
+
 function drawTargetSection(section, known) {
   const body = $(`${section.id}Body`), draw = () => drawTargetSection(section);
   if (!$(`${section.id}Section`).open) return body.replaceChildren();
@@ -278,8 +284,9 @@ function drawTargetSection(section, known) {
     appendSeasonNote(body,section === TARGET_SECTIONS.buy);
     if (!kinds.length) return says(targetsEmpty(section.kinds[0],leagues));
     for (const kind of kinds) {
-      if (section.kinds.length > 1) append(body,"h3",kind === "build" ? "For your building teams" : "For your win now teams","target-heading");
-      append(body,"p",kind === "sell" ? "Players scoring now who will be past their prime when your team is ready. Leagues that can trade come first."
+      const years = targetYears(rows[kind],kind);
+      if (section.kinds.length > 1) append(body,"h3",kind === "build" ? `For your building teams (${years})` : `For your win now teams (${years})`,"target-heading");
+      append(body,"p",kind === "sell" ? `Players scoring now who will be past their prime when your team is ready (${years}). Leagues that can trade come first.`
         : kind === "build" ? "Players and picks with a future who won't win you games now, so your own pick stays high." : "Scorers past or leaving their prime, on teams that aren't set on winning now.","partner-note");
       const list = append(body,"ul","","suggest-list"), shown = targetState.shown[kind] || TARGETS_SHOWN;
       for (const row of rows[kind].slice(0,shown)) drawTargetRow(list,row,kind,draw);
