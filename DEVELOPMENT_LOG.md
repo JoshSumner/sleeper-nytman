@@ -1,3 +1,14 @@
+### ICON.1 — The eyes in the browser tab (2026-12-31)
+
+- **Objective (owner request):** the eyes logo instead of the browser's generic globe.
+- **Branch / baseline:** `feature/tab-icon` from `main` at `6033b5e`.
+- **Decisions (assistant, changeable):** the picture is redrawn as a vector (`icon.svg`), because the original eyes would be 3 pixels tall in a tab. The eyes are closer together and larger, with the purple ring of the header so the black circle shows on dark tabs. `icon-48.png` is for browsers without vector icons, `icon-180.png` for home screens on iPhone and iPad.
+- **Files:** new `icon.svg`, `icon-48.png`, `icon-180.png`, `test_site_icon.js`; changed all published pages (three lines each), `prepare_command_center_pages.js`, `version.js` (1.59.1), `VERSIONS.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 1,246 Node tests passed. Browser: 415 of 416 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. Version check passed. Looked at at 16, 32 and 120 pixels on light and dark.
+- **Known limitations:** the icon is the same for every user and does not follow the Sleeper avatar. The final logo is #46, and rights to the picture belong to #230.
+- **Rollback:** revert the commit.
+- **Status:** commit and pull request approved by the owner (2026-12-31). CI, merge and deployment pending.
+
 ### BEST-DEALS.1 — Best Deals (2026-12-31)
 
 - **Objective (owner request, #223 and #249):** a premium section for two usernames with trades that get the most value from a leaguemate, using what they have traded, which players they like and where their teams are weak; and players who may gain value.
@@ -15,7 +26,7 @@
 - **Tests (locally run by the assistant):** 1,245 Node and 52 Python tests passed. Browser: 415 of 416 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. Deployment packaging and version check passed. Looked at with the owner's real leagues at 320, 390 and 1280 px: nothing wider than the screen, 221 deals with 89 managers.
 - **Known limitations:** the usernames only hide the section; it protects nothing without accounts (#231). A manager is known only by today's team owner. Up to 20 other leagues are read for shares and 10 for trades. A team on Build may be offered trades that cost it many points this season, as in Trade Suggestions. The first visit takes minutes. No picture guide, because few people see it. A league that moved to Sleeper from elsewhere looks new, so its rookie picks of that season are left out of the market values. The time of year rests on four years and says nothing about a single player.
 - **Rollback:** revert the commit; two saved browser entries are left unused.
-- **Status:** commit and pull request approved by the owner (2026-12-31). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #251 (`6033b5e`) after all CI checks passed; version 1.59.0 deployed and checked on the live site. The first nightly market update with the startup rule is still to be checked.
 
 ### COMMISSIONER.3 — Lineup alerts and the lineup report (2026-12-30)
 

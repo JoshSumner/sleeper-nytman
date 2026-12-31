@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.59.1 | 2026-12-31 | ICON.1: the eyes as the icon in the browser tab and on a phone's home screen | #252 |
 | 1.59.0 | 2026-12-31 | BEST-DEALS.1: Best Deals, trades that favor you by manager, and players who could rise (premium, for two usernames); picks named and priced by their slot; the time of year in Buy Now and Sell Now; market values without startup drafts | #251 |
 | 1.58.0 | 2026-12-30 | COMMISSIONER.3: lineup alerts and a lineup report, by manager and by week, for the leagues you run | #248 |
 | 1.57.1 | 2026-12-30 | COMMISSIONER.2: prizes of Milk Steak from its bylaws | #247 |
