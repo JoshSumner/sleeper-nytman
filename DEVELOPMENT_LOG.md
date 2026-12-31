@@ -1,3 +1,18 @@
+### LEAGUE-LOGO.1 and SPEED.1 — The league's logo, and faster loading (2026-12-31)
+
+- **Objective (owner request):** show the league's logo at the top right of an open league, above the place. Then, in the same pull request, faster loading: the owner found the first load slower since Best Deals.
+- **Branch / baseline:** `feature/league-logo` from `main` at `aa76f19`.
+- **Decisions (assistant, changeable; size by the owner):** 62 px with rounded corners, from the picture the league has on Sleeper. Leagues without one (4 of the owner's 29) and pictures that do not load show nothing and keep the old layout.
+- **Files:** changed `app.js` (`appendLeagueLogo`, SPEED.1), `best_deals_view.js`, `nfl_league_projections.js`, `test_nfl_league_projections.js`, `ARCHITECTURE.md`, `portfolio.css`, `version.js` (1.59.2), `VERSIONS.md`, `test_command_center_browser.js`, `DESIGN_SYSTEM.md`, `HELP_REFERENCE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** 1,247 Node tests passed. Browser: 418 of 419 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. Version check passed. Looked at with the owner's real leagues at 390 and 1280 px.
+- **SPEED.1, measured with the owner's 29 leagues and the same recorded answers:** the first load took the same time before and after Best Deals (3.4 to 3.5 seconds, 116 requests). The slow part was opening Best Deals, 9 seconds. It worked out all market prices again for every trade idea.
+- **SPEED.1, changes:** market prices, a player's league projection and the schedule check are kept instead of repeated; the player list and season stats load next to the rosters, not after them; the browser asks whether those two have changed instead of downloading them again (2.6 MB for the list); one of two equal drawings after loading is gone; Best Deals loads the picks of four leagues at a time. With the real network: first load 2.8 seconds (before 4.2 to 4.8), Best Deals 7 (before 13). On a second visit the player list is usually not downloaded again, which these measurements do not include.
+- **SPEED.1, checked:** the text of every section, all projections of the owner's players and all Best Deals trades are the same as in version 1.59.1.
+- **Found by the owner:** right after the change the logo filled the panel, because the browser still had the old `portfolio.css`. The size and place are now set on the picture too, with a test.
+- **Known limitations:** league pictures are part of the image rights in #230. The help pictures do not show a logo.
+- **Rollback:** revert the commit.
+- **Status:** commit and pull request approved by the owner (2026-12-31). CI, merge and deployment pending.
+
 ### ICON.1 — The eyes in the browser tab (2026-12-31)
 
 - **Objective (owner request):** the eyes logo instead of the browser's generic globe.
@@ -7,7 +22,7 @@
 - **Tests (locally run by the assistant):** 1,246 Node tests passed. Browser: 415 of 416 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. Version check passed. Looked at at 16, 32 and 120 pixels on light and dark.
 - **Known limitations:** the icon is the same for every user and does not follow the Sleeper avatar. The final logo is #46, and rights to the picture belong to #230.
 - **Rollback:** revert the commit.
-- **Status:** commit and pull request approved by the owner (2026-12-31). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #252 (`3005f6c`) after all CI checks passed; version 1.59.1 deployed and checked.
 
 ### BEST-DEALS.1 — Best Deals (2026-12-31)
 
@@ -26,7 +41,7 @@
 - **Tests (locally run by the assistant):** 1,245 Node and 52 Python tests passed. Browser: 415 of 416 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. Deployment packaging and version check passed. Looked at with the owner's real leagues at 320, 390 and 1280 px: nothing wider than the screen, 221 deals with 89 managers.
 - **Known limitations:** the usernames only hide the section; it protects nothing without accounts (#231). A manager is known only by today's team owner. Up to 20 other leagues are read for shares and 10 for trades. A team on Build may be offered trades that cost it many points this season, as in Trade Suggestions. The first visit takes minutes. No picture guide, because few people see it. A league that moved to Sleeper from elsewhere looks new, so its rookie picks of that season are left out of the market values. The time of year rests on four years and says nothing about a single player.
 - **Rollback:** revert the commit; two saved browser entries are left unused.
-- **Status:** merged 2026-12-31 as #251 (`6033b5e`) after all CI checks passed; version 1.59.0 deployed and checked on the live site. The first nightly market update with the startup rule is still to be checked.
+- **Status:** merged 2026-12-31 as #251 (`6033b5e`) after all CI checks passed; version 1.59.0 deployed and checked on the live site. The first nightly update with the startup rule and the first nightly run of the weekly player status worked the same day.
 
 ### COMMISSIONER.3 — Lineup alerts and the lineup report (2026-12-30)
 

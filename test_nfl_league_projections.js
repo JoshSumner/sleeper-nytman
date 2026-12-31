@@ -429,3 +429,14 @@ test("a missing core receiving stat still withholds the projection", () => {
   assert.equal(result.status, "incomplete");
   assert.equal(result.points, null);
 });
+
+test("SPEED.1: the same projection in the same league is scored once, a new one again", () => {
+  const stats = { rec: 5, rec_yd: 60, rec_td: 0.5 }, settings = { rec: 1, rec_yd: 0.1, rec_td: 6 };
+  const first = scoreLeagueProjection(stats, settings, "WR");
+  assert.equal(first.points, 14);
+  assert.equal(scoreLeagueProjection(stats, settings, "WR"), first);
+  assert.ok(Object.isFrozen(first));
+  assert.equal(scoreLeagueProjection(stats, { ...settings, rec: 0.5 }, "WR").points, 11.5);
+  assert.equal(scoreLeagueProjection({ ...stats, rec: 6 }, settings, "WR").points, 15);
+  assert.equal(scoreLeagueProjection(stats, settings, "DL").status, "unsupported");
+});

@@ -55,7 +55,7 @@ async function findDeals(item) {
   const known = tradeSuggestion(item,false);
   if (!known.mine) return;
   const module = globalThis.SCCBestDeals, partners = globalThis.SCCTradePartners, {goal,config,season,mine} = known, inputs = dealInputs(item,known);
-  const {now,me,others} = tradeLeagueTeams(item,known), entries = [];
+  const {now,me,others} = tradeLeagueTeams(item,known), entries = [], rise = risingPlayers();
   for (const team of others) {
     const owner = String(tradeRoster(item,team.row.rosterId)?.owner_id || "");
     if (!owner) continue;   // nobody to ask
@@ -63,7 +63,7 @@ async function findDeals(item) {
     if (tradePartnerGoal(item,mine) !== goal) return;
     const {thin} = partners.reasons(team.shown.positions,now.teams.length);
     const search = (focus, edge = true, least) => partners.between({least,slots:now.slots,mine:me.pieces(),theirs:team.pieces(),goal,theirGoal:team.goal,config,focus,
-      edge:edge ? {...module.EDGE,rate:idea => module.rate(idea,{thin:thin?.position,rise:risingPlayers(),season:seasonSign})} : null});
+      edge:edge ? {...module.EDGE,rate:idea => module.rate(idea,{thin:thin?.position,rise,season:seasonSign})} : null});
     entries.push({owner,item,league:item.league.name || "Unnamed league",closed:season.closed || season.over,next:season.next(mine.rosterId),
       team,thin:thin?.position || null,thinRank:thin?.rank,teams:now.teams.length,ideas:search({}),search});
   }
@@ -279,6 +279,9 @@ async function fillBestDeals() {
   const says = work => { state.work = work; paintDealWork(); };
   try {
     await Promise.all([loadTradeInputs(),loadValueHistory()]);
+    // The picks of several leagues load at a time, while deals are worked out.
+    const queue = tradeSuggestionLeagues().filter(portfolioHasPicks);
+    for (let i = 0; i < 4; i += 1) void (async () => { while (queue.length && on()) await loadPortfolioPicks(queue.shift()); })();
     for (;;) {
       const leagues = tradeSuggestionLeagues(), item = on() && leagues.find(row => !state.stuck.has(row) && savedDeals(row) === null);
       if (!item) break;
