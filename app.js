@@ -660,9 +660,13 @@ function leagueGame(item) {
   return gameKey(playoffStatus(item));
 }
 
+// LIVE-OFFSEASON.1: the boxes show only while a league still plays. After that a
+// choice made in December must not hide leagues with no way back.
+const playoffBoxesCount = () => seasonRunning() && leagueData.some(item => !item.failed && item.myRoster && lineupOpen(item));
+
 function playoffFilterIncludes(item) {
   const module = globalThis.SCCPlayoffStatus;
-  if (!module || !playoffFilter) return true;
+  if (!module || !playoffFilter || !playoffBoxesCount()) return true;
   return module.matchesFilter(playoffStatus(item),playoffFilter);
 }
 
@@ -1954,14 +1958,16 @@ function renderSeasonNotes(items = loadedUsername ? selectedLeagues() : []) {
   lineupsResting = over || finished;
   const opening = seasonClock?.starts ? new Date(`${seasonClock.starts}T12:00:00`) : null;
   const starts = opening ? ` The season starts ${opening.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}.` : "";
+  const rehearsal = globalThis.SCCSeasonClock.preview() ? ` This page is a rehearsal with the ${SEASON} season.` : "";
   const title = over ? `The ${SEASON} season is over` : "These leagues are finished";
   for (const [id,shown,back] of [["lineupsSeasonNote",lineupsResting,"Lineups are back"],["liveSeasonNote",over,"Games and scores are back"]]) {
     const note = $(id);
     if (!note) continue;
     note.hidden = !shown;
     note.querySelector("h2").textContent = title;
-    note.querySelector("p").textContent = `${back} for Week 1 of ${Number(SEASON) + 1}.${starts}`;
+    note.querySelector("p").textContent = `${back} for Week 1 of ${Number(SEASON) + 1}.${starts}${rehearsal}`;
   }
+  globalThis.renderSeasonResults?.(over);
   for (const id of ["lineupAlertsSection","suggestionsSection","autoSubsSection","mondayMiraclesSection"]) $(id).hidden = lineupsResting;
   $("gamedaySection").hidden = over;
 }

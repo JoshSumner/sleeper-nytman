@@ -12032,6 +12032,91 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   });
 }
 
+// LIVE-OFFSEASON.1: 101 is a title, 102 a last place (team 1 has the lowest Max PF there),
+// 103 a guillotine league that chopped my team first; 904 is renewed without teams.
+function endedOptions() {
+  const options = renewalOptions(), inner = options.sleeperRoute;
+  const final = (t1, t2, w, l) => [{ r: 1, m: 1, t1, t2, w, l, p: 1 }];
+  options.sleeperRoute = path => {
+    const answer = inner(path);
+    if (path === "/v1/league/101/winners_bracket") return final(1, 2, 1, 2);
+    if (path === "/v1/league/102/winners_bracket") return final(2, 3, 2, 3);
+    if (path === "/v1/league/102/rosters") return answer.map(roster => ({ ...roster, settings: { ...roster.settings, ppts: roster.roster_id * 100 } }));
+    if (path === "/v1/league/103/rosters") return answer.map(roster => ({ ...roster, players: roster.roster_id === 1 ? [] : roster.players, starters: roster.roster_id === 1 ? [] : roster.starters, settings: { ...roster.settings, eliminated: [null, 1, null, 2, 3][roster.roster_id] } }));
+    return answer;
+  };
+  return options;
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`LIVE-OFFSEASON.1 Live shows how the season ended at ${width}px`, async ({ page }) => {
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const options = endedOptions(), diagnostics = await openRenewal(page, options, { width }), asked = options.asked.length;
+    await page.locator("#tabbtn-live").click();
+    const section = page.locator("#seasonResultsSection"), rows = section.locator(".season-result");
+    await expect(section.locator(".section-title")).toHaveText("How 2026 ended");
+    await expect(section.locator("#seasonResultsSummary")).toHaveText("1 title · 2 more in the top 3 · 5 leagues");
+    // Titles first. The renewed leagues (one without teams yet) have last season's place.
+    const label = async list => Promise.all((await list.all()).map(row => row.getAttribute("aria-label")));
+    expect(await label(rows)).toEqual(["Waiting Dynasty: 1st of 4, record 7-5", "Friends Redraft: 2nd of 4, record 7-5", "Renewed Dynasty: 2nd of 4, record 7-5",
+      "Old Guillotine: 4th of 4", "Old Redraft: 4th of 4, record 7-5"]);
+    await expect(rows.first().locator(".trophy-gold")).toBeVisible();
+    await expect(rows.nth(1).locator(".trophy-silver")).toBeVisible();
+    // The rest is folded, opens by keyboard and stays open when the page redraws.
+    const more = section.locator(".season-results-more > summary");
+    await expect(more).toHaveText("See your other 2 leagues");
+    await expect(rows.nth(3)).toBeHidden();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(rows.nth(3)).toBeVisible();
+    await page.evaluate(() => renderDashboard());
+    await expect(rows.nth(3)).toBeVisible();
+    await expect(more).toBeFocused();
+    // The note is a line of text now, and nothing was asked for all this.
+    await expect(page.locator("#liveSeasonNote")).toHaveText("The 2026 season is overGames and scores are back for Week 1 of 2027.");
+    expect((await page.locator("#liveSeasonNote").boundingBox()).height).toBeLessThan(65);
+    expect(options.asked.slice(asked).filter(path => path !== "/v1/state/nfl")).toEqual([]);
+    expect(await noSideways(page)).toBe(true);
+    // Against the section itself: the tab may still be sliding in.
+    expect(await section.evaluate(el => [...el.querySelectorAll("*")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map(item => item.className))).toEqual([]);
+    // It follows the league filters.
+    await page.locator("#filterPill").click();
+    await page.locator('#leagueTypeFilters [data-league-type="dynasty"]').click();
+    await expect(rows).toHaveCount(3);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("LIVE-OFFSEASON.1 no results before a league is final, and none during the season", async ({ page }) => {
+  await openYear(page, yearStates.playoffs, { status: "post_season" });
+  await page.locator("#tabbtn-live").click();
+  await expect(page.locator("#liveSeasonNote")).toBeVisible();
+  await expect(page.locator("#liveSeasonNote")).not.toHaveClass(/is-line/);
+  await expect(page.locator("#seasonResultsSection")).toBeHidden();
+  await page.evaluate(() => { leagueData[0].playoff = { winners: [{ r: 1, m: 1, t1: Number(leagueData[0].myRoster.roster_id), t2: 99, w: Number(leagueData[0].myRoster.roster_id), l: 99, p: 1 }] }; renderDashboard(); });
+  await expect(page.locator("#seasonResultsSummary")).toHaveText("1 title · 1 league");
+  await page.evaluate(() => { seasonClock = { ...seasonClock, phase: "season" }; renderDashboard(); });
+  await expect(page.locator("#seasonResultsSection")).toBeHidden();
+  await expect(page.locator("#gamedaySection")).toBeVisible();
+});
+
+test("LIVE-OFFSEASON.1 a playoff box unticked in December hides nothing once the boxes are gone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("scc_playoff_filter_v1", JSON.stringify({ championship: true, bye: true, placement: true, consolation: true, eliminated: false, regular: true })));
+  const options = renewalOptions(), inner = options.sleeperRoute;
+  options.sleeperRoute = path => path === "/v1/user/200/leagues/nfl/2026" ? inner(path).map(league => ({ ...league, settings: { ...league.settings, playoff_week_start: 15 } })) : inner(path);
+  const diagnostics = await openRenewal(page, options);
+  const state = () => page.evaluate(() => { updatePlayoffFilterCounts(); return { done: leagueData.filter(item => playoffStatus(item)?.status === "eliminated").length, hidden: leagueData.filter(item => !playoffFilterIncludes(item)).length }; });
+  // Four finished leagues with a bracket; the guillotine league and the new one have none.
+  expect(await state()).toEqual({ done: 4, hidden: 0 });
+  await expect(page.locator("#playoffFilterBar")).toHaveJSProperty("hidden", true);
+  await page.locator("#portfolioSection > summary").click();
+  await expect(portfolioNames(page)).toHaveCount(3);
+  // While a league still plays, the boxes show and count.
+  await page.evaluate(() => { seasonClock = { ...seasonClock, phase: "season" }; leagueData.find(item => item.league.league_id === "101").league.status = "post_season"; });
+  expect(await state()).toEqual({ done: 4, hidden: 4 });
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("YEAR.2 a renewed league trades again, keeps my goal, its story and its pick estimates", async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = "1"; localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: "both", 101: "future" })); } });
   const options = renewalOptions(), diagnostics = await openRenewal(page, options);

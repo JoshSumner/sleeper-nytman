@@ -1,3 +1,17 @@
+### LIVE-OFFSEASON.1 — How the season ended, on Live (2026-12-31)
+
+- **Objective (owner request):** the Live tab after the season "doesn't look good": only a note and, for some accounts, the Timberwolves. It now shows how the season ended. Placed before "Build my plan" (#250) because the regular season ends on January 10.
+- **Branch / baseline:** `feature/live-offseason` from `main` at `9ef85ad`.
+- **What the owner saw:** the rehearsal page `?season=offseason`, which uses the finished 2025 season on purpose, so it said "Week 1 of 2026". With Sleeper's status set to a finished 2026 season the app says 2026 and 2027. The rehearsal pages now say which season they use.
+- **Decisions (assistant, changeable):** titles and top 3 open, all other leagues folded; the section is open at first; same leagues as the filters, plus guillotine leagues that chopped the team and leagues renewed without teams yet, which count as empty by then; no new requests.
+- **Root cause of a second problem, found while checking:** a playoff box unticked in December ("Out") would have hidden 22 of 25 finished leagues on every tab after the season, while the boxes themselves are hidden then. The boxes now count only while they show.
+- **Files:** new `season_results_view.js`; changed `app.js`, `portfolio_history.js`, `index.html`, `ux_improvements.css`, `version.js` (1.61.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `help/games.html`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `LOCAL_TESTING.md`, `DEVELOPMENT_LOG.md`, `test_portfolio_history.js`, `test_command_center_browser.js`.
+- **Tests (locally run by the assistant):** 1,260 Node tests passed. Browser: 433 of 434 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed when run alone, as in earlier batches. The new tests passed 60 of 60 times when repeated; the one for the playoff boxes fails without the fix. Version check and packaging passed. In the owner's finished 2025 season all 28 places are the ones of the Trophy case; looked at in 320, 390 and 1280 px.
+- **Checked, no change needed:** with a simulated 2026 offseason today, Today says "NFL schedule unverified": Sleeper has no kickoff times for Week 18 yet (`flex-schedule`). The finished 2025 schedule passes the same check.
+- **Known limitations:** a league you left before it was renewed is only in the Trophy case. Today stays nearly empty until YEAR.4. The rehearsal pages move to 2026 once its leagues are finished.
+- **Rollback:** revert the commit; nothing is saved in the browser.
+- **Status:** the owner approved opening the pull request (#256). CI, merge and deployment pending.
+
 ### TITLE-PROFILE.1 — Title Profile, step 1: title chance and past winners (2026-12-31)
 
 - **Objective (owner request, #250):** a premium feature that shows how likely each dynasty team is to win the title in the next two seasons, how it compares with past winners, and moves that raise the chance. Three steps, before YEAR.4: this one, "Build my plan", and players who could outscore their price.
@@ -13,7 +27,7 @@
 - **Found, not changed:** Best Deals never counts "rookies usually gain value now" for or against a trade, because `pieceSeason` in `trade_targets_view.js` asks `playerInfo` for `years_exp`, which it does not have. This matters only from mid-September to the end of November
 - **Known limitations:** the 2026 titles in the data are the two finalists until Week 17 is final; then the weights are worked out again. Past leagues had only the main scoring settings saved. During a season there is no chance for that season. The weights are the same for every league. The section is hidden, not protected (#231).
 - **Rollback:** revert the commit; nothing is saved in the browser.
-- **Status:** the owner approved opening the pull request (#254). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #254 (`9ef85ad`) after all CI checks passed (429 browser and 1,259 Node tests); version 1.60.0 deployed and checked. Chances during a season are issue #255.
 
 ### LEAGUE-LOGO.1 and SPEED.1 — The league's logo, and faster loading (2026-12-31)
 

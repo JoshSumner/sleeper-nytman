@@ -368,6 +368,17 @@
     };
   }
 
+  /*
+   * LIVE-OFFSEASON.1: how one season ended in every league, best place first; the
+   * same place in more teams counts more, an unknown place comes last.
+   */
+  function seasonEnd(rows) {
+    const list = (Array.isArray(rows) ? rows : []).filter(Boolean).sort((a, b) =>
+      (a.place ?? Infinity) - (b.place ?? Infinity) || b.teams - a.teams || a.name.localeCompare(b.name));
+    const podium = list.filter(row => row.place != null && row.place <= 3);
+    return { podium, others: list.filter(row => !podium.includes(row)), titles: podium.filter(row => row.place === 1).length };
+  }
+
   const api = {
     MAX_SEASONS,
     POSITION_LABELS,
@@ -380,6 +391,7 @@
     choppedStanding,
     isChopped,
     trophyCase,
+    seasonEnd,
     leagueTypeOf,
     tierFor,
     seasonResult,
