@@ -64,7 +64,7 @@
 
   // One or two pieces a team could send, by total points.
   function bundles(pieces) {
-    const pool = pieces.filter(piece => Number.isFinite(piece.value) && piece.points >= MIN_PIECE &&
+    const pool = pieces.filter(piece => !piece.keep && Number.isFinite(piece.value) && piece.points >= MIN_PIECE &&
       (piece.position === "PICK" || Number.isFinite(piece.average)))
       .sort((a, b) => b.points - a.points || String(a.key).localeCompare(String(b.key))).slice(0, POOL);
     const sets = pool.flatMap((first, i) => [[first],
@@ -121,9 +121,17 @@
    * least: {mine, theirs}, the share of the usual gain each team needs. Below 1 the
    * trade may be small, below 0 it may cost that team a little. least.points: the most
    * points a week the other team's lineup may lose, whatever its goal (BEST-DEALS.1).
+   * judge: my team's gain by title chance instead of its goal (TITLE-PROFILE.2), as
+   * {quick(send, get), near(sends, gets), exact(sends, gets), looks}. quick guesses the
+   * gain from two bundles(), 1 = just worth it. near says early whether it can be worth
+   * it, by my lineup alone. exact gives {score, ...}, or null when it is not worth it,
+   * and becomes idea.title. looks: how many trades to work out, LINEUPS when left out.
+   * My team then takes a running back whatever its goal and before the rest is good. All
+   * rules on prices, tight ends, the other team and what a player must add stay.
+   * piece.keep: never sent, such as a player who only just came.
    */
   const about = (sets, test) => test ? sets.filter(({ set }) => set.some(piece => test(piece) && set.every(other => other.points <= piece.points))) : sets;
-  function between({ slots, mine, theirs, goal, theirGoal, config, focus = {}, edge = null, least = { mine: 1, theirs: 1 } }) {
+  function between({ slots, mine, theirs, goal, theirGoal, config, focus = {}, edge = null, least = { mine: 1, theirs: 1 }, judge = null }) {
     const { evaluate, FAIR } = trades(), { bestLineup, canFill } = lineups();
     const sends = about(bundles(mine.pieces), focus.send).filter(({ set }) => (!focus.get || !set.some(focus.get)) && (!focus.with || set.some(focus.with))),
       gets = about(bundles(theirs.pieces), focus.get).filter(({ set }) => !focus.send || !set.some(focus.send)), found = [];
@@ -148,9 +156,9 @@
         // A pick for an equal pick is no trade at all.
         if (send.set.some(a => a.position === "PICK" && get.set.some(b => b.position === "PICK" && b.points === a.points))) continue;
         if (mineFull && get.set.some(isQB) && !send.set.some(isQB) || theirsFull && send.set.some(isQB) && !get.set.some(isQB)) continue;
-        if (!welcome(mine, goal, send.set, get.set.filter(piece => !asked(piece)), slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
-        if (goal === "build" && prime < PRIME_GAIN * least.mine || theirGoal === "build" && -prime < PRIME_GAIN * least.theirs) continue;
-        const both = Math.min(promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime));
+        if (!welcome(mine, goal, send.set, get.set.filter(piece => !asked(piece) && !(judge && piece.position === "RB")), slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
+        if (!judge && goal === "build" && prime < PRIME_GAIN * least.mine || theirGoal === "build" && -prime < PRIME_GAIN * least.theirs) continue;
+        const both = Math.min(judge ? judge.quick(send, get) : promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime));
         // With an edge, the most value first among those that look good for both.
         const score = edge ? get.points - send.points + (both >= Math.min(least.mine, least.theirs) ? 1e6 : 0) : both - send.set.length - get.set.length;
         found.push({ send, get, prime, score });
@@ -180,17 +188,24 @@
     const myLineup = total(mine, [], []), theirLineup = total(theirs, [], []), ideas = [];
     let looked = 0;
     for (const { send, get, prime } of found) {
-      if (looked === LINEUPS) break;
+      if (looked === (judge?.looks || LINEUPS)) break;
       const result = evaluate([send.set, get.set], config);
       if (!wanted(result)) continue;
       looked++;
-      const lineup = total(mine, send.set, get.set) - myLineup, my = gain(goal, lineup, prime, least.mine);
+      if (judge && !judge.near(send.set, get.set)) continue;
+      const lineup = total(mine, send.set, get.set) - myLineup, my = judge ? 1 : gain(goal, lineup, prime, least.mine);
       if (my === null) continue;
       const theirChange = total(theirs, get.set, send.set) - theirLineup, their = gain(theirGoal, theirChange, -prime, least.theirs);
       if (their === null || theirChange < -(least.points ?? Infinity)) continue;
       if (!needs(mine, goal, send.set, get.set, myLineup + lineup, least.mine) || !needs(theirs, theirGoal, get.set, send.set, theirLineup + theirChange, least.theirs)) continue;
       const idea = { sends: send.set, gets: get.set, lineup, theirLineup: theirChange, prime,
         score: Math.min(my, their) / (send.set.length + get.set.length) };
+      if (judge) {
+        // Last, because it costs the most.
+        idea.title = judge.exact(send.set, get.set);
+        if (!idea.title) continue;
+        idea.score = idea.title.score;
+      }
       if (edge) Object.assign(idea, { value: result.diff, pct: result.pct });
       if (edge) idea.score = edge.rate(idea);
       ideas.push(idea);

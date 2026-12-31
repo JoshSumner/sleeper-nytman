@@ -12695,6 +12695,12 @@ test("BEST-DEALS.1 the time of year shows in Buy Now, Sell Now and Best Deals, a
     await expect(await note(id)).toHaveText(`Time of year: ${text}${end}`);
     expect(await noSideways(page)).toBe(true);
   }
+  // A rookie counts as one: in fall rookies usually gain.
+  expect(await page.evaluate(() => {
+    const [id] = Object.keys(playerDatabase), { SEASONS } = SCCMarketCalendar, years = playerDatabase[id].years_exp;
+    Object.assign(SCCMarketCalendar, { of: piece => SEASONS.find(season => season.key === "rookies" && season.test(piece)) || null });
+    return [0, 1, null].map(value => { playerDatabase[id].years_exp = value; const found = pieceSeason({ id, position: "WR", age: 22 })?.key || ""; playerDatabase[id].years_exp = years; return found; });
+  })).toEqual(["rookies", "", ""]);
   await page.evaluate(() => Object.assign(SCCMarketCalendar, { on: () => [] }));
   for (const id of ["buyNow", "sellNow", "bestDeals"]) await expect(await note(id)).toHaveCount(0);
   expect(diagnostics.errors).toEqual([]);
@@ -12944,4 +12950,176 @@ test("TITLE-PROFILE.1 without market values it says so, and never shows 0%", asy
   await expect(section).toContainText("Title Profile is unavailable right now.");
   await expect(section.locator("[data-title-league]")).toHaveCount(0);
   await expect(section).not.toContainText("0%");
+});
+
+// ---- TITLE-PROFILE.2 ----
+// The teams of titleFixture; mine also has a young receiver and quarterback to spare, and
+// the teams that rebuild have backs who are good now but not for long.
+function planFixture() {
+  const fixture = titleFixture(), rows = fixture.market.periods[0].rows;
+  for (const [id, position, value, points] of [["191", "WR", 430, 11], ["192", "QB", 390, 10]]) {
+    fixture.players[id] = { player_id: id, full_name: `Spare ${position}`, name: `Spare ${position}`, position, fantasy_positions: [position], team: "DAL", age: 23, years_exp: 2, metadata: { rookie_year: "2024" } };
+    fixture.seasonStats.push({ player_id: id, stats: { pts_ppr: 1, gp: 12, rec: 12 * points } });
+    fixture.market.assets.push({ id, name: `Spare ${position}`, position, team: "DAL", age: 23, rookie: false });
+    rows.push(marketRow(id, value, 5));
+    fixture.rosters[0].players.push(id);
+  }
+  for (const team of [9, 10, 11, 12]) fixture.players[`${team}01`].age = 26;
+  rows.sort((a, b) => b.value - a.value);
+  return fixture;
+}
+async function openPlan(page, { width = 390, theme = "dark", fixture = planFixture(), init } = {}) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+  if (init) await page.addInitScript(init);
+  const { diagnostics, section } = await openTitle(page, fixture);
+  await section.locator("summary").first().click();
+  const row = section.locator('[data-title-league="100"]');
+  await row.locator(".title-toggle").click();
+  return { diagnostics, section, row, box: row.locator(".title-plan"), goal: name => row.locator(`[data-focus="plan-goal-100-${name}"]`) };
+}
+// Every trade of a plan as the page has it, to compare with what is on screen.
+const planOnPage = page => page.evaluate(() => {
+  const { plan } = savedTitlePlan(leagueData[0], tradeSuggestion(leagueData[0]), titleChance(leagueData[0]).league), percent = SCCTitleChance.percent;
+  return { steps: plan.steps.map(step => [percent(step.next), percent(step.after)]), raw: plan.steps, moves: plan.moves.map(move => ({ them: move.them, group: move.group, sends: move.sends.map(piece => piece.name), gets: move.gets.map(piece => piece.name), backs: move.gets.some(piece => piece.position === "RB") })) };
+});
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TITLE-PROFILE.2 builds a plan with the keyboard, and shows what each trade does at ${width}px`, async ({ page }) => {
+    const { diagnostics, row, box, goal } = await openPlan(page, { width, theme });
+    // What each goal means, with its season.
+    await goal("build").click();
+    await expect(box).toContainText("Build raises your chance to win the 2028 title, with picks and players in their prime. It may cost some of your chance for 2027.");
+    await expect(goal("build")).toBeFocused();
+    await goal("now").click();
+    await expect(box).toContainText("Win now raises your chance to win the 2027 title. It may cost some of your chance for 2028.");
+    const build = box.locator(".plan-build");
+    await expect(build).toHaveText(/^Build my planabout \d+ seconds?$/);
+    expect((await build.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await build.focus();
+    await page.keyboard.press("Enter");
+    const title = box.locator('[data-focus="plan-result-100"]');
+    await expect(title).toHaveText(/^Your plan: \d trades?$/);
+    await expect(title).toBeFocused();
+    const { steps, moves, raw } = await planOnPage(page);
+    expect(raw.at(-1).next - raw[0].next).toBeGreaterThanOrEqual(.01);
+    expect(new Set(moves.map(move => move.them)).size).toBe(moves.length);
+    // The first number is the chance on top, the last one that of the whole plan.
+    await expect(row.locator(".title-chances strong").first()).toHaveText(steps[0][0]);
+    await expect(box.locator(".plan-title + .plan-chances dd").first()).toHaveText(`${steps[0][0]} → ${steps.at(-1)[0]}`);
+    const shown = box.locator(".plan-move");
+    await expect(shown).toHaveCount(moves.length);
+    for (const [i, move] of moves.entries()) {
+      await expect(shown.nth(i).locator(".plan-manager")).toHaveText(new RegExp(`^${i + 1}\\. `));
+      for (const name of [...move.sends, ...move.gets]) await expect(shown.nth(i).locator(".partner-pieces").filter({ hasText: name })).not.toHaveCount(0);
+      await expect(shown.nth(i).locator(".plan-chances dt")).toHaveText(["2027", "2028"]);
+    }
+    await expect(box).toContainText(/your estimated chance goes from about 1 in \d+ to 1 in \d+ for 2027\. Each trade is fair by market value and helps the other team too, but a manager can still say no\./);
+    expect(await noSideways(page)).toBe(true);
+    expect(await row.evaluate(el => [...el.querySelectorAll(".title-plan *")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
+
+    // To the calculator with exactly these pieces, and back to the same trade.
+    const open = shown.first().getByRole("button", { name: /^Open in calculator/ });
+    await open.click();
+    await expect(page.locator("#tradeView")).toContainText(moves[0].sends[0]);
+    await expect(page.locator("#tradeView")).toContainText(moves[0].gets[0]);
+    await page.getByRole("button", { name: "‹ Back to Title Profile" }).click();
+    await expect(open).toBeFocused();
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TITLE-PROFILE.2 one goal per league: a change in one section shows in the other, and each goal keeps its plan", async ({ page }) => {
+  const { diagnostics, section, box, goal } = await openPlan(page);
+  await goal("now").click();
+  await box.locator(".plan-build").click();
+  await expect(box.locator(".plan-move").first()).toBeVisible();
+  const { moves } = await planOnPage(page);
+  // A plan may ask for backs; my team has the worst of the league.
+  expect(moves.some(move => move.backs)).toBe(true);
+  await page.locator("#tradeSuggestionsSection > summary").click();
+  await page.locator('[data-suggest-league="100"] .suggest-toggle').click();
+  await page.locator('[data-focus="partner-goal-100-build"]').click();
+  // One section is open at a time; the league in it stays open.
+  await section.locator("summary").first().click();
+  await expect(goal("build")).toHaveAttribute("aria-pressed", "true");
+  await expect(goal("now")).toHaveAttribute("aria-pressed", "false");
+  await expect(box.locator(".plan-move")).toHaveCount(0);
+  await box.locator(".plan-build").click();
+  // Also for the season after.
+  await expect(box.locator('[data-focus="plan-result-100"]')).toHaveText(/^Your plan: \d trades?$/);
+  await expect(box).toContainText(/your estimated chance goes from about 1 in \d+ to 1 in \d+ for 2028\./);
+  const build = await planOnPage(page);
+  expect(build.moves.some(move => move.backs)).toBe(true);
+  expect(build.raw.at(-1).after - build.raw[0].after).toBeGreaterThanOrEqual(.01);
+  await goal("now").click();
+  // The plan of before, at once.
+  await expect(box.locator(".plan-build")).toHaveCount(0);
+  expect((await planOnPage(page)).moves).toEqual(moves);
+  await page.locator("#tradeSuggestionsSection > summary").click();
+  await expect(page.locator('[data-focus="partner-goal-100-now"]')).toHaveAttribute("aria-pressed", "true");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TITLE-PROFILE.2 progress, Cancel with the keyboard, and the time of the last run", async ({ page }) => {
+  const { diagnostics, box, goal } = await openPlan(page);
+  await goal("now").click();
+  await page.evaluate(() => {
+    // Each manager takes 500 ms by the clock of the page, and a tenth of a second here.
+    const search = SCCTitlePlan.search, wait = window.setTimeout;
+    let now = 0;
+    window.planLooks = [];
+    performance.now = () => now;
+    SCCTitlePlan.search = (state, options) => { now += 500; window.planLooks.push(options.deep); return search(state, options); };
+    window.setTimeout = (run, ms, ...args) => wait(run, ms || 100, ...args);
+  });
+  await box.locator(".plan-build").focus();
+  await page.keyboard.press("Enter");
+  const cancel = box.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await expect(box.locator(".plan-says")).toHaveText(/^Trade 1 of up to 3: [1-9]\d* of 11 managers checked, about \d+ seconds? left$/);
+  expect(await box.locator("progress").evaluate(bar => bar.value)).toBeGreaterThan(0);
+  expect((await cancel.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("Enter");
+  await expect(box.locator(".plan-build")).toBeFocused();
+  await expect(box.locator(".plan-work")).toHaveCount(0);
+  expect(await page.evaluate(() => [titlePlanRun, localStorage.getItem("scc_plan_ms_v1")])).toEqual([null, null]);
+  await page.evaluate(() => { window.planLooks = []; });
+  await box.locator(".plan-build").click();
+  // Nobody has another trade at first sight: a closer look before the plan ends.
+  await expect(box.locator(".plan-says")).toHaveText(/^Looking closer for trade \d of up to 3: \d+ of \d+ managers checked, about \d+ seconds? left$/);
+  await expect(box.locator(".plan-title").first()).toBeVisible();
+  // The next estimate goes by this device: all of this run, over the 30 looks of a plan
+  // that finds three trades at once.
+  const looks = await page.evaluate(() => window.planLooks), seconds = looks.length / 2;
+  expect(looks.at(-1)).toBe(true);
+  expect(Number(await page.evaluate(() => localStorage.getItem("scc_plan_ms_v1")))).toBeCloseTo(1000 * seconds / 30, 0);
+  // Another goal meanwhile stops it.
+  await goal("both").click();
+  await expect(box.locator(".plan-build")).toHaveText(`Build my planabout ${Math.round(seconds)} seconds`);
+  await box.locator(".plan-build").click();
+  await expect(box.locator(".plan-work")).toBeVisible();
+  await goal("build").click();
+  await expect(box.locator(".plan-work")).toHaveCount(0);
+  await expect(box.locator(".plan-build")).toBeEnabled();
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TITLE-PROFILE.2 says so when no trade helps, when it fails, and when the league can't trade yet", async ({ page }) => {
+  const { box, goal } = await openPlan(page);
+  await goal("now").click();
+  await page.evaluate(() => { window.search = SCCTitlePlan.search; SCCTitlePlan.search = () => { throw new Error("broken"); }; });
+  await box.locator(".plan-build").click();
+  await expect(box).toContainText("The plan could not be worked out.");
+  await page.evaluate(() => { SCCTitlePlan.search = () => null; });
+  await box.getByRole("button", { name: /^Try again/ }).click();
+  await expect(box.locator(".plan-title").first()).toHaveText("No trade to suggest");
+  await expect(box).toContainText("No fair trade raises your chance for this goal by 1 point or more right now.");
+  await expect(box.locator(".plan-move")).toHaveCount(0);
+  // Past the trade deadline nothing can be done "now".
+  await page.evaluate(() => { SCCTitlePlan.search = window.search; titlePlans.delete(leagueData[0]); renderTitleProfile(); });
+  await box.locator(".plan-build").click();
+  await expect(box.locator(".plan-when").first()).toHaveText(/^(Once your league is renewed|Later, from .+)$/);
+  await expect(box.locator(".plan-when").filter({ hasText: /^(Now|In the next 30 days)$/ })).toHaveCount(0);
 });
