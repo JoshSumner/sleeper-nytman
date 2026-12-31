@@ -2,11 +2,12 @@
 
 // Commissioner (COMMISSIONER.1): a section on the Teams tab for one username
 // (commissioner_leagues.js) with the draft order and payouts of every dynasty league
-// that manager runs. The rules are in commissioner.js. Loads after app.js.
+// that manager runs. The rules are in commissioner.js; starters who can't play are in
+// lineup_checks_view.js. Loads after app.js.
 // Read-only: nothing is sent to Sleeper.
 
-// members: league id -> {status, runs, names, champion, losers}, for one NFL week. open: opened leagues and "payouts".
-const newCommissionerState = () => ({members:new Map(),week:currentNFLWeek,open:new Set(),loading:false});
+// members: league id -> {status, runs, names, champion, losers}, for one NFL week. open: opened leagues, "payouts", "alerts" and "lineups".
+const newCommissionerState = () => ({members:new Map(),week:currentNFLWeek,open:new Set(["alerts"]),loading:false,lineups:newLineupChecks()});
 let commissionerState = newCommissionerState();
 
 const PRIZE_WORDS = {first:"1st place",second:"2nd place",third:"3rd place",points:"Most points",bye:"Top 2 seed",jackpot:"Jackpot"};
@@ -179,11 +180,11 @@ function renderCommissionerPayouts(host, sums, nameOf) {
 }
 
 // One row that opens; it stays open when the section is drawn again.
-function commissionerRow(host, key, name, words, draw) {
+function commissionerRow(host, key, name, words, draw, tone = "") {
   const state = commissionerState, box = append(host,"details","","commissioner-row"), head = append(box,"summary");
   box.dataset.commissioner = key;
   appendLeagueNameLabel(head,name,"span","commissioner-title");
-  append(head,"span",words,"commissioner-status");
+  append(head,"span",words,`commissioner-status ${tone}`.trim());
   const body = append(box,"div","","commissioner-body");
   box.open = state.open.has(key);
   if (box.open) draw(body);
@@ -202,7 +203,7 @@ function renderCommissioner() {
   const items = commissionerItems(), member = item => state.members.get(String(item.league.league_id));
   host.replaceChildren();
   // A new week can finish the consolation bracket.
-  if (!state.loading && state.week !== currentNFLWeek) Object.assign(state,{week:currentNFLWeek,members:new Map()});
+  if (!state.loading && state.week !== currentNFLWeek) Object.assign(state,{week:currentNFLWeek,members:new Map(),lineups:newLineupChecks()});
   void loadCommissioner();
   if (state.loading) {
     append(host,"p","Checking which leagues you run…","status");
@@ -210,7 +211,7 @@ function renderCommissioner() {
   }
   const leagues = items.filter(item => member(item)?.runs).map(item => {
     const names = member(item).names;
-    return {id:String(item.league.league_id),name:item.league.name,
+    return {id:String(item.league.league_id),name:item.league.name,item,
       nameOf:row => names.get(row.ownerId) || `Team ${row.id ?? row.rosterId}`,
       result:module.league({league:item.league,rosters:item.rosters,winners:item.playoff?.error ? null : item.playoff?.resolvedWinners || item.playoff?.winners,
         losers:member(item).losers,champion:member(item).champion,
@@ -219,8 +220,10 @@ function renderCommissioner() {
   const failed = items.filter(item => member(item)?.status === "failed");
   if (leagues.length) {
     const sums = module.payouts(leagues), everyone = new Map(leagues.flatMap(league => league.result.rows.map(row => [row.ownerId,league.nameOf(row)])));
+    const nameOf = person => everyone.get(person.ownerId) || `Team ${person.rosterId}`;
+    renderLineupChecks(host,state,leagues,nameOf,commissionerRow);
     commissionerRow(host,"payouts","Payouts by person",`${dollars(sums.decided)} of ${dollars(sums.total)} decided`,
-      body => renderCommissionerPayouts(body,sums,person => everyone.get(person.ownerId) || `Team ${person.rosterId}`));
+      body => renderCommissionerPayouts(body,sums,nameOf));
     append(host,"h3",`${leagues.length} ${leagues.length === 1 ? "league" : "leagues"}`,"commissioner-heading");
     for (const league of leagues) commissionerRow(host,league.id,league.name,commissionerStatus(league.result),body => renderCommissionerLeague(body,league));
     append(host,"p","Pick is next year's rookie draft. Max PF is the regular season only.","commissioner-note");

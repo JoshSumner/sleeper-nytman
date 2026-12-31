@@ -1,3 +1,22 @@
+### COMMISSIONER.3 — Lineup alerts and the lineup report (2026-12-30)
+
+- **Objective (owner request):** in the leagues the owner runs, an alert when a manager starts a player who is on bye, out, on injured reserve or without an NFL team, and a count of past cases by manager with the weeks and players, to support the anti-tanking rules.
+- **Branch / baseline:** `feature/lineup-checks` from `main` at `1974484`.
+- **Checked first:** Sleeper keeps no status of past weeks; its projections and stats of an old week carry the status of today. nflverse's weekly rosters have the status of each week, mostly with Sleeper ids, and its injury reports the final designation.
+- **Found on the way:** Sleeper's stats mark players on injured reserve as active (`gms_active`). The first count took that as played and missed all 18 injured reserve starts; only games and snaps count now.
+- **Decisions (owner):** late scratches kept apart from avoidable cases; empty slots and practice squad players count; regular season only, also for the alerts; alerts in Commissioner only.
+- **Added after the first look (owner):** a report card for each manager above the weeks. Then red and yellow: red for a healthy replacement on the bench, yellow for none or a late scratch, in the totals, week boxes and player lines. In Weeks 1 to 14 that is 127 red and 153 yellow (26 without a replacement, 127 late scratches); the 127 red match a separate calculation. Then a mark of its own for a clearly wrong choice, a projected gap of 8 or more points (the owner's limit; 10 was suggested), and a switch between *By manager* and *By week*.
+- **Simplified (owner):** three numbers per row and mixed box counts were confusing. Now each manager, league and week has one number, the avoidable cases, and managers are sorted by it. The colors are red, orange (was blue) and yellow; yellow boxes are hollow. A week with several colors first had one box in the worst color, so counting the boxes gave 10 red instead of 9 (found by the owner); now each color has its own box, stacked, and yellow has its number too.
+- **Found while checking wrong choices:** at first a starter without a projection counted as 0, which blamed nine managers for Ja'Marr Chase in Week 4. Sleeper deletes the projection of players who are hurt in the game. Now none counts only for a backup quarterback; with the final rule there are 56 cases by 28 managers in Weeks 1 to 14. Eight more were left out because the bench player was questionable.
+- **Found while viewing it:** players on a practice squad can be called up every week (Daniel Jones played three in a row), so one who could play in his team's last game is no alert.
+- **Decisions (assistant, changeable):** no grade on the report card, only facts; best ball leagues left out; Doubtful is no alert; other reserve lists (PUP, suspended, exempt) count like injured reserve; ten managers shown first; finished lineups kept in the browser; a new nightly job, because the browser can't read nflverse's files.
+- **Files:** new `collect_week_status.py`, `player_week_status.json`, `lineup_checks.js`, `lineup_checks_view.js`, `test_lineup_checks.js`, `test_week_status.py`; changed `commissioner_view.js`, `commissioner.css`, `index.html`, `prepare_command_center_pages.js`, `version.js` (1.58.0), `VERSIONS.md`, `test_command_center_browser.js`, `.github/workflows/refresh-player-market-values.yml`, `.github/workflows/test-player-market-values.yml`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with real data:** 24,434 starts of Weeks 1 to 16 in the owner's leagues got the same result from a separately written calculation. None of the flagged starters scored a point. The app counts 153 starters by 42 managers in Weeks 1 to 14, plus 127 late scratches. A separate calculation of the wrong choices, made before the rule for missing projections was tightened, differed in 2 of 105 lineups, both explained: a tie, and a bench player already needed for another spot.
+- **Tests (locally run by the assistant):** 1,228 Node tests passed. All 407 browser tests passed. In the full run before the last change, `automatic refresh retrieves and displays a newer staging snapshot` ran out of time, as before when the computer was busy; it passed three times out of three alone. 12 Python tests (`test_week_status.py`, `test_player_adp.py`), the version check and the deployment packaging passed. Viewed with the owner's real leagues at 320, 390 and 1280 px: nothing wider than the screen. For all 61 managers the boxes add up to the numbers at the top, color by color.
+- **Known limitations:** the report card counts taxi players as bench. The alerts work only while the site is open, and can't be seen with live data before the 2027 season, because the regular season of these leagues is over; they were viewed with this week's real lineups and the playoffs moved to Week 18. A practice squad player who is called up for the first time can still be an alert until he plays, and one who played last week is none. A player downgraded to out after the final report is a late scratch. A team that changed hands counts for its manager of today. The nightly job runs for the first time after the merge.
+- **Rollback:** revert the commit; no saved settings change.
+- **Status:** commit and pull request approved by the owner. CI, merge and deployment pending.
+
 ### COMMISSIONER.2 — Prizes of Milk Steak (2026-12-30)
 
 - **Objective (owner request):** Milk Steak pays $140, $70 and $30 by its bylaws, not the usual prizes.
@@ -6,7 +25,7 @@
 - **Files:** `commissioner_leagues.js`, `version.js` (1.57.1), `VERSIONS.md`, `test_commissioner.js`, `DEVELOPMENT_LOG.md`.
 - **Tests (locally run by the assistant):** all 1,215 Node tests and the 9 Commissioner browser tests passed, and the league was viewed with real data. CI pending.
 - **Rollback:** revert the commit; no data or saved settings change.
-- **Status:** approved by the owner and committed. CI, merge and deployment pending.
+- **Status:** approved by the owner; merged as #247 (`70a5d07`) and deployed on 2026-12-30. All CI passed, also on `main`; the live site shows version 1.57.1 and Milk Steak with $140, $70 and $30.
 
 ### COMMISSIONER.1, VERSION.1 — Draft order, payouts and a version number (2026-12-30)
 
