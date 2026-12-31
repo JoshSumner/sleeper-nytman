@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.58.0 | 2026-12-30 | COMMISSIONER.3: lineup alerts and a lineup report, by manager and by week, for the leagues you run | #248 |
 | 1.57.1 | 2026-12-30 | COMMISSIONER.2: prizes of Milk Steak from its bylaws | #247 |
 | 1.57.0 | 2026-12-30 | COMMISSIONER.1: draft order and payouts for the leagues you run | #246 |
 | 1.56.0 | 2026-12-30 | PRESEASON-RANK.1: where players were drafted, in the Season view | #245 |

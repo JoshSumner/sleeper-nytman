@@ -54,6 +54,7 @@ function preparePages(root, destination) {
     "player_market_values.json",
     "player_market_trades.json",
     "player_value_history.jsonl",
+    "player_week_status.json",
     "rookie_draft_history.json",
     "player_intelligence_config.json",
     "help/guide.css",

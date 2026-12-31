@@ -39,6 +39,34 @@ jobs:
           git commit -m 'data: save draft positions'
           git pull --rebase origin main
           git push origin HEAD:main
+  # COMMISSIONER.3. After the job above, also when that one failed, so that the two
+  # don't push at the same time.
+  week-status:
+    needs: draft-positions
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Save who could not play in the finished weeks
+        run: |
+          python -m unittest test_week_status.py
+          python collect_week_status.py
+      - name: Commit weekly player status
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add player_week_status.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'data: refresh weekly player status'
+          git pull --rebase origin main
+          git push origin HEAD:main
   refresh:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04

@@ -12108,12 +12108,17 @@ function commissionerFixture({ failing = new Set(), runs = true } = {}) {
     { r: 3, m: 7, t1: 6, t2: 3, t1_from: { l: 3 }, t2_from: { l: 4 }, w: null, l: null, p: 3 }];
   return { requests, failing, winners, griddyAccount: true, getNFLWeek: () => 14, league: league2, rosters, brackets: { winners, losers: [] },
     sleeperRoute: path => {
+      // Two finished weeks (openCommissioner) in which everyone could play.
+      if (/^\/v1\/league\/100\/matchups\/[12]$/.test(path)) return rosters.map(row => ({ roster_id: row.roster_id, matchup_id: 1, starters: row.starters }));
+      if (/^\/v1\/projections\/nfl\/regular\/2026\/\d+$/.test(path)) return {};
       if (path !== "/v1/league/100/users") return undefined;
       requests.push(path);
       return failing.has("users") ? "FAIL" : names.map((name, i) => ({ user_id: i ? `o${i + 1}` : "200", display_name: name, is_owner: i ? null : runs }));
     } };
 }
-async function openCommissioner(page, username = "NYTman") {
+async function openCommissioner(page, username = "NYTman", status = { through: 2, players: { "123": "AA" } }) {
+  await page.route("**/player_week_status.json", route => status.fail ? route.fulfill({ status: 503, body: "" })
+    : route.fulfill({ contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, season: 2026, squad: [], ...status }) }));
   await page.goto(base);
   await page.locator("#sleeperUsername").fill(username);
   await page.locator("#loadButton").click();
@@ -12126,13 +12131,16 @@ for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 1000 });
     const fixture = commissionerFixture(), diagnostics = await prepare(page, fixture);
     await openCommissioner(page);
-    const section = page.locator("#commissionerSection"), rows = section.locator(".commissioner-row");
+    const section = page.locator("#commissionerSection"), rows = section.locator("[data-commissioner=payouts], [data-commissioner='100']");
     await expect(section).toBeVisible();
     await section.locator("summary").first().click();
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0).locator("summary")).toContainText("$30 of $240 decided");
     await expect(rows.nth(1).locator("summary")).toContainText("2 games left");
     await expect(section).toContainText("Was it renamed?");
+    // The regular season is over: no alerts, and nobody to report.
+    await expect(section.locator("[data-commissioner=alerts]")).toHaveCount(0);
+    await expect(section.locator("[data-commissioner=lineups] > summary")).toContainText("0 avoidable");
     // By keyboard, like every other list that opens.
     await rows.nth(1).locator("summary").focus();
     await page.keyboard.press("Enter");
@@ -12184,7 +12192,7 @@ test("COMMISSIONER.1 is hidden for everyone else, and says when it can't check a
   await expect(section).not.toContainText("You don't run");
   fixture.failing.clear();
   await section.getByRole("button", { name: "Try again" }).click();
-  await expect(section.locator(".commissioner-row")).toHaveCount(2);
+  await expect(section.locator(".commissioner-row")).toHaveCount(3);
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -12212,7 +12220,7 @@ test("COMMISSIONER.1 shows the bonus pick, top seeds and jackpot of a league tha
   await openCommissioner(page);
   const section = page.locator("#commissionerSection");
   await section.locator("summary").first().click();
-  const box = section.locator(".commissioner-row").nth(1);
+  const box = section.locator("[data-commissioner='100']");
   await box.locator("summary").click();
   await expect(box.locator("tbody tr").last()).toHaveText("13manager5 or manager7Bonus");
   await expect(box).toContainText("bonus pick for the winner of the consolation bracket");
@@ -12229,4 +12237,157 @@ test("COMMISSIONER.1 shows the bonus pick, top seeds and jackpot of a league tha
   await expect(box).toContainText("Nobody can win the jackpot this year. In 2027 it is $180, if this year's champion wins again.");
   expect(diagnostics.errors).toEqual([]);
   expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+// COMMISSIONER.3 — starters who could not play. Week 13 of a 14-week season; the
+// Jets are on bye, and the Eagles have played already.
+function lineupFixture() {
+  const fixture = commissionerFixture(), known = fixture.sleeperRoute, requests = [];
+  const person = (id, full_name, team, injury_status = null) => ({ ...player, player_id: id, full_name, team, injury_status });
+  const starters = { 1: ["1"], 2: ["2", "0"], 3: ["3"], 4: ["4"], 5: ["5"], 6: ["6"], 7: ["7"], 8: ["8"], 9: ["9"] };
+  fixture.rosters.forEach(row => { row.starters = starters[row.roster_id] || ["1"]; row.players = row.starters.filter(id => id !== "0"); });
+  const past = {
+    1: { 1: ["1"], 2: ["2", "3"], 5: ["4"], 6: ["4"] },
+    2: { 2: ["2", "0", "4"], 3: ["6"], 5: ["5"], 8: ["10"], 9: ["10"] }
+  };
+  // Week 2: manager7 benches 9 (14 points) for 1 (5); 8 was questionable. manager8 starts a
+  // passer without a projection. manager9 does too, but has only 1 on the bench.
+  const bench = { 1: {}, 2: { 7: ["8", "9"], 8: ["9"] } }, points = { 1: 5, 8: 30, 9: 14 };
+  return Object.assign(fixture, { requests, failing: new Set(), getNFLWeek: () => 13, gameDateOverrides: { "2026-13-0": "2026-12-02" },
+    league: { ...fixture.league, settings: { ...fixture.league.settings, playoff_week_start: 15 } },
+    status: { through: 2, squad: ["5"], players: { 1: "AA", 2: "BI", 3: "OA", 4: "LL", 5: "AP", 6: "A?", 8: "AQ", 9: "AA", 10: "AA" } },
+    players: Object.fromEntries([person("1", "Healthy Starter", "MIN", "Questionable"), person("2", "Bye Week Player With A Long Name", "NYJ"), person("3", "Out Before Sunday", "MIN", "Out"),
+      person("4", "Free Agent", null), person("5", "Squad Player", "MIN"), person("6", "Hurt In The Game", "PHI", "Out"), person("7", "Out On Thursday", "PHI", "IR"),
+      person("8", "Suspended Player", "MIN", "Sus"), person("9", "Doubtful Player", "MIN", "Doubtful"), { ...person("10", "Backup Passer", "MIN"), position: "QB" }].map(row => [row.player_id, row])),
+    sleeperRoute: path => {
+      const week = path.match(/^\/v1\/league\/100\/matchups\/(\d+)$/)?.[1];
+      if (path === "/v1/stats/nfl/regular/2026/13") return fixture.failing.has("stats") ? "FAIL" : { 6: { gp: 1 }, 7: { gms_active: 1 } };
+      const projected = path.match(/^\/v1\/projections\/nfl\/regular\/2026\/(\d+)$/)?.[1];
+      if (projected) return fixture.failing.has(`p${projected}`) ? "FAIL" : projected !== "2" ? {} : Object.fromEntries(Object.entries(points).map(([id, rec]) => [id,
+        { pts_ppr: rec, rec, pass_yd: 0, pass_td: 0, pass_int: 0, rec_yd: 0, rec_td: 0, rush_yd: 0, rush_td: 0, fum_lost: 0 }]));
+      if (week > 2) return undefined;
+      if (week) {
+        requests.push(week);
+        return fixture.failing.has(week) ? "FAIL" : fixture.rosters.map(row => ({ roster_id: row.roster_id, matchup_id: 1, starters: past[week][row.roster_id] || ["1"], players: [...(past[week][row.roster_id] || []), "1", ...(bench[week][row.roster_id] || [])] }));
+      }
+      return known(path);
+    } });
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`COMMISSIONER.3 alerts about this week's starters and counts the finished weeks at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const fixture = lineupFixture(), diagnostics = await prepare(page, fixture);
+    await openCommissioner(page, "nytman", fixture.status);
+    const section = page.locator("#commissionerSection");
+    await section.locator("summary").first().click();
+    const alerts = section.locator("[data-commissioner=alerts]"), count = section.locator("[data-commissioner=lineups]");
+    await expect(section.locator(".commissioner-row").first()).toHaveAttribute("data-commissioner", "alerts");
+    // Open from the start; who was hurt in his game, doubtful or questionable is no alert.
+    await expect(alerts.locator("summary")).toHaveText(/Week 13 alerts\s*6 managers/);
+    await expect(alerts.locator(".lineup-manager")).toHaveText([
+      /^manager2Bye Week Player With A Long NamebyeEmpty slot$/, /^manager3Out Before Sundayout · Sun 12:00 PM$/, /^manager4Free Agentno NFL team$/,
+      /^manager5Squad Playerpractice squad · Sun 12:00 PM$/, /^manager7Out On Thursdayinjured reserve · game started$/, /^manager8Suspended Playerreserve list · Sun 12:00 PM$/
+    ]);
+
+    await expect(count.locator("summary").first()).toHaveText(/Lineup report\s*5 avoidable/);
+    await count.locator("summary").first().focus();
+    await page.keyboard.press("Enter");
+    const people = count.locator(".lineup-person");
+    await expect(people.locator("summary")).toHaveText(["manager22 avoidable", "manager51 avoidable", "manager71 avoidable", "manager81 avoidable", "a_manager_with_a_very_long_username0 avoidable"]);
+    await people.nth(0).locator("summary").click();
+    // The report card first. The healthy bench player fits one of the two spots each week.
+    const card = people.nth(0).locator(".report-card");
+    await expect(card.locator(".report-facts div")).toHaveText(["Red2Healthy replacement on the bench2 of 2 lineups", "Orange0Much better player on the bench0 of 2 lineups", "Yellow3No replacement, or a late scratch2 of 2 lineups"]);
+    await expect(card.getByRole("img", { name: "Week 1: 1 red, 1 yellow; Week 2: 1 red, 2 yellow" })).toBeVisible();
+    // A week has one box per color, so each color adds up to its number above.
+    await expect(card.locator(".report-league")).toHaveText(/2 avoidable$/);
+    await expect(card.locator(".report-weeks .is-red")).toHaveText(["1", "1"]);
+    await expect(card.locator(".report-weeks .is-yellow")).toHaveText(["1", "2"]);
+    await expect(card.locator(".report-line")).toHaveText(["Worst lineupWeek 2, 1 avoidable", "Could not playinjured reserve 1 · empty slot 1 · late scratch 1 · bye 1 · out 1", "Started againBye Week Player With A Long Name 2×"]);
+    // Then week by week: words tell the difference as well as the color.
+    await expect(people.nth(0).locator(".lineup-week")).toHaveText([
+      /^Week 2.*RedBye Week Player With A Long Nameinjured reserveYellowEmpty slotno replacementYellowFree Agentlate scratch$/, /^Week 1.*RedBye Week Player With A Long NamebyeYellowOut Before Sundayout · no replacement$/]);
+    await people.nth(4).locator("summary").click();
+    await expect(people.nth(4).locator(".report-weeks .is-yellow")).toHaveText(["1"]);
+    await expect(people.nth(4)).not.toContainText("Worst lineup");
+    // A much better player on the bench has a mark of his own, with the projected gap.
+    for (const [i, line] of [[2, "OrangeHealthy Starterover Doubtful Player +9.0"], [3, "OrangeBackup Passerover Doubtful Player +14.0"]]) {
+      await people.nth(i).locator("summary").click();
+      await expect(people.nth(i).locator(".lineup-starters li")).toHaveText([line]);
+      await expect(people.nth(i).locator(".report-weeks .is-orange")).toHaveText(["1"]);
+    }
+    await expect(count).toContainText("1 starter could not be checked and is not counted.");
+    await expect(count).toContainText("Weeks 1–2 of the regular season");
+    // A redraw keeps what is open, and nothing is requested again.
+    await page.evaluate(() => renderDashboard());
+    await expect(people.nth(0).locator(".lineup-week")).toHaveCount(2);
+    // The same by week, and back.
+    await count.getByRole("button", { name: "By week" }).click();
+    await expect(count.getByRole("button", { name: "By week" })).toBeFocused();
+    await expect(people).toHaveText([/^Week 24 avoidable/, /^Week 11 avoidable/]);
+    await people.nth(0).locator("summary").click();
+    await expect(people.nth(0).locator(".lineup-league")).toHaveCount(1);
+    await expect(people.nth(0).locator(".lineup-manager")).toHaveText([/^manager2RedBye Week Player.*late scratch$/, "manager5RedSquad Playerpractice squad", "manager7OrangeHealthy Starterover Doubtful Player +9.0", "manager8OrangeBackup Passerover Doubtful Player +14.0"]);
+    await count.getByRole("button", { name: "By manager" }).click();
+    await expect(people.nth(0).locator(".lineup-week")).toHaveCount(2);
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth + 1,
+      [...document.querySelectorAll(".lineup-starters li, .lineup-person > summary, .report-card div, .report-card dd, .report-line")].filter(line => line.scrollWidth > line.clientWidth + 1).length])).toEqual([false, 0]);
+    expect(fixture.requests.sort()).toEqual(["1", "2"]);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("COMMISSIONER.3 keeps finished weeks, and says what is missing", async ({ page }) => {
+  const fixture = lineupFixture(), diagnostics = await prepare(page, fixture);
+  fixture.failing.add("2").add("stats");
+  await openCommissioner(page, "nytman", fixture.status);
+  const section = page.locator("#commissionerSection"), count = section.locator("[data-commissioner=lineups]"), alerts = section.locator("[data-commissioner=alerts]");
+  await section.locator("summary").first().click();
+  // Without the scores nobody knows who played in the game that started.
+  await expect(alerts).toContainText("2 starters could not be checked after kickoff.");
+  await expect(alerts).not.toContainText("Out On Thursday");
+  await count.locator("summary").first().click();
+  await expect(count.locator("summary").first()).toContainText("1 avoidable");
+  await expect(count).toContainText("1 lineup week could not be loaded and is missing from the count.");
+  // Nor does a week count without its projections.
+  fixture.failing.delete("2");
+  fixture.failing.add("p2");
+  await count.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => fixture.requests.length).toBe(3);
+  await expect(count).toContainText("1 lineup week could not be loaded");
+  fixture.failing.clear();
+  await count.getByRole("button", { name: "Try again" }).click();
+  await expect(count.locator("summary").first()).toContainText("5 avoidable");
+  expect(fixture.requests).toEqual(["1", "2", "2", "2"]);
+  // The next visit asks for no finished week.
+  await page.reload();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  if (!await section.evaluate(box => box.open)) await section.locator("summary").first().click();
+  await expect(count.locator("summary").first()).toContainText("5 avoidable");
+  expect(fixture.requests).toHaveLength(4);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("COMMISSIONER.3 without the status file, before Week 1 is over, and in best ball", async ({ page }) => {
+  const fixture = lineupFixture(), diagnostics = await prepare(page, fixture);
+  fixture.status.fail = true;
+  await openCommissioner(page, "nytman", fixture.status);
+  const section = page.locator("#commissionerSection"), count = section.locator("[data-commissioner=lineups]");
+  await section.locator("summary").first().click();
+  await expect(count.locator("summary").first()).toContainText("Unavailable");
+  // This week's alerts don't need it, except for practice squads.
+  await expect(section.locator("[data-commissioner=alerts] summary")).toContainText("5 managers");
+  await count.locator("summary").first().click();
+  // The file of last season.
+  Object.assign(fixture.status, { fail: false, season: 2025 });
+  await count.getByRole("button", { name: "Try again" }).click();
+  await expect(count.locator("summary").first()).toContainText("No finished week yet");
+  await expect(count).toContainText("The count starts when Week 1 is over.");
+  expect(fixture.requests).toEqual([]);
+  await page.evaluate(() => { leagueData[0].league.settings.best_ball = 1; renderDashboard(); });
+  await expect(count).toHaveCount(0);
+  await expect(section.locator(".commissioner-row")).toHaveCount(2);
+  expect(diagnostics.errors).toEqual([]);
 });
