@@ -5,6 +5,9 @@ function preparePages(root, destination) {
   if (fs.existsSync(destination)) throw new Error("Destination must not exist");
   const files = new Set([
     "index.html",
+    "icon.svg",
+    "icon-48.png",
+    "icon-180.png",
     "theme.css",
     "iceman.css",
     "griddy.css",

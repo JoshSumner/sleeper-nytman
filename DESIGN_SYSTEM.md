@@ -22,6 +22,10 @@ Values inspected in `index.html` at feature baseline `cffdcfd698166afd1c204c1a53
 
 Reuse existing status classes and position-tinted surfaces. These are reference values, not a replacement stylesheet. Review actual tokens before editing.
 
+## Site icon
+
+`icon.svg` (tab), `icon-48.png` (fallback) and `icon-180.png` (home screen) show the eyes; every published page links all three. Keep the purple ring on the tab icon: without it the black circle disappears on dark tabs. Check changes at 16 pixels, on light and dark.
+
 ## Player Exposure
 
 Collapsed cards remain concise: identity, rank, position/team, roster counts, injury designation and selected-week game/scoring context. Expanded order: trading card, league assignments, relevant current NFL week practice report, full-PPR chart. Keep desktop and mobile business rules consistent.
