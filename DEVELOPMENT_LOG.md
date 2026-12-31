@@ -1,3 +1,20 @@
+### TITLE-PROFILE.3 and PLAYER-CARD.7 — Players who could outscore their price; week numbers and bye (2026-12-31)
+
+- **Objective (owner request, #250):** the third step of Title Profile, players who could score more than their price says; and on a player card all 17 week numbers under the points, with a sign for the bye.
+- **Branch / baseline:** `feature/title-signs` from `main` at `53d9b79`.
+- **Decision (owner):** not to wait for the end of the 2026 season. The signs are judged by points per game, and 16 weeks are enough for that. Also from the owner: the goal is a team that reaches the championship game, because Week 17 is one week of luck (see Next).
+- **Checked first:** the first study used draft prices of August. The app has market prices, so the test was repeated with those of January, May and August, and at the end with the module and the inputs of the app. A hit is 4 or more PPR points a game above the price in the season after. With a sign: 26% of 61 (January), 29% of 126 (May), 29% of 126 (August). Without: 6, 11 and 13%. In 2026 alone 32, 35 and 35% against 12, 11 and 12%; the plan asked for a lead of 3 points. With limits chosen on earlier seasons only: 26, 32 and 30% against 9, 14 and 15%.
+- **Changed from the plan:** the limit for the season is 3 points above the price instead of 1, because every choice on earlier seasons from January and May prices came out there. The warnings (new team, missed games) are gone: with a sign they made no difference. With the warnings and the old limit, the lead in 2026 at January prices would have been only 2 to 3 points.
+- **Found:** most of the players are 27 or older, because market values fall with age faster than points. They help next season's lineup, not the years after, so a Build plan does not name them, and the screen says so.
+- **Decisions (assistant, changeable):** free agents first, then the biggest help for my lineup; under a plan only players who scored above their price and add half a point a week or more; no list during a season before Week 14 is over. On the chart a moon for the bye, *Week* and *Bye* on one line below the numbers, and no dash in the bye.
+- **Bye weeks:** from the season schedule and the team he was on at the time. Of 273 players with a market value 267 have exactly one, and the other six changed teams.
+- **Files:** new `title_signs.js`, `title_signs_view.js`, `test_title_signs.js`; changed `title_profile_view.js`, `title_plan_view.js`, `title_chance.js` (exports `lineup`), `title_profile.css`, `player_card.js`, `player_card_view.js`, `player_card.css`, `app.js`, `index.html`, `version.js` (1.63.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`, `test_player_card.js`, `test_command_center_browser.js`.
+- **Tests (locally run by the assistant):** all 1,289 Node tests and all 449 browser tests passed in the full run. Version check and packaging passed. With the owner's real leagues, today's 19 players and their numbers are the same as in a separate calculation; the view opens in under a second and redraws in about 50 ms at a quarter of the speed. Looked at in dark at 320, 390 and 1280 px; light is covered by the browser tests.
+- **Known limitations:** three of four players with a sign still don't make it, and in 2025 the signs helped little. The second sign alone is rare (8 to 27 players in five seasons). The rule was found on the same five seasons, apart from the test with earlier seasons only. Prices are not those of your own league.
+- **Next:** chances to reach the championship game instead of winning it. A first test on the same leagues says it can be predicted about as well (2026, best sixth of teams: expected 38%, reached it 40%). The effect of trades has to be measured again for it.
+- **Rollback:** revert the commit; nothing is saved in the browser.
+- **Status:** the owner approved opening the pull request (#258). CI, merge and deployment pending.
+
 ### TITLE-PROFILE.2 — Title Profile, step 2: Build my plan (2026-12-31)
 
 - **Objective (owner request, #250):** in an open league of Title Profile, up to three trades that raise the title chance, the effect of each on both seasons, when to make it, and what would lower the chance.
@@ -14,7 +31,7 @@
 - **Known limitations:** a plan does not know what a manager will accept. In 2 of the owner's 20 leagues a Win now plan still raises the season after more than a Build plan, because trades are chosen one after another. Rookies count with their value only. From the start of the season the numbers pause (#255).
 - **Next:** the 2026 title games into the study once they are final; step 3, players who could outscore their price, only if the signs still hold; the trades of the 2026 offseason as a second check of what a trade does.
 - **Rollback:** revert the commit; `scc_plan_ms_v1` in the browser is only the time of the last run.
-- **Status:** the owner approved opening the pull request (#257). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #257 (`53d9b79`) after all CI checks passed (440 browser and 1,278 Node tests); version 1.62.0 deployed and checked. All 181 files of the live site are the ones of `main`. With the owner's account at 390 and 1280 px, 20 leagues have their chances and both plans of the first league were built in 1.3 to 2.1 seconds, without errors. With the account name changed to a normal one in the loaded page, the section is hidden.
 
 ### LIVE-OFFSEASON.1 — How the season ended, on Live (2026-12-31)
 

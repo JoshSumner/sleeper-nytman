@@ -8,7 +8,8 @@
 // Read-only: nothing is sent to Sleeper, and nothing extra is asked from it.
 
 const titleResults = new WeakMap();   // item -> {inputs, result}
-const newTitleState = () => ({open:new Set(),stuck:new Set()});
+// view: "leagues" or "signs"; signs: players opened in the second (title_signs_view.js).
+const newTitleState = () => ({view:"leagues",open:new Set(),stuck:new Set(),signs:new Set()});
 let titleState = newTitleState();
 let titleRunning = false;
 
@@ -165,6 +166,18 @@ function drawTitleRow(host, row, top) {
   drawTitleLeague(body,row.item,known);
 }
 
+function appendTitleViews(host) {
+  const views = append(host,"div","","partner-goals");
+  views.setAttribute("role","group");
+  views.setAttribute("aria-label","Title Profile view");
+  for (const [view,name] of [["leagues","My leagues"],["signs","Could outscore their price"]]) {
+    tradeButton(views,name,`title-view-${view}`,"",() => {
+      titleState.view = view;
+      renderTitleProfile();
+    }).setAttribute("aria-pressed",String(titleState.view === view));
+  }
+}
+
 function drawTitleProfile() {
   const section = $("titleProfileSection"), body = $("titleProfileBody");
   section.hidden = !dealsAllowed();
@@ -178,6 +191,8 @@ function drawTitleProfile() {
     body.replaceChildren();
     const says = message => append(body,"p",message,"status");
     if (!leagues.length) return says("No dynasty leagues here. Title Profile follows your league filters.");
+    appendTitleViews(body);
+    if (titleState.view === "signs") return drawTitleSigns(body,leagues.map(row => row.item),says);
     if (failed.length === leagues.length) return says("Title Profile is unavailable right now.");
     append(body,"p","Your chance to win each league. In a league of 12 an average team wins 8% of the time, 1 title in 12 seasons. The line on each bar marks the average team.","partner-note");
     if (ready.length) {
@@ -249,6 +264,7 @@ async function fillTitleProfile() {
 function renderTitleProfile() {
   drawTitleProfile();
   void fillTitleProfile();
+  if (titleState.view === "signs") void fillTitleSigns();
 }
 
 function resetTitleProfile() {

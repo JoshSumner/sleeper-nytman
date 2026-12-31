@@ -52,6 +52,7 @@ async function buildTitlePlan(item, titled) {
   const save = entry => titlePlans.set(item,(titlePlans.get(item) || new Map()).set(goal,{inputs,...entry}));
   paintTitlePlan(item,"cancel");
   lockTitlePlans(true);
+  void fillTitleSigns();
   try {
     const start = module.begin({slots:outlook.slots,drafted:titled.league.drafted,teams:outlook.teams.map(team => ({rosterId:team.rosterId,players:team.players,picks:team.raw.picks}))});
     let state = start, mine = me.pieces(), left = [...others], spent = 0, usual = 0;
@@ -224,6 +225,7 @@ function appendTitlePlanResult(host, item, known, {moves,steps,warnings}) {
       }
     }
   }
+  appendPlanSigns(host,item,goal,moves);
   if (!warnings.length) return;
   append(host,"h5","What would lower your chance","plan-title");
   const list = append(host,"ul","","plan-warnings");
