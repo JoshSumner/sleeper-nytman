@@ -1,5 +1,5 @@
 /*
- * Title chance (TITLE-PROFILE.1)
+ * Title chance (TITLE-PROFILE.1, expected points since TITLE-PROFILE.2)
  * Pure helpers: how likely each team of a dynasty league is to win the title next
  * season and the season after, and how it compares with past winners.
  *
@@ -10,9 +10,20 @@
  * app, and who won the next title. 1,442 of them also have the title after that. Two
  * tests, always on a season the weights had not seen:
  *   Next season, 2026 (1,176 leagues), six groups of teams from least to most likely:
- *     expected 2.2, 3.8, 5.5, 7.6, 10.9, 20.7% and won 1.8, 3.4, 5.6, 7.9, 11.4, 20.5%.
+ *     expected 2.3, 3.9, 5.5, 7.6, 10.9, 20.3% and won 1.5, 3.3, 5.7, 7.7, 11.8, 20.7%.
  *   The season after, 2025 (657 leagues):
- *     expected 3.3, 5.3, 6.7, 8.4, 10.6, 16.3% and won 3.1, 4.8, 6.8, 8.1, 11.0, 16.9%.
+ *     expected 3.1, 5.0, 6.5, 8.3, 10.7, 17.0% and won 2.2, 4.2, 5.8, 9.1, 11.6, 17.7%.
+ * Points are what each player should score at his age (SCCTeamOutlook.nextSeason). That
+ * was better than last season's points with the age of the team in all five tests (by
+ * 2 to 6 standard errors), also with an age table from the seasons before 2025 only.
+ * What a trade does was measured on its own, with the 8,538 trades that 809 leagues made
+ * in the 2025 offseason. It is not the same as being a better team: a pick did nothing
+ * for the next title, the points of the season after counted 60% and picks 20% of what
+ * they count above, and very large jumps came out smaller. nextTraded, afterTraded and
+ * MOST have that. Teams whose trades raise their chance by five points or more that way
+ * (345 for the next title, 76 for the one after) went from 11.1 to 19.2% and won 20.3%,
+ * and from 13.3 to 21.0% and won 23.2%. These weights were chosen on the same trades,
+ * so check them again with the trades of 2026.
  * The 2026 titles are the two finalists, the one with more points at 55%, until the
  * finals of Week 17 are in. Best ball leagues (325) did as well as the others.
  *
@@ -24,16 +35,22 @@
 
   const node = typeof module === "object" && module.exports;
   const lineups = () => node ? require("./best_ball.js") : root.SCCBestBall;
+  const outlooks = () => node ? require("./team_outlook.js") : root.SCCTeamOutlook;
 
   // points: the best lineup by last season's points per game, everyone healthy.
-  // value: market points of all players. age: by value. picks: market points.
+  // expected and expectedAfter: the same by the points expected in the next season and
+  // the one after. value: market points of all players. picks: market points.
   // drafted: once the rookies are on the teams, from 2,891 leagues in Week 1; expected
   // 1.6, 3.1, 4.9, 7.3, 11.1, 22.9% in 2026 and won 0.7, 2.7, 4.9, 8.3, 12.5, 21.7%.
   const WEIGHTS = {
-    next: { points: .554, value: .339, age: -.165, picks: .159 },
-    after: { points: .567, value: .104, age: -.396, picks: .391 },
-    drafted: { points: .501, value: .499 }
+    next: { expected: .583, value: .281, picks: .154 },
+    after: { expectedAfter: .627, value: .03, picks: .404 },
+    drafted: { points: .501, value: .499 },
+    nextTraded: { expected: .583, value: .281 },
+    afterTraded: { expectedAfter: .39, value: .03, picks: .08 }
   };
+  const SPREAD = { picks: 60 };   // market points; a smaller spread in a league counts as this
+  const MOST = 1.5;               // trades change the log of the odds by less than this
   const TEAMS = [10, 14];     // sizes of the leagues behind the weights
   const WEEKS = 14;           // of the season, before its points say enough
   const YOUNG = 24, VETERAN = { QB: 33, RB: 27, WR: 29, TE: 30 }, PRODUCES = 8;   // years, years, points a game
@@ -66,16 +83,25 @@
     return "";
   }
 
+  // Points per game expected years from now (0: last season's); null stays null.
+  function expected(player, years) {
+    const age = Number(player.age);
+    let points = player.points;
+    for (let year = 0; year < years; year++) points = outlooks().nextSeason(points, player.position, age > 0 ? age + year : null);
+    return points;
+  }
+
+  // The best lineup's points by season: 0 last season, 1 the next, 2 the one after.
+  const lineup = (players, slots, years) => lineups().bestLineup(slots, players.filter(player => player.points !== null).map(player => ({ ...player, points: expected(player, years) }))).total;
+
   // What counts of one team. players: {id, position, eligible, points, value, age,
   // rookie}; points null = under three games, value null = hardly traded, which both
   // count as nothing here, as in the leagues tested. picks: their market points.
   function features(players, picks, slots) {
     const value = sum(players.map(player => player.value || 0)), worth = test => sum(players.filter(test).map(player => player.value || 0));
-    const aged = players.filter(player => Number(player.age) > 0 && player.value > 0), known = sum(aged.map(player => player.value));
     return {
-      points: lineups().bestLineup(slots, players.filter(player => player.points !== null)).total,
+      points: lineup(players, slots, 0), expected: lineup(players, slots, 1), expectedAfter: lineup(players, slots, 2),
       value, picks: picks || 0,
-      age: known ? sum(aged.map(player => player.value * Number(player.age))) / known : null,
       QB: worth(player => player.position === "QB"), RB: worth(player => player.position === "RB"),
       WR: worth(player => player.position === "WR"), TE: worth(player => player.position === "TE"),
       pickShare: value + picks > 0 ? picks / (value + picks) : 0,
@@ -85,16 +111,35 @@
     };
   }
 
-  // Every team's chance, 0 to 1; together 1. An unknown age counts as average.
+  // Every team's chance, 0 to 1; together 1.
   function chances(teams, weights) {
     const scores = teams.map(() => 0);
     for (const [key, weight] of Object.entries(weights)) {
-      const known = teams.map(team => team[key]).filter(n => n !== null), mean = sum(known) / known.length;
-      const spread = Math.sqrt(sum(known.map(n => (n - mean) ** 2)) / known.length);
-      if (spread > 1e-9) teams.forEach((team, i) => { if (team[key] !== null) scores[i] += weight * (team[key] - mean) / spread; });
+      const mean = sum(teams.map(team => team[key])) / teams.length, spread = Math.sqrt(sum(teams.map(team => (team[key] - mean) ** 2)) / teams.length);
+      if (spread > 1e-9) teams.forEach((team, i) => { scores[i] += weight * (team[key] - mean) / spread; });
     }
     const top = Math.max(...scores), odds = scores.map(score => Math.exp(score - top)), all = sum(odds);
     return odds.map(n => n / all);
+  }
+
+  const spreadOf = (teams, key) => {
+    const mean = sum(teams.map(team => team[key])) / teams.length;
+    return Math.max(Math.sqrt(sum(teams.map(team => (team[key] - mean) ** 2)) / teams.length), SPREAD[key] || 1e-9);
+  };
+
+  // The weights that count when a team changes by trades, per point of each part.
+  function slopes(teams, drafted) {
+    const per = weights => Object.fromEntries(Object.entries(weights).map(([key, weight]) => [key, weight / spreadOf(teams, key)]));
+    return { next: per(drafted ? WEIGHTS.drafted : WEIGHTS.nextTraded), after: per(WEIGHTS.afterTraded) };
+  }
+
+  // Chances after trades. before and now: features() of all teams in the same order;
+  // odds: the chances before; per: slopes() of the teams before.
+  function traded(before, now, odds, per) {
+    const effect = i => sum(Object.entries(per).map(([key, slope]) => slope * (now[i][key] - before[i][key])));
+    const raw = odds.map((chance, i) => chance * Math.exp(MOST * Math.tanh(effect(i) / MOST)));
+    const all = sum(raw);
+    return raw.map(n => n / all);
   }
 
   // [next season, the season after] for every team. drafted: the rookie draft is done.
@@ -127,7 +172,7 @@
   // Whole percents only: the model is not better than that.
   const percent = chance => chance < .01 ? "under 1%" : `${Math.round(100 * chance)}%`;
 
-  const api = { WEIGHTS, TEAMS, WEEKS, YOUNG, VETERAN, PRODUCES, PROFILE, why, features, chances, both, placeOf, league, percent };
+  const api = { WEIGHTS, TEAMS, WEEKS, YOUNG, VETERAN, PRODUCES, PROFILE, why, expected, features, chances, slopes, traded, both, placeOf, league, percent };
   if (node) module.exports = api;
   else root.SCCTitleChance = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

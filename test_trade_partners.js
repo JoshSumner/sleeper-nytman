@@ -194,3 +194,27 @@ test("running backs are the last piece, and never for a team that builds", () =>
   assert.equal(P.welcome(club(12, 12, 12), "now", [back(25)], [back(24)], one), true);
   assert.equal(P.welcome(club(12, 12, 12), "now", [back(25)], [back(29)], two), false);
 });
+
+test("another judge of my side: its gain counts, all other rules stay, and nothing it kept is sent", () => {
+  const asked = [], judge = extra => ({ quick: () => 5, near: () => true, exact: (sends, gets) => { asked.push(sends); return { score: 1, next: .02 }; }, ...extra });
+  const search = (own, theirGoal = "build", mine = me()) => names(P.between({ slots, mine, theirs: them(), goal: "now", theirGoal, config, judge: own }));
+  const [idea] = P.between({ slots, mine: me(), theirs: them(), goal: "now", theirGoal: "build", config, judge: judge() });
+  assert.deepEqual([names([idea])[0], idea.title.next, idea.score], ["kid for oldR", .02, 1]);
+  // The judge says no, or the other team gains nothing by its own goal.
+  assert.deepEqual(search(judge({ exact: () => null })), []);
+  assert.deepEqual(search(judge(), "now").filter(name => name === "kid for oldR"), []);
+  // Only fair trades that help the other team ever reach it.
+  assert.ok(asked.length && asked.every(sends => sends.length <= 2));
+  const kept = me();
+  kept.pieces = kept.pieces.map(p => p.id === "kid" ? { ...p, keep: true } : p);
+  assert.ok(search(judge(), "build", kept).every(name => !name.split(" for ")[0].includes("kid")));
+  // Backs are the last piece for a team that is thin elsewhere, and not with a judge.
+  const thin = { ...me(), teams: 12, positions: { QB: 12, RB: 12, WR: 12, TE: 12 } };
+  assert.deepEqual(names(run(thin, them(), "now", "build")), []);
+  assert.deepEqual(search(judge(), "build", thin), ["kid for oldR"]);
+  // Also for a team that builds; its rule on tight ends stays.
+  const builds = theirs => names(P.between({ slots: [...slots, "TE"], mine: thin, theirs, goal: "build", theirGoal: "build", config, judge: judge() }));
+  assert.deepEqual(builds(them()), ["kid for oldR"]);
+  const tight = elite => team(2, [...them().pieces.filter(p => p.id !== "oldR"), piece("te", "TE", 200, 16, 0, { elite })]);
+  assert.deepEqual([builds(tight(false)), builds(tight(true))], [[], ["kid for te"]]);
+});

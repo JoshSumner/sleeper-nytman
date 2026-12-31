@@ -4,12 +4,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const T = require("./title_chance.js");
 
-// A league of the study as it was in January 2026: [points, value, age, picks] per team.
-// The chances, in percent, were worked out by the study's own program, not by this module.
-const JANUARY = [[161.63, 3792, 26.61, 426], [141, 2157, 26.34, 655], [155.56, 3090, 27.35, 516], [141.68, 2824, 25.87, 586], [140.58, 1757, 27.46, 900], [138.6, 2432, 27.04, 752],
-  [120.68, 1963, 26.9, 683], [150.21, 2786, 26.13, 538], [138.43, 2216, 26.34, 714], [128.36, 2206, 27.62, 689], [145.35, 2449, 25.42, 431], [142.66, 2419, 25.57, 619]];
-const NEXT = [30.43, 5.03, 13.18, 8.21, 3.94, 5.04, 1.37, 11.17, 4.9, 2.05, 7.22, 7.45], AFTER = [14.39, 7.86, 7.78, 9.87, 7.86, 6.57, 2, 11.64, 8.26, 2.16, 9.07, 12.55];
-const parts = () => JANUARY.map(([points, value, age, picks]) => ({ points, value, age, picks }));
+// A league of the study as it was in January 2026: [points, points expected next season
+// and the one after, value, picks] per team. The chances, in percent, were worked out by
+// the study's own program, not by this module.
+const JANUARY = [[161.63, 132.28, 107.94, 3792, 426], [141, 115.97, 92.74, 2157, 655], [155.56, 127.24, 106.04, 3090, 516], [141.68, 119.65, 99.74, 2824, 586], [140.58, 109.22, 83.49, 1757, 900],
+  [138.6, 111.33, 90.86, 2432, 752], [120.68, 95.31, 75.28, 1963, 683], [150.21, 127.33, 102.26, 2786, 538], [138.43, 110.93, 89.11, 2216, 714], [128.36, 105.05, 86.38, 2206, 689],
+  [145.35, 113.76, 89.85, 2449, 431], [142.66, 114.68, 93.14, 2419, 619]];
+const NEXT = [27, 5.66, 15.34, 9.24, 4.1, 5.58, 1.56, 13.46, 4.65, 3.17, 4.46, 5.78], AFTER = [12.17, 7.91, 13.54, 10.74, 8.73, 9.53, 2.58, 10.99, 7.42, 5.7, 3.31, 7.39];
+const parts = () => JANUARY.map(([points, expected, expectedAfter, value, picks]) => ({ points, expected, expectedAfter, value, picks }));
 const close = (list, expected) => list.forEach((n, i) => assert.ok(Math.abs(100 * n - expected[i]) < .006, `${i}: ${100 * n} against ${expected[i]}`));
 const sum = list => list.reduce((total, n) => total + n, 0);
 
@@ -37,35 +39,79 @@ test("the chances of a league add up to 1, and equal teams have the same", () =>
   for (const row of same.teams) assert.ok(Math.abs(row.next - .1) < 1e-9 && Math.abs(row.after - .1) < 1e-9 && row.nextRank === 1);
 });
 
-test("points, value and picks raise a chance, a higher age lowers it, and youth and picks count more for the season after", () => {
-  const base = T.both(parts()), change = (key, by) => {
+test("points, value and picks raise a chance, and picks count more for the season after", () => {
+  const base = T.both(parts()), change = changes => {
     const teams = parts();
-    teams[5][key] += by;
+    for (const [key, by] of Object.entries(changes)) teams[5][key] += by;
     return T.both(teams).map((list, i) => list[5] - base[i][5]);
   };
-  for (const [key, by] of [["points", 8], ["value", 400], ["picks", 200], ["age", -.5]]) for (const gain of change(key, by)) assert.ok(gain > 0, key);
-  const [ageNext, ageAfter] = change("age", -.5), [picksNext, picksAfter] = change("picks", 200), [valueNext, valueAfter] = change("value", 400);
-  assert.ok(ageAfter > ageNext && picksAfter > picksNext && valueNext > valueAfter);
+  for (const changes of [{ expected: 8, expectedAfter: 8 }, { value: 400 }, { picks: 200 }]) for (const gain of change(changes)) assert.ok(gain > 0, JSON.stringify(changes));
+  const [picksNext, picksAfter] = change({ picks: 200 }), [valueNext, valueAfter] = change({ value: 400 });
+  assert.ok(picksAfter > picksNext && valueNext > valueAfter);
 });
 
-test("after the rookie draft picks and age no longer count for the next season", () => {
+test("after the rookie draft picks no longer count for the next season", () => {
   const [next, after] = T.both(parts(), true), other = parts();
   other[5].picks += 500;
-  other[5].age -= 2;
   const [nextToo, afterToo] = T.both(other, true);
   assert.deepEqual(nextToo, next);
   assert.ok(afterToo[5] > after[5]);
   assert.notDeepEqual(next, T.both(parts())[0]);
 });
 
-test("what counts of a team: the best lineup at full strength, value, age by value", () => {
+test("trades: no change is no change, a league still adds up to 1, and picks count far less than in the level", () => {
+  const before = parts(), [next, after] = T.both(before), per = T.slopes(before, false);
+  T.traded(before, parts(), next, per.next).forEach((n, i) => assert.ok(Math.abs(n - next[i]) < 1e-12));
+  const now = parts(), more = parts();
+  Object.assign(now[5], { expected: now[5].expected + 8, expectedAfter: now[5].expectedAfter + 8 });
+  more[5].picks += 200;
+  for (const [odds, slopes] of [[next, per.next], [after, per.after]]) {
+    const changed = T.traded(before, now, odds, slopes);
+    assert.ok(Math.abs(sum(changed) - 1) < 1e-9 && changed[5] > odds[5] && changed[0] < odds[0]);
+  }
+  // Teams that traded for picks hardly won more often two seasons later.
+  const traded = T.traded(before, more, after, per.after)[5] - after[5], level = T.both(more)[1][5] - after[5];
+  assert.ok(traded > 0 && traded < level / 3);
+  // Leagues where every team has the same picks: a pick must not count without limit.
+  const same = parts().map(team => ({ ...team, picks: 500 }));
+  assert.equal(T.slopes(same, false).after.picks, T.WEIGHTS.afterTraded.picks / 60);
+  assert.deepEqual(Object.keys(T.slopes(before, true).next), ["points", "value"]);
+  // A pick does nothing for the next title, and no trade makes a chance certain.
+  assert.deepEqual(T.traded(before, more, next, per.next).map(n => n.toFixed(9)), next.map(n => n.toFixed(9)));
+  const huge = parts();
+  huge[5].expected += 500;
+  assert.ok(T.traded(before, huge, next, per.next)[5] < .3);
+});
+
+test("trades in a league of the study get the chances of the study", () => {
+  const before = parts(), [next, after] = T.both(before), per = T.slopes(before, false), now = parts();
+  for (const [i, expected, expectedAfter, value, picks] of [[5, 8, 6, 200, -150], [0, -5, -4, -200, 150]]) {
+    now[i].expected += expected;
+    now[i].expectedAfter += expectedAfter;
+    now[i].value += value;
+    now[i].picks += picks;
+  }
+  close(T.traded(before, now, next, per.next), [19.13, 5.93, 16.09, 9.69, 4.3, 10.16, 1.64, 14.12, 4.88, 3.33, 4.68, 6.06]);
+  close(T.traded(before, now, after, per.after), [11.03, 7.85, 13.44, 10.66, 8.66, 11.26, 2.56, 10.91, 7.37, 5.65, 3.28, 7.33]);
+});
+
+test("the points expected of a player go by his age, as in Trade Suggestions", () => {
+  const { nextSeason } = require("./team_outlook.js"), back = player("b", "RB", 16, 0, 28);
+  assert.equal(T.expected(back, 0), 16);
+  assert.equal(T.expected(back, 1), nextSeason(16, "RB", 28));
+  assert.equal(T.expected(back, 2), nextSeason(nextSeason(16, "RB", 28), "RB", 29));
+  assert.equal(T.expected(player("x", "RB", null, 0), 2), null);
+  assert.equal(T.expected(player("y", "RB", 16, 0, ""), 1), nextSeason(16, "RB", null));
+});
+
+test("what counts of a team: the best lineup at full strength, today and by age, and value", () => {
   const own = [player("q", "QB", 20, 400, 30), player("b", "RB", 15, 200, 22, { out: true, share: .1 }), player("w", "WR", 14, 100, 29), player("taxi", "WR", 9, 50, 21, { taxi: true }),
     player("rookie", "WR", null, 150, 22, { rookie: true }), player("worthless", "TE", 6, 0, 33), player("unknown", "TE", 5, null, "")];
   const f = T.features(own, 250, ["QB", "RB", "WR", "FLEX", "TE"]);
   // The hurt back starts, the player on the taxi squad fills the flex spot, and no points is not zero points for him.
   assert.equal(f.points, 20 + 15 + 14 + 9 + 6);
   assert.equal(f.value, 900);
-  assert.equal(f.age, (400 * 30 + 200 * 22 + 100 * 29 + 50 * 21 + 150 * 22) / 900);
+  assert.ok(f.expected < f.points && f.expectedAfter < f.expected);
   assert.deepEqual([f.QB, f.RB, f.WR, f.TE], [400, 200, 300, 0]);
   assert.equal(f.pickShare, 250 / 1150);
   assert.equal(f.young, 400 / 900);
@@ -74,12 +120,9 @@ test("what counts of a team: the best lineup at full strength, value, age by val
   assert.equal(f.veterans, 1);
 });
 
-test("a team without a known age counts as average, and nothing becomes NaN", () => {
-  const teams = parts();
-  teams[3].age = null;
-  for (const list of T.both(teams)) assert.ok(list.every(n => n > 0 && n < 1));
+test("an empty team or an unknown age gives no NaN", () => {
   const empty = T.features([], 0, slots);
-  assert.deepEqual([empty.points, empty.value, empty.age, empty.pickShare, empty.young], [0, 0, null, 0, 0]);
+  assert.deepEqual([empty.points, empty.expected, empty.expectedAfter, empty.value, empty.pickShare, empty.young], [0, 0, 0, 0, 0, 0]);
   const rows = T.league({ teams: [...league(9), { rosterId: 10, players: [], picks: 0 }], slots }).teams;
   assert.ok(rows.every(row => Number.isFinite(row.next) && Number.isFinite(row.after)));
   assert.equal(rows.at(-1).rosterId, 10);
@@ -120,7 +163,7 @@ test("whole percents, and never 0%", () => {
 });
 
 test("the page loads the section's files, and the site has them", () => {
-  const page = fs.readFileSync(`${__dirname}/index.html`, "utf8"), order = ["best_deals.js", "best_deals_view.js", "title_chance.js", "title_profile_view.js"].map(file => page.indexOf(`<script src="${file}">`));
+  const page = fs.readFileSync(`${__dirname}/index.html`, "utf8"), order = ["best_deals.js", "best_deals_view.js", "title_chance.js", "title_plan.js", "title_profile_view.js", "title_plan_view.js"].map(file => page.indexOf(`<script src="${file}">`));
   assert.ok(order.every((at, i) => at > 0 && (!i || at > order[i - 1])));
   assert.match(page, /href="title_profile\.css"/);
   assert.match(fs.readFileSync(`${__dirname}/prepare_command_center_pages.js`, "utf8"), /"title_profile\.css"/);

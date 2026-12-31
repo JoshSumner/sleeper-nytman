@@ -111,7 +111,7 @@ const targetSectionOf = kind => kind === "sell" ? TARGET_SECTIONS.sell : TARGET_
 // What a piece usually does from now on: a season of market_calendar.js, or null.
 const pieceSeason = ({id,position,age}) => globalThis.SCCMarketCalendar.of({position,age,
   first:position === "PICK" && / R1\b/.test(id),second:position === "PICK" && / R2\b/.test(id),
-  rookie:position !== "PICK" && Number(playerInfo(id).years_exp) === 0},new Date());
+  rookie:position !== "PICK" && playerDatabase?.[id]?.years_exp === 0},new Date());
 
 // One line on the time of year, only when something usually moves. up: gains, losses or both.
 function appendSeasonNote(host, up = null) {

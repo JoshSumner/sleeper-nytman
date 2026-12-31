@@ -228,14 +228,16 @@ function appendTradeIdea(host, item, team, idea, index, mineNext, theirNext, ori
   open.setAttribute("aria-label",`Open in calculator: ${idea.sends.map(piece => piece.name).join(" and ")} for ${idea.gets.map(piece => piece.name).join(" and ")}`);
 }
 
-function appendTradeGoals(host, item, mine, goal, next) {
+// prefix and meaning: for the same buttons in Title Profile, where a goal is about the
+// chance to win and not about points and value. The goal itself is one per league.
+function appendTradeGoals(host, item, mine, goal, next, {prefix = "partner-goal",meaning = globalThis.SCCTradePartners.goalMeaning(goal,goalSeason(next))} = {}) {
   const module = globalThis.SCCTradePartners, suggested = suggestedTradeGoal(item,mine), id = String(item.league.league_id);
   const goals = append(host,"div","","partner-goals");
   goals.setAttribute("role","group");
   goals.setAttribute("aria-label","My goal");
   append(goals,"span","My goal","partner-goal-name");
   for (const choice of Object.keys(module.GOALS)) {
-    const button = tradeButton(goals,module.goalName(choice,goalSeason(next)),`partner-goal-${id}-${choice}`,"",() => {
+    const button = tradeButton(goals,module.goalName(choice,goalSeason(next)),`${prefix}-${id}-${choice}`,"",() => {
       const saved = savedTradeGoals();
       if (choice === suggested) delete saved[id];
       else saved[id] = choice;
@@ -244,10 +246,11 @@ function appendTradeGoals(host, item, mine, goal, next) {
       void fillTradeSuggestions();
       globalThis.renderTradeTargets?.();
       globalThis.renderBestDeals?.();
+      globalThis.renderTitleProfile?.();
     });
     button.setAttribute("aria-pressed",String(choice === goal));
   }
-  append(host,"p",module.goalMeaning(goal,goalSeason(next)),"partner-note partner-meaning");
+  append(host,"p",meaning,"partner-note partner-meaning");
   const because = tradeSeason(item).racing(mine.rosterId) ? "your team is still playing for the title" : mine.label === "middle"
     ? `your team is in the middle, and ${suggested === "now" ? "its lineup" : "its total value"} is its stronger side`
     : `your team is ${globalThis.SCCTeamOutlook.LABELS[mine.label]}${next ? ` for ${NEXT_SEASON}` : ""}`;

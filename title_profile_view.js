@@ -124,7 +124,7 @@ function appendTitleProfile(host, {league,mine}, season) {
   }
 }
 
-function drawTitleLeague(host, known) {
+function drawTitleLeague(host, item, known) {
   const {league,mine} = known, {percent} = globalThis.SCCTitleChance, teams = league.teams.length;
   const facts = append(host,"dl","","title-chances");
   for (const [i,chance,rank] of [[0,mine.next,mine.nextRank],[1,mine.after,mine.afterRank]]) {
@@ -133,7 +133,10 @@ function drawTitleLeague(host, known) {
     append(own,"strong",percent(chance));
     own.append(` ${ordinal(rank)} of ${teams}`);
   }
-  append(host,"p",`An average team here wins ${titleAverage(league)} of the time. Below is your team next to past title winners, as their teams looked in January. "Top third won 12%" means: of all teams in the best third of their league, 12% won the title (leagues of 12, average 8%).`,"partner-note");
+  append(host,"p",`An average team here wins ${titleAverage(league)} of the time.`,"partner-note");
+  appendTitlePlan(host,item,known);
+  append(host,"h4","You next to past winners","title-compare");
+  append(host,"p",'As their teams looked in January. "Top third won 12%" means: of all teams in the best third of their league, 12% won the title (leagues of 12, average 8%).',"partner-note");
   appendTitleProfile(host,known,"next");
   appendTitleProfile(host,known,"after");
 }
@@ -159,7 +162,7 @@ function drawTitleRow(host, row, top) {
   const body = append(item,"div","","suggest-body");
   body.id = `title-body-${id}`;
   toggle.setAttribute("aria-controls",body.id);
-  drawTitleLeague(body,known);
+  drawTitleLeague(body,row.item,known);
 }
 
 function drawTitleProfile() {
@@ -204,10 +207,11 @@ function drawTitleProfile() {
     sure.addEventListener("toggle",() => titleState.open[sure.open ? "add" : "delete"]("sure"));
     append(sure,"summary","How sure is this?").dataset.focus = "title-sure";
     for (const line of ["It is a chance, not a promise. Even at 20%, somebody else wins 4 times out of 5.",
-      "Learned from 2,945 dynasty leagues: how each team looked in January and who won the next title. It counts the points of your best lineup, the market value of your players, their age and your picks, always against your own league.",
-      "Tested by learning without 2026 first, then comparing with 1,176 leagues of that year: teams at about 21% won 21% of the titles, teams at about 8% won 8%, teams at about 2% won 2%. The season after was tested the same way on 657 leagues of 2025.",
+      "Learned from 2,945 dynasty leagues: how each team looked in January and who won the next title. It counts the points your best lineup should score at your players' ages, their market value and your picks, always against your own league.",
+      "Tested by learning without 2026 first, then comparing with 1,176 leagues of that year: teams at about 20% won 21% of the titles, teams at about 8% won 8%, teams at about 2% won 2%. The season after was tested the same way on 657 leagues of 2025.",
+      "What a trade does was measured on its own, with about 8,500 trades of the 2025 offseason. Teams whose trades raised their chance by 5 points or more went from 11% to 19%, and won 20% of the next titles. Picks did nothing for the next title and little for the one after, so a plan counts them that way.",
       "The 2026 title games were not final at that time, so both finalists count, each for about half a title.",
-      "It doesn't know about injuries, trades and lineups still to come."]) append(sure,"p",line,"partner-note");
+      "It doesn't know about injuries, trades and lineups still to come. Rookies count with their value, not with points."]) append(sure,"p",line,"partner-note");
   });
 }
 
