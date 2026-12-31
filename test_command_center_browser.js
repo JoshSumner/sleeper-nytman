@@ -9736,6 +9736,46 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`PLAYER-CARD.7 all 17 weeks have their number, and his bye has a moon instead, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics } = await openPicks(page);
+    // The Eagles are off in Week 6 of this schedule; he also missed Week 3.
+    const bye = await page.evaluate(async () => (await loadSeasonByes()).get("PHI"));
+    expect([5, 6]).toContain(bye);
+    await page.route(/api\.sleeper\.com\/stats\/nfl\/2026\/\d+/, route => {
+      const week = Number(route.request().url().match(/2026\/(\d+)/)[1]);
+      const rows = [{ player_id: "w1", team: "DAL", player: { position: "WR" }, stats: { gp: 1, pts_ppr: 20 } }];
+      if (week !== bye) rows.push({ player_id: "123", team: "PHI", stats: week === 3 ? { gms_active: 1 } : { gp: 1, pts_ppr: 12.3 } });
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(rows) });
+    });
+    await page.locator('.market-row[data-player-id="123"]').click();
+    const section = page.locator("#playerCard .price-points"), svg = section.locator(".price-points-svg");
+    await expect(svg.locator(".points-bye title")).toHaveText([`Week ${bye}: bye`]);
+    await expect(svg.locator(".points-week")).toHaveText(Array.from({ length: 17 }, (_, i) => String(i + 1)).filter(week => week !== String(bye)));
+    await expect(svg.getByText("Week", { exact: true })).toHaveCount(1);
+    await expect(svg.locator(".points-bye-name")).toHaveText("Bye");
+    // The numbers stand apart from each other, under their bars, and the moon in the gap.
+    const seen = await svg.evaluate(node => {
+      const box = item => item.getBoundingClientRect(), middle = item => (box(item).left + box(item).right) / 2, all = [...node.querySelectorAll(".points-week")].map(box);
+      return { apart: Math.min(...all.slice(1).map((next, i) => next.left - all[i].right)), bar: Math.abs(middle(node.querySelector(".points-bar")) - middle(node.querySelector(".points-week"))),
+        level: Math.abs((box(node.querySelector(".points-bye")).top + box(node.querySelector(".points-bye")).bottom) / 2 - (all[0].top + all[0].bottom) / 2), inside: all.at(-1).right <= box(node).right };
+    });
+    expect(seen.apart).toBeGreaterThan(1);
+    expect(seen.bar).toBeLessThan(1);
+    expect(seen.level).toBeLessThan(2.5);
+    expect(seen.inside).toBe(true);
+    // Read aloud, the bye is not a missed game.
+    await svg.focus();
+    const read = [];
+    for (let i = 0; i < 100 && !read.at(-1)?.startsWith("Week 7,"); i++) { await page.keyboard.press("ArrowRight"); read.push(await section.locator(".value-read").textContent()); }
+    expect(read.filter(text => text.endsWith("bye week"))).toEqual([`Week ${bye}, 2026: bye week`]);
+    expect(read).toContain("Week 3, 2026: no points");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 for (const width of [320, 390, 1280]) {
   test(`PLAYER-CARD.3 one line since April 2025 opens into this season's points at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -13122,4 +13162,149 @@ test("TITLE-PROFILE.2 says so when no trade helps, when it fails, and when the l
   await box.locator(".plan-build").click();
   await expect(box.locator(".plan-when").first()).toHaveText(/^(Once your league is renewed|Later, from .+)$/);
   await expect(box.locator(".plan-when").filter({ hasText: /^(Now|In the next 30 days)$/ })).toHaveCount(0);
+});
+
+// ---- TITLE-PROFILE.3 ----
+// planFixture with more backs in the market: seven share a backfield; Proven
+// Runner (RB19, on team 3) and My Runner (RB20, mine) scored far above their price; Lead
+// Runner (RB21, nobody's) only led his backfield, before Second Runner.
+function signFixture(more = {}) {
+  const fixture = planFixture(), rows = fixture.market.periods[0].rows, scored = {};
+  const add = (id, name, team, value, points, chances, age = 25) => {
+    fixture.players[id] = { player_id: id, full_name: name, position: "RB", fantasy_positions: ["RB"], team, age, years_exp: 4, metadata: { rookie_year: "2022" } };
+    fixture.seasonStats.push({ player_id: id, stats: { gp: 12, pts_ppr: 12 * points, rec: 12 * points, rush_att: 12 * (chances - 2), rec_tgt: 24 } });
+    if (value) {
+      fixture.market.assets.push({ id, name, position: "RB", team, age, rookie: false });
+      rows.push(marketRow(id, value, 5));
+    }
+    scored[id] = points;
+  };
+  for (let i = 0; i < 7; i++) add(`940${i}`, `Filler Runner${i}`, "NYJ", 200 - i, 8, 12);
+  add("410", "Proven Runner", "BUF", 160, 26, 12, 29);
+  add("411", "My Runner", "MIA", 150, 15.5, 12);
+  add("412", "Lead Runner", "CHI", 140, 9, 16);
+  add("413", "Second Runner", "CHI", 0, 5, 6.5);
+  for (const [other, team] of [["414", "BUF"], ["415", "MIA"]]) add(other, `Other ${team}`, team, 0, 4, 12);
+  rows.sort((a, b) => b.value - a.value);
+  fixture.rosters[2].players.push("410");
+  fixture.rosters[0].players.push("411");
+  const asked = [];
+  return { ...fixture, asked, ...more, weekStats: week => {
+    asked.push(week);
+    if (more.fail?.(week)) return [];
+    return Object.entries(scored).map(([id, points]) => ({ player_id: id, team: fixture.players[id].team, opponent: "KC", stats: { gp: 1, pts_ppr: points } }));
+  } };
+}
+const signsOpen = async (page, fixture, theme = "dark") => {
+  await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+  const { diagnostics, section } = await openTitle(page, fixture);
+  await section.locator("summary").first().click();
+  return { diagnostics, section, view: name => section.locator(`[data-focus="title-view-${name}"]`), row: id => section.locator(`[data-sign="${id}"]`) };
+};
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TITLE-PROFILE.3 players who could outscore their price, with the keyboard at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = signFixture(), { diagnostics, section, view, row } = await signsOpen(page, fixture, theme);
+    await expect(view("leagues")).toHaveAttribute("aria-pressed", "true");
+    // Team Outlook reads the last five weeks; Week 10 is asked for only in this view.
+    await expect(section.locator('[data-title-league="100"]')).toBeVisible();
+    expect(fixture.asked).not.toContain(10);
+    await view("signs").focus();
+    await page.keyboard.press("Enter");
+    await expect(view("signs")).toBeFocused();
+    await expect(view("signs")).toHaveAttribute("aria-pressed", "true");
+    expect((await view("signs").boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(section.locator("[data-sign]")).toHaveCount(3);
+    expect([...fixture.asked].sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14, 15]);
+    // Widest gap first, then the one who only led his backfield.
+    expect(await section.locator("[data-sign]").evaluateAll(list => list.map(item => item.dataset.sign))).toEqual(["410", "411", "412"]);
+    await expect(section).toContainText("About 1 in 4 did, against 1 in 10 without a sign: 4 or more points a game above the price in the season after. A hint, not a forecast.");
+    await expect(row("410")).toContainText(/Proven Runner RB · 29 · value [1-9]\d*/);
+    await expect(row("410")).toContainText("Scored 26.0 a game, 12.1 is usual at his price");
+    await expect(row("410").locator(".suggest-count")).toHaveText("+13.9a game");
+    await expect(row("411")).toContainText("yours in 1 of 1 league");
+    await expect(row("412")).toContainText("Led his backfield, no strong rival · free agent in 1");
+    await expect(row("412").locator(".suggest-count")).toHaveCount(0);
+
+    await row("410").locator(".suggest-toggle").focus();
+    await page.keyboard.press("Enter");
+    await expect(row("410").locator(".suggest-toggle")).toBeFocused();
+    await expect(row("410")).toContainText("26.0 PPR points a game in 2026, in 12 games. Players at his price (RB19) usually score 12.1 the season after.");
+    await expect(row("410")).toContainText("26.0 a game since Week 10.");
+    await expect(row("410")).not.toContainText("Led his backfield");
+    await expect(row("410")).toContainText("Usually cheaper from mid-March: running backs of 27 or older lost 7 to 13% from December to mid-March");
+    await expect(row("410").locator(".sign-leagues li")).toHaveCount(1);
+    await expect(row("410").locator(".sign-leagues li")).toContainText(/Twelve Friends.*has him · \+\d+\.\d points a week for your lineup in 2027/);
+    await row("412").locator(".suggest-toggle").click();
+    await expect(row("412")).toContainText("Led his backfield with 16.0 carries and targets a game. Next on CHI now: Second Runner with 6.5 last season.");
+    await expect(row("412").locator(".sign-leagues li")).toContainText("Free agent");
+    await expect(row("412").getByRole("button", { name: /^Open in calculator/ })).toHaveCount(0);
+    await row("411").locator(".suggest-toggle").click();
+    await expect(row("411")).toContainText("On your team in Twelve Friends.");
+    await expect(row("411").locator(".sign-leagues li")).toHaveCount(0);
+    expect(await noSideways(page)).toBe(true);
+    expect(await section.evaluate(el => [...el.querySelectorAll("#titleProfileBody *")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
+
+    // To the calculator with him, and back to the same player.
+    const open = row("410").getByRole("button", { name: "Open in calculator: Proven Runner in Twelve Friends" });
+    expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await open.click();
+    await expect(page.locator("#tradeView")).toContainText("Proven Runner");
+    await page.getByRole("button", { name: "‹ Back to Title Profile" }).click();
+    await expect(open).toBeFocused();
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TITLE-PROFILE.3 a plan to win now names them, a plan to build does not", async ({ page }) => {
+  const { diagnostics, section } = await signsOpen(page, signFixture()), league = section.locator('[data-title-league="100"]'), box = league.locator(".title-plan");
+  await league.locator(".title-toggle").click();
+  await league.locator('[data-focus="plan-goal-100-now"]').click();
+  await box.locator(".plan-build").click();
+  await expect(box.locator('[data-focus="plan-result-100"]')).toBeVisible();
+  const inPlan = await page.evaluate(() => savedTitlePlan(leagueData[0], tradeSuggestion(leagueData[0]), titleChance(leagueData[0]).league).plan.moves.some(move => move.gets.some(piece => piece.id === "410")));
+  const title = box.locator(".plan-title").filter({ hasText: "Could outscore their price" });
+  // Not named twice when the plan asks for him already.
+  await expect(title).toHaveCount(inPlan ? 0 : 1);
+  // Without trades it is still worth asking about him.
+  await page.evaluate(() => { SCCTitlePlan.search = () => null; titlePlans.delete(leagueData[0]); renderTitleProfile(); });
+  await box.locator(".plan-build").click();
+  await expect(box.locator('[data-focus="plan-result-100"]')).toHaveText("No trade to suggest");
+  await expect(title).toHaveCount(1);
+  await expect(box).toContainText(/Proven Runner RB · 29 · value \d+.* has him\. \+\d+\.\d points a week for your lineup before this plan\. Scored 26\.0 a game, 12\.1 is usual at his price\./);
+  await expect(box).not.toContainText("My Runner RB");
+  await expect(box).not.toContainText("Lead Runner RB");
+  await league.locator('[data-focus="plan-goal-100-build"]').click();
+  await box.locator(".plan-build").click();
+  await expect(box.locator('[data-focus="plan-result-100"]')).toBeVisible();
+  await expect(title).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TITLE-PROFILE.3 weeks that do not load are said, and asked for again on opening", async ({ page }) => {
+  let broken = true;
+  const { section, view } = await signsOpen(page, signFixture({ fail: week => broken && week === 10 }));
+  await view("signs").click();
+  await expect(section).toContainText("The points or market values did not load. Close and open Title Profile to try again.");
+  await expect(section.locator("[data-sign]")).toHaveCount(0);
+  // The chances do not need them.
+  await view("leagues").click();
+  await expect(section.locator('[data-title-league="100"]')).toBeVisible();
+  await view("signs").click();
+  broken = false;
+  await section.locator("summary").first().click();
+  await section.locator("summary").first().click();
+  await expect(section.locator("[data-sign]")).toHaveCount(3);
+});
+
+test("TITLE-PROFILE.3 waits for a whole season, and asks for nothing until then", async ({ page }) => {
+  const fixture = signFixture({ getNFLWeek: () => 14 }), { section, view } = await signsOpen(page, fixture);
+  await view("signs").click();
+  await expect(section).toContainText("This goes by a whole season and comes back after Week 14.");
+  await expect(section.locator("[data-sign]")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(fixture.asked.filter(week => week < 9)).toEqual([]);
+  expect(new Set(fixture.asked).size).toBeLessThanOrEqual(5);
 });

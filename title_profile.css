@@ -73,3 +73,13 @@
   .title-head, .trade-cards .title-toggle { grid-template-columns:minmax(0,1fr) 44px 44px 14px; }
   .title-line-average { grid-area:3 / 1 / auto / -1; text-align:left; }
 }
+
+/* Could outscore their price (TITLE-PROFILE.3): rows are those of Trade Suggestions. */
+.trade-cards .sign-line { margin-top:6px; font-size:13px; line-height:18px; }
+.trade-cards .sign-title { margin-top:14px; font-size:14px; }
+.sign-leagues { margin:4px 0 0; padding:0; list-style:none; }
+.sign-leagues li { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 0; border-top:1px solid var(--border); }
+.sign-list { margin-top:12px; }
+.sign-leagues li > div { flex:1 1 130px; min-width:0; }
+.sign-leagues span { overflow-wrap:anywhere; }
+.sign-leagues div > span { display:block; margin-top:2px; color:var(--muted); font-size:12px; line-height:17px; }

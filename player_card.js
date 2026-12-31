@@ -49,7 +49,34 @@
   // names its season (owner, 2026-12-31).
   const goalText = (goal, season) => ({ now: `Win in ${season}`, build: `Build for ${Number(season) + 1}`, both: `${season} and ${Number(season) + 1}` })[goal] || "";
 
-  const api = { TEAM_COLORS, teamColors, peers, shortName, goalText };
+  // Map team -> its week off, from a season's games {week, home, away}. A team without
+  // exactly one week off is left out: then it is not known.
+  const SEASON_WEEKS = 18;
+  function byeWeeks(games) {
+    const played = new Map(), byes = new Map();
+    for (const { week, home, away } of games) for (const team of [home, away]) if (team) (played.get(team) || played.set(team, new Set()).get(team)).add(Number(week));
+    for (const [team, weeks] of played) {
+      const off = Array.from({ length: SEASON_WEEKS }, (_, i) => i + 1).filter(week => !weeks.has(week));
+      if (off.length === 1) byes.set(team, off[0]);
+    }
+    return byes;
+  }
+
+  // The weeks in which his team of that time was off. teams: his team in each finished
+  // week, null in one without him. team: his team today. After a trade there can be two
+  // weeks or none; when it is not clear which team counts, there is none.
+  function byesOf({ byes, teams, team }) {
+    const first = teams.find(Boolean), last = teams.findLastIndex(Boolean), found = [];
+    for (let week = 1; week <= SEASON_WEEKS; week++) {
+      if (teams[week - 1]) continue;
+      const before = teams.slice(0, week - 1).findLast(Boolean);
+      const then = week - 1 < last ? before || first : week > teams.length || !before || before === team ? team : null;
+      if (then && byes.get(then) === week) found.push(week);
+    }
+    return found;
+  }
+
+  const api = { TEAM_COLORS, teamColors, peers, shortName, goalText, byeWeeks, byesOf };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SCCPlayerCard = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -159,7 +159,9 @@ function finishedPoints(points, now) {
 
 // ---- Price and points: his value over time, and this season's points under it ----
 
-const CARD_CHART = {left:30,top:30,bottom:142,panel:166,base:274,height:296,box:17};
+const CARD_CHART = {left:30,top:30,bottom:142,panel:166,base:274,height:312,box:17};
+// A crescent for the week off, around 0,0.
+const BYE_MOON = "M.9-5.4A5.5 5.5 0 1 0 5.4 1.2A4.6 4.6 0 0 1 .9-5.4Z";
 
 function appendPricePoints(host, row, picks, week) {
   const module = globalThis.SCCValueHistory, file = marketFiles.history;
@@ -179,10 +181,12 @@ function appendPricePoints(host, row, picks, week) {
   const read = append(section,"p","Tap a week to read it.","value-read"), plot = append(section,"div","","price-points-plot");
   read.setAttribute("aria-live","polite");
   const now = weekGame(row,week);
-  const state = {points:null,finishes:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,...state});
+  const state = {points:null,finishes:null,byes:null,failed:false}, draw = () => drawPricePoints(plot,read,{all,picks,moved,said,now,ppg:row.ppg,team:row.team,...state});
   draw();
   // Drawn at the size it is shown, so its words keep their size on every screen.
   if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (Math.abs(plot.clientWidth - Number(plot.dataset.width)) > 1) draw(); }).observe(plot);
+  // Without the schedule his week off is a week like others without points.
+  loadSeasonByes().then(byes => { state.byes = byes; if (section.isConnected && state.points) draw(); },() => {});
   // Without his finishes the bars still show his points.
   Promise.all([
     loadSeasonPoints(row.id).then(points => { state.points = points; },() => { state.failed = true; }),
@@ -232,7 +236,7 @@ function appendShareKey(host, names) {
   names.forEach((name,i) => { append(key,"span",name).prepend(Object.assign(document.createElement("i"),{className:shareColor(i,names)})); });
 }
 
-function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,finishes,failed}) {
+function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,team,points,finishes,byes,failed}) {
   const module = globalThis.SCCValueHistory, width = Math.max(240,Math.min(480,plot.clientWidth || 326));
   // With his finishes, every bar stands on a box with that week's finish.
   const {left,top,bottom,panel,base,box} = CARD_CHART, height = CARD_CHART.height + (finishes ? box : 0), right = width - 6;
@@ -312,6 +316,11 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,finish
       svgNode(svg,"line",{x1:6,x2:width - 6,y1:y(average),y2:y(average),class:"points-average"});
     }
     const byWeek = new Map([...games,...ahead].map(item => [item.week,item]));
+    const off = new Set(byes && points ? globalThis.SCCPlayerCard.byesOf({byes,teams:points.teams,team:normalizeTeam(team)}).filter(week => {
+      const item = byWeek.get(week);
+      return week <= 17 && (!item || item.note === "projected");
+    }) : []);
+    for (const week of off) byWeek.delete(week);
     for (let week = 1; week <= 17; week += 1) {
       const item = byWeek.get(week), finish = item && !item.note ? finishes?.finishes[week - 1]?.finish : null;
       if (finish) {
@@ -322,9 +331,15 @@ function drawPricePoints(plot, read, {all,picks,moved,said,now,ppg,points,finish
         const bar = svgNode(svg,"rect",{x:x(week) - slot / 2 + 2,y:Math.min(y(0),y(item.value)),width:slot - 4,height:Math.max(1.5,Math.abs(y(item.value) - y(0))),rx:1.5,class:`points-bar${kind(item)}`});
         svgNode(bar,"title",{},`Week ${week}: ${item.value.toFixed(1)} PPR (${item.note || "actual"})`);
         svgNode(svg,"text",{x:x(week),y:Math.min(y(0),y(item.value)) - 4,"text-anchor":"middle",class:`points-value${kind(item)}${slot < 17 ? " points-value-small" : ""}`},String(Math.round(item.value)));
-      } else svgNode(svg,"text",{x:x(week),y:y(0) - 4,"text-anchor":"middle"},"–");
-      if (week % (slot < 17 ? 4 : 2) === 1) svgNode(svg,"text",{x:x(week),y:height - 6,"text-anchor":"middle",class:"points-week"},`W${week}`);
-      spots.push({x:x(week),upper:false,text:`Week ${week}, ${SEASON}: ${item ? `${item.value.toFixed(1)} points${item.note ? `, ${item.note}` : ""}${finish ? `, ${ordinal(finish)} among ${finishes.position}s` : ""}` : "no points"}`});
+      } else if (!off.has(week)) svgNode(svg,"text",{x:x(week),y:y(0) - 4,"text-anchor":"middle"},"–");
+      if (off.has(week)) svgNode(svgNode(svg,"path",{d:BYE_MOON,transform:`translate(${x(week)} ${height - 26})`,class:"points-bye"}),"title",{},`Week ${week}: bye`);
+      else svgNode(svg,"text",{x:x(week),y:height - 22,"text-anchor":"middle",class:`points-week${slot < 17 ? " points-week-small" : ""}`},String(week));
+      spots.push({x:x(week),upper:false,text:`Week ${week}, ${SEASON}: ${item ? `${item.value.toFixed(1)} points${item.note ? `, ${item.note}` : ""}${finish ? `, ${ordinal(finish)} among ${finishes.position}s` : ""}` : off.has(week) ? "bye week" : "no points"}`});
+    }
+    svgNode(svg,"text",{x:8,y:height - 6},"Week");
+    if (off.size) {
+      svgNode(svg,"text",{x:width - 8,y:height - 6,"text-anchor":"end",class:"points-bye-name"},"Bye");
+      svgNode(svg,"path",{d:BYE_MOON,transform:`translate(${width - 38} ${height - 10})`,class:"points-bye"});
     }
   }
 

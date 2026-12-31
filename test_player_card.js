@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { TEAM_COLORS, teamColors, peers, shortName, goalText } = require("./player_card.js");
+const card = require("./player_card.js");
 
 const channels = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
 const light = rgb => rgb.map(value => value / 255).map(value => value <= .03928 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
@@ -78,4 +79,42 @@ test("short names keep suffixes, and picks read as people say them", () => {
 
 test("goals in words, always with the season they are for", () => {
   assert.deepEqual([goalText("now", 2026), goalText("now", "2027"), goalText("build", "2027"), goalText("both", 2026), goalText("", 2026)], ["Win in 2026", "Win in 2027", "Build for 2028", "2026 and 2027", ""]);
+});
+
+// ---- Weeks off ----
+
+// Two teams a game; `off` names a team's weeks without one.
+const season = (off, weeks = 18) => Array.from({ length: weeks }, (_, i) => i + 1).flatMap(week => {
+  const teams = Object.keys(off).filter(team => !off[team].includes(week));
+  return teams.map(team => ({ week, home: team, away: `${team}-rival` }));
+});
+
+test("a team's week off comes from the season's schedule, and only when there is exactly one", () => {
+  const byes = card.byeWeeks(season({ KC: [5], PIT: [9], NYJ: [], BUF: [7, 11] }));
+  assert.equal(byes.get("KC"), 5);
+  assert.equal(byes.get("PIT"), 9);
+  assert.equal(byes.has("NYJ"), false);
+  assert.equal(byes.has("BUF"), false);
+  assert.equal(card.byeWeeks([]).size, 0);
+  assert.equal(card.byeWeeks(season({ KC: [5] }, 10)).size, 0, "half a schedule says nothing");
+});
+
+test("his week off is the one of the team he was on then", () => {
+  const byes = new Map([["KC", 5], ["PIT", 9], ["LV", 13]]);
+  const of = (teams, team) => card.byesOf({ byes, teams, team });
+  const weeks = (n, team, out = []) => Array.from({ length: n }, (_, i) => out.includes(i + 1) ? null : team);
+  assert.deepEqual(of(weeks(16, "KC", [5]), "KC"), [5]);
+  assert.deepEqual(of(weeks(16, "KC", [5, 6]), "KC"), [5], "hurt after it");
+  assert.deepEqual(of(weeks(3, "KC"), "KC"), [5], "still ahead");
+  assert.deepEqual(of([], "KC"), [5], "before the season");
+  // Traded after Week 5 to a team that is off in Week 9: two weeks off. Before Week 5, only the new team's.
+  assert.deepEqual(of([...weeks(5, "KC", [5]), ...weeks(11, "PIT", [4])], "PIT"), [5, 9]);
+  assert.deepEqual(of([...weeks(4, "KC"), ...weeks(12, "PIT", [5])], "PIT"), [9]);
+  // From a team off later to one that was off already: none.
+  assert.deepEqual(of([...weeks(6, "LV"), ...weeks(10, "KC")], "KC"), []);
+  // Hurt since Week 7 and on another team today: nobody knows which team counts for the weeks since.
+  assert.deepEqual(of([...weeks(6, "LV"), ...weeks(8, null, [1, 2, 3, 4, 5, 6, 7, 8])], "PIT"), []);
+  assert.deepEqual(of(weeks(16, "KC", [5]), null), [5], "without a team today");
+  assert.deepEqual(of([], null), []);
+  assert.deepEqual(of(weeks(16, "NYJ", [5]), "NYJ"), [], "a team whose week off is not known");
 });

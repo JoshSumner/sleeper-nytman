@@ -172,7 +172,7 @@
   // Whole percents only: the model is not better than that.
   const percent = chance => chance < .01 ? "under 1%" : `${Math.round(100 * chance)}%`;
 
-  const api = { WEIGHTS, TEAMS, WEEKS, YOUNG, VETERAN, PRODUCES, PROFILE, why, expected, features, chances, slopes, traded, both, placeOf, league, percent };
+  const api = { WEIGHTS, TEAMS, WEEKS, YOUNG, VETERAN, PRODUCES, PROFILE, why, expected, lineup, features, chances, slopes, traded, both, placeOf, league, percent };
   if (node) module.exports = api;
   else root.SCCTitleChance = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

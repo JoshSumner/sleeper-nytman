@@ -1667,7 +1667,24 @@ async function loadSeasonPoints(playerId) {
   const actual = Array(17).fill(null), projected = Array(17).fill(null);
   actualResults.forEach((result,i) => { if (result.status === "fulfilled") actual[played[i] - 1] = extractWeeklyPpr(result.value,playerId); });
   projectedResults.forEach((result,i) => { if (result.status === "fulfilled") projected[ahead[i] - 1] = result.value.get(String(playerId)) ?? null; });
-  return {actual,projected,incomplete:actualResults.some(result => result.status === "rejected")};
+  // His team in each week that is over, for his bye: null in a week without him.
+  const teams = actualResults.map(result => result.status === "fulfilled" ? weeklyTeam(result.value,playerId) : null);
+  return {actual,projected,teams,incomplete:actualResults.some(result => result.status === "rejected")};
+}
+
+function weeklyTeam(data, playerId) {
+  const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : null;
+  const row = rows ? rows.find(entry => String(entry?.player_id) === String(playerId)) : data?.[String(playerId)];
+  return normalizeTeam(row?.team) || null;
+}
+
+// Every team's week off, from the season's schedule.
+let seasonByes = null;
+function loadSeasonByes() {
+  seasonByes ||= getData(`${SLEEPER_SCHEDULE_API}/schedule/nfl/regular/${SEASON}`).then(games => globalThis.SCCPlayerCard.byeWeeks(
+    (Array.isArray(games) ? games : []).map(({week,home,away}) => ({week,home:normalizeTeam(home),away:normalizeTeam(away)}))
+  )).catch(error => { seasonByes = null; throw error; });
+  return seasonByes;
 }
 
 // WEEKLY-FINISHES.1: his finish at his position in every week that is over, from the
