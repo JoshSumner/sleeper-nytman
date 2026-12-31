@@ -428,6 +428,17 @@ function lastResults(item) {
   return played ? {league:played.league,rosters:played.rosters,winners:played.playoff?.resolvedWinners || played.playoff?.winners} : null;
 }
 
+// The draft order of a dynasty league I run, by its own rule (commissioner.js), as
+// Map roster id -> {min, max} pick; null for other leagues or while it is unknown.
+function ownDraftOrder(item) {
+  if (!isCommissionerUser() || !portfolioHasPicks(item)) return null;
+  const users = portfolioPicksCache.get(String(item.league.league_id))?.users || [];
+  if (users.find(user => String(user?.user_id) === String(commissionerAccountId))?.is_owner !== true) return null;
+  const {league,rosters,winners} = lastResults(item) || {league:item.league,rosters:item.rosters,winners:item.playoff?.resolvedWinners || item.playoff?.winners};
+  const {rows} = globalThis.SCCCommissioner.league({league,rosters,winners,week:leagueWeek(league),settings:globalThis.SCCCommissionerLeagues});
+  return rows.length && rows.every(row => row.picks.length) ? new Map(rows.map(row => [row.id,{min:row.picks[0],max:row.picks.at(-1)}])) : null;
+}
+
 // Finished for good: a redraft or Chopped roster means nothing after its season.
 const rosterExpired = item => globalThis.SCCSeasonClock.leagueFinished(item.league) && ["Redraft","Chopped"].includes(leagueType(item.league));
 
@@ -3742,6 +3753,7 @@ function renderPortfolioStandings(items) {
   void fillOutlookScores();
   globalThis.renderTradeSuggestions?.();
   globalThis.renderTradeTargets?.();
+  globalThis.renderBestDeals?.();
   renderTrophyCase();
   renderAllPicks();
   if (!ranked.length && !chopped.length) {
@@ -4093,6 +4105,7 @@ function portfolioPickRows(item, entry) {
     rosters:item.rosters,
     winners:item.playoff?.winners,
     previous:lastResults(item),
+    order:ownDraftOrder(item),
     traded:entry.traded,
     drafts:entry.drafts,
     myRosterId:item.myRoster?.roster_id,
@@ -4297,8 +4310,9 @@ function renderPortfolioPicks(host, item) {
   }
   if (rows.some(pick => pick.estimated)) {
     append(host,"p",
-      "est. = projected slot until Sleeper sets the draft order. Missed playoffs: by Max PF, lowest picks first. " +
-      "Playoff places: by current place. Near the playoff line: a range between the two.",
+      "est. = projected slot until Sleeper sets the draft order. " + (ownDraftOrder(item)
+        ? "By your draft order for this league, as under Commissioner. A range: playoff games still decide it."
+        : "Missed playoffs: by Max PF, lowest picks first. Playoff places: by current place. Near the playoff line: a range between the two."),
       "portfolio-history-legend");
   }
 }
@@ -12926,6 +12940,7 @@ function resetPlayers() {
   globalThis.resetTradeView?.();
   globalThis.resetTradeSuggestions?.();
   globalThis.resetTradeTargets?.();
+  globalThis.resetBestDeals?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");

@@ -42,6 +42,23 @@ test("both teams have to gain by their own goal", () => {
   assert.equal(P.gain("both", 3, -500), 3);
 });
 
+test("a smaller gain, or a small loss for the other team, only when asked for", () => {
+  // The kid for a receiver who scores a little more: half a point for me, half less for them.
+  const mine = () => team(1, [piece("q", "QB", 900, 20), piece("r", "RB", 30, 5), piece("w", "WR", 700, 15), piece("kid", "WR", 200, 12)]);
+  const theirs = change => team(2, [piece("q2", "QB", 3000, 18), piece("r2", "RB", 30, 5), piece("w2", "WR", 900, 15), piece("late", "WR", 200, 12 + change)]);
+  const small = (change, least) => names(P.between({ slots, mine: mine(), theirs: theirs(change), goal: "now", theirGoal: "now", config, least }));
+  assert.deepEqual(small(.5), []);
+  assert.deepEqual(small(.5, { mine: .25, theirs: .25 }), []);
+  assert.deepEqual(small(.5, { mine: .25, theirs: -.5 }), ["kid for late"]);
+  assert.deepEqual(small(.6, { mine: .25, theirs: -.5 }), []);
+  assert.deepEqual(small(.2, { mine: .25, theirs: -.5 }), []);
+  // Whatever its goal, its lineup loses no more than asked.
+  assert.deepEqual(small(.5, { mine: .25, theirs: -.5, points: .4 }), []);
+  // A team on Both may not pay with its lineup either.
+  assert.equal(P.gain("both", -5, 0, -.5), null);
+  assert.equal(P.gain("both", -.5, 0, -.5), 0);
+});
+
 test("only fair trades", () => {
   const cheap = team(2, them().pieces.map(p => p.id === "oldR" ? { ...p, value: 150, points: 150 } : p));
   assert.deepEqual(run(me(), cheap, "now", "build").filter(idea => idea.sends.length === 1 && idea.sends[0].id === "kid"), []);

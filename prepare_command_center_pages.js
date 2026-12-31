@@ -44,6 +44,7 @@ function preparePages(root, destination) {
     "season_forecast.css",
     "trade_partners.css",
     "trade_targets.css",
+    "best_deals.css",
     "commissioner.css",
     "help/navigation.html",
     "help/portfolio-summary.html",

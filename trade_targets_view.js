@@ -108,6 +108,17 @@ async function fillTradeTargets() {
 
 const targetSectionOf = kind => kind === "sell" ? TARGET_SECTIONS.sell : TARGET_SECTIONS.buy;
 
+// What a piece usually does from now on: a season of market_calendar.js, or null.
+const pieceSeason = ({id,position,age}) => globalThis.SCCMarketCalendar.of({position,age,
+  first:position === "PICK" && / R1\b/.test(id),second:position === "PICK" && / R2\b/.test(id),
+  rookie:position !== "PICK" && Number(playerInfo(id).years_exp) === 0},new Date());
+
+// One line on the time of year, only when something usually moves. up: gains, losses or both.
+function appendSeasonNote(host, up = null) {
+  const module = globalThis.SCCMarketCalendar, list = module.on(new Date()).filter(season => up === null || season.up === up);
+  if (list.length) append(host,"p",`Time of year: ${list.map(module.words).join("; ")} (against other players, last four years).`,"partner-note market-season");
+}
+
 // {ready, waiting, rows: {kind: [...]}} from what is known now.
 function targetRows() {
   const leagues = tradeSuggestionLeagues(), saved = leagues.map(savedTargets), entries = saved.flatMap(list => list || []);
@@ -264,6 +275,7 @@ function drawTargetSection(section, known) {
     if (none === leagues.length) return says("This needs a superflex league, and players with at least 3 games.");
     if (failed) append(body,"p",`${plural(failed,"league")} could not be checked.`,"partner-note");
     const kinds = section.kinds.filter(kind => rows[kind].length);
+    appendSeasonNote(body,section === TARGET_SECTIONS.buy);
     if (!kinds.length) return says(targetsEmpty(section.kinds[0],leagues));
     for (const kind of kinds) {
       if (section.kinds.length > 1) append(body,"h3",kind === "build" ? "For your building teams" : "For your win now teams","target-heading");

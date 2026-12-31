@@ -35,6 +35,17 @@ class Parsing(unittest.TestCase):
                         {"adds": {"1": 1, "4": 2}, "drops": {"1": 2, "4": 1}}):
             self.assertIsNone(mv.parse_transaction(raw(**changes), POSITION), changes)
 
+    def test_startup_picks_are_no_rookie_picks(self):
+        # In a new league "2026 round 5" is a starter; its later picks are rookie picks.
+        own, later = [pick("2026", 5, 7, 1)], [pick("2027", 1, 7, 1)]
+        self.assertIsNone(mv.parse_transaction(raw(draft_picks=own + later), POSITION, startup="2026"))
+        self.assertIsNone(mv.parse_transaction(raw(draft_picks=[{**own[0], "season": 2026}]), POSITION, startup="2026"))
+        self.assertEqual(mv.parse_transaction(raw(draft_picks=later), POSITION, startup="2026")["a"], ["1", "2027 R1"])
+        self.assertEqual(mv.parse_transaction(raw(draft_picks=own), POSITION)["a"], ["1", "2026 R5"])
+        for before in (None, "", "0", 0):
+            self.assertEqual(collect.startup_season({"season": "2026", "previous_league_id": before}), "2026")
+        self.assertIsNone(collect.startup_season({"season": "2026", "previous_league_id": "9"}))
+
     def test_equal_picks_on_both_sides_cancel(self):
         same = [pick("2028", 2, 1, 2), pick("2028", 2, 2, 1)]
         self.assertEqual(mv.parse_transaction(raw(draft_picks=same), POSITION)["a"], ["1"])

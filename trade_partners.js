@@ -66,12 +66,13 @@
   }
 
   // How much a team gains by its goal, 1 = just worth it; null when it does not.
-  function gain(goal, lineup, prime) {
+  // least: the share of that gain that is asked for.
+  function gain(goal, lineup, prime, least = 1) {
     const now = lineup / LINEUP_GAIN, later = prime / PRIME_GAIN;
-    if (goal === "now") return now >= 1 ? now : null;
-    if (goal === "build") return later >= 1 ? later : null;
-    const best = Math.max(now, lineup >= -LINEUP_GAIN ? later : 0);
-    return best >= 1 ? best : null;
+    if (goal === "now") return now >= least ? now : null;
+    if (goal === "build") return later >= least ? later : null;
+    const best = Math.max(now, lineup >= -LINEUP_GAIN ? later : -Infinity);
+    return best >= least ? best : null;
   }
 
   // Does this team want these players at all? team.positions: league ranks by
@@ -103,11 +104,17 @@
    * him goes the other way, such as one 1st for another. A back asked for with
    * {get} is welcome on a team that builds while he keeps his prime (owner,
    * 2026-12-26: piece.keeps).
+   * focus.with: a test for a piece I send in every trade, whatever its place.
+   * edge: {min, max, rate}: instead of fair trades, those that favor my team by more
+   * than min and at most max of the larger side, best by rate(idea) (BEST-DEALS.1).
+   * least: {mine, theirs}, the share of the usual gain each team needs. Below 1 the
+   * trade may be small, below 0 it may cost that team a little. least.points: the most
+   * points a week the other team's lineup may lose, whatever its goal (BEST-DEALS.1).
    */
   const about = (sets, test) => test ? sets.filter(({ set }) => set.some(piece => test(piece) && set.every(other => other.points <= piece.points))) : sets;
-  function between({ slots, mine, theirs, goal, theirGoal, config, focus = {} }) {
+  function between({ slots, mine, theirs, goal, theirGoal, config, focus = {}, edge = null, least = { mine: 1, theirs: 1 } }) {
     const { evaluate, FAIR } = trades(), { bestLineup, canFill } = lineups();
-    const sends = about(bundles(mine.pieces), focus.send).filter(({ set }) => !focus.get || !set.some(focus.get)),
+    const sends = about(bundles(mine.pieces), focus.send).filter(({ set }) => (!focus.get || !set.some(focus.get)) && (!focus.with || set.some(focus.with))),
       gets = about(bundles(theirs.pieces), focus.get).filter(({ set }) => !focus.send || !set.some(focus.send)), found = [];
     const asked = piece => piece.position === "RB" && piece.keeps && Boolean(focus.get?.(piece)) && goal === "build";
     // A first look without lineups: the promising ones, most first.
@@ -117,18 +124,24 @@
     const isQB = piece => piece.position === "QB", spots = slots.filter(slot => canFill(["QB"], slot)).length;
     const full = team => team.pieces.filter(piece => isQB(piece) && piece.points >= MIN_PIECE).length > spots;
     const mineFull = full(mine), theirsFull = full(theirs);
+    // The points a trade may bring for what I send. pct counts the waiver level too.
+    const floor = points => edge ? points : points * (1 - 2 * FAIR);
+    const ceiling = points => edge ? (points + 2 * edge.max * config.level) / (1 - edge.max) : points * (1 + 2 * FAIR);
+    const wanted = result => edge ? result.favors === 0 && result.pct > edge.min && result.pct <= edge.max : result.level === "fair";
     let from = 0;
     for (const send of sends) {
-      while (from < gets.length && gets[from].points < send.points * (1 - 2 * FAIR)) from++;
-      for (let i = from; i < gets.length && gets[i].points <= send.points * (1 + 2 * FAIR); i++) {
+      while (from < gets.length && gets[from].points < floor(send.points)) from++;
+      for (let i = from; i < gets.length && gets[i].points <= ceiling(send.points); i++) {
         const get = gets[i], prime = get.prime - send.prime;
         const change = team => team.next ? get.next - send.next : get.average - send.average;
         // A pick for an equal pick is no trade at all.
         if (send.set.some(a => a.position === "PICK" && get.set.some(b => b.position === "PICK" && b.points === a.points))) continue;
         if (mineFull && get.set.some(isQB) && !send.set.some(isQB) || theirsFull && send.set.some(isQB) && !get.set.some(isQB)) continue;
         if (!welcome(mine, goal, send.set, get.set.filter(piece => !asked(piece)), slots) || !welcome(theirs, theirGoal, get.set, send.set, slots)) continue;
-        if (goal === "build" && prime < PRIME_GAIN || theirGoal === "build" && -prime < PRIME_GAIN) continue;
-        const score = Math.min(promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime)) - send.set.length - get.set.length;
+        if (goal === "build" && prime < PRIME_GAIN * least.mine || theirGoal === "build" && -prime < PRIME_GAIN * least.theirs) continue;
+        const both = Math.min(promise(goal, change(mine), prime), promise(theirGoal, -change(theirs), -prime));
+        // With an edge, the most value first among those that look good for both.
+        const score = edge ? get.points - send.points + (both >= Math.min(least.mine, least.theirs) ? 1e6 : 0) : both - send.set.length - get.set.length;
         found.push({ send, get, prime, score });
       }
     }
@@ -151,21 +164,25 @@
     // Nobody is there to even out the values: each player adds to the lineup of
     // the team getting him, or is in his prime for a team not set on winning now.
     const tooOld = (team, into) => team.next && into.filter(piece => piece.past).length > (team.close ? 1 : 0);
-    const needs = (team, wants, out, into, after) => !tooOld(team, into) && into.every(piece => piece.position === "PICK" || wants !== "now" && inPrime(piece) ||
-      after - total(team, out, into.filter(other => other !== piece)) >= LINEUP_GAIN - 1e-9);
+    const needs = (team, wants, out, into, after, least) => !tooOld(team, into) && into.every(piece => piece.position === "PICK" || wants !== "now" && inPrime(piece) ||
+      after - total(team, out, into.filter(other => other !== piece)) >= LINEUP_GAIN * least - 1e-9);
     const myLineup = total(mine, [], []), theirLineup = total(theirs, [], []), ideas = [];
     let looked = 0;
     for (const { send, get, prime } of found) {
       if (looked === LINEUPS) break;
-      if (evaluate([send.set, get.set], config).level !== "fair") continue;
+      const result = evaluate([send.set, get.set], config);
+      if (!wanted(result)) continue;
       looked++;
-      const lineup = total(mine, send.set, get.set) - myLineup, my = gain(goal, lineup, prime);
+      const lineup = total(mine, send.set, get.set) - myLineup, my = gain(goal, lineup, prime, least.mine);
       if (my === null) continue;
-      const theirChange = total(theirs, get.set, send.set) - theirLineup, their = gain(theirGoal, theirChange, -prime);
-      if (their === null) continue;
-      if (!needs(mine, goal, send.set, get.set, myLineup + lineup) || !needs(theirs, theirGoal, get.set, send.set, theirLineup + theirChange)) continue;
-      ideas.push({ sends: send.set, gets: get.set, lineup, theirLineup: theirChange, prime,
-        score: Math.min(my, their) / (send.set.length + get.set.length) });
+      const theirChange = total(theirs, get.set, send.set) - theirLineup, their = gain(theirGoal, theirChange, -prime, least.theirs);
+      if (their === null || theirChange < -(least.points ?? Infinity)) continue;
+      if (!needs(mine, goal, send.set, get.set, myLineup + lineup, least.mine) || !needs(theirs, theirGoal, get.set, send.set, theirLineup + theirChange, least.theirs)) continue;
+      const idea = { sends: send.set, gets: get.set, lineup, theirLineup: theirChange, prime,
+        score: Math.min(my, their) / (send.set.length + get.set.length) };
+      if (edge) Object.assign(idea, { value: result.diff, pct: result.pct });
+      if (edge) idea.score = edge.rate(idea);
+      ideas.push(idea);
     }
     ideas.sort((a, b) => b.score - a.score);
     // Different trades: no piece is in two of them.

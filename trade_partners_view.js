@@ -241,6 +241,7 @@ function appendTradeGoals(host, item, mine, goal, next) {
       paintTradeSuggestion(item);
       void fillTradeSuggestions();
       globalThis.renderTradeTargets?.();
+      globalThis.renderBestDeals?.();
     });
     button.setAttribute("aria-pressed",String(choice === goal));
   }
