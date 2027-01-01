@@ -1,3 +1,18 @@
+### PRACTICE-REPORTS.2 — "Estimated" instead of "Conflict" (2026-12-31)
+
+- **Objective (owner decision):** when all reports of a practice day give the same status and only some call it an estimate, show that status with "Estimated" instead of "Conflict".
+- **Branch / baseline:** `feature/estimated-practice` from `main` at `813548e`.
+- **How:** only in how the page reads the reports, `nfl_staging_practice_adapter.js` (`estimateDiffers`). Collecting, keeping and publishing are unchanged: the reports file still has these entries as conflicts without a status. The rule looks at all reports kept for the day. Another status, another player, positions that do not fit, an unknown estimate or a conflict without a visible reason all stay "Conflict".
+- **Also:** an estimated day is not compared with an actual one, so the trend stays "uncertain", with that reason. The source details say how many days some reports call an estimate. Lineup cards write "Est." below the status, which was only in a tooltip before. Lineup suggestions treat both the same and do not change. On player cards the days now start at the same height, also when only one has a word below it.
+- **NAV.1B (owner request, same batch):** one of the Vikings accounts has Bijan Robinson (Sleeper id 9509) instead of Justin Jefferson on its Players tab. Its Vikings look and celebration stay. `theme.js` marks the account, `nav.js` reads that mark before the team's.
+- **Files:** `nfl_staging_practice_adapter.js`, `app.js`, `index.html`, `player_card.css`, `theme.js`, `nav.js`, `version.js` (1.64.1), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`, `test_nfl_staging_practice_adapter.js`, `test_nfl_beta_publication_decision.js`, `test_command_center_browser.js`.
+- **Checked with the live file of Week 17:** of 297 practice days of 99 players exactly 15 changed, the ones that only differ on the estimate. The others are identical.
+- **Tests (locally run by the assistant):** Node 1,303 of 1,303. Browser 451 of 452 in the full run; the automatic refresh test ran into its 30-second limit while six tests ran at once, and then passed 20 of 20 times on its own.
+- **Known limitations:** the sites also name positions differently, and that is a rule about who the player is, so it was left alone. Chase Brown and Samaje Perine (HB and RB) still show "Conflict" on 6 days. Travis Hunter (CB and WR/CB) and Jarrett Kingston (G/T and OT) are not matched to a player at all, so Hunter shows "Awaiting Report" although he was limited on all three days.
+- **Next:** the owner decides whether HB counts as RB, and whether a combined position such as WR/CB fits each of its parts.
+- **Rollback:** revert the commit.
+- **Status:** the owner approved opening the pull request (#261). CI, merge and deployment pending.
+
 ### TITLE-PROFILE.4 — The chance to reach the championship game (2026-12-31)
 
 - **Objective (owner request, #250):** Title Profile and its plans go by the chance to reach the championship game instead of winning it. Owner: getting there is nearly as valuable as winning, and nobody knows what happens in the one week of the final.
@@ -14,7 +29,7 @@
 - **Known limitations:** weak teams get there a little less often than expected and strong ones a little more. How large jumps are held back was chosen on the same trades it was tested on. From the start of the season the numbers pause (#255).
 - **Next:** the trades of the 2026 offseason as a second check of what a trade does; the yearly check in January.
 - **Rollback:** revert the commit; nothing is saved in the browser.
-- **Status:** the owner approved opening the pull request (#259). CI, merge and deployment pending.
+- **Status:** merged 2027-01-01 00:12 UTC as #259 (`7e9ed19`) after all CI checks passed (449 browser and 1,290 Node tests); version 1.64.0 deployed. All 183 files of the live site were the ones of `main`; with the owner's account a plan was built in 1.4 seconds, without errors.
 
 ### TITLE-PROFILE.3 and PLAYER-CARD.7 — Players who could outscore their price; week numbers and bye (2026-12-31)
 
@@ -44,7 +59,7 @@
 - **Known limitations:** the update of 2026-12-29 02:45 UTC was blocked with the same code, and the next one went through. Its files are gone, so the cause could not be compared. An entry stays a conflict for the rest of the week even when the sources agree again. All 15 conflicts of this update are only about "estimated", with the same status in every source.
 - **Next:** after the merge, run the update again or wait for the next scheduled one.
 - **Rollback:** revert the commit.
-- **Status:** the owner approved opening the pull request (#260). CI, merge and the next update pending.
+- **Status:** merged 2027-01-01 00:18 UTC as #260 (`4459dbb`) after all CI checks passed (449 browser and 1,298 Node tests). Snapshot validation does not start on `fix/` branches, so it was run by hand and passed. The update started right after the merge (run 53061982739) was published: 208 entries, 92 of them for Thursday.
 
 ### TITLE-PROFILE.2 — Title Profile, step 2: Build my plan (2026-12-31)
 

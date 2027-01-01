@@ -4450,6 +4450,62 @@ test("lineup practice indicators display all participation styles", async ({ pag
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
+// PRACTICE-REPORTS.2: as in the reports file, one report calls Wednesday's practice an estimate.
+function estimateSnapshot(second = {}) {
+  const snapshot = stagingSnapshot(), [event] = snapshot.events, source_url = "https://www.philadelphiaeagles.com/team/injury-report/week/REG-13";
+  event.observations[0] = { ...event.observations[0], status: "LP", source_url };
+  event.observations.push({ ...event.observations[0], estimated: true, ...second });
+  Object.assign(event, { status: null, verification_status: "CONFLICT", preservation_status: "CONFLICT", participation_agrees: false, position_family_compatible: true, diagnostic_class: "PARTICIPATION_CONFLICT" });
+  return snapshot;
+}
+// Thursday has an actual status, so it has no small word below it.
+function withThursday(snapshot) {
+  const thursday = structuredClone(stagingSnapshot().events[0]);
+  thursday.practice_date = thursday.observations[0].practice_date = "2026-12-03";
+  thursday.status = thursday.observations[0].status = "DNP";
+  snapshot.events.push(thursday);
+  return snapshot;
+}
+const pillTops = days => days.evaluateAll(list => list.map(day => Math.round(day.querySelector("strong").getBoundingClientRect().top)));
+for (const width of [320, 390]) {
+  test(`PRACTICE-REPORTS.2 the same status, estimated in one report, shows as estimated at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const diagnostics = await prepare(page, { getStagingSnapshot: () => withThursday(estimateSnapshot()), sleeperRoute: path => path.startsWith("/v1/stats/nfl/regular/") ? {} : undefined });
+    await loadDashboard(page, base + "/?injuryPreview=1");
+    const indicators = page.locator("#suggestionsList .suggestion-practice-indicators"), days = indicators.locator(".suggestion-practice-day");
+    await expect(indicators.locator(".suggestion-practice-value")).toHaveText(["LP", "DNP", "—"]);
+    await expect(indicators.locator(".suggestion-practice-estimated")).toHaveText(["Est."]);
+    await expect(days.first()).toHaveAttribute("aria-label", /Limited · Unverified beta data · Estimated$/);
+    // The days stay in one line, with the small word below the first one.
+    expect(new Set(await pillTops(days)).size).toBe(1);
+    expect(await noSideways(page)).toBe(true);
+
+    await page.locator("#tabbtn-players").click();
+    await page.locator('.players-row[data-player-id="123"]').click();
+    const practice = page.locator("#playerCard .exposure-practice");
+    await expect(practice.locator(".suggestion-practice-value").first()).toHaveText("LP");
+    await expect(practice.locator(".suggestion-practice-day").first()).toContainText("Estimated");
+    await expect(practice.locator(".suggestion-practice-day").nth(1)).not.toContainText("Estimated");
+    expect(new Set(await pillTops(practice.locator(".suggestion-practice-day"))).size).toBe(1);
+    await expect(practice).toContainText("Ankle");
+    await expect(practice).not.toContainText(/conflict/i);
+    await practice.locator("summary").first().click();
+    await expect(practice).toContainText("Some reports call the participation an estimate on 1 reported day. All give the same status.");
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("PRACTICE-REPORTS.2 reports with two statuses stay a conflict, also when one is an estimate", async ({ page }) => {
+  const diagnostics = await prepare(page, { getStagingSnapshot: () => estimateSnapshot({ status: "DNP" }) });
+  await loadDashboard(page, base + "/?injuryPreview=1");
+  const indicators = page.locator("#suggestionsList .suggestion-practice-indicators");
+  await expect(indicators.locator(".suggestion-practice-value")).toHaveText(["?", "—", "—"]);
+  await expect(indicators.locator(".suggestion-practice-estimated")).toHaveCount(0);
+  await expect(indicators.locator(".suggestion-practice-day").first()).toHaveAttribute("aria-label", /Conflict/);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("missing practice observations display unknown lineup indicators", async ({ page }) => {
   const snapshot = stagingSnapshot();
 
@@ -6457,8 +6513,9 @@ for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','sk
     const root=page.locator('html'), vikings=page.getByRole('button',{name:'Minnesota Vikings mode'});
     await expect(root).toHaveAttribute('data-theme','dark');
     await expect(vikings.locator('img')).toHaveAttribute('src','https://sleepercdn.com/images/team_logos/nfl/min.png');
-    // NAV.1A: the Players tab shows Justin Jefferson's head for these accounts.
-    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Justin Jefferson');
+    // NAV.1A: the Players tab shows Justin Jefferson's head for these accounts; one chose Bijan Robinson.
+    const own=username==='codeinedreamer';
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player',own?'Bijan Robinson':'Justin Jefferson');
     await expect(page.locator('#playersTabIcon')).toHaveClass(/has-player-head/);
     await expect(page.locator('#playersTabIcon .tab-helmet')).toBeHidden();
     await vikings.click();
@@ -6474,9 +6531,15 @@ for (const username of ['nytman','weezul93','codeinedreamer','wheresbaldo69','sk
     await page.getByRole('button',{name:'Dark mode',exact:true}).click();
     await vikings.click();
     await overlay.getByRole('button',{name:'Skip celebration'}).click();
+    // The picture follows the account, also to another one with the same team.
+    await loadIcemanAccount(page,own?'nytman':'codeinedreamer');
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player',own?'Justin Jefferson':'Bijan Robinson');
+    await expect(vikings).toBeVisible();
     await loadIcemanAccount(page,'formrfrogtownr');
     await expect(page.getByRole('button',{name:'Chicago Bears mode'})).toBeVisible();
+    await expect(page.locator('#playersTabIcon')).toHaveAttribute('data-player','Caleb Williams');
     await loadIcemanAccount(page,'browser-test');
+    await expect(root).not.toHaveAttribute('data-bijan-account');
     await expect(root).toHaveAttribute('data-theme','light');
     expect(await page.evaluate(()=>localStorage.getItem('scc.theme'))).toBe('light');
   });

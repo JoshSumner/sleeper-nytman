@@ -862,20 +862,38 @@ test("preserves conflicting participation observations", () => {
   );
 });
 
-test("preserves estimated and actual participation disagreements", () => {
+test("the same status, estimated in one report only, is no conflict and is said", () => {
   const result = buildSources([
     sourceEvent([
       sourceObservation(),
       sourceObservation({
         estimated: true
       })
-    ])
+    ], { status: null, verification_status: "CONFLICT", preservation_status: "CONFLICT", participation_agrees: false })
   ]);
 
   assert.equal(
     result.days[0].agreement,
-    "CONFLICT"
+    "SINGLE_PUBLISHER"
   );
+  assert.equal(result.days[0].estimate_differs, true);
+  assert.equal(buildSources().days[0].estimate_differs, false);
+});
+
+test("an estimate that hides another disagreement stays a conflict for the sources", () => {
+  for (const changes of [
+    { observations: [sourceObservation(), sourceObservation({ estimated: true, status: "DNP" })] },
+    { position_family_compatible: false },
+    { conflict_details: { identity: true } }
+  ]) {
+    const result = buildSources([
+      sourceEvent([sourceObservation(), sourceObservation({ estimated: true })],
+        { status: null, verification_status: "CONFLICT", participation_agrees: false, ...changes })
+    ]);
+
+    assert.equal(result.days[0].agreement, "CONFLICT", JSON.stringify(changes));
+    assert.equal(result.days[0].estimate_differs, false);
+  }
 });
 
 test("rejects observations outside the selected reporting context", () => {
@@ -1097,6 +1115,80 @@ test("Estimated participation is preserved", () => {
     result.days[0].estimated,
     true
   );
+});
+
+// As in the reports file: no status, because one report calls the practice an estimate.
+function estimateEvent(changes = {}) {
+  return {
+    ...event(),
+    status: null,
+    verification_status: "CONFLICT",
+    preservation_status: "CONFLICT",
+    participation_agrees: false,
+    position_family_compatible: true,
+    diagnostic_class: "PARTICIPATION_CONFLICT",
+    conflict_details: { identity: false, participation: false, estimated: true, previously_unresolved: true },
+    observations: [
+      { ...sourceObservation(), injury: "Knee" },
+      { ...sourceObservation({ estimated: true }), injury: "Knee" }
+    ],
+    ...changes
+  };
+}
+
+test("A status that only some reports call an estimate shows as estimated, not as a conflict", () => {
+  const result = build(snapshot(undefined, [estimateEvent()])), [day] = result.days;
+
+  assert.deepEqual(
+    [day.status, day.candidate_status, day.estimated, day.estimate_differs],
+    ["UNVERIFIED", "LP", true, true]
+  );
+  assert.deepEqual([result.injury, result.injury_status], ["Knee", "UNVERIFIED"]);
+  assert.doesNotMatch(result.report_summary, /Conflict/);
+});
+
+test("An earlier estimate counts too, when today's reports agree", () => {
+  const agreed = estimateEvent({
+    verification_status: "UNVERIFIED_PERIOD",
+    participation_agrees: true,
+    diagnostic_class: "UNVERIFIED_PERIOD",
+    observations: [sourceObservation()],
+    prior_observations: [sourceObservation(), sourceObservation({ estimated: true })]
+  });
+  const [day] = build(snapshot(undefined, [agreed])).days;
+
+  assert.deepEqual([day.candidate_status, day.estimated], ["LP", true]);
+});
+
+test("An estimated day is not compared with an actual one", () => {
+  const result = build(
+    snapshot(undefined, [estimateEvent(), event("2026-12-03", "FP")]),
+    "2026-12-04T02:00:00Z"
+  );
+
+  assert.equal(result.participation_trend.direction, "UNCERTAIN");
+  assert.match(result.participation_trend.summary, /Estimated or uncertain/);
+});
+
+test("Every other disagreement stays a conflict, also next to an estimate", () => {
+  const two = (...changes) => changes.map(change => sourceObservation(change));
+
+  for (const [name, changes] of [
+    ["another status", { observations: two({}, { estimated: true, status: "DNP" }) }],
+    ["another status earlier in the week", { prior_observations: two({ status: "FP" }) }],
+    ["the position", { position_family_compatible: false }],
+    ["the position, by its class", { diagnostic_class: "POSITION_CONFLICT" }],
+    ["the player", { conflict_details: { identity: true, estimated: true } }],
+    ["a conflict without its reason in the reports", { observations: two({}) }],
+    ["an estimate that is unknown", { observations: two({}, { estimated: null }) }],
+    ["a status that does not exist", { observations: two({ status: "OUT" }, { status: "OUT", estimated: true }) }]
+  ]) {
+    const [day] = build(snapshot(undefined, [estimateEvent(changes)])).days;
+
+    assert.deepEqual([day.status, day.candidate_status], ["CONFLICT", null], name);
+  }
+  const both = build(snapshot(undefined, [estimateEvent(), { ...event(), status: "FP", observations: two({ status: "FP" }) }])).days[0];
+  assert.equal(both.status, "CONFLICT");
 });
 
 test("Actual participation is not estimated", () => {

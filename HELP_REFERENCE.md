@@ -813,7 +813,7 @@ Participated fully in the reported practice.
 
 Estimated
 
-Participation was estimated rather than directly observed during an actual practice.
+Participation was estimated rather than directly observed during an actual practice. A day also counts as estimated when only some of the reports say so and all of them give the same status. Small cards write "Est.".
 
 Upcoming
 
@@ -829,7 +829,7 @@ Collected information has not completed the required verification process. This 
 
 Conflict
 
-Conflicting evidence requires additional review before the information can be considered reliable.
+Conflicting evidence requires additional review before the information can be considered reliable. Examples are two reports with different statuses, or with positions that do not fit together. Reports that differ only on "estimated" are no conflict.
 
 #### Understanding Participation Trends
 

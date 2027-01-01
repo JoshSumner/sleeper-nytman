@@ -599,7 +599,9 @@
   // Owner choice: Justin Jefferson for the Vikings accounts, Caleb Williams for
   // the Bears account (theme.js marks both on <html>), a helmet for everyone
   // else. Sleeper's headshot, background removed like the trading card.
+  // The first match counts: one account's own choice comes before its team's.
   const ACCOUNT_PLAYERS = [
+    { attribute: "data-bijan-account", id: "9509", name: "Bijan Robinson" },
     { attribute: "data-griddy-account", id: "6794", name: "Justin Jefferson" },
     { attribute: "data-iceman-account", id: "11560", name: "Caleb Williams" }
   ];
@@ -643,7 +645,7 @@
   function initPlayersIcon() {
     updatePlayersIcon();
     new MutationObserver(updatePlayersIcon).observe(document.documentElement, {
-      attributes: true, attributeFilter: ["data-griddy-account", "data-iceman-account", "data-players-icon-id"]
+      attributes: true, attributeFilter: ["data-bijan-account", "data-griddy-account", "data-iceman-account", "data-players-icon-id"]
     });
   }
 
