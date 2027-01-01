@@ -32,6 +32,24 @@ test("each letter of the file is a reason, and unknown is not one", () => {
   assert.equal(at("8", 1), "?");            // not in the file, but Sleeper has a team for him
 });
 
+test("TRADE-RECORD.1 PUP and NFI are a reserve list as before", () => {
+  const old = checks.read({ schemaVersion: 1, season: 2026, through: 2, players: { 1: "UR" } }, "2026");
+  assert.deepEqual([1, 2].map(week => checks.reasonAt(old, "1", week, teamless)), ["R", "R"]);
+});
+
+test("TRADE-RECORD.1 the seasons before have a file of their own, complete, with fantasy positions only", () => {
+  for (const season of [2022, 2023, 2024, 2025]) {
+    const old = checks.read(require(`./player_week_status_${season}.json`), season), players = Object.entries(old.players);
+    assert.equal(old.through, 18);
+    assert.equal(old.squad.size, 0);
+    assert.ok(players.length > 900 && players.length < 1000, `${season}: ${players.length}`);
+    for (const [id, weeks] of players) assert.match(weeks, /^[ABILNOPQRU?]{18}$/, `${season} ${id}`);
+    const teams = players.filter(([id]) => /^[A-Z]{2,3}$/.test(id));
+    assert.equal(teams.length, 32);
+    for (const [id, weeks] of teams) assert.match(weeks, /^A*BA*$/, `${season} ${id}`);
+  }
+});
+
 test("red for a healthy replacement on the bench, yellow for everything else", () => {
   const result = checks.history([
     league("a", [[1, [[1, ["2", "1", "4"], ["1"]], [2, ["1", "4"], ["1"]]]], [2, [[1, ["2", "0", "5"], ["1", "4"]], [2, ["1"]]]]]),

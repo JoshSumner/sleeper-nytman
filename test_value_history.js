@@ -110,6 +110,24 @@ test("the saved file goes back to April 2025 with no long hole", () => {
   for (const [i, day] of saved.slice(1).entries()) assert.ok(Date.parse(day.date) - Date.parse(saved[i].date) <= 14 * 86400000, day.date);
 });
 
+test("TRADE-RECORD.1 the prices before end where the daily file begins, and hold nothing but dates and values", () => {
+  const read = name => history.parse(fs.readFileSync(path.join(__dirname, name), "utf8"));
+  const older = read("player_value_history_2022.jsonl"), newer = read("player_value_history.jsonl");
+  assert.equal(older[0].date, "2022-04-01");
+  assert.ok(older.at(-1).date < newer[0].date && Date.parse(newer[0].date) - Date.parse(older.at(-1).date) <= 14 * 86400000);
+  // One hole: January 2023 had too few trades for prices.
+  const holes = older.slice(1).filter((day, i) => Date.parse(day.date) - Date.parse(older[i].date) > 20 * 86400000);
+  assert.deepEqual(holes.map(day => day.date), ["2023-02-01"]);
+  for (const day of older) {
+    assert.deepEqual(Object.keys(day), ["date", "rebuilt", "values"]);
+    for (const id of Object.keys(day.values)) assert.match(id, /^(\d+|20\d\d R[1-5])$/);
+  }
+  // One scale: nobody among the best of April 2025 jumps where the files meet.
+  const best = Object.entries(newer[0].values).sort((a, b) => b[1] - a[1]).slice(0, 25), before = older.at(-1).values;
+  const moves = best.filter(([id]) => before[id]).map(([id, value]) => Math.abs(Math.log(value / before[id]))).sort((a, b) => a - b);
+  assert.ok(moves.length >= 20 && moves[Math.floor(moves.length / 2)] < 0.1, String(moves));
+});
+
 // ---- VALUE-CHART.1 ----
 
 test("high and low are the latest of equals, and a flat line has neither", () => {

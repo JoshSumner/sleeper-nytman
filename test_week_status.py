@@ -41,7 +41,7 @@ class WeekStatus(unittest.TestCase):
             row("9", 1, "CUT"), row("10", 1, "NEW"), row("11", 1), row("11", 2, team="DAL")],
             [report("3", 1), report("4", 1, "Questionable"), report("3", 2), report("11", 1, "Doubtful"), report("11", 2, "")])
         self.assertEqual({player: weeks for player, weeks in result["players"].items() if player.isdigit()},
-                         {"1": "AA", "2": "AB", "3": "OB", "4": "LB", "5": "LB", "6": "IR", "7": "PN", "8": "NA", "9": "NN", "10": "?B", "11": "QA"})
+                         {"1": "AA", "2": "AB", "3": "OB", "4": "LB", "5": "LB", "6": "IU", "7": "PN", "8": "NA", "9": "NN", "10": "?B", "11": "QA"})
         self.assertEqual([result["players"][team] for team in ("PHI", "LAR", "DAL")], ["AB", "AB", "AA"])
         self.assertEqual((result["season"], result["through"]), (2026, 2))
 
@@ -99,6 +99,40 @@ class WeekStatus(unittest.TestCase):
                 with mock.patch.object(ws, "build", return_value={"season": 2026, "through": 10, "players": {"1": "A"}}):
                     ws.main()
                 self.assertEqual(json.loads(path.read_text())["through"], 10)
+
+    def test_every_reserve_list_has_its_letter(self):
+        codes = {"1": "R01", "2": "R48", "3": "R04", "4": "R05", "5": "R27", "6": "R49", "7": "R06", "8": ""}
+        players = self.build([row(i, 1, "RES", code=code) for i, code in codes.items()])["players"]
+        self.assertEqual("".join(players[i][0] for i in codes), "IIUUUURR")
+
+    def test_a_season_that_is_over_needs_no_inactives_of_every_team(self):
+        with mock.patch.object(ws, "MIN_PLAYED", 0):
+            result = ws.build("2022", SCHEDULE[:3], INACTIVE[1:] + [row("1", 1)], [], lambda week: {}, {"1": {}}, False, True)
+        self.assertEqual((result["through"], result["players"]["1"], result["squad"]), (2, "AB", []))
+
+    def test_last_season_stays_under_its_year_when_the_new_one_has_its_first_week(self):
+        directory = {"1": {"position": "WR"}, "2": {"position": "LB"}, "3": {"position": "CB", "fantasy_positions": ["CB", "WR"]}, "PHI": {"position": "DEF"}}
+        old = {"schemaVersion": 1, "season": 2026, "through": 18, "source": "x", "squad": ["1"], "players": {"1": "A", "2": "A", "3": "I", "PHI": "B", "9": "A"}}
+        new = {"schemaVersion": 1, "season": 2027, "through": 1, "source": "x", "squad": [], "players": {"1": "I"}}
+        answers = lambda url: {"season_type": "regular", "season": "2027"} if url.endswith("state/nfl") else directory
+        with tempfile.TemporaryDirectory() as folder, mock.patch("sys.argv", ["ws", "--dir", folder]), mock.patch("builtins.print"), \
+                mock.patch.object(ws, "get_json", side_effect=answers), mock.patch.object(ws, "get_rows", return_value=[1]):
+            path, kept = pathlib.Path(folder) / ws.FILE, pathlib.Path(folder) / "player_week_status_2026.json"
+            path.write_text(json.dumps(old))
+            with mock.patch.object(ws, "build", return_value=None):
+                ws.main()
+            self.assertFalse(kept.exists())
+            with mock.patch.object(ws, "build", return_value=new):
+                ws.main()
+                ws.main()
+            self.assertEqual(json.loads(path.read_text()), new)
+            self.assertEqual(json.loads(kept.read_text()), {**old, "squad": [], "players": {"1": "A", "3": "I", "PHI": "B"}})
+
+    def test_an_old_season_has_reports_without_gzip(self):
+        with mock.patch.object(ws, "fetch", side_effect=lambda url: None if url.endswith(".gz") else b"week,team\n1,PHI\n"):
+            self.assertEqual(ws.get_rows("injuries", "injuries_2022"), [{"week": "1", "team": "PHI"}])
+        with mock.patch.object(ws, "fetch", return_value=None):
+            self.assertIsNone(ws.get_rows("injuries", "injuries_2030"))
 
 
 if __name__ == "__main__":

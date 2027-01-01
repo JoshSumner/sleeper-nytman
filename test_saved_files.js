@@ -29,6 +29,7 @@ test("CACHE.1 every script and style of every published page is marked, and the 
       assert.equal(html.replace(/\?v=[0-9a-f]{10}"/g, '"'), fs.readFileSync(path.join(__dirname, page), "utf8"));
     }
     assert.ok(checked > 100);
+    for (const file of ["player_value_history_2022.jsonl", ...[2022, 2023, 2024, 2025].map(year => `player_week_status_${year}.json`)]) assert.ok(files.includes(file), file);
   } finally {
     fs.rmSync(path.dirname(folder), { recursive: true });
   }
