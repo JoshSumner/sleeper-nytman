@@ -3925,6 +3925,8 @@ for (const scenario of [
         await expect(card).toContainText(
           "Limited projection data coverage"
         );
+        await expect(card.locator(".suggestion-coverage-warning")).toContainText("No projection for Replacement Receiver");
+        await expect(card).not.toContainText("League-scored");
       }
 
       expect(result.emptySlots).toBe(
@@ -3940,6 +3942,34 @@ for (const scenario of [
     }
   );
 }
+
+test("NO-PROJECTION.1 a bench player Sleeper lists without projected stats does not limit the review", async ({ page }) => {
+  const one = (id, full_name, extra = {}) => ({ ...player, player_id:id, full_name, injury_status:null, ...extra });
+  const diagnostics = await prepare(page,{
+    roster:{ ...roster, players:["123","124"], starters:["123"] },
+    players:{ "123":one("123","Starting Receiver"), "124":one("124","Backup Receiver",{ depth_chart_order:2 }) },
+    projections:{ "123":15, "124":0 },
+    projectionStats:{ "124":{ pts_ppr:undefined, adp_dd_ppr:1000 } }
+  });
+  await loadRecommendationDashboard(page);
+  const look = await page.evaluate(() => {
+    const item = selectedLeagues()[0];
+    renderSuggestions([item]);
+    return { coverage:getLineupSuggestionCoverage(item), points:projectedPoints("124",item), listed:currentProjectionStats.has("124") };
+  });
+  // Unknown, not 0.
+  expect(look).toEqual({ coverage:[], points:null, listed:true });
+  const card = page.locator("#suggestionsList .league-card");
+  await expect(card.locator(".suggestion-count small")).toHaveText("Ready");
+  await expect(card).not.toContainText("Limited");
+  await expect(card).not.toContainText("No projection for");
+  // The same player first on the depth chart: a gap, with his name.
+  await page.evaluate(() => { playerDatabase["124"].depth_chart_order = 1; renderSuggestions([selectedLeagues()[0]]); });
+  await expect(card.locator(".suggestion-count small")).toHaveText("Reviewed");
+  await expect(card).toContainText("No projection for Backup Receiver");
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
 
 test("lineup suggestions separate actionable clear and incomplete leagues", async ({ page }) => {
   const diagnostics = await prepare(page,{

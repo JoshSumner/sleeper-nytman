@@ -1086,7 +1086,7 @@ When the section reports no Thursday lineup changes needed, no action was identi
 
 #### Data, safeguards and limitations
 
-Recommendations use roster eligibility, availability, verified kickoff times and available projections. Confirmed no-game bench players are excluded. Missing projections are not zero; relevant gaps may produce limited or incomplete coverage. Locked players are not movable. Thursday game weekdays use Eastern time. Conditional alternatives are advisory, not assigned replacements, and may compete for the same slot or player. Projections and injury designations can change. Command Center does not change your lineup; confirm all moves in Sleeper.
+Recommendations use roster eligibility, availability, verified kickoff times and available projections. Confirmed no-game bench players are excluded. Missing projections are not zero; relevant gaps may produce limited or incomplete coverage, with the names of the players. Backups whom Sleeper lists without projected stats are no gap. Locked players are not movable. Thursday game weekdays use Eastern time. Conditional alternatives are advisory, not assigned replacements, and may compete for the same slot or player. Projections and injury designations can change. Command Center does not change your lineup; confirm all moves in Sleeper.
 
 <a id="lineup-suggestions-friday-games"></a>
 
@@ -1349,7 +1349,7 @@ Bench monitoring is informational. It does not recommend removing these players 
 
 #### No Lineup Changes Needed
 
-Expand this section to review leagues with no identified actionable recommendations and sufficient starting lineup data. Leagues marked Ready have sufficient evaluation coverage. Leagues marked Reviewed have limited bench data coverage, meaning some potential improvements could not be evaluated.
+Expand this section to review leagues with no identified actionable recommendations and sufficient starting lineup data. Leagues marked Ready have sufficient evaluation coverage. Leagues marked Reviewed have limited data: a player's projection or kickoff is missing, so some potential improvements could not be evaluated. Open the league to see who: "No projection for …". A backup on your bench whom Sleeper lists without any projected stats does not count as missing, because he is most likely not expected to play. He has no projection, not 0 points.
 
 Bench injury monitoring remains available. Leagues with more identified bench injury concerns are prioritized when the relevant data is available.
 

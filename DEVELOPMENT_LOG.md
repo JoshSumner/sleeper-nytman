@@ -1,3 +1,19 @@
+### NO-PROJECTION.1 — No false "limited data" for backups (2027-01-01)
+
+- **Objective (owner request):** explain and fix "Limited Saturday data coverage" in the day before the Week 17 Saturday games.
+- **Branch / baseline:** `fix/no-projection-warning` from `main` at `f7745cc`.
+- **Cause:** nine bench players in 7 of the owner's 21 leagues, seven backup quarterbacks and two running backs without a depth chart spot. Sleeper has a row for each of them this week, but without projected stats.
+- **Decisions (owner):** such a player counts as not expected to play when others on his team are projected and he is not first on the depth chart; no projection is never 0; real gaps name the player; the same rule for every day and the main section.
+- **Decisions (assistant, changeable):** the warning stays when he is needed for a slot and there is no other option.
+- **Files:** `app.js`, `test_thursday_suggestions.js`, `test_command_center_browser.js`, `test_lineup_checks.js`, `version.js` (1.70.1), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with the owner's leagues:** Saturday Suggestions no longer says "Limited data for some players", and the same false alarm is gone in 11 leagues of the main section (ten players). `buildSuggestions()` gives exactly the same result with and without the rule.
+- **Tests (locally run by the assistant):** Node 1,385 of 1,385. Browser 495 of 496 in the full run; the automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone. The first Node run had one failure, on `main` too: last night's refresh wrote the letter `U` (PUP and NFI lists, TRADE-RECORD.1) into `player_week_status.json` for the first time, and `test_lineup_checks.js` did not know it. The data is right; the test now knows the letter.
+- **Known limitations:** Sleeper does not say why a player has no projected stats; "not expected to play" is the reading of it.
+- **Rollback:** revert the commit; nothing is saved differently.
+- **Status:** approved by the owner for pull request #271. CI and merge pending.
+
+---
+
 ### TRADE-RECORD.4 — Where the grades went (2027-01-01)
 
 - **Objective (owner request):** replace the bar "got better, same, got worse" above My trades by a chart from the starting grade to the grade now.
@@ -9,7 +25,7 @@
 - **Tests (locally run by the assistant):** Node 1,382 of 1,382. Browser 494 of 495 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has the new files.
 - **Known limitations:** a trade that moved from B to B+ has an arrow in its row but counts as "same" in the chart.
 - **Rollback:** revert the commit; nothing is saved differently.
-- **Status:** approved by the owner for pull request #270. CI and merge pending.
+- **Status:** merged as #270 (`6557792`, 2027-01-01). CI passed (1,382 Node and all 495 browser tests). Live as 1.70.0: all 205 files are those of `main`, and the page and the guide open without errors.
 
 ---
 

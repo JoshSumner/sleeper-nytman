@@ -163,7 +163,7 @@ test("the published file: every week of every player is a known letter", () => {
   assert.ok(checks.read(file, file.season));
   const players = Object.values(file.players);
   assert.ok(players.length > 1500);
-  assert.ok(players.every(weeks => weeks.length === file.through && /^[AQBOIRPNL?]+$/.test(weeks)));
+  assert.ok(players.every(weeks => weeks.length === file.through && /^[AQBOIRUPNL?]+$/.test(weeks)));
   // 32 defenses, with a bye at most once.
   const teams = Object.entries(file.players).filter(([id]) => /^[A-Z]+$/.test(id));
   assert.equal(teams.length, 32);
