@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-31T17:57:12.950Z",
+  "generatedAt": "2027-01-01T18:18:21.897Z",
   "team": "MIN",
   "seasonYear": "2026-27",
   "sleeperSeason": 2026,
@@ -10,39 +10,6 @@
   },
   "games": [
     {
-      "gameId": "401910230",
-      "tipoff": "2026-12-31T21:00:00.000Z",
-      "timeKnown": true,
-      "status": "STATUS_SCHEDULED",
-      "away": {
-        "code": "DEN",
-        "name": "Nuggets",
-        "record": null,
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/den.png"
-      },
-      "home": {
-        "code": "MIN",
-        "name": "Timberwolves",
-        "record": "22-12",
-        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
-      },
-      "arena": {
-        "name": "Target Center",
-        "city": "Minneapolis",
-        "state": "MN"
-      },
-      "broadcasts": {
-        "national": [
-          {
-            "label": "Prime Video",
-            "kind": "streaming"
-          }
-        ],
-        "away": [],
-        "home": []
-      }
-    },
-    {
       "gameId": "401910243",
       "tipoff": "2027-01-03T00:00:00.000Z",
       "timeKnown": true,
@@ -50,7 +17,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "22-12",
+        "record": "22-13",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -94,7 +61,7 @@
       "home": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "22-12",
+        "record": "22-13",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "arena": {
@@ -131,7 +98,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "22-12",
+        "record": "22-13",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -169,7 +136,7 @@
       "away": {
         "code": "MIN",
         "name": "Timberwolves",
-        "record": "22-12",
+        "record": "22-13",
         "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
       },
       "home": {
@@ -192,6 +159,44 @@
         ],
         "away": [],
         "home": []
+      }
+    },
+    {
+      "gameId": "401910292",
+      "tipoff": "2027-01-09T00:00:00.000Z",
+      "timeKnown": true,
+      "status": "STATUS_SCHEDULED",
+      "away": {
+        "code": "MIN",
+        "name": "Timberwolves",
+        "record": "22-13",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png"
+      },
+      "home": {
+        "code": "WAS",
+        "name": "Wizards",
+        "record": null,
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500-dark/wsh.png"
+      },
+      "arena": {
+        "name": "Capital One Arena",
+        "city": "Washington",
+        "state": "DC"
+      },
+      "broadcasts": {
+        "national": [],
+        "away": [
+          {
+            "label": "DAZN MIN",
+            "kind": "streaming"
+          }
+        ],
+        "home": [
+          {
+            "label": "MNMT",
+            "kind": "tv"
+          }
+        ]
       }
     }
   ]
