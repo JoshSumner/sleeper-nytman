@@ -1,6 +1,18 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
+
+// CACHE.1: browsers may keep a file for ten minutes, and could mix old and new ones
+// after a release. Each script and style is asked for with a mark of its content, so
+// a changed file has a new address and an unchanged one is not loaded again.
+// read(file) gives the content of a published file, as index.html names it.
+function stampPage(html, page, read) {
+  return html.replace(/(<script\b[^>]*?\ssrc="|<link\b[^>]*?\brel="stylesheet"[^>]*?\shref=")([\w./-]+\.(?:js|css))"/g, (_, before, file) => {
+    const content = read(path.posix.join(path.posix.dirname(page), file));
+    return `${before}${file}?v=${crypto.createHash("sha256").update(content).digest("hex").slice(0, 10)}"`;
+  });
+}
 function preparePages(root, destination) {
   if (fs.existsSync(destination)) throw new Error("Destination must not exist");
   const files = new Set([
@@ -109,9 +121,10 @@ function preparePages(root, destination) {
     if (!fs.lstatSync(source).isFile()) throw new Error("Invalid public asset: " + name);
     const target = path.join(destination,name);
     fs.mkdirSync(path.dirname(target),{recursive:true});
-    fs.copyFileSync(source,target);
+    if (name.endsWith(".html")) fs.writeFileSync(target,stampPage(fs.readFileSync(source,"utf8"),name,file => fs.readFileSync(path.join(root,file))));
+    else fs.copyFileSync(source,target);
   }
   return [...files];
 }
-module.exports = { preparePages };
+module.exports = { preparePages, stampPage };
 if (require.main === module) preparePages(process.cwd(),process.argv[2]);

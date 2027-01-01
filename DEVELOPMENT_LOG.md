@@ -1,3 +1,16 @@
+### CACHE.1 — No mix of old and new files after a release (2026-12-31)
+
+- **Objective (owner):** the owner's local page failed with "seasonEnd is not a function". The browser had kept a `portfolio_history.js` from before #256 beside new files. On the live site the same could happen for up to ten minutes after a release.
+- **Branch / baseline:** `feature/saved-files` from `main` at `17c931f` (built on #263 before its merge; same content).
+- **Root cause:** confirmed by loading the page with the old file, which gives exactly this error. The local server sends no rule for saved files, so the browser makes one up; GitHub Pages says ten minutes.
+- **Decisions (assistant, changeable):** a mark of each file's content instead of the site's version, so unchanged files stay saved; only when packaging, so the pages in the repository stay readable.
+- **Files:** new `serve_local.py`, `test_saved_files.js`; changed `prepare_command_center_pages.js`, `version.js` (1.65.1), `VERSIONS.md`, `test_command_center_browser.js`, `LOCAL_TESTING.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,314 of 1,314. Browser 455 of 457 in the full run. One failure was real: a test wanted a packaged page to be the same as in the repository to the letter; it now ignores the marks. The automatic refresh test ran into its 30-second limit. Both then passed 4 of 4 times on their own.
+- **Checked with a real browser:** it visits the packaged site with the old file, the file is replaced, and it comes back. Without the marks it shows the owner's error; with them all 34 leagues load, and only the changed file is loaded again.
+- **Known limitations:** the page itself can still be up to ten minutes old; it then asks for the files it belongs to, which the browser usually still has. Data files and pictures have no mark; data is always asked for anew.
+- **Rollback:** revert the commit.
+- **Status:** the owner approved opening the pull request (#264). CI, merge and deployment pending.
+
 ### YEAR.4 — Today outside the season (2026-12-31)
 
 - **Objective (#209, owner's plan):** Today is useful when there are no lineups to set. Last part of "Works all year".
@@ -9,7 +22,7 @@
 - **Tests (locally run by the assistant):** Node 1,312 of 1,312. Browser 456 of 457 in the full run; the automatic refresh test ran into its 30-second limit while six tests ran at once, and then passed 6 of 6 times on its own. Viewed with the owner's real leagues in the offseason and renewed previews at 390 px.
 - **Known limitations:** Sleeper's real answers after renewal are unknown until the first league is renewed. Trade deadlines of the running season are not on Today.
 - **Rollback:** revert the commit.
-- **Status:** the owner approved opening the pull request (#263). CI, merge and deployment pending.
+- **Status:** merged as #263 (`17c931f`) after all CI checks passed (457 browser and 1,312 Node tests); version 1.65.0 deployed. All 186 files of the live site were the ones of `main`, and the owner's 29 leagues load without errors.
 
 ### PRACTICE-REPORTS.3 — HB is RB, and WR/CB fits WR and CB (2026-12-31)
 
