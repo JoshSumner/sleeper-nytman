@@ -74,3 +74,43 @@ test("rejects missing or conflicting observation reporting context", () => {
     assert.equal(run(f).decision, "BLOCK");
   }
 });
+
+// The published event has two sources, of which one calls the practice an estimate, so it
+// has no status. In the next collection of the same week the sources agree again.
+function keptConflictFixture() {
+  const { mergeStagingSnapshots } = require("./nfl_staging_preservation.js");
+  const f = fixture(), [fresh] = f.candidate.events, agreed = { ...fresh, calendar_status: "EXPECTED_DATE", verification_status: "UNVERIFIED_PERIOD", participation_agrees: true, observations: [{ ...fresh.observations[0], estimated: false }] };
+  f.published.events = [{ ...structuredClone(agreed), status: null, verification_status: "CONFLICT", participation_agrees: false,
+    observations: [{ ...fresh.observations[0], estimated: false }, { ...fresh.observations[0], estimated: true }] }];
+  f.candidate.events = [agreed];
+  f.candidate = mergeStagingSnapshots(f.published, f.candidate);
+  return f;
+}
+test("a conflict kept from earlier in the week does not block the other reports, and stays a conflict", () => {
+  const f = keptConflictFixture(), [event] = f.candidate.events;
+  assert.deepEqual([event.status, event.preservation_status, event.verification_status, event.participation_agrees], [null, "CONFLICT", "UNVERIFIED_PERIOD", true]);
+  const result = run(f);
+  assert.equal(result.decision, "DRY_RUN", JSON.stringify(result));
+  // On screen it is a conflict, never the status that the sources agree on now.
+  const { buildStagingPracticeCard } = require("./nfl_staging_practice_adapter.js");
+  const card = buildStagingPracticeCard({player_id:"1",name:"Example Player",team:"SF"}, f.candidate, f.options.expectedPeriod, f.options.now);
+  assert.deepEqual(card.days.map(day => [day.date, day.status]), [["2026-12-04", "CONFLICT"]]);
+});
+test("two different statuses during the week are a conflict too", () => {
+  const f = keptConflictFixture(), [event] = f.candidate.events;
+  for (const observation of [...event.prior_observations, ...event.observations]) observation.estimated = false;
+  event.prior_observations[0].status = "FP";
+  assert.equal(run(f).decision, "DRY_RUN");
+});
+for (const [name, mutate] of [
+  ["without any conflict", event => { delete event.preservation_status; delete event.prior_observations; }],
+  ["marked as kept, without its evidence", event => { delete event.prior_observations; }],
+  ["marked as kept, where all evidence agrees", event => { for (const observation of event.prior_observations) observation.estimated = false; }],
+  ["with the evidence, but not marked as kept", event => { event.preservation_status = "REFRESHED"; }],
+  ["where the player's identity changed", event => { event.conflict_details.identity = true; }],
+  ["that is missing instead of null", event => { delete event.status; }]
+]) test(`no status is blocked: ${name}`, () => {
+  const f = keptConflictFixture();
+  mutate(f.candidate.events[0]);
+  assert.equal(run(f).code, "INVALID_PARTICIPATION");
+});

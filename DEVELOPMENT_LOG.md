@@ -15,6 +15,19 @@
 - **Rollback:** revert the commit; nothing is saved in the browser.
 - **Status:** the owner approved opening the pull request (#258). CI, merge and deployment pending.
 
+### PRACTICE-REPORTS.FIX.1 — One cleared-up conflict blocked every practice report (2026-12-31)
+
+- **Objective (owner request):** the update of 2026-12-31 23:33 UTC (run 53056052440) was blocked with `INVALID_PARTICIPATION`, so the site had no Thursday reports for Week 17.
+- **Branch / baseline:** `fix/practice-report-conflicts` from `main` at `8a2c923`.
+- **Root cause:** two Wednesday entries had been published as conflicts, without a status, because one source called the practice an estimate and another did not. In the next update the sources agreed. `nfl_staging_preservation.js` keeps such a conflict for the week, still without a status, but the event's own check says "agrees" again. The publication check allowed a missing status only together with a conflict in the same update, and one such event blocks all others.
+- **Change:** `nfl_beta_publication_decision.js` also allows a missing status for a conflict kept from earlier in the week. The label alone is not enough: the evidence stored with the event must show two different statuses, or an estimate against none. A conflict about who the player is still blocks, and so does a missing status without a conflict. The page shows such an entry as "Conflict", as before.
+- **Files:** `nfl_beta_publication_decision.js`, `test_nfl_beta_publication_decision.js`, `DEVELOPMENT_LOG.md`. Nothing that the page loads, so no new version number.
+- **Tests (locally run by the assistant):** the blocked run was repeated with its own files: blocked before the change, approved after it. All 1,297 Node tests passed, 8 of them new; two of them fail without the change. Packaging passed. The live page with the blocked update in place of its reports file: no errors, and 75 players with a Thursday status instead of none.
+- **Known limitations:** the update of 2026-12-29 02:45 UTC was blocked with the same code, and the next one went through. Its files are gone, so the cause could not be compared. An entry stays a conflict for the rest of the week even when the sources agree again. All 15 conflicts of this update are only about "estimated", with the same status in every source.
+- **Next:** after the merge, run the update again or wait for the next scheduled one.
+- **Rollback:** revert the commit.
+- **Status:** the owner approved opening the pull request (#260). CI, merge and the next update pending.
+
 ### TITLE-PROFILE.2 — Title Profile, step 2: Build my plan (2026-12-31)
 
 - **Objective (owner request, #250):** in an open league of Title Profile, up to three trades that raise the title chance, the effect of each on both seasons, when to make it, and what would lower the chance.
