@@ -194,8 +194,7 @@ function appendPlanChances(host, before, after) {
 
 function openTitlePlan(item, focus) {
   titleState.open.add(String(item.league.league_id));
-  $("titleProfileSection").open = true;
-  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  globalThis.SCCNav.openSection("titleProfileSection");
   renderTitleProfile();
   const target = $("titleProfileBody").querySelector(`[data-focus="${CSS.escape(focus)}"]`) || $("titleProfileBody").querySelector(`[data-focus="${CSS.escape(`title-${item.league.league_id}`)}"]`);
   target?.scrollIntoView({block:"center"});

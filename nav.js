@@ -119,12 +119,20 @@
     if (panel && panel.dataset.tab !== activeTab) setActive(panel.dataset.tab);
   }
 
-  function goToSection(id) {
+  // Shows a section: its tab, and the section around it (Trade Desk) opened too.
+  function openSection(id) {
     const section = byId(id);
     const panel = panelOf(section);
-    if (!section || !panel) return;
+    if (!section || !panel) return null;
+    for (let box = section.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
     selectTab(panel.dataset.tab, { smooth: false });
-    if (section.tagName === "DETAILS") section.open = true;
+    return { section, panel };
+  }
+
+  function goToSection(id) {
+    const shown = openSection(id);
+    if (!shown) return;
+    const { section, panel } = shown;
     requestAnimationFrame(() => {
       const summary = section.querySelector(":scope > summary") || section;
       panel.scrollTop += summary.getBoundingClientRect().top - panel.getBoundingClientRect().top;
@@ -134,8 +142,11 @@
 
   // ---- Open-section rules -------------------------------------------------
 
-  function topSections(panel) {
-    return [...panel.querySelectorAll(":scope > .tab-panel-inner > details.dashboard-section")];
+  // One open at a time: on a tab, and among the tools of the Trade Desk.
+  const SECTIONS = ".tab-panel-inner > details.dashboard-section, .trade-desk-tools > details.dashboard-section";
+
+  function sectionsBeside(section) {
+    return [...section.parentElement.children].filter(other => other !== section && other.matches("details.dashboard-section"));
   }
 
   function sectionTitle(section) {
@@ -172,33 +183,43 @@
   }
 
   function initSections() {
-    for (const panel of document.querySelectorAll(".tab-panel[data-tab]")) {
-      for (const section of topSections(panel)) {
-        addEndCap(section);
-        section.addEventListener("toggle", () => {
-          if (!section.open) return;
-          // UX.1: locked Thursday/Friday/Saturday sections move tabs, so look the
-          // panel up when the section opens.
-          const panel = panelOf(section);
-          if (!panel) return;
-          const summary = section.querySelector(":scope > summary");
-          const before = summary ? summary.getBoundingClientRect().top : 0;
-          let closedAbove = false;
-          for (const other of topSections(panel)) {
-            if (other === section || !other.open) continue;
-            if (other.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING) closedAbove = true;
-            other.open = false;
-          }
-          // Closing a section above would pull this one up out of view; put
-          // its header back where the tap happened.
-          if (closedAbove && summary) {
-            requestAnimationFrame(() => {
-              panel.scrollTop += summary.getBoundingClientRect().top - before;
-            });
-          }
-        });
-      }
+    for (const section of document.querySelectorAll(SECTIONS)) {
+      addEndCap(section);
+      section.addEventListener("toggle", () => {
+        if (!section.open) return;
+        // UX.1: locked Thursday/Friday/Saturday sections move tabs, so look the
+        // panel up when the section opens.
+        const panel = panelOf(section);
+        if (!panel) return;
+        const summary = section.querySelector(":scope > summary");
+        const before = summary ? summary.getBoundingClientRect().top : 0;
+        let closedAbove = false;
+        for (const other of sectionsBeside(section)) {
+          if (!other.open) continue;
+          if (other.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING) closedAbove = true;
+          other.open = false;
+        }
+        // Closing a section above would pull this one up out of view; put
+        // its header back where the tap happened.
+        if (closedAbove && summary) {
+          requestAnimationFrame(() => {
+            panel.scrollTop += summary.getBoundingClientRect().top - before;
+          });
+        }
+      });
     }
+  }
+
+  // Trade Desk (TRADE-DESK.1): open or closed as it was left. Closing it closes the
+  // tool inside, which ends its work and empties it, as closing that tool does.
+  function initTradeDesk() {
+    const desk = byId("tradeDeskSection"), key = "scc_trade_desk_open_v1";
+    if (!desk) return;
+    try { desk.open = localStorage.getItem(key) === "1"; } catch (_) { /* private mode */ }
+    desk.addEventListener("toggle", () => {
+      if (!desk.open) for (const tool of desk.querySelectorAll(".trade-desk-tools > details[open]")) tool.open = false;
+      try { localStorage.setItem(key, desk.open ? "1" : "0"); } catch (_) { /* private mode */ }
+    });
   }
 
   // ---- Filter sheet ---------------------------------------------------------
@@ -588,6 +609,7 @@
     });
 
     initSections();
+    initTradeDesk();
     placeSlateSections();
     observe();
     initPlayersIcon();
@@ -672,7 +694,7 @@
   }
   initStartHere();
 
-  globalThis.SCCNav = { selectTab, goToSection, openFilters, closeFilters, get activeTab() { return activeTab; } };
+  globalThis.SCCNav = { selectTab, goToSection, openSection, openFilters, closeFilters, get activeTab() { return activeTab; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

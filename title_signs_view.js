@@ -95,8 +95,7 @@ function openSignTrade(item, rosterId, id, focus) {
 function openTitleSign(id, focus) {
   titleState.view = "signs";
   titleState.signs.add(id);
-  $("titleProfileSection").open = true;
-  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  globalThis.SCCNav.openSection("titleProfileSection");
   renderTitleProfile();
   const body = $("titleProfileBody"), target = body.querySelector(`[data-focus="${CSS.escape(focus)}"]`) || body.querySelector(`[data-focus="${CSS.escape(`sign-${id}`)}"]`);
   target?.scrollIntoView({block:"center"});

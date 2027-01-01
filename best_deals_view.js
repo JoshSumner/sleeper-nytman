@@ -611,8 +611,7 @@ function renderBestDeals() {
 function openBestDeal(view, key, focus) {
   dealState.view = view;
   dealState[view === "rise" ? "players" : "open"].add(key);
-  $("bestDealsSection").open = true;
-  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  globalThis.SCCNav.openSection("bestDealsSection");
   renderBestDeals();
   const body = $("bestDealsBody"), target = body.querySelector(`[data-focus="${CSS.escape(focus)}"]`) || body.querySelector(`[data-focus="${CSS.escape(`${view === "rise" ? "rise" : "deal"}-${key}`)}"]`);
   target?.closest(".target-league, .suggest-toggle")?.scrollIntoView({block:"center"});

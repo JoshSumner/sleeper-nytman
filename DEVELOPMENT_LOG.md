@@ -1,3 +1,16 @@
+### TRADE-DESK.1 — One section for the trade tools (2026-12-31)
+
+- **Objective (owner request):** a smaller Teams page: the trade sections become one that opens to show them, with room for the trade record (#224).
+- **Branch / baseline:** `feature/trade-desk` from `main` at `b23c175`.
+- **Decisions (owner):** one section for Trade Suggestions, Best Deals, Title Profile, Sell Now and Buy Now, built before the trade record.
+- **Decisions (assistant, changeable):** the name Trade Desk; Trade Suggestions stays first, because the owner once asked for it not to be buried; the desk starts closed and then opens as it was left; closing it closes the tool inside; a closed row has no "?".
+- **Found while testing:** in the slim "Trade Suggestions" row the "?" was exactly in the middle at 390 px, so a tap there opened the help instead of the tool. It now shows only in an open tool; the desk's own "?" opens the whole guide.
+- **Files:** `index.html`, `nav.js`, `nav.css`, `trade_partners.css`, `trade_partners_view.js`, `best_deals_view.js`, `title_plan_view.js`, `title_signs_view.js`, `trade_targets_view.js`, `capture_help_images.js`, `help/trades.html`, `test_command_center_browser.js`, `version.js` (1.67.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,315 of 1,315. Browser 462 of 464 in the full run: the automatic refresh test ran into its 30-second limit, and a theme test did not find its button after a reload while other work ran on the computer; both then passed 5 of 5 times on their own. With the owner's leagues at 320, 390 and 1280 px: Portfolio Summary starts at 195 px instead of 547 on a phone.
+- **Known limitations:** each trade tool is one tap further away. Opening another section on Teams closes the desk, and it is then remembered as closed.
+- **Rollback:** revert the commit; the saved open or closed state is then ignored.
+- **Status:** the owner asked for the pull request (#266). CI and merge pending.
+
 ### ROSTER-SORT.1 — Sort rosters by season or market rank (2026-12-31)
 
 - **Objective (owner request):** sort the rosters in Portfolio Summary by this year's performance or by market value, one selection for all leagues that have one.
@@ -7,7 +20,7 @@
 - **Tests (locally run by the assistant):** Node 1,315 of 1,315. Browser 459 of 460 in the full run; the automatic refresh test ran into its 30-second limit while six tests ran at once, and then passed 6 of 6 times on its own. With the owner's leagues all 21 dynasty rosters follow after one tap, at 390 and 1280 px.
 - **Known limitations:** redraft, keeper and Chopped rosters have no market ranks and keep the season's order. While market ranks load, or when they fail, the order is the season's.
 - **Rollback:** revert the commit; the saved choice is then ignored.
-- **Status:** the owner approved opening the pull request (#265). CI, merge and deployment pending.
+- **Status:** merged as #265 (`b23c175`) after all CI checks passed (460 browser and 1,315 Node tests); version 1.66.0 deployed. All 186 files of the live site were the ones of `main`, and all 21 dynasty rosters of the owner follow after one tap, at 320 and 390 px, without errors.
 
 ### CACHE.1 — No mix of old and new files after a release (2026-12-31)
 
