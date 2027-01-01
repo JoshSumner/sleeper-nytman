@@ -228,17 +228,17 @@ test('bench injury renderer displays monitored players without recommendation sc
   assert.equal(reports()[4].open,false);
 });
 
-function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],reserve=[],taxi=[],verified=true,upcoming=true,debug=false,slot='QB',high=[],zero=[],suggestions=[]}={}) {
+function coverageFixture({starter='sun',bench=['other'],missing=[],unknown=[],reserve=[],taxi=[],verified=true,upcoming=true,debug=false,slot='QB',high=[],zero=[],suggestions=[],stats={},projected={},depth={}}={}) {
   const players={thu:{name:'Thursday QB',team:'MIN',eligible:['QB']},sun:{name:'Sunday QB',team:'DET',eligible:['QB']},other:{name:'Sunday bench',team:'DET',eligible:['QB']},wr:{name:'Thursday WR',team:'MIN',eligible:['WR']},free:{name:'Elijah Mitchell',team:null,eligible:['QB']},badTeam:{name:'Unknown team code',team:'XYZ',eligible:['QB']}};
   const logs=[];
-  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:debug?'?thursdayDiagnostics=1':''},console:{debug:(...args)=>logs.push(args)},currentNFLWeek:14,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['MIN','DET']),leagueFilter:{kickers:false},MIN_GAIN:2.5,SMALL_GAIN:0.5,
-    playerInfo:id=>players[id]||{name:id,eligible:[]},currentTiming:id=>unknown.includes(id)?'unknown':'upcoming',playerAlertPriority:id=>high.includes(id)?'high':'none',projectedPoints:id=>missing.includes(id)?null:zero.includes(id)?0:10,
+  const ctx=vm.createContext({Date,Intl,URLSearchParams,location:{search:debug?'?thursdayDiagnostics=1':''},console:{debug:(...args)=>logs.push(args)},currentProjections:new Map(Object.entries(projected)),currentProjectionStats:new Map(Object.entries(stats)),currentNFLWeek:14,currentSchedule:new Map(),playerDatabase:players,NFL_TEAMS:new Set(['MIN','DET']),leagueFilter:{kickers:false},MIN_GAIN:2.5,SMALL_GAIN:0.5,
+    playerInfo:id=>({...(players[id]||{name:id,eligible:[]}),depthChartOrder:depth[id]??null}),currentTiming:id=>unknown.includes(id)?'unknown':'upcoming',playerAlertPriority:id=>high.includes(id)?'high':'none',projectedPoints:id=>missing.includes(id)?null:zero.includes(id)?0:10,
     scheduleInfo:team=>({date:team==='MIN'?'2026-12-11T01:15:00Z':team==='DET'?'2026-12-13T18:00:00Z':null}),
     lineupSlots:()=>[{id:starter,slot,index:0}],eligibleFor:(id,s)=>players[id]?.eligible.includes(s),flexibleSlot:()=>false});
   vm.runInContext(reviewedSlotsSource,ctx);
   vm.runInContext(source.slice(source.indexOf('function confirmedTeamlessPlayer('),source.indexOf('function isThursdaySuggestion(')),ctx);
   const result=ctx.getThursdayCoverage({league:{league_id:'fixture',roster_positions:[slot]},myRoster:{players:[starter,...bench],starters:[starter],reserve,taxi}},suggestions,verified,upcoming);
-  return {critical:Array.from(result.critical),limited:Array.from(result.limited),logs,exported:ctx.thursdayCoverageDiagnostics};
+  return {critical:Array.from(result.critical),limited:Array.from(result.limited),unprojected:Array.from(result.unprojected),logs,exported:ctx.thursdayCoverageDiagnostics};
 }
 test('unrelated Sunday missing projection does not block Thursday review',()=>{
   assert.deepEqual(coverageFixture({missing:['other','sun']}).critical,[]);
@@ -300,6 +300,35 @@ test('positive replacement or already planned replacement keeps optional project
   const covered=coverageFixture({starter:'thu',bench:['other'],high:['thu'],missing:['other'],suggestions:[{incomingPlayerId:'sun',lineupSlotIndex:0}]});
   assert.deepEqual(covered.critical,[]);
 });
+test('NO-PROJECTION.1 a backup Sleeper lists without projected stats is no gap, every real gap is, by name',()=>{
+  const gap=['League-scored replacement projections incomplete'], listed={stats:{other:{adp_dd_ppr:1000}},projected:{sun:18}};
+  const look=options=>coverageFixture({starter:'thu',missing:['other'],debug:true,...listed,...options});
+  const quiet=look();
+  assert.deepEqual(quiet.critical,[]); assert.deepEqual(quiet.limited,[]); assert.deepEqual(quiet.unprojected,[]);
+  const record=quiet.logs[0][1].details.find(d=>d.playerId==='other');
+  assert.deepEqual([record.level,record.reason,record.projection],['ignored','Not projected to play',null]);
+  for(const [why,options] of Object.entries({
+    'no row':{stats:{}},
+    'a projected stat':{stats:{other:{adp_dd_ppr:1000,rush_yd:4}}},
+    'no projected teammate':{projected:{thu:18}},
+    'only a teammate with 0':{projected:{sun:0}},
+    'first on the depth chart':{depth:{other:1}}
+  })) {
+    const result=look(options);
+    assert.deepEqual(result.limited,gap,why); assert.deepEqual(result.unprojected,['Sunday bench'],why);
+  }
+  assert.deepEqual(look({depth:{other:2}}).limited,[]);
+});
+test('NO-PROJECTION.1 a backup who is needed in the lineup is still named',()=>{
+  const needed=coverageFixture({starter:'thu',zero:['thu'],missing:['other'],stats:{other:{adp_dd_ppr:1000}},projected:{sun:18}});
+  assert.deepEqual(needed.critical,['League-scored replacement projections incomplete']);
+  assert.deepEqual(needed.unprojected,['Sunday bench']);
+});
+test('NO-PROJECTION.1 a missing starter projection stays a gap',()=>{
+  const result=coverageFixture({starter:'thu',missing:['thu'],stats:{thu:{adp_dd_ppr:1000}},projected:{thu2:9}});
+  assert.deepEqual(result.limited,['League-scored starter projections incomplete']);
+  assert.deepEqual(result.unprojected,['Thursday QB']);
+});
 test('zero projection is not classified as missing',()=>{
   const result=coverageFixture({starter:'thu',bench:['other'],zero:['other']});
   assert.deepEqual(result.critical,[]); assert.deepEqual(result.limited,[]);
@@ -313,7 +342,7 @@ function availabilityFixture({starter='sun',bench=['thu'],injury={},points={},te
   const dates={MIN:'2026-12-11T01:15:00Z',DET:'2026-12-13T18:00:00Z',...dateOverrides};
   const roster={players:[...(empty?[]:[starter]),...bench],starters:[empty?'0':starter],reserve:[],taxi:[]};
   const item={league:{league_id:'fixture',name:'Fixture',roster_positions:['QB']},myRoster:roster};
-  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:ready,playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),leagueFilter:{kickers:false},MIN_GAIN:2.5,SMALL_GAIN:0.5,NFL_TEAMS:new Set(['MIN','DET']),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,leagueType:()=> 'Dynasty',leagueRanks:()=>({standing:1}),leaguePriorityData:()=>({activeChopped:false,place:1,winPercentage:null}),NFL_PlayerExposure:{teamRecord:()=>null},lineupSlots:()=>[{slot:'QB',index:0,id:empty?'0':starter}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>Object.keys(dates).includes(team)?'upcoming':'unknown',getEmptyStartingSlots:()=>empty?[{index:0,slot:'QB'}]:[],hasVerifiedNFLSchedule:()=>verified,projectedPoints:id=>Object.prototype.hasOwnProperty.call(points,id)?points[id]:id==='sun'?20:10,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:String});
+  const ctx=vm.createContext({estimateTag:()=>'',projectionIsEstimate:()=>false,Date,Intl,URLSearchParams,console,currentDataReady:ready,currentProjections:new Map(),currentProjectionStats:new Map(),playerDatabase:players,currentNFLWeek:14,currentSchedule:new Map(),leagueFilter:{kickers:false},MIN_GAIN:2.5,SMALL_GAIN:0.5,NFL_TEAMS:new Set(['MIN','DET']),isBestBall:()=>false,isEliminatedChoppedRoster:()=>false,leagueType:()=> 'Dynasty',leagueRanks:()=>({standing:1}),leaguePriorityData:()=>({activeChopped:false,place:1,winPercentage:null}),NFL_PlayerExposure:{teamRecord:()=>null},lineupSlots:()=>[{slot:'QB',index:0,id:empty?'0':starter}],playerInfo:id=>({...players[id],id,injury:injury[id]||'',eligible:players[id]?.eligible||[]}),currentBye:()=> 'none',timing:team=>Object.keys(dates).includes(team)?'upcoming':'unknown',getEmptyStartingSlots:()=>empty?[{index:0,slot:'QB'}]:[],hasVerifiedNFLSchedule:()=>verified,projectedPoints:id=>Object.prototype.hasOwnProperty.call(points,id)?points[id]:id==='sun'?20:10,scheduleInfo:team=>({date:dates[team]||null}),displayPosition:s=>s,shortTime:team=>dates[team]||'Unverified',formatPoints:String});
   for(const [start,end] of [['function injuryPriority(','function injuryClass('],['function playerReasons(','// ----------------------------------\n// NFL SCHEDULE'],['function currentTiming(','function gameInfo('],['function hasZeroProjectionConcern(','// ----------------------------------\n// SELECTED-WEEK'],['function eligibleFor(','function getEmptyStartingSlots('],['function buildSuggestions(','function resetDashboard('],['function collectLineupAlerts(','/* NFL practice snapshot'],['function getLineupSuggestionCoverage(','function renderSuggestions(items)']]) {
     vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),ctx);
   }

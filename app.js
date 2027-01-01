@@ -11293,7 +11293,8 @@ function sortLineupSuggestionsForDisplay(suggestions) {
     .flatMap(entry => entry.unit);
 }
 
-function getLineupSuggestionCoverage(item) {
+// unprojected collects the names of the players behind a missing projection.
+function getLineupSuggestionCoverage(item, unprojected = new Set()) {
   const issues = new Set();
 
   if (
@@ -11375,6 +11376,7 @@ function getLineupSuggestionCoverage(item) {
       !Number.isFinite(projectedPoints(slot.id,item))
     ) {
       issues.add("League-scored starter projections incomplete");
+      unprojected.add(playerInfo(slot.id).name);
     }
   }
 
@@ -11404,9 +11406,11 @@ function getLineupSuggestionCoverage(item) {
 
     if (
       state === "upcoming" &&
-      !Number.isFinite(projectedPoints(id,item))
+      !Number.isFinite(projectedPoints(id,item)) &&
+      !notProjectedToPlay(id)
     ) {
       issues.add("League-scored replacement projections incomplete");
+      unprojected.add(playerInfo(id).name);
     }
   }
 
@@ -11475,6 +11479,26 @@ function confirmedTeamlessPlayer(id) {
   const raw = playerDatabase?.[String(id)];
   return Boolean(raw && Object.prototype.hasOwnProperty.call(raw,"team") &&
     (raw.team === null || (typeof raw.team === "string" && !raw.team.trim())));
+}
+
+// NO-PROJECTION.1: Sleeper lists him this week without a single projected stat (only his
+// draft position, adp_…), as it does for backups who are not expected to play. Nothing is
+// missing then. Without his row, with any stat, with no projected teammate, or when he is
+// first on the depth chart, it stays a gap. He still has no projection: unknown, never 0.
+let projectedTeams = {source:null,teams:new Set()};
+function notProjectedToPlay(id) {
+  const stats = currentProjectionStats.get(String(id)), info = playerInfo(id);
+  if (!stats || currentProjections.has(String(id)) || !Object.keys(stats).every(key => key.startsWith("adp_")) || info.depthChartOrder === 1) return false;
+  if (projectedTeams.source !== currentProjections) projectedTeams = {source:currentProjections,
+    teams:new Set([...currentProjections].filter(([,points]) => points > 0).map(([player]) => playerInfo(player).team))};
+  return NFL_TEAMS.has(info.team) && projectedTeams.teams.has(info.team);
+}
+
+// The lines under a league: who has no projection, instead of that some are missing.
+function coverageLines(issues, names = []) {
+  const unscored = issue => /^League-scored (starter|replacement) projections incomplete$/.test(issue);
+  if (!names.length || !issues.some(unscored)) return issues;
+  return [...issues.filter(issue => !unscored(issue)),`No projection for ${names.join(", ")}`];
 }
 
 // Shared action eligibility; unresolved candidates may still be diagnosed, never ranked.
@@ -11559,10 +11583,11 @@ function getSaturdayCoverage(item, suggestions, verified, upcoming, allSuggestio
 
 function getSlateCoverage(key, item, suggestions, verified, upcoming, allSuggestions = suggestions) {
   const label = deadlineSlate(key).label;
-  const critical = new Set(), limited = new Set(), details = [];
+  const critical = new Set(), limited = new Set(), unprojected = new Set(), details = [];
   const report = (level, reason, player, slot, relevance) => {
     if (level === "critical") critical.add(reason);
     if (level === "limited") limited.add(reason);
+    if ((level === "critical" || level === "limited") && reason.endsWith("projections incomplete")) unprojected.add(player.name);
     details.push({level,reason,playerId:player?.id ?? null,player:player?.name ?? null,
       team:player?.team ?? null,position:player?.position ?? null,slot,
       projection:player?.projection ?? null,kickoff:player?.kickoff ?? null,
@@ -11578,7 +11603,7 @@ function getSlateCoverage(key, item, suggestions, verified, upcoming, allSuggest
       (globalThis[`${key}CoverageDiagnostics`] ??= new Map()).set(String(record.leagueId),record);
       console.debug(`${label} coverage`, record);
     }
-    return {critical:[...critical],limited:[...limited]};
+    return {critical:[...critical],limited:[...limited],unprojected:[...unprojected]};
   };
   if (!verified) { report("critical","Current NFL data unavailable",null,null,"Schedule not verified"); return finish(); }
   if (!upcoming) return finish();
@@ -11645,7 +11670,9 @@ function getSlateCoverage(key, item, suggestions, verified, upcoming, allSuggest
     if (p.timing === "upcoming" && !Number.isFinite(p.projection)) {
       const blocked = targets.some(s => (p.onSlate || s.player?.onSlate) && needsReplacement(s) &&
         !replacementCovered(s) && !bench.some(b => availableReplacement(b,s)));
-      report(relevant ? (blocked ? "critical" : "limited") : "ignored",
+      // Needed in the lineup, he is still named.
+      if (!blocked && notProjectedToPlay(p.id)) report("ignored","Not projected to play",p,"BN","Listed without projected stats");
+      else report(relevant ? (blocked ? "critical" : "limited") : "ignored",
         "League-scored replacement projections incomplete",p,"BN",relevant ? (blocked ? "Necessary replacement cannot be verified" : "Optional points comparison incomplete") : "Unrelated later-game comparison");
     }
   }
@@ -11737,13 +11764,14 @@ function renderSuggestions(items) {
       (hasEmptyRoster && !hasExplicitEmptyStarter)
     ) continue;
 
-    const suggestions = buildSuggestions(item);
+    const suggestions = buildSuggestions(item), unprojected = new Set();
 
     cards.push({
       item,
       suggestions,
       closeCalls:buildCloseCalls(item,suggestions),
-      coverageIssues:getLineupSuggestionCoverage(item)
+      coverageIssues:getLineupSuggestionCoverage(item,unprojected),
+      unprojected:[...unprojected]
     });
   }
 
@@ -11798,7 +11826,7 @@ function renderDeadlineSection(key, cards) {
   const evaluated = inWindow ? cards.map(card => {
     const suggestions = card.suggestions.filter(s => isSlateSuggestion(key,s));
     const coverage = getSlateCoverage(key,card.item,suggestions,verified,upcoming,card.suggestions);
-    return {...card,suggestions,deferredCount:deferredSuggestionCount(key,card.suggestions),coverageIssues:[...coverage.critical,...coverage.limited],
+    return {...card,suggestions,deferredCount:deferredSuggestionCount(key,card.suggestions),coverageIssues:[...coverage.critical,...coverage.limited],unprojected:coverage.unprojected,
       deadlineCritical:coverage.critical,deadlineLimited:coverage.limited};
   }) : [];
   const focusedCards = evaluated.filter(card => card.suggestions.length || card.deadlineCritical.length);
@@ -12106,7 +12134,7 @@ cards.splice(0,cards.length,...sortedCards);
   );
 
   for (const {
-    item,suggestions,closeCalls,coverageIssues,deadlineCritical,deferredCount
+    item,suggestions,closeCalls,coverageIssues,unprojected,deadlineCritical,deferredCount
   } of [
     ...actionableCards,
     ...clearCards,
@@ -12179,7 +12207,7 @@ cards.splice(0,cards.length,...sortedCards);
       suggestions.length
         ? "Starting lineup recommendations"
         : criticalCoverageIssues.length
-          ? criticalCoverageIssues.join(" · ")
+          ? coverageLines(criticalCoverageIssues,unprojected).join(" · ")
           : limitedCoverage
             ? "No changes identified"
             : "No lineup changes needed",
@@ -12215,7 +12243,7 @@ cards.splice(0,cards.length,...sortedCards);
           `${counts.flex} flex, ` +
           `${counts.points} points suggestions${smallGainNote(smallGains)}`
         : criticalCoverageIssues.length
-          ? criticalCoverageIssues.join(". ")
+          ? coverageLines(criticalCoverageIssues,unprojected).join(". ")
           : limitedCoverage
             ? "No changes identified. Limited projection data coverage."
             : "No lineup changes needed"
@@ -12719,7 +12747,7 @@ card.addEventListener("toggle", () => {
           "suggestion-note"
         );
       }
-      for (const issue of coverageIssues) {
+      for (const issue of coverageLines(coverageIssues,unprojected)) {
         append(
           warning,"div",issue,
           "suggestion-note"
