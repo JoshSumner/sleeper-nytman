@@ -1987,6 +1987,7 @@ function renderSeasonNotes(items = loadedUsername ? selectedLeagues() : []) {
   globalThis.renderSeasonResults?.(over);
   for (const id of ["lineupAlertsSection","suggestionsSection","autoSubsSection","mondayMiraclesSection"]) $(id).hidden = lineupsResting;
   $("gamedaySection").hidden = over;
+  globalThis.renderTodayOffseason?.();
 }
 
 async function refreshCurrentWeek() {

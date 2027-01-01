@@ -271,6 +271,12 @@ A league that is finished no longer raises lineup alerts, suggestions, Auto-Subs
 
 When the regular season is over, Lineups, Live and Today say so and tell you when they are back, with the date once Sleeper has it. Live then shows **How 2026 ended**: titles first, then your other top 3 finishes; *See your other … leagues* opens the rest with place and record. Places are the ones of the [Trophy case](#portfolio-summary) and Franchise history. A league renewed for the next season keeps its result here, and so does a guillotine league that chopped you, although both can count as empty in the league count at the top. Leagues that are not final yet say so; the section waits for the first final place. The playoff boxes are gone after the season and hide nothing any more, whatever you chose in December. GameDay does not show NFL playoff games. Teams and Players keep working with the finished season's points and ranks, and the player card has no number for this week. A new season starts by itself.
 
+**Today** then has up to three boxes, for the leagues your filters show:
+
+- **Next drafts:** the day and time in each renewed league, in your time zone, the next three first. "No date yet" lists leagues without a planned day.
+- **Your 2027 leagues:** how many are ready for the next season, where trades are open, and which dynasty and keeper leagues are not renewed yet.
+- **Biggest value moves:** up to three of your dynasty players who gained and three who lost the most market value. Tap one to open his card. Changes that could be chance are left out.
+
 Leagues renewed for the next season replace their old version by themselves. A finished league that is not renewed yet says "Season over. Trading opens when the league is renewed". See [Portfolio Summary](#portfolio-summary-offseason).
 
 ### 👥 Rosters to Display

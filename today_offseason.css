@@ -1,0 +1,29 @@
+/* YEAR.4: Today while no lineups are set. */
+.today-offseason{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;align-items:start}
+.today-offseason[hidden]{display:none}
+.today-box{min-width:0;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.today-box-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+.today-box h3{margin:0;font-size:16px;line-height:1.3;color:var(--text)}
+.today-box-head > span{font-size:13px;color:var(--muted)}
+.today-box-text{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
+.today-leagues{list-style:none;margin:6px 0 0;padding:0}
+.today-league{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;border-top:1px solid var(--border)}
+.today-leagues > .today-league:first-child{border-top:0}
+.today-league-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;color:var(--text)}
+.today-league-when{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--muted)}
+.today-league-when strong{font-size:13px;color:var(--text)}
+.today-more{margin-top:6px}
+.today-more > summary{min-height:40px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--purple);cursor:pointer;list-style:none}
+.today-more > summary::-webkit-details-marker{display:none}
+.today-more > summary::after{content:"";width:7px;height:7px;margin:-4px 0 0 2px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.today-more[open] > summary::after{margin-top:4px;transform:rotate(225deg)}
+.today-more .today-leagues{margin-top:0}
+.today-progress{height:6px;margin-top:10px;border-radius:3px;background:var(--border);overflow:hidden}
+.today-progress > span{display:block;height:100%;border-radius:3px;background:var(--green)}
+.today-moves{display:grid;gap:8px;margin-top:8px}
+.today-moves h4{margin:0 0 2px;font-size:12px;color:var(--muted)}
+.today-move{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 0;border:0;border-radius:6px;background:none;color:var(--text);font-weight:400;text-align:left}
+.today-move > .exposure-position{flex:none;min-width:30px}
+.today-move-name{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:14px}
+.today-move-name span{font-size:12px;color:var(--muted)}
+.today-move > :last-child{flex:none;font-size:14px;font-weight:700}

@@ -401,6 +401,9 @@
     const key = [model.loaded, clear, model.rest?.title, model.rest?.text, model.shortcuts.map(item => item.section + (item.locked ? ":locked" : "")).join(",")].join("|");
     if (key !== todayKey) {
       todayKey = key;
+      // YEAR.4: this box is drawn elsewhere, so it must never leave the page.
+      const offseason = byId("todayOffseason");
+      if (offseason && host.contains(offseason)) host.after(offseason);
       host.replaceChildren();
       for (const name of Object.keys(todayRefs)) delete todayRefs[name];
       if (!model.loaded) {
@@ -412,6 +415,7 @@
         const card = el("div", "season-note");
         card.append(el("h2", "", model.rest.title), el("p", "", model.rest.text));
         host.append(card);
+        if (offseason) host.append(offseason);
       } else if (clear) {
         const card = el("div", "today-clear");
         card.insertAdjacentHTML("afterbegin",
