@@ -8,14 +8,19 @@ through  the last week of the regular season that is over and complete here
 players  player id (or team, for a defense) -> one letter a week from Week 1:
          A could play          Q could play, but was listed as questionable or doubtful
          B bye                 O out on the final injury report
-         I injured reserve     R other reserve list  P practice squad
+         I injured reserve     U list of players who are not fit to play (PUP, NFI)
+         R other reserve list, such as a suspension  P practice squad
          N no NFL team         L declared inactive before kickoff, not listed as out
          ? not known
 squad    players on a practice squad today, while the season is on, without those who
          could play in their last game: some are called up every week
 A player who is not in the file was on no roster all season.
 
-Usage: python collect_week_status.py [--dir .]
+When a new season has its first finished week, last season's file stays under its year,
+player_week_status_2026.json, with the positions of fantasy lineups only. The files of
+2022 to 2025 were made once with --season (TRADE-RECORD.1).
+
+Usage: python collect_week_status.py [--dir .] [--season 2025]
 """
 import argparse
 import collections
@@ -29,6 +34,7 @@ import urllib.error
 import urllib.request
 
 FILE = "player_week_status.json"
+OLD_FILE = "player_week_status_{}.json"
 SLEEPER = "https://api.sleeper.app/v1"
 SCHEDULE = "https://api.sleeper.com/schedule/nfl/regular"
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download"
@@ -37,7 +43,9 @@ MIN_PLAYED = 200              # fewer players in a week without byes means its r
 TEAMS = {"LA": "LAR"}         # nflverse's spelling -> Sleeper's
 PLAYED = ("gp", "off_snp", "def_snp", "st_snp")
 OVER = ("complete", "canceled", "cancelled")
-RESERVE = ("R01", "R48")      # injured reserve, also with a return date
+RESERVE = {"R01": "I", "R48": "I",                            # injured reserve, also with a return date
+           "R04": "U", "R05": "U", "R27": "U", "R49": "U"}    # physically unable to perform, non-football injury
+LINEUP = {"QB", "RB", "WR", "TE", "K", "DEF"}
 GONE = ("CUT", "RET")
 
 
@@ -65,7 +73,11 @@ def get_json(url):
 
 def get_rows(kind, name):
     data = fetch(f"{NFLVERSE}/{kind}/{name}.csv.gz")
-    return None if data is None else list(csv.DictReader(io.StringIO(gzip.decompress(data).decode("utf-8"))))
+    if data is not None:
+        data = gzip.decompress(data)
+    else:                     # some old seasons have only this one
+        data = fetch(f"{NFLVERSE}/{kind}/{name}.csv")
+    return None if data is None else list(csv.DictReader(io.StringIO(data.decode("utf-8"))))
 
 
 def sleeper_ids(rows, directory):
@@ -111,7 +123,7 @@ def letter(week, teams, rows, played, report):
         if status == "INA":
             return "O" if report == "Out" else "L"
         if status in ("RES", "EXE"):
-            return "I" if row.get("status_description_abbr") in RESERVE else "R"
+            return RESERVE.get(row.get("status_description_abbr"), "R")
         # TRC and TRD: moves between practice squads.
         return "P" if status in ("DEV", "TRC", "TRD") else "N" if status in GONE else "?"
     # Teams on bye have no rows: his last one before it says where he was.
@@ -122,8 +134,9 @@ def letter(week, teams, rows, played, report):
     return "N"
 
 
-def build(season, schedule, rosters, injuries, stats, directory, live):
-    """stats: week -> Sleeper's stats. live: the regular season is on."""
+def build(season, schedule, rosters, injuries, stats, directory, live, over=False):
+    """stats: week -> Sleeper's stats. live: the regular season is on. over: a season of the
+    past, where nothing more will come; some of its weeks lack the inactives of a team."""
     ids = sleeper_ids(rosters, directory)
     rows, by_week = collections.defaultdict(dict), collections.defaultdict(list)
     for row in rosters:
@@ -140,7 +153,7 @@ def build(season, schedule, rosters, injuries, stats, directory, live):
             reports[ids.get(row["gsis_id"]), int(row["week"])] = row["report_status"]
     weeks, played = finished_weeks(schedule), {}
     for week, teams in list(weeks.items()):
-        if len(played) != week - 1 or not is_ready(teams, by_week[week], by_report[week]):
+        if len(played) != week - 1 or not over and not is_ready(teams, by_week[week], by_report[week]):
             del weeks[week]
             continue
         played[week] = {player for player, line in (stats(week) or {}).items() if any((line or {}).get(key) for key in PLAYED)}
@@ -167,10 +180,40 @@ def build(season, schedule, rosters, injuries, stats, directory, live):
             "source": "nflverse (CC BY 4.0), Sleeper", "squad": squad, "players": players}
 
 
+def lineup_only(result, directory):
+    """A season that is over: no practice squads of today, and only who can be in a fantasy lineup."""
+    def plays(player):
+        info = directory.get(player) or {}
+        return bool(LINEUP & {info.get("position"), *(info.get("fantasy_positions") or ())})
+    return {**result, "squad": [], "players": {player: weeks for player, weeks in result["players"].items() if plays(player)}}
+
+
+def write(path, result):
+    path.write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{path.name}: {len(result['players'])} players through Week {result['through']}, " +
+          ", ".join(f"{count} {key}" for key, count in sorted(collections.Counter("".join(result["players"].values())).items())))
+
+
+def build_old(season, folder):
+    """A season of the past, once."""
+    directory = get_json(f"{SLEEPER}/players/nfl")
+    result = build(season, get_json(f"{SCHEDULE}/{season}"), get_rows("weekly_rosters", f"roster_weekly_{season}"),
+                   get_rows("injuries", f"injuries_{season}"), lambda week: get_json(f"{SLEEPER}/stats/nfl/regular/{season}/{week}"),
+                   directory, False, True)
+    if result["through"] != WEEKS:
+        raise RuntimeError(f"{season} ends with Week {result['through']}")
+    write(folder / OLD_FILE.format(season), lineup_only(result, directory))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", default=".")
-    path = pathlib.Path(parser.parse_args().dir) / FILE
+    parser.add_argument("--season", help="a season that is over")
+    options = parser.parse_args()
+    folder = pathlib.Path(options.dir)
+    path = folder / FILE
+    if options.season:
+        return build_old(options.season, folder)
     state = get_json(f"{SLEEPER}/state/nfl")
     kind = state["season_type"]
     if kind not in ("regular", "post"):
@@ -178,20 +221,21 @@ def main():
         return
     season = state["season"]
     rosters, injuries = get_rows("weekly_rosters", f"roster_weekly_{season}"), get_rows("injuries", f"injuries_{season}")
-    result = None
+    result = directory = None
     if rosters and injuries:
+        directory = get_json(f"{SLEEPER}/players/nfl")
         result = build(season, get_json(f"{SCHEDULE}/{season}"), rosters, injuries,
                        lambda week: get_json(f"{SLEEPER}/stats/nfl/regular/{season}/{week}"),
-                       get_json(f"{SLEEPER}/players/nfl"), kind == "regular")
+                       directory, kind == "regular")
     if not result:
         print(f"{season}: no finished week yet; the file stays as it is.")
         return
     old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if old.get("season") == result["season"] and old["through"] > result["through"]:
         raise RuntimeError(f"Week {old['through']} was here before, now only Week {result['through']}")
-    path.write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"{season}: {len(result['players'])} players through Week {result['through']}, " +
-          ", ".join(f"{count} {key}" for key, count in sorted(collections.Counter("".join(result["players"].values())).items())))
+    if old.get("players") and old["season"] < result["season"]:
+        write(folder / OLD_FILE.format(old["season"]), lineup_only(old, directory))
+    write(path, result)
 
 
 if __name__ == "__main__":

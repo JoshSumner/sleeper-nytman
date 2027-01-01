@@ -40,7 +40,8 @@
     const weeks = status.players[id];
     // Not in the file: on no roster all season, if Sleeper has no team for him either.
     if (weeks === undefined) return teamless(id) ? "N" : "?";
-    const letter = weeks[week - 1];
+    // PUP and NFI have a letter of their own for Trade Record; here they are a reserve list like before.
+    const letter = weeks[week - 1] === "U" ? "R" : weeks[week - 1];
     return letter === "A" || letter === "Q" ? "" : REASONS[letter] ? letter : "?";
   }
 

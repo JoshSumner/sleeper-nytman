@@ -12857,7 +12857,11 @@ async function openDeals(page, options, username = "browser-test") {
   const section = page.locator("#bestDealsSection");
   return { diagnostics, section, asked, row: owner => section.locator(`[data-deal="${owner}"]`) };
 }
-const dealsDone = section => expect(section.locator(".deal-work")).toBeHidden({ timeout: 20000 });
+// The line is hidden before the work starts too, so the deals have to be there.
+const dealsDone = async section => {
+  await section.page().waitForFunction(() => !dealsRunning && tradeSuggestionLeagues().every(item => savedDeals(item) !== null), null, { timeout: 20000 });
+  await expect(section.locator(".deal-work")).toBeHidden({ timeout: 20000 });
+};
 
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   test(`BEST-DEALS.1 a manager's profile, a deal in my favor, the calculator and back at ${width}px`, async ({ page }) => {
@@ -13080,14 +13084,65 @@ test("BEST-DEALS.1 keeps its deals when past trades and other leagues do not loa
   await page.setViewportSize({ width: 390, height: 900 });
   const { diagnostics, section, row } = await openDeals(page, { fail: path => /transactions|\/user\/o4\//.test(path) });
   await section.locator("summary").first().click();
-  await dealsDone(section);
   const him = row("o4");
   await him.locator(".suggest-toggle").click();
-  await dealsDone(section);
+  await expect(section.locator(".deal-work")).toHaveText(/^Sleeper is not answering as usual\. Reading goes on at \d+:\d\d [AP]M\.$/, { timeout: 20000 });
   await expect(him.locator(".deal-facts")).toContainText("Too little to judge: 0 trades with known values, 5 needed.");
   await expect(him.locator(".deal-facts")).toContainText("Their other leagues did not load.");
   await expect(him).toContainText("Some weeks could not be read, so counts may be low.");
   await expect(him.locator(".target-league")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE-RECORD.1 when Sleeper refuses, Best Deals stops asking, says until when, keeps what it read and goes on afterwards", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  // Refused after a few weeks of trades, until the test says otherwise.
+  let read = 0, refuse = true;
+  const { diagnostics, section, asked, row } = await openDeals(page, { fail: path => /transactions/.test(path) && refuse && ++read > 4 });
+  await section.locator("summary").first().click();
+  const work = section.locator(".deal-work");
+  await expect(work).toHaveText(/^Sleeper is not answering as usual\. Reading goes on at/, { timeout: 20000 });
+  const during = asked.length;
+  await expect(row("o4")).toBeVisible();
+  // Closing and opening, or a reload of the page's other data, asks for nothing more.
+  await section.locator("summary").first().click();
+  await section.locator("summary").first().click();
+  await expect(work).toHaveText(/^Sleeper is not answering as usual/);
+  expect(asked.length).toBe(during);
+  expect(during).toBeLessThan(12);
+  const kept = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("scc_deal_trades_v1"))).flatMap(league => Object.keys(league.weeks)).length);
+  expect(kept).toBe(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // The rest is over.
+  refuse = false;
+  await page.evaluate(() => { localStorage.removeItem("scc_sleeper_rest_v1"); });
+  await section.locator("summary").first().click();
+  await section.locator("summary").first().click();
+  await dealsDone(section);
+  await row("o4").locator(".suggest-toggle").click();
+  await expect(row("o4").locator(".deal-facts")).toContainText("5 in 2 seasons of the leagues you share", { timeout: 20000 });
+  // Nothing that was read before was asked again, except the two newest weeks.
+  const weeks = asked.slice(during).filter(path => path.startsWith("/v1/league/99/transactions/") && asked.slice(0, during).includes(path));
+  expect(weeks.length).toBeLessThanOrEqual(2);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE-RECORD.1 after a rest Best Deals goes on by itself", async ({ page }) => {
+  // Rests last three seconds here instead of 15 minutes.
+  await page.addInitScript(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, text) {
+      return save.call(this, key, key === "scc_sleeper_rest_v1" ? String(performance.timeOrigin + performance.now() + 3000) : text);
+    };
+  });
+  let read = 0;
+  const { diagnostics, section, row } = await openDeals(page, { fail: path => /transactions/.test(path) && ++read > 4 && read < 8 });
+  await section.locator("summary").first().click();
+  await expect(section.locator(".deal-work")).toHaveText(/^Sleeper is not answering as usual/, { timeout: 20000 });
+  await dealsDone(section);
+  await row("o4").locator(".suggest-toggle").click();
+  await expect(row("o4").locator(".deal-facts")).toContainText("5 in 2 seasons of the leagues you share", { timeout: 20000 });
+  await expect(row("o4")).not.toContainText("Some weeks could not be read");
   expect(diagnostics.errors).toEqual([]);
 });
 

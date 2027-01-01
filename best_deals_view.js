@@ -11,29 +11,44 @@ const DEAL_TRADES_KEY = "scc_deal_trades_v1", DEAL_MANAGERS_KEY = "scc_deal_mana
 const DEALS_SHOWN = 10;
 const DEAL_ROSTERS = 20, DEAL_TRADE_LEAGUES = 10;   // other leagues of a manager that are read
 const DEAL_KEPT_DAYS = 7, DEAL_KEPT_TIER = 12;      // how long, and which players of those leagues are kept
-const DEAL_CALLS = 12;                              // a second; Sleeper asks for under 1,000 a minute
 const dealResults = new WeakMap();                  // item -> {inputs, entries}
 // history: trades of shared leagues, league season -> {owners, trades}. managers:
 // owner -> {status, others, read, held, trades, leagues, liked: WeakMap item -> {inputs, ideas}}.
-// view: "manager" or "rise"; players: opened in the second.
-const newDealState = () => ({view:"manager",players:new Set(),open:new Set(),shown:DEALS_SHOWN,stuck:new Set(),managers:new Map(),profiles:new Map(),work:"",
+// view: "manager" or "rise"; players: opened in the second. rests: something was left
+// unread because reading from Sleeper rests (sleeper_pace.js).
+const newDealState = () => ({view:"manager",players:new Set(),open:new Set(),shown:DEALS_SHOWN,stuck:new Set(),managers:new Map(),profiles:new Map(),work:"",rests:false,
   history:{status:"",leagues:new Map(),done:0,total:0,failed:0}});
 let dealState = newDealState();
 
 const dealsAllowed = () => globalThis.SCCBestDeals.allowed(loadedUsername);
 const dealsVisible = () => dealsAllowed() && $("bestDealsSection").open && document.body.dataset.activeTab === "teams";
 
-// Requests spread over time, so that a first visit stays within Sleeper's limit.
-let dealNext = 0;
+// Takes its turn with all reading in the background, so that the app stays within Sleeper's limit.
 async function dealData(path) {
-  const now = performance.now(), at = Math.max(now,dealNext);
-  dealNext = at + 1000 / DEAL_CALLS;
-  if (at > now) await new Promise(resolve => setTimeout(resolve,at - now));
-  return getData(`${API}/${path}`);
+  const state = dealState;
+  try {
+    return await globalThis.SCCSleeperPace.background(`${API}/${path}`,address => getData(address));
+  } catch (error) {
+    if (error.resting) state.rests = true;
+    throw error;
+  }
 }
 
+// While reading rests, the jobs that are left would fail without being asked.
 async function dealWork(jobs, run) {
-  await Promise.all(Array.from({length:6},async () => { while (jobs.length) await run(jobs.shift()); }));
+  const state = dealState;
+  await Promise.all(Array.from({length:6},async () => { while (jobs.length && !state.rests) await run(jobs.shift()); }));
+}
+
+// Reads again what did not load: when the section is opened again, and after a rest.
+function retryDeals() {
+  dealState.rests = false;
+  dealState.stuck.clear();
+  if (dealState.history.failed && dealState.history.status === "ready") dealState.history = newDealState().history;
+  for (const [owner,entry] of dealState.managers) {
+    if (entry.status === "failed") dealState.managers.delete(owner);
+    else if (entry.trades === "rests") entry.trades = "";
+  }
 }
 
 // ---- Deals ----
@@ -139,6 +154,7 @@ async function loadDealTrades() {
     if (++history.done % 10 === 0) paintDealWork();
   });
   if (!current()) return;
+  if (state.rests) history.failed++;
   for (const [id,own] of Object.entries(kept)) history.leagues.set(id,{shared:true,season:own.season,owners:[...new Set(Object.values(own.owners))],trades:Object.values(own.weeks).flat()});
   // Leagues that are no longer shared, and seasons before the last, leave.
   if (history.total) try { localStorage.setItem(DEAL_TRADES_KEY,JSON.stringify(kept)); } catch (_) { /* full or blocked: they stay for this visit */ }
@@ -170,6 +186,8 @@ async function dealRosters(leagues) {
       if (Array.isArray(rosters)) read.push({league,rosters});
     } catch (error) { console.warn("Another league's rosters are unavailable:",error); }
   });
+  // A few of their leagues would be kept for a week as if they were all.
+  if (dealState.rests) throw new Error("Reading from Sleeper rests");
   return read;
 }
 
@@ -219,7 +237,7 @@ async function loadDealManagerTrades(owner) {
   } catch (error) {
     console.warn("A manager's other trades are unavailable:",error);
   }
-  entry.trades = "ready";
+  entry.trades = state.rests ? "rests" : "ready";
   state.profiles.delete(owner);
 }
 
@@ -268,6 +286,12 @@ function dealRows() {
   for (const {owner} of entries) if (!profiles.has(owner)) profiles.set(owner,dealProfile(owner));
   const found = entries.map(entry => ({...entry,ideas:[...entry.ideas,...likedDeals(entry,profiles.get(entry.owner).liked)]}));
   return {leagues,waiting:saved.filter((list,i) => list === null && !dealState.stuck.has(leagues[i])).length,profiles,rows:globalThis.SCCBestDeals.rows(found,profiles,risingPlayers(),seasonSign)};
+}
+
+function resumeDeals() {
+  if (!dealState.rests) return;
+  retryDeals();
+  renderBestDeals();
 }
 
 // One pass: deals in every league, then past trades, then the managers on screen.
@@ -332,6 +356,7 @@ async function fillBestDeals() {
   } finally {
     dealsRunning = false;
     if (state === dealState) says("");
+    if (state.rests) void globalThis.SCCSleeperPace.afterRest(resumeDeals);
   }
   // Something changed meanwhile, such as a goal or a filter.
   if (on() && dealRows().waiting) void fillBestDeals();
@@ -343,7 +368,7 @@ async function fillBestDeals() {
 function paintDealWork() {
   const {work,history} = dealState, line = $("bestDealsBody").querySelector(".deal-work");
   if (!line) return;
-  const words = work && history.status === "loading" && history.total ? `Reading past trades: ${Math.round(100 * history.done / history.total)}%. The order can still change.` : work;
+  const words = work && history.status === "loading" && history.total ? `Reading past trades: ${Math.round(100 * history.done / history.total)}%. The order can still change.` : work || (dealState.rests ? globalThis.SCCSleeperPace.note() : "");
   line.textContent = words;
   line.hidden = !words;
 }
@@ -626,11 +651,7 @@ function resetBestDeals() {
 
 $("bestDealsSection").addEventListener("toggle",() => {
   // Opening again retries what did not load.
-  if ($("bestDealsSection").open) {
-    dealState.stuck.clear();
-    if (dealState.history.failed && dealState.history.status === "ready") dealState.history = newDealState().history;
-    for (const [owner,entry] of dealState.managers) if (entry.status === "failed") dealState.managers.delete(owner);
-  }
+  if ($("bestDealsSection").open) retryDeals();
   renderBestDeals();
 });
 document.addEventListener("scc:tab",event => {

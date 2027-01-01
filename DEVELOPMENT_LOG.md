@@ -1,3 +1,15 @@
+### TRADE-RECORD.1 — A safe pace for Sleeper, and older data (2026-12-31)
+
+- **Objective (#224, owner's plan):** first of three pull requests for the trade record. It reads many seasons, so the app first gets one limit for all calls to Sleeper, and the prices and injuries back to 2022.
+- **Branch / baseline:** `feature/sleeper-pace` from `main` at `ef8e23b` (built on #266 before its merge; same content).
+- **Decisions (owner):** prices from the research, back to April 2022, may be in the public code. The pace comes first.
+- **Decisions (assistant, changeable):** at most 600 calls a minute with reading in the background; 15 minutes of rest when Sleeper refuses; the limit counts in `fetch` itself, so no loader can be forgotten.
+- **Files:** new `sleeper_pace.js`, `test_sleeper_pace.js`, `player_value_history_2022.jsonl`, `player_week_status_2022.json` to `_2025.json`; changed `best_deals_view.js`, `index.html`, `collect_week_status.py`, `test_week_status.py`, `lineup_checks.js`, `test_lineup_checks.js`, `test_value_history.js`, `test_saved_files.js`, `test_command_center_browser.js`, `prepare_command_center_pages.js`, `refresh-player-market-values.yml`, `version.js` (1.67.1), `VERSIONS.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,328 of 1,328, Python 56 of 56. Browser 464 of 466 in the full run. The automatic refresh test ran into its 30-second limit and then passed 5 of 5 times. The "Could rise" test of Best Deals read the deals before they were there; it did so before this change too (1 of 25 runs on the old code, 2 of 25 on the new). It now waits for them and passed 45 of 45 times. Checked with the owner's account: a first visit of Best Deals made 2,081 calls in 3.5 minutes, 601 at most in any 60 seconds (its own limit before allowed 720), none refused, and the page's own count was the same as the one from outside. Two tabs at once are covered only by a test with a made-up clock. The injury letters of the four old seasons are the ones the research used, for all 3,790 players.
+- **Known limitations:** the limit counts per page, so what two open tabs show at once adds up; reading in the background shares one rate between tabs. Programs outside the app, and other people on the same connection, are not counted. The older prices have a hole in January 2023.
+- **Rollback:** revert the commit. The data files are not used by anything else yet.
+- **Status:** the owner asked for the pull request (#267). CI and merge pending.
+
 ### TRADE-DESK.1 — One section for the trade tools (2026-12-31)
 
 - **Objective (owner request):** a smaller Teams page: the trade sections become one that opens to show them, with room for the trade record (#224).
@@ -9,7 +21,7 @@
 - **Tests (locally run by the assistant):** Node 1,315 of 1,315. Browser 462 of 464 in the full run: the automatic refresh test ran into its 30-second limit, and a theme test did not find its button after a reload while other work ran on the computer; both then passed 5 of 5 times on their own. With the owner's leagues at 320, 390 and 1280 px: Portfolio Summary starts at 195 px instead of 547 on a phone.
 - **Known limitations:** each trade tool is one tap further away. Opening another section on Teams closes the desk, and it is then remembered as closed.
 - **Rollback:** revert the commit; the saved open or closed state is then ignored.
-- **Status:** the owner asked for the pull request (#266). CI and merge pending.
+- **Status:** merged as #266 (`ef8e23b`) after all CI checks passed (464 browser and 1,315 Node tests); version 1.67.0 deployed. All 186 files of the live site were the ones of `main`, and the desk opens with its five tools for the owner at 320 and 1280 px, without errors.
 
 ### ROSTER-SORT.1 — Sort rosters by season or market rank (2026-12-31)
 

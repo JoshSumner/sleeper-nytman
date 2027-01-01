@@ -72,6 +72,7 @@ function preparePages(root, destination) {
     "player_market_values.json",
     "player_market_trades.json",
     "player_value_history.jsonl",
+    "player_value_history_2022.jsonl",
     "player_week_status.json",
     "rookie_draft_history.json",
     "player_intelligence_config.json",
@@ -103,6 +104,8 @@ function preparePages(root, destination) {
       throw new Error("Invalid public Player Intelligence snapshot");
     files.add("player_intelligence.json");
   }
+  // Who could not play in the seasons before this one; each new season adds a file.
+  for (const name of fs.readdirSync(root)) if (/^player_week_status_\d{4}\.json$/.test(name)) files.add(name);
   for (const name of ["index.html", "nfl-injury-preview.html", "gameday.html"]) {
     const html = fs.readFileSync(path.join(root,name),"utf8");
     for (const match of html.matchAll(/<script\s+src="([a-zA-Z0-9_-]+\.js)"/g)) files.add(match[1]);
