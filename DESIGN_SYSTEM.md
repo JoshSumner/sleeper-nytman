@@ -323,6 +323,9 @@ Owner decisions (2026-12-26): two sections under Trade Suggestions; Sell Now lis
 ### YEAR.1 — Outside the season
 A section with nothing to do is hidden, not shown empty. In its place Lineups and Live each have one quiet card without an icon: "The 2026 season is over" and "Lineups are back for Week 1 of 2027.", with the day once Sleeper has it. Today shows the same words instead of its count boxes, never "All lineups look set". When only the shown leagues are finished, the note says "These leagues are finished" and GameDay stays. A finished league raises no alerts (approved with the Release 1 plan, 2026-12-28). The player card keeps the season's points and ranks but has no number for this week.
 
+### ROSTER-SORT.1 — Sorting rosters in Portfolio Summary
+Owner request (2026-12-31): one selection for all dynasty leagues. The column headings of the season rank and Market are the control: purple text, the chosen one in primary text, bold, with a small arrow pointing down (owner: tiny, an icon). They never look like buttons. The tap area is larger than the text. Position groups stay; a player without the chosen rank comes last. Rosters without a Market column have plain headings.
+
 ### YEAR.4 — Today outside the season
 Under the season note and above "Around your leagues": up to three plain boxes (`.today-box`), in one column on phones and side by side from about 700px. Next drafts (three rows, the rest closed), Your 2027 leagues (a green bar, "3 of 4 ready", the waiting ones closed) and Biggest value moves (three up, three down, as buttons that open the player's card). A box without content is left out. An unknown draft day is "No date yet", never a guess. The app still opens on Today.
 

@@ -10433,6 +10433,45 @@ for (const width of [320, 390]) {
   });
 }
 
+// ROSTER-SORT.1: one choice for the rosters of all dynasty leagues.
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`ROSTER-SORT.1 one tap sorts every dynasty roster by market or season at ${width}px`, async ({ page }) => {
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const options = renewalOptions({ next: () => [] }), diagnostics = await openRenewal(page, options, { width, leagues: 5 });
+    await page.locator("#portfolioSection > summary").click();
+    const open = id => page.locator(`#portfolioStandings [data-portfolio-league="${id}"]`).click(), detail = id => page.locator(`#portfolio-detail-${id}`);
+    await open("100");
+    // Every group is in the order of the chosen column, dashes last.
+    const sorted = (id, cell) => detail(id).locator(".portfolio-roster").evaluate((roster, selector) => [...roster.querySelectorAll("ul.portfolio-player-list")].every(list => {
+      const ranks = [...list.querySelectorAll(selector)].map(node => Number(node.textContent.replace(/\D/g, "")) || Infinity);
+      return ranks.every((rank, i) => !i || ranks[i - 1] <= rank);
+    }), cell);
+    const names = id => detail(id).locator(".portfolio-player-text").allTextContents();
+    const button = (id, by) => detail(id).locator(`[data-roster-sort="${by}"]`);
+    await expect(detail("100").locator(".portfolio-player-market").filter({ hasText: /\d/ }).first()).toBeVisible();
+    await expect(button("100", "rank")).toHaveAttribute("aria-pressed", "true");
+    expect(await sorted("100", ".portfolio-player-rank")).toBe(true);
+    const before = await names("100");
+    await button("100", "market").focus();
+    await page.keyboard.press("Enter");
+    await expect(button("100", "market")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("100", "market")).toBeFocused();
+    await expect(button("100", "rank")).toHaveAttribute("aria-pressed", "false");
+    expect(await sorted("100", ".portfolio-player-market")).toBe(true);
+    expect((await names("100")).sort()).toEqual([...before].sort());
+    for (const by of ["rank", "market"]) expect(await button("100", by).evaluate(node => { const text = document.createRange(); text.selectNodeContents(node); return text.getBoundingClientRect().width <= node.getBoundingClientRect().width; })).toBe(true);
+    // The other dynasty league has it too, also after the page is loaded again.
+    await open("101");
+    await expect(button("101", "market")).toHaveAttribute("aria-pressed", "true");
+    expect(await sorted("101", ".portfolio-player-market")).toBe(true);
+    expect(await noSideways(page)).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem("scc_roster_sort_v1"))).toBe("market");
+    await button("101", "rank").click();
+    expect(await names("101")).toEqual(before);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
 for (const width of [320, 1440]) {
   test(`the portfolio league arrow is not cut off, closed or open, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
