@@ -17,17 +17,17 @@ from nfl_positive_verification import (
     evaluate_article_matchup,
     dated_article_metadata,
 )
-from nfl_report_evidence_validation import inspect_source
+from nfl_report_evidence_validation import inspect_source, positions_agree
 
 FAMILIES = {p: group for group, labels in {
     'OL': 'OL OT T LT RT G OG LG RG C C/G',
     'DL': 'DL DT DE NT', 'LB': 'LB OLB ILB MLB',
-    'DB': 'DB CB S SAF FS SS',
+    'DB': 'DB CB S SAF FS SS', 'RB': 'RB HB',
 }.items() for p in labels.split()}
 
 
 def position_compatible(positions):
-    return len({FAMILIES.get(p.upper(), p.upper()) for p in positions}) == 1
+    return positions_agree(positions, FAMILIES)
 
 
 def table_rows(html, entry, schedule, directory):

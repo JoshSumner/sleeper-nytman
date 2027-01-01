@@ -592,6 +592,18 @@ class TestPageEvidence(unittest.TestCase):
     def test_incompatible(self):
         self.assertFalse(position_compatible(['RB','WR']))
 
+    def test_half_back_is_running_back(self):
+        self.assertTrue(position_compatible(['HB','RB']))
+        self.assertFalse(position_compatible(['HB','FB']))
+
+    def test_combined_position_fits_each_part(self):
+        self.assertTrue(position_compatible(['CB','WR/CB']))
+        self.assertTrue(position_compatible(['WR','WR/CB']))
+        self.assertFalse(position_compatible(['TE','WR/CB']))
+        # Two sources that name different single positions still disagree.
+        self.assertFalse(position_compatible(['WR','CB','WR/CB']))
+        self.assertFalse(position_compatible([]))
+
     def test_row(self):
         self.assertEqual(self.rows(), {('PHI','test player','RB','wednesday','LP')})
 

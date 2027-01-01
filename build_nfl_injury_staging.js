@@ -110,7 +110,7 @@ function buildStaging(evidence, roster, period, diagnostics = {}) {
     if (!index.has(team)) index.set(team, []);
     index.get(team).push({ id, name: player.full_name ||
       [player.first_name, player.last_name].filter(Boolean).join(" "),
-      team, position: player.position, injury_status: player.injury_status });
+      team, position: player.position, fantasy_positions: player.fantasy_positions, injury_status: player.injury_status });
   }
   const preparedEvents = evidence.events.map(event => ({ ...event }));
   attachDatedEvidence(preparedEvents, evidence, period);

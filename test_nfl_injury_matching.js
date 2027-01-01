@@ -229,3 +229,29 @@ test("rejects normalized match on wrong position", () => {
 
   assert.equal(result, null);
 });
+
+// PRACTICE-REPORTS.3 (owner rule, 2026-12-31).
+const report = (player, position) => [{ team: "JAX", players: [{ player, position }] }];
+const twoWay = { name: "Example Player", team: "JAX", position: "DB", fantasy_positions: ["DB", "WR"] };
+const back = { name: "Example Player", team: "JAX", position: "RB", fantasy_positions: ["RB"] };
+const near = { allowLastName: true, allowSpelling: true };
+
+test("a half back is a running back, and no other position", () => {
+  assert.equal(matchInjuryPlayer(back, report("Example Player", "HB"))?.match_method, "EXACT");
+  assert.equal(matchInjuryPlayer({ ...back, position: "WR" }, report("Example Player", "HB")), null);
+  assert.equal(matchInjuryPlayer({ ...back, position: "FB" }, report("Example Player", "HB")), null);
+});
+
+test("a combined position fits each part, also a second position in Sleeper", () => {
+  assert.equal(matchInjuryPlayer(twoWay, report("Example Player", "WR/CB"))?.match_method, "EXACT");
+  for (const position of ["WR", "CB"]) assert.ok(matchInjuryPlayer({ ...back, position }, report("Example Player", "WR/CB")));
+  assert.equal(matchInjuryPlayer(back, report("Example Player", "WR/CB")), null);
+  // A single position in the report is still compared with the first position only.
+  assert.equal(matchInjuryPlayer(twoWay, report("Example Player", "WR")), null);
+});
+
+test("a combined position still needs the same team and the whole name", () => {
+  assert.equal(matchInjuryPlayer({ ...twoWay, team: "MIA" }, report("Example Player", "WR/CB")), null);
+  assert.equal(matchInjuryPlayer(twoWay, report("Other Player", "WR/CB"), near), null);
+  assert.equal(matchInjuryPlayer(twoWay, report("Exampel Player", "WR/CB"), near), null);
+});
