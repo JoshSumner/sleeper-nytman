@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.65.0 | 2026-12-31 | YEAR.4: outside the season Today shows your next drafts, which leagues are renewed and the biggest value moves of your dynasty players | #263 |
 | 1.64.2 | 2026-12-31 | PRACTICE-REPORTS.3: practice reports that call a running back HB and RB, or a two-way player WR/CB and CB, are no longer a conflict | #262 |
 | 1.64.1 | 2026-12-31 | PRACTICE-REPORTS.2: a practice day shows its status as estimated instead of "Conflict" when all reports give the same status and only some call it an estimate. NAV.1B: one account has Bijan Robinson on its Players tab | #261 |
 | 1.64.0 | 2026-12-31 | TITLE-PROFILE.4: Title Profile and its plans go by your chance to reach the championship game instead of winning it, tested again for that and for trades (premium, for two usernames) | #259 |

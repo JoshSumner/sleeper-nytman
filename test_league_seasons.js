@@ -57,6 +57,8 @@ test("the preview shows a played season as just renewed, and leaves other answer
   assert.deepEqual(show(`${api}/league/a26/matchups/3`, [{ roster_id: 1 }]), []);
   const drafts = show(`${api}/league/a26/drafts`, [{ season: "2026", status: "complete", draft_order: { 1: 1 } }, { season: "2025", status: "complete" }]);
   assert.deepEqual(drafts.map(draft => [draft.status, draft.draft_order]), [["pre_draft", null], ["complete", undefined]]);
+  // A draft's day moves on a year, so the preview has drafts to come.
+  assert.equal(show(`${api}/league/a26/drafts`, [{ season: "2026", status: "complete", start_time: 1000 }])[0].start_time, 1000 + 364 * 86400000);
   assert.deepEqual(show(`${api}/league/a26/users`, [{ user_id: "1" }]), [{ user_id: "1" }]);
   assert.equal(show(`${api}/league/a26/rosters`, null), null);
 });

@@ -1,3 +1,16 @@
+### YEAR.4 — Today outside the season (2026-12-31)
+
+- **Objective (#209, owner's plan):** Today is useful when there are no lineups to set. Last part of "Works all year".
+- **Branch / baseline:** `feature/today-offseason` from `main` at `8bf81c5`.
+- **Decisions (owner, plan):** leagues renewed and waiting, next drafts with dates, open trading, biggest value moves of my players, in place of the lineup boxes.
+- **Decisions (assistant, changeable):** the app still opens on Today; only dynasty and keeper leagues count as waiting, because redraft and Chopped leagues start over; the boxes also show when only the shown leagues are finished; three drafts and three moves each way; only clear moves; a draft whose day passed without starting has no date.
+- **Found in Sleeper:** none of the owner's 2027 leagues exists yet, so at first only the second and third box show.
+- **Files:** new `today_offseason.js`, `today_offseason_view.js`, `today_offseason.css`, `test_today_offseason.js`; changed `app.js`, `nav.js`, `league_seasons.js` (the previews move draft days on a year), `index.html`, `prepare_command_center_pages.js`, `test_league_seasons.js`, `test_command_center_browser.js`, `version.js` (1.65.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,312 of 1,312. Browser 456 of 457 in the full run; the automatic refresh test ran into its 30-second limit while six tests ran at once, and then passed 6 of 6 times on its own. Viewed with the owner's real leagues in the offseason and renewed previews at 390 px.
+- **Known limitations:** Sleeper's real answers after renewal are unknown until the first league is renewed. Trade deadlines of the running season are not on Today.
+- **Rollback:** revert the commit.
+- **Status:** the owner approved opening the pull request (#263). CI, merge and deployment pending.
+
 ### PRACTICE-REPORTS.3 — HB is RB, and WR/CB fits WR and CB (2026-12-31)
 
 - **Objective (owner decision):** a practice report is no conflict only because sites name the same position differently.
@@ -6,10 +19,10 @@
 - **Safeguards kept:** team and name still have to match, and a combined label needs the whole name, never a similar one. RB and WR, HB and FB, or WR and CB from two sources still conflict. Two players who both fit stay undecided.
 - **Files:** `nfl_report_evidence_validation.py`, `nfl_page_evidence.py`, `nfl_positive_verification.py`, `nfl_injury_matching.js`, `build_nfl_injury_staging.js`, their five test files, `version.js` (1.64.2), `VERSIONS.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
 - **Checked with the live file of Week 17:** its reports run through the new checks, matching and merging. 3 of 100 player cards change: Chase Brown (FP, FP, FP), Samaje Perine (LP, LP, FP) and Travis Hunter (LP, LP, LP). The other 97 are identical.
-- **Tests (locally run by the assistant):** Python 742 of 742. Node 1,307 of 1,307. The full browser run was still going when the pull request was opened; CI runs the same tests.
-- **Known limitations:** the site shows it after the next update of the practice reports, not with the deployment. The replay used the stored reports; a real collection has not run with this code.
+- **Tests (locally run by the assistant):** Python 742 of 742. Node 1,307 of 1,307. Browser 450 of 452 in the full run; the automatic refresh test and the Title Profile progress test failed on timing while six tests ran at once, and then passed 6 of 6 times each on their own.
+- **Known limitations:** the site shows it after the next update of the practice reports, not with the deployment. The replay used the stored reports; the real collection after the merge gave the same result.
 - **Rollback:** revert the commit.
-- **Status:** the owner approved opening the pull request (#262). CI, merge, deployment and the next update pending.
+- **Status:** merged as #262 (`aa8ba46`) after all CI checks passed (452 browser and 1,307 Node tests); version 1.64.2 deployed. The update started afterwards (run 53068305424) was published as `8bf81c5`: 208 entries, 206 matched. On the live site, at 390 and 1280 px, Chase Brown shows FP, FP, FP, Samaje Perine LP, LP, FP, Travis Hunter LP, LP, LP and CeeDee Lamb DNP (Estimated), DNP. No day of the 100 matched players is a conflict; 15 are estimated. A scheduled update that ran during the merge was blocked with `BASELINE_CHANGED`, as intended.
 
 ### PRACTICE-REPORTS.2 — "Estimated" instead of "Conflict" (2026-12-31)
 
@@ -24,7 +37,7 @@
 - **Known limitations:** the sites also name positions differently, and that is a rule about who the player is, so it was left alone. Chase Brown and Samaje Perine (HB and RB) still show "Conflict" on 6 days. Travis Hunter (CB and WR/CB) and Jarrett Kingston (G/T and OT) are not matched to a player at all, so Hunter shows "Awaiting Report" although he was limited on all three days.
 - **Next:** the owner decides whether HB counts as RB, and whether a combined position such as WR/CB fits each of its parts.
 - **Rollback:** revert the commit.
-- **Status:** merged 2027-01-01 01:01 UTC as #261 (`3719c1d`) after all CI checks passed (452 browser and 1,303 Node tests). Check of the deployment pending.
+- **Status:** merged 2027-01-01 01:01 UTC as #261 (`3719c1d`) after all CI checks passed (452 browser and 1,303 Node tests). Its deployment succeeded; checked on the live site together with 1.64.2.
 
 ### TITLE-PROFILE.4 — The chance to reach the championship game (2026-12-31)
 

@@ -12220,6 +12220,79 @@ test("LIVE-OFFSEASON.1 a playoff box unticked in December hides nothing once the
   expect(diagnostics.errors).toEqual([]);
 });
 
+// YEAR.4: Today in the offseason. Drafts: 900 in two days, 905 without a day; 904 fails.
+function todayOptions(extra = {}) {
+  const options = renewalOptions(extra), route = options.sleeperRoute, asked = [];
+  const time = new Date("2026-12-05T18:00:00Z").getTime();
+  options.draftsAsked = asked;
+  options.sleeperRoute = path => {
+    const id = path.match(/^\/v1\/league\/(\d+)\/drafts$/)?.[1];
+    if (!id) return route(path);
+    asked.push(id);
+    if (id === "904") return { error: "no list" };
+    return [{ season: "2027", status: "pre_draft", start_time: id === "900" ? time : null }];
+  };
+  return options;
+}
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`YEAR.4 Today shows drafts, renewed leagues and value moves at ${width}px`, async ({ page }) => {
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const options = todayOptions();
+    options.market = structuredClone(options.market);
+    for (const period of options.market.periods) period.rows.forEach((row, i) => Object.assign(row, { trend: i % 2 ? -30 : 30, clear: true }));
+    const diagnostics = await openRenewal(page, options, { width });
+    await page.locator("#tabbtn-today").click();
+    const host = page.locator("#todaySummary > #todayOffseason"), boxes = host.locator(".today-box");
+    await expect(boxes.locator("h3")).toHaveText(["Next drafts", "Your 2027 leagues", "Biggest value moves"]);
+    const drafts = boxes.nth(0);
+    await expect(drafts.locator(":scope > .today-leagues .today-league")).toHaveCount(1);
+    await expect(drafts.locator(":scope > .today-leagues .today-league")).toContainText(/Renewed.*Dec 5.*in 2 days/);
+    await expect(drafts).toContainText("The draft dates of 1 league could not be loaded.");
+    await expect(drafts.locator("summary")).toHaveText("No date yet: 1 league");
+    // Opened by keyboard, it stays open and focused when the page is drawn again.
+    await drafts.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(drafts.locator("details .today-league")).toHaveText(["Brand New"]);
+    await page.evaluate(() => renderDashboard());
+    await expect(drafts.locator("details")).toHaveAttribute("open", "");
+    await expect(drafts.locator("summary")).toBeFocused();
+    const own = boxes.nth(1);
+    await expect(own.locator(".today-box-head span")).toHaveText("3 of 4 ready");
+    await expect(own).toContainText("Trades are open in 3 leagues.");
+    await expect(own.locator("summary")).toHaveText("Not renewed yet: 1 league");
+    expect(await noSideways(page)).toBe(true);
+    // Once per league, and only for renewed ones.
+    expect(options.draftsAsked.filter(id => Number(id) < 900)).toEqual([]);
+    const move = boxes.nth(2).locator(".today-move").first(), name = await move.locator("strong").textContent();
+    await move.click();
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#playerCard")).toBeVisible();
+    await expect(page.locator("#playerSearch")).toHaveValue(name);
+    await expect(page.locator('[data-players-view="market"]')).toHaveAttribute("aria-pressed", "true");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("YEAR.4 before any league is renewed there are no drafts, and nothing is asked", async ({ page }) => {
+  const options = todayOptions({ next: () => [] }), diagnostics = await openRenewal(page, options, { leagues: 5 });
+  await page.locator("#tabbtn-today").click();
+  const host = page.locator("#todayOffseason");
+  await expect(host.locator("h3").first()).toHaveText("Your 2027 leagues");
+  await expect(host).toContainText("0 of 2 ready");
+  await expect(host).toContainText("Trading opens when a league is renewed in Sleeper.");
+  expect(options.draftsAsked).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("YEAR.4 in season Today stays as it is", async ({ page }) => {
+  const diagnostics = await prepare(page);
+  await loadRecommendationDashboard(page);
+  await expect(page.locator("#todaySummary")).toBeVisible();
+  await expect(page.locator("#todayOffseason")).toBeHidden();
+  await expect(page.locator("#todayOffseason > *")).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("YEAR.2 a renewed league trades again, keeps my goal, its story and its pick estimates", async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = "1"; localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: "both", 101: "future" })); } });
   const options = renewalOptions(), diagnostics = await openRenewal(page, options);

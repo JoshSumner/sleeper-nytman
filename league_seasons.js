@@ -65,7 +65,8 @@
 
   /*
    * For the local previews: shows the leagues of a season that has been played as
-   * they are right after renewal: nothing drafted, no games. The returned function
+   * they are right after renewal: nothing drafted, no games. Drafts move a year on, so
+   * that their day is still to come. The returned function
    * takes every answer of Sleeper's API with its address.
    */
   function asRenewed(season) {
@@ -82,7 +83,7 @@
       if (!part) return fresh(data);
       if (!Array.isArray(data)) return data;
       if (part === "rosters") return data.map(roster => ({ ...roster, settings: { wins: 0, losses: 0, ties: 0, fpts: 0 } }));
-      if (part === "drafts") return data.map(draft => String(draft.season) === year ? { ...draft, status: "pre_draft", draft_order: null, slot_to_roster_id: null } : draft);
+      if (part === "drafts") return data.map(draft => String(draft.season) === year ? { ...draft, status: "pre_draft", draft_order: null, slot_to_roster_id: null, ...(draft.start_time && { start_time: draft.start_time + 364 * 86400000 }) } : draft);
       return part.endsWith("_bracket") || part.startsWith("matchups/") ? [] : data;
     };
   }
