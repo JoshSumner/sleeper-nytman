@@ -24,7 +24,8 @@ test("production package includes Monday Night Miracles help", () => {
     expect(files).toEqual(expect.arrayContaining(["player_rankings.css","player_rankings.js"]));
     // PLAYERS.1 assets.
     expect(files).toEqual(expect.arrayContaining(["players_list.css","players_list.js"]));
-    expect(fs.readFileSync(path.join(destination, "help/monday-night-miracles.html"), "utf8"))
+    // CACHE.1: the same page, but for the marks of its files (test_saved_files.js).
+    expect(fs.readFileSync(path.join(destination, "help/monday-night-miracles.html"), "utf8").replace(/\?v=[0-9a-f]{10}"/g, '"'))
       .toBe(fs.readFileSync(path.join(__dirname, "help/monday-night-miracles.html"), "utf8"));
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });

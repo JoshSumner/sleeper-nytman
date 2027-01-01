@@ -28,8 +28,10 @@ Run `source ~/.venvs/sleeper/bin/activate` again in each new Terminal window bef
 From the repository root, on the branch you want to test:
 
 ```sh
-ruby -run -e httpd . -p 8000
+python3 serve_local.py
 ```
+
+This server tells the browser to keep no copies. Others, such as `python3 -m http.server`, leave that to the browser, which may then mix old and new files ("… is not a function").
 
 | Address | Shows |
 |---|---|
