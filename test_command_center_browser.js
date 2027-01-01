@@ -13301,7 +13301,9 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await recordDone(section);
     await expect(section.locator("#tradeRecordSummary")).toHaveText("2 trades since August 2025");
     await expect(section.locator(".record-work")).toBeHidden();
-    await expect(section.locator(".record-balance")).toHaveText(/1 got better\s*0 same\s*1 got worse/);
+    // B+ became better, the other trade worse; each by a whole letter.
+    await expect(section.locator(".record-moves > span")).toHaveText(["1up a letter", "0same", "1down a letter"]);
+    await expect(section.locator(".record-flow-foot")).toHaveText("Tap a grade to see its trades.");
     // The newest trade first.
     await expect(rows.locator(".record-names")).toHaveText(width < 1000
       ? ["T. Player3for T. Player3Browser Test League", "T. Player2, 2027 1stfor T. Player2, 2026 1.03Browser Test League · 2nd ’25"]
@@ -13411,7 +13413,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(views.nth(1)).toBeFocused();
     await expect(views.nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(rows).toHaveCount(0);
-    await expect(section.locator(".record-balance")).toHaveCount(0);
+    await expect(section.locator(".record-flow")).toHaveCount(0);
     // 2025: 15 against 7 a week with the receiver, the other way round without him. 2026 is not over.
     await expect(cards).toHaveCount(1);
     const lines = cards.locator("button.record-line");
@@ -13581,6 +13583,135 @@ test("TRADE-RECORD.3 seasons and what works have words when there is nothing to 
   expect(diagnostics.errors).toEqual([]);
 });
 
+// Copies of the two graded trades with other letters, as many as `moves` says, some too new for a second grade, and some of a league I left before it.
+const recordCopies = (page, moves, fresh = 0, left = 0) => page.evaluate(([moves, fresh, left]) => {
+  const graded = [...recordState.entries.values()].flat().filter(entry => !entry.why), model = graded.find(entry => entry.columns.length > 1 && entry.columns.at(-1)), list = [];
+  const copy = (from, to) => {
+    const columns = structuredClone(to ? [model.columns[0], model.columns.at(-1)] : [model.columns[0], null]);
+    columns[0].letter = from;
+    if (to) columns[1].letter = to;
+    list.push({ ...model, id: `copy${list.length}`, time: model.time - list.length, columns, next: to ? model.next : "2026-12-30" });
+  };
+  for (let i = 0; i < fresh + left; i++) copy("B");
+  for (const entry of list.slice(fresh)) entry.next = null;
+  for (const [key, n] of Object.entries(moves)) for (let i = 0; i < n; i++) copy(...key.split(" "));
+  const skipped = [...recordState.entries.values()].flat().filter(entry => entry.why);
+  recordState.entries = new Map([["100", [...list, ...skipped]]]);
+  drawTradeRecord();
+}, [moves, fresh, left]);
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-RECORD.4 from the grade on the trade date to the grade now, and the trades of a tapped grade, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, section, rows } = await openRecord(page);
+    await section.locator("> summary").click();
+    await recordDone(section);
+    const flow = section.locator(".record-flow"), chart = flow.locator(".record-flow-chart"), foot = flow.locator(".record-flow-foot"), moves = flow.locator(".record-moves > span");
+    const from = flow.getByRole("group", { name: "Grade on the trade date" }).getByRole("button"), to = flow.getByRole("group", { name: "Grade now" }).getByRole("button");
+    const more = section.locator('[data-focus="record-more"]'), bands = way => flow.locator(`svg path.is-${way}`), small = await chart.evaluate(one => one.getBoundingClientRect().height);
+    await recordCopies(page, { "A A+": 9, "A− B": 6, "A+ C": 3, "B A": 12, "B− B+": 8, "B C−": 4, "B+ D": 2, "B F": 1, "C B": 1, "C C": 2, "C+ F": 2 }, 5);
+
+    // Whole letters, D and F together; the trades without a later grade are only counted.
+    await expect(flow.locator(".record-flow-dates span")).toHaveText(["Trade date", "Now"]);
+    await expect(moves).toHaveText(["13up a letter", "19same", "18down a letter"]);
+    await expect(from.locator("span")).toHaveText(["A18", "B27", "C5"]);
+    await expect(to.locator("span")).toHaveText(["A21", "B15", "C9", "D/F5"]);
+    await expect(foot).toHaveText("Tap a grade to see its trades. 5 are still too new.");
+    await expect(flow.getByRole("img")).toHaveAttribute("aria-label", "From the trade date to now: 9 A to A, 6 A to B, 3 A to C, 12 B to A, 8 B to B, 4 B to C, 3 B to D/F, 1 C to B, 2 C to C, 2 C to D/F");
+    await expect(from.nth(1)).toHaveAccessibleName("Trade date B: 27 trades");
+    await expect(to.nth(3)).toHaveAccessibleName("Now D/F: 5 trades");
+    expect([await bands("up").count(), await bands("same").count(), await bands("down").count(), await bands("dim").count()]).toEqual([2, 3, 5, 0]);
+    await expect(bands("up").first().locator("title")).toHaveText("12 trades from B to A");
+    await expect(rows).toHaveCount(10);
+    await expect(more).toHaveText("Show 10 more of 55");
+    await expect(section.locator(".record-without")).toHaveCount(1);
+
+    // Room for a thumb, small with few trades, nothing cut off or outside, bands from bar to bar.
+    const look = await flow.evaluate(host => {
+      const box = one => one.getBoundingClientRect(), buttons = [...host.querySelectorAll(".record-flow-side button")], svg = box(host.querySelector(".record-flow-chart svg"));
+      return { heights: buttons.map(one => box(one).height), chart: box(host.querySelector(".record-flow-chart")).height, cut: [...host.querySelectorAll("p > span, button, button span, .record-flow-foot > *")].filter(one => one.scrollWidth > one.clientWidth + 1 || box(one).right > innerWidth).length,
+        gaps: [...host.querySelectorAll("i")].map(one => Math.min(Math.abs(box(one).right - svg.left), Math.abs(box(one).left - svg.right))), lines: [...host.querySelectorAll("p")].map(one => box(one).height), wide: box(host).width };
+    });
+    expect(look.heights.every(height => height >= 44)).toBe(true);
+    expect(look.gaps.every(gap => gap < 1)).toBe(true);
+    expect(look.cut).toBe(0);
+    expect(look.lines.every(height => height < 20)).toBe(true);
+    expect(look.chart).toBeGreaterThan(small);
+    expect(look.chart).toBeLessThanOrEqual(212);
+    expect(look.wide).toBeLessThanOrEqual(520);
+    expect(await noSideways(page)).toBe(true);
+
+    // A grade of the trade date, by keyboard: its bands, its trades, and where they are now.
+    await more.click();
+    await expect(rows).toHaveCount(20);
+    await from.nth(1).focus();
+    await page.keyboard.press("Enter");
+    await expect(from.nth(1)).toBeFocused();
+    await expect(from.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(flow.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expect(moves).toHaveText(["12up a letter", "8same", "7down a letter"]);
+    await expect(from.locator("span")).toHaveText(["A18", "B27", "C5"]);
+    await expect(to.locator("span")).toHaveText(["A12", "B8", "C4", "D/F3"]);
+    await expect(foot.locator("b")).toHaveText("27 started as a B. Now 12 A, 8 B, 4 C, 3 D/F.");
+    expect([await bands("up").count(), await bands("same").count(), await bands("down").count(), await bands("dim").count()]).toEqual([1, 1, 2, 6]);
+    expect(await chart.evaluate(one => one.getBoundingClientRect().height)).toBeCloseTo(look.chart, 0);
+    await expect(rows).toHaveCount(10);
+    await expect(more).toHaveText("Show 10 more of 27");
+    expect((await rows.locator(".record-then b").allTextContents()).every(letter => letter[0] === "B")).toBe(true);
+    // Not those without a later grade, nor those without any.
+    await expect(rows.locator(".record-now .is-waiting")).toHaveCount(0);
+    await expect(section.locator(".record-without")).toHaveCount(0);
+    expect(await noSideways(page)).toBe(true);
+
+    // A grade of now takes its place.
+    await to.nth(3).click();
+    await expect(flow.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expect(foot.locator("b")).toHaveText("5 are a D or F now. Started as 3 B, 2 C.");
+    await expect(from.locator("span")).toHaveText(["A0", "B3", "C2"]);
+    await expect(from.first()).toHaveClass(/is-faded/);
+    await expect(rows.locator(".record-now b")).toHaveText(["D", "D", "F", "F", "F"]);
+    await expect(more).toHaveCount(0);
+    // It stays while the other views are open, and a trade can be opened.
+    await rows.first().locator(".record-head").click();
+    await expect(rows.first().locator(".record-versus")).toBeVisible();
+    await section.locator("[data-focus=record-view-works]").click();
+    await expect(flow).toHaveCount(0);
+    await section.locator("[data-focus=record-view-trades]").click();
+    await expect(rows).toHaveCount(5);
+
+    // Show all, or the same grade again, shows everything.
+    await foot.getByRole("button", { name: "Show all" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(to.nth(3)).toBeFocused();
+    await expect(more).toHaveText("Show 10 more of 55");
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(5);
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(10);
+    await expect(flow.locator('[aria-pressed="true"]')).toHaveCount(0);
+    await expect(section.locator(".record-without")).toHaveCount(1);
+
+    // The picked grade is gone after a new reading: all trades again.
+    await to.nth(3).click();
+    await recordCopies(page, { "A A": 1, "C B": 1 }, 0, 1);
+    await expect(moves).toHaveText(["1up a letter", "1same", "0down a letter"]);
+    // The trade of the league I left is in the list, but it is not too new.
+    await expect(foot).toHaveText("Tap a grade to see its trades.");
+    await expect(rows).toHaveCount(3);
+    await from.nth(1).click();
+    await expect(foot.locator("b")).toHaveText("1 started as a C. Now 1 B.");
+    await to.nth(0).click();
+    await expect(foot.locator("b")).toHaveText("1 is an A now. Started as 1 A.");
+    // Without a later grade there is nothing to draw.
+    await recordCopies(page, {}, 2);
+    await expect(flow).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
 test("TRADE-RECORD.2 older years are read only when asked for, then always, with a title and a final grade", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const { diagnostics, section, asked, rows, row } = await openRecord(page);
@@ -13617,7 +13748,8 @@ for (const [width, theme] of [[320, "light"], [1280, "dark"]]) {
     await recordDone(section);
     await expect(rows).toHaveCount(3);
     // Neither better, nor the same, nor worse.
-    await expect(section.locator(".record-balance")).toHaveText(/1 got better\s*0 same\s*1 got worse/);
+    await expect(section.locator(".record-moves > span")).toHaveText(["1up a letter", "0same", "1down a letter"]);
+    await expect(section.locator(".record-flow-foot")).toHaveText("Tap a grade to see its trades. 1 is still too new.");
     const deal = row("2026-11-18"), head = deal.locator(".record-head");
     await expect(rows.first()).toHaveAttribute("data-trade", "t2026-11-18");
     await expect(head.locator(".record-then small")).toHaveText("Nov ’26");

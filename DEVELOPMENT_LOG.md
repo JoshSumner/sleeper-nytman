@@ -1,3 +1,18 @@
+### TRADE-RECORD.4 — Where the grades went (2027-01-01)
+
+- **Objective (owner request):** replace the bar "got better, same, got worse" above My trades by a chart from the starting grade to the grade now.
+- **Branch / baseline:** `feature/trade-flow` from `main` at `8331c65`.
+- **Decisions (owner):** the draft "Better or worse" of four (bands colored by direction), and whole letters instead of all eleven grades.
+- **Decisions (assistant, changeable):** D and F share a place, because both are rare; a tapped grade also filters the list below, and the trades without a grade are hidden meanwhile; the picked grade is not remembered after a reload; the numbers count whole letters now, so fewer trades are "up" or "down" than in the old bar.
+- **Files:** new `trade_flow.js`, `test_trade_flow.js`, `help/images/record-flow.png`; changed `trade_record_view.js`, `trade_record.css`, `index.html`, `capture_help_images.js`, `help/trade-record.html`, `test_command_center_browser.js`, `version.js` (1.70.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with the owner's leagues:** all 166 graded trades, 160 with a later grade: 43 up, 64 same, 53 down, the same counts for every pair of letters as worked out for the drafts. Tapped grades list as many trades as the chart says (78, 21 and 13). No cut text and nothing sideways at 320, 390 and 1280px, in light and dark.
+- **Tests (locally run by the assistant):** Node 1,382 of 1,382. Browser 494 of 495 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has the new files.
+- **Known limitations:** a trade that moved from B to B+ has an arrow in its row but counts as "same" in the chart.
+- **Rollback:** revert the commit; nothing is saved differently.
+- **Status:** approved by the owner for pull request #270. CI and merge pending.
+
+---
+
 ### BETA.1 — Beta Features, a section for Best Deals and Title Profile (2027-01-01)
 
 - **Objective (owner request):** move both tools out of Trade Desk and say "Beta" instead of "Premium".
@@ -8,7 +23,7 @@
 - **Tests (locally run by the assistant):** Node 1,375 of 1,375. Browser 491 of 492 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has all new files.
 - **Known limitations:** the list only hides the tools; anyone can type a username (#231).
 - **Rollback:** revert the commit; nothing is saved differently.
-- **Status:** accepted by the owner, in pull request #269. CI and merge pending.
+- **Status:** accepted by the owner and merged as #269 (`9b4eb7e`, 2027-01-01). CI passed there and on `main` (1,375 Node and all 492 browser tests). Live as 1.69.0: all 203 files are the merged ones, and the page and the guide open without errors.
 
 ---
 
@@ -27,9 +42,9 @@
 - **Checked with the owner's leagues:** all 63 seasons have Sleeper's own record, and the browser gives the same numbers as Node. In all 16 seasons with a single graded trade, the season and its trade show the same wins, and the same draft spots where there is a pick. An opened season shows what each trade did in that season alone, which can differ from the wins since the trade in its details. Moving the rule for pick spots into `spotsOf()` changed no grade (209 trades compared). The first visit after the update made 186 calls to Sleeper, the next one 105. With everything worked out again on a phone setting four times slower, the longest pause was 0.11 seconds. The local season previews now replay 2025 as well: they took the status file of 2026 for last season's.
 - **Tests (locally run by the assistant):** Node 1,375 of 1,375. Browser 491 of 492 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has all new files.
 - **Known limitations:** everything "without" is an estimate and assumes no other move instead. Wins of single trades don't add up to a season.
-- **Next:** close #224 after the merge; the trades of the 2026 offseason are a second check of the effects found in Title Profile.
+- **Next:** #224 is closed; the trades of the 2026 offseason are a second check of the effects found in Title Profile.
 - **Rollback:** revert the commit; saved results of the new rules are then worked out again by the old ones.
-- **Status:** accepted by the owner, in pull request #269. CI and merge pending.
+- **Status:** accepted by the owner and merged as #269 (`9b4eb7e`, 2027-01-01). CI passed there and on `main` (1,375 Node and all 492 browser tests). Live as 1.69.0: all 203 files are the merged ones, and the page and the guide open without errors.
 
 ---
 
