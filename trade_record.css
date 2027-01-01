@@ -1,4 +1,9 @@
 /* TRADE-RECORD.2 — Trade Record, a row of the Trade Desk. */
+/* My trades, Seasons and What works (TRADE-RECORD.3): the view switch of the Players tab. */
+.trade-cards .record-views { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; margin-bottom:10px; padding:3px; border-radius:13px; background:var(--bg); }
+.trade-cards .record-views button { min-height:44px; padding:0 2px; border:0; border-radius:10px; background:transparent; color:var(--muted); font-size:14px; font-weight:700; white-space:nowrap; }
+.trade-cards .record-views button[aria-pressed="true"] { background:color-mix(in srgb,var(--panel) 62%,var(--accent)); color:var(--text); }
+
 .record-list { display:flex; flex-direction:column; gap:8px; }
 .record-list:not(:empty) { margin-bottom:8px; }
 .trade-cards .record-work:not([hidden]) { margin:6px 4px 10px; }
@@ -117,7 +122,62 @@
 
 .record-without h4 { margin:10px 0 2px; font-size:13px; }
 
+/* Seasons and What works. */
+/* One card under the other, side by side where there is room. */
+.record-cards { display:grid; gap:8px; align-items:start; }
+.record-card { min-width:0; padding:10px 12px 8px; border:1px solid var(--border); border-radius:12px; background:var(--bg); }
+.record-card h4 { margin:0; font-size:14px; line-height:20px; }
+.record-card .record-total { display:flex; align-items:baseline; gap:6px; margin-bottom:6px; font-size:16px; line-height:22px; }
+.record-total small { color:var(--muted); font-size:12px; font-weight:400; }
+.record-total strong { margin-left:auto; font-size:18px; white-space:nowrap; }
+
+/* A line of numbers that opens; its headings have the same columns. */
+.trade-cards .record-line { display:grid; align-items:center; width:100%; padding:7px 0; border:0; border-radius:0; background:transparent; color:var(--text); font-size:14px; font-weight:400; line-height:19px; text-align:right; white-space:nowrap; }
+.trade-cards .record-line.record-heads { align-items:end; padding:0 0 2px; color:var(--muted); font-size:11px; font-weight:600; line-height:14px; }
+.record-heads h4 { color:var(--text); text-align:left; }
+.record-part { border-top:1px solid color-mix(in srgb,var(--border) 70%,var(--bg)); }
+.record-heads + .record-part { border-top:0; }
+.record-part.is-open > .record-line .suggest-chevron { transform:rotate(180deg); }
+.is-seasons .record-line { grid-template-columns:35fr 18fr 26fr 21fr; }
+.is-seasons .record-heads span:first-child, .is-seasons .record-line > small { text-align:left; }
+.is-seasons .record-line > strong { grid-column:1 / 5; grid-row:1; padding-right:24px; overflow-wrap:anywhere; text-align:left; white-space:normal; }
+.record-line .suggest-chevron { justify-self:end; }
+.is-seasons .record-line .suggest-chevron { grid-column:4; grid-row:1; }
+.is-seasons .record-line > small { color:var(--muted); font-size:12px; }
+.is-seasons .record-line > small b { color:var(--theme-ink-f0c568, #f0c568); font-weight:650; }
+.is-seasons button.record-line > span { color:var(--muted); }
+.trade-cards .is-works .record-line { grid-template-columns:38fr 42fr 15fr 16px; gap:0 6px; padding:8px 0; }
+.trade-cards .is-works .record-heads { padding:0 0 2px; }
+.record-line .record-piece { align-items:center; }
+.record-count { color:var(--muted); font-size:13px; }
+.record-share { display:flex; align-items:center; gap:8px; }
+.record-share strong { width:40px; }
+.record-track { flex:1; height:6px; overflow:hidden; border-radius:3px; background:color-mix(in srgb,var(--border) 70%,var(--bg)); }
+.record-track span { display:block; height:100%; border-radius:3px; background:var(--accent); }
+.trade-cards .record-all { width:100%; min-height:44px; border:0; border-top:1px solid color-mix(in srgb,var(--border) 70%,var(--bg)); border-radius:0; background:transparent; color:var(--accent); font-size:13px; font-weight:700; }
+
+/* The trades of a line, from edge to edge of the card. */
+.record-part .record-list { gap:0; margin:0 -12px; background:color-mix(in srgb,var(--panel) 55%,var(--bg)); }
+.record-part .record-trade { border-width:1px 0 0; border-radius:0; background:transparent; }
+.record-part .record-trade.is-open { border-color:var(--border); box-shadow:inset 3px 0 var(--accent); }
+.record-part .record-trade > .record-head { border-radius:0; }
+.record-part .record-names small { flex-wrap:wrap; white-space:normal; }
+.record-part .record-names small span { white-space:nowrap; }
+.record-names small i { font-style:normal; }
+.record-effect { display:flex; flex:none; flex-direction:column; align-items:center; align-self:flex-start; gap:3px; min-width:34px; margin-top:4px; }
+.record-effect b { height:32px; font-size:15px; line-height:32px; }
+.record-effect small { color:var(--muted); font-size:11px; line-height:13px; }
+.record-part > .record-list > .record-note { margin:0; padding:8px 12px; border-top:1px solid var(--border); }
+
 @media (max-width:359px) {
+  .trade-cards .record-views button { font-size:13px; letter-spacing:-.2px; }
+  .record-card { padding:10px 10px 8px; }
+  .record-part .record-list { margin:0 -10px; }
+  .is-seasons .record-line { grid-template-columns:34fr 17fr 29fr 20fr; }
+  .is-seasons .record-line > :not(strong, .suggest-chevron) { font-size:13px; }
+  .is-seasons .record-line > small, .is-seasons .record-heads > span:nth-child(n) { font-size:11px; }
+  .record-card .record-count { font-size:12px; }
+  .is-works .record-heads h4 { font-size:14px; }
   .grade-scale { gap:2px; }
   .grade-scale b { font-size:13px; }
   .grade-scale span { font-size:10px; }
@@ -129,8 +189,8 @@
   .record-pieces thead th:not(.is-title) { font-size:10px; }
   .record-pieces:not(.is-first) thead th:nth-child(1) { width:30%; }
   .record-pieces:not(.is-first) thead th:nth-child(2) { width:15%; }
-  .record-pieces thead th:nth-child(3) { width:19%; padding-right:9px; }
-  .record-pieces thead th:nth-child(4) { width:17%; }
+  .record-pieces thead th:nth-child(3) { width:20%; padding-right:9px; }
+  .record-pieces thead th:nth-child(4) { width:16%; }
   .record-pieces thead th:nth-child(5) { width:8%; }
   .record-pieces thead th:nth-child(6) { width:11%; }
   .record-team thead th:nth-child(1) { width:30%; }
@@ -141,11 +201,12 @@
   .record-versus td { font-size:14px; }
 }
 @media (min-width:1000px) {
-  .record-body { grid-template:"left mine theirs" auto "left team theirs" 1fr / 300px minmax(0,1fr) minmax(0,1fr); gap:18px 32px; padding:14px 16px 16px; }
-  .record-mine { grid-area:mine; }
-  .record-theirs { grid-area:theirs; }
-  .record-results { grid-area:team; }
-  .record-column:first-child { grid-area:left; }
+  .record-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .record-list:not(.record-part *) .record-body { grid-template:"left mine theirs" auto "left team theirs" 1fr / 300px minmax(0,1fr) minmax(0,1fr); gap:18px 32px; padding:14px 16px 16px; }
+  .record-list:not(.record-part *) .record-mine { grid-area:mine; }
+  .record-list:not(.record-part *) .record-theirs { grid-area:theirs; }
+  .record-list:not(.record-part *) .record-results { grid-area:team; }
+  .record-list:not(.record-part *) .record-column:first-child { grid-area:left; }
   .record-brief { display:none; }
   .record-full { display:inline; }
 }

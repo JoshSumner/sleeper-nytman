@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <meta name="description" content="See how your past dynasty trades turned out, what they did for each season, and which kinds worked.">
+  <link rel="icon" href="../icon-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="../icon.svg" sizes="any" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icon-180.png">
+  <title>Learn from my trades | Sleeper Command Center</title>
+  <script src="guide.js"></script>
+  <link rel="stylesheet" href="../trade_record.css">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main class="guide">
+  <header>
+    <nav class="guide-nav"><a href="index.html">‹ Quick start</a><a class="guide-app-link" href="../index.html">Open the app</a></nav>
+    <h1>Learn from my trades</h1>
+    <p class="guide-lead">How your past trades turned out. On <b>Teams</b>, open <b>Trade Desk</b>, then <b>Trade Record</b>.</p>
+    <nav class="guide-jump" aria-label="On this page"><a href="#trade-record">Grades</a><a href="#trade-seasons">Seasons</a><a href="#what-works">What works</a></nav>
+  </header>
+  <section id="trade-record">
+    <h2>Trade Record</h2>
+    <p>A grade for every trade: one for the trade date and one for now.</p>
+    <img src="images/record-trade.png" width="340" height="111" loading="lazy" alt="A trade with its grade on the trade date, an arrow and its grade today">
+    <ol class="guide-steps">
+      <li>Your newest trade is on top. Tap one to open it.</li>
+      <li>Tap a date to compare what <b>you</b> and <b>they</b> got. Today's grade starts 6 weeks after the trade.</li>
+      <li><b>Est. without</b> is your record if you had not made the trade.</li>
+    </ol>
+    <img src="images/record-grade.png" width="320" height="235" loading="lazy" alt="You against them today: value, points from starts and a top 3 finish, each with its plus or minus for the grade">
+    <ul class="guide-key plain">
+      <li><b>Starts</b> <span>How often he was in the lineup when he could play</span></li>
+      <li><b>Out</b> <span>Games he missed injured</span></li>
+      <li><b>Wins</b> <span>Wins he added or cost. These three never change a grade.</span></li>
+    </ul>
+    <h3 class="guide-label">How the grade works</h3>
+    <p data-card>An even trade is a B. Each +1 moves it one step up, each −1 one step down.</p>
+    <ul class="grade-scale" data-card aria-label="Grades and their steps">
+      <li class="tone-f"><b>F</b> <span>−6</span></li><li class="tone-d"><b>D</b> <span>−5</span></li><li class="tone-c"><b>C−</b> <span>−4</span></li><li class="tone-c"><b>C</b> <span>−3</span></li><li class="tone-c"><b>C+</b> <span>−2</span></li><li class="tone-b"><b>B−</b> <span>−1</span></li><li class="tone-b is-even"><b>B</b> <span>even</span></li><li class="tone-b"><b>B+</b> <span>+1</span></li><li class="tone-a"><b>A−</b> <span>+2</span></li><li class="tone-a"><b>A</b> <span>+3</span></li><li class="tone-a"><b>A+</b> <span>+4</span></li>
+    </ul>
+    <p class="grade-sum" data-card><span><b class="tone-b">B</b> even</span> <span><b class="tone-a">+2</b> value</span> <span><b class="tone-a">+1</b> points</span> <span><b class="tone-a">+1</b> 3rd place</span> <span>= <b class="tone-a">A+</b></span></p>
+    <table class="grade-rules" data-card>
+      <thead><tr><td></td><th scope="col">What gives +1</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Value</th><td>Every 7% more than they got (12% after the trade date). Up to 5.</td></tr>
+        <tr><th scope="row">Points</th><td>Every 4 a week more from starts. Up to 3.</td></tr>
+        <tr><th scope="row">Top 3 finish</th><td>A title, 2nd or 3rd, and someone you got started in those playoffs.</td></tr>
+        <tr><th scope="row">Goal</th><td>Trade date only. Win now: your lineup is 2 points a week better. Build: it is 2 worse, and you own your next 1st.</td></tr>
+      </tbody>
+    </table>
+    <p class="grade-less" data-card>Less value or fewer points give −1 the same way.</p>
+    <p class="guide-tip"><strong>Good to know:</strong> The first time takes a few minutes. After that it takes seconds.</p>
+  </section>
+  <section id="trade-seasons">
+    <h2>Seasons</h2>
+    <p>What all your trades of a year did for that team. Tap a season to see them.</p>
+    <img src="images/record-seasons.png" width="342" height="322" loading="lazy" alt="Seasons with their record, the estimate without their trades and the wins they added or cost">
+    <ul class="guide-key plain">
+      <li><b>Win now</b> <span>Wins your trades added. Every season you made the playoffs is here.</span></li>
+      <li><b>Build</b> <span>Spots your own 1st gained: 1.02 instead of 1.08 is +6</span></li>
+      <li><b>Est. without</b> <span>Every week played again with your old players back and the new ones gone</span></li>
+    </ul>
+  </section>
+  <section id="what-works">
+    <h2>What works</h2>
+    <p>Which kinds of trades turned out well for you. Tap a line to see them, newest first.</p>
+    <img src="images/record-works.png" width="342" height="257" loading="lazy" alt="Trades by the best piece you got: how many are a B or better, and the wins they added">
+    <ul class="guide-key plain">
+      <li><b>B or better</b> <span>How many of these trades are at least even by now</span></li>
+      <li><b>Wins</b> <span>What a trade added to your record, on average</span></li>
+    </ul>
+    <p class="guide-tip"><strong>Good to know:</strong> A few trades can be luck. Look at the rows with many.</p>
+  </section>
+  <footer><a href="https://github.com/JoshSumner/sleeper-nytman/blob/main/HELP_REFERENCE.md#navigation-trade-suggestions" target="_blank" rel="noopener noreferrer">Full details</a></footer>
+</main>
+</body>
+</html>

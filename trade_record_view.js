@@ -1,10 +1,13 @@
 "use strict";
 
-// Trade Record (TRADE-RECORD.2): a row of the Trade Desk, for everyone. Every trade you
-// made in your dynasty leagues, newest first, with its grade on the trade date and now.
-// trade_record_store.js reads, trade_replay.js replays the weeks, trade_record.js has the
-// rules. Loads after best_deals_view.js. Read-only: nothing leaves the browser.
+// Trade Record (TRADE-RECORD.2 and .3): a row of the Trade Desk, for everyone. My trades:
+// every trade you made in your dynasty leagues, newest first, with its grade on the trade
+// date and now. Seasons: each year with and without all your trades. What works: the grades
+// by position. trade_record_store.js reads, trade_replay.js replays the weeks,
+// trade_record.js and trade_seasons.js have the rules. Loads after best_deals_view.js.
+// Read-only: nothing leaves the browser.
 
+const RECORD_VIEWS = [["trades","My trades"],["seasons","Seasons"],["works","What works"]], RECORD_SEASONS = 4, RECORD_INSIDE = 5;
 const RECORD_SHOWN = 10, RECORD_FIRST = 2022, RECORD_OLDER_KEY = "scc_trade_record_older_v1";
 const RECORD_FRESH = 10 * 60000;                    // after that, opening the section looks for new trades
 // The local previews show seasons that did not happen, so nothing of them is kept.
@@ -14,9 +17,12 @@ const recordStore = globalThis.SCCTradeStore.create({
 });
 // leagues: id -> league of any season; next: id -> the same league a season later; items:
 // id -> loaded league; seasons: id -> promise of a league season for the grades. entries:
-// league season id -> its trades. failed: league seasons that could not be read.
+// league season id -> its trades; years: the same id -> that season without them, or null.
+// failed: league seasons that could not be read. view: one of RECORD_VIEWS; all: the lists
+// of Seasons and What works that are shown to the end. open: trades and, in those two views,
+// the lines whose trades are shown.
 const newRecordState = () => ({status:"",work:"",at:0,rests:false,older:savedChoice(RECORD_OLDER_KEY,value => value === "1","") === "1",shown:RECORD_SHOWN,
-  leagues:new Map(),next:new Map(),items:new Map(),seasons:new Map(),entries:new Map(),failed:new Set(),open:new Set(),dates:new Map(),without:false});
+  leagues:new Map(),next:new Map(),items:new Map(),seasons:new Map(),entries:new Map(),years:new Map(),failed:new Set(),view:"trades",all:new Set(),open:new Set(),dates:new Map(),without:false});
 let recordState = newRecordState(), recordRunning = false;
 
 const recordVisible = () => $("tradeRecordSection").open && document.body.dataset.activeTab === "teams";
@@ -42,10 +48,11 @@ const recordLetters = new Map();
 function lettersOf(year) {
   if (!recordLetters.has(year)) {
     const load = (async () => {
-      const {read} = globalThis.SCCLineupChecks, now = read(await getData("./player_week_status.json","no-cache"),year);
+      const {read} = globalThis.SCCLineupChecks, file = await getData("./player_week_status.json","no-cache"), now = read(file,year);
       if (now) return now;
-      // Before the first week of a season is over, the file is still last season's.
-      if (year === Number(SEASON)) return {through:0,players:{}};
+      // Before the first week of a season is over, the file is still last season's. Only in
+      // the local previews of a past season is it a later one's.
+      if (year === Number(SEASON) && !(Number(file?.season) > year)) return {through:0,players:{}};
       const old = read(await getData(`./player_week_status_${year}.json`,"no-cache"),year);
       if (!old) throw new Error(`No player status for ${year}`);
       return old;
@@ -116,7 +123,7 @@ function recordSign(parts) {
 
 // The grades of one league season. What is final, or unchanged since the last visit, is not worked out again.
 async function readRecord(state, league) {
-  const module = globalThis.SCCTradeRecord, id = recordId(league), me = String(commissionerAccountId), saved = await recordStore.results(id,me);
+  const module = globalThis.SCCTradeRecord, whole = globalThis.SCCTradeSeasons, id = recordId(league), me = String(commissionerAccountId), saved = await recordStore.results(id,me);
   const first = await recordSeason(state,league), roster = module.mine(first,me), year = Number(league.season);
   const trades = roster === null ? [] : first.trades.filter(trade => trade.roster_ids.includes(roster) && module.dayOf(trade.created) >= module.FIRST_DAY);
   const chain = [first];
@@ -131,10 +138,11 @@ async function readRecord(state, league) {
   const known = saved?.rules === module.RULES ? saved.results : {}, results = {}, keep = result => result && (saved.sign === sign || result.final);
   const open = trades.filter(trade => !keep(known[trade.transaction_id]));
   for (const trade of trades) if (keep(known[trade.transaction_id])) results[trade.transaction_id] = known[trade.transaction_id];
+  const old = saved?.season, keepSeason = old?.rules === whole.RULES && (saved.sign === sign || old.final), replayed = trades.some(trade => module.without(trade,first) !== "startup");
   if (open.some(trade => !module.without(trade,first))) {
     // A grade is final after two years, so later seasons need no weeks.
     for (const season of chain) if (Number(season.league.season) <= year + 2) await loadRecordReplay(season);
-  }
+  } else if (!keepSeason && replayed) await loadRecordReplay(first);
   // The season before says where a pick falls.
   const before = state.leagues.get(String(league.previous_league_id || "")), earlier = before && open.some(trade => trade.draft_picks.length) ? await recordSeason(state,before) : null;
   let last = performance.now();
@@ -145,9 +153,11 @@ async function readRecord(state, league) {
       last = performance.now();
     }
   }
+  const played = keepSeason ? old.result : replayed ? whole.season({chain,roster,today,left}) : null;
   if (state !== recordState) return;
   state.entries.set(id,Object.values(results));
-  if (open.length || Object.keys(known).length !== trades.length || saved?.sign !== sign) await recordStore.keepResults(id,me,{rules:module.RULES,sign,results});
+  state.years.set(id,played);
+  if (open.length || !keepSeason || Object.keys(known).length !== trades.length || saved?.sign !== sign) await recordStore.keepResults(id,me,{rules:module.RULES,sign,results,season:{rules:whole.RULES,final:played ? played.final : year < Number(SEASON),result:played}});
 }
 
 let recordPriced = null;
@@ -188,7 +198,9 @@ async function fillTradeRecord() {
     const me = String(commissionerAccountId), known = [...state.leagues.values()].filter(league => !state.entries.has(recordId(league)));
     await Promise.all(known.map(async league => {
       const saved = await recordStore.results(recordId(league),me);
-      if (saved?.rules === globalThis.SCCTradeRecord.RULES && !state.entries.has(recordId(league))) state.entries.set(recordId(league),Object.values(saved.results));
+      if (saved?.rules !== globalThis.SCCTradeRecord.RULES || state.entries.has(recordId(league))) return;
+      state.entries.set(recordId(league),Object.values(saved.results));
+      if (saved.season?.rules === globalThis.SCCTradeSeasons.RULES) state.years.set(recordId(league),saved.season.result);
     }));
     if (!on()) return;
     drawTradeRecord();
@@ -395,13 +407,13 @@ function appendRecordPieces(host, result, side, i) {
   }
 }
 
-function drawRecordTrade(row, entry, i) {
+function drawRecordTrade(row, entry, i, key) {
   const body = append(row,"div","","record-body"), left = append(body,"div","","record-column"), dates = append(left,"div","","record-dates");
   dates.setAttribute("role","group");
   dates.setAttribute("aria-label","Grade on");
   entry.columns.forEach((column,n) => {
     if (!column) return;
-    const button = tradeButton(dates,"",`record-${entry.id}-${n}`,"",() => {
+    const button = tradeButton(dates,"",`record-${key}-${n}`,"",() => {
       recordState.dates.set(entry.id,n);
       drawTradeRecord();
     });
@@ -428,26 +440,33 @@ function recordLeagueName(id) {
   return String(league?.name || "").trim();
 }
 
-function drawRecordRow(list, entry) {
-  const open = recordState.open.has(entry.id), row = append(list,"article","",`record-trade${open ? " is-open" : ""}`), {latest,trend} = globalThis.SCCTradeRecord, now = latest(entry), first = entry.columns[0];
-  row.dataset.trade = entry.id;
-  const head = tradeButton(row,"",`record-${entry.id}`,"record-head",() => {
-    recordState.open[open ? "delete" : "add"](entry.id);
+// A trade that opens. inside: in a line of Seasons or What works, as {key, league: with its
+// name, value, unit}; what the trade did there then takes the place of its first grade.
+function drawRecordRow(list, entry, inside = null) {
+  const key = inside ? `${inside.key}-${entry.id}` : entry.id, open = recordState.open.has(key), row = append(list,"article","",`record-trade${open ? " is-open" : ""}`), {latest,trend} = globalThis.SCCTradeRecord, now = latest(entry), first = entry.columns[0];
+  row.dataset.trade = key;
+  const head = tradeButton(row,"",`record-${key}`,"record-head",() => {
+    recordState.open[open ? "delete" : "add"](key);
     drawTradeRecord();
   });
   head.setAttribute("aria-expanded",String(open));
   const names = append(head,"span","","record-names");
   append(names,"strong",recordNames(entry.sides.me));
   append(names,"span",`for\u00a0${recordNames(entry.sides.them)}`);
-  const league = append(names,"small");
-  append(league,"span",recordLeagueName(entry.leagueId));
-  // A long league name gives way, not the title.
-  if (now.places?.length) append(league,"b",` · ${recordPlaces(now.places)}`);
+  // A long league name gives way, not the title. Inside a line the date stands here too, and
+  // goes to the next line when both don't fit.
+  const sub = append(names,"small");
+  if (!inside || inside.league) append(sub,"span",`${recordLeagueName(entry.leagueId)}${inside ? " ·\u00a0" : ""}`);
+  const last = inside ? append(sub,"i",recordMonth(entry.date).replace(" ","\u00a0")) : sub;
+  if (now.places?.length) append(last,"b",` · ${recordPlaces(now.places)}`);
   if (!open) {
-    const then = append(head,"span","","record-then");
-    append(then,"b",first.letter);
-    append(then,"small",recordMonth(entry.date));
-    recordArrow(head,trend(entry),trend(entry) > 0 ? "better, now" : "worse, now");
+    if (inside) drawRecordEffect(head,inside);
+    else {
+      const then = append(head,"span","","record-then");
+      append(then,"b",first.letter);
+      append(then,"small",recordMonth(entry.date));
+      recordArrow(head,trend(entry),trend(entry) > 0 ? "better, now" : "worse, now");
+    }
     const today = append(head,"span","","record-now");
     if (trend(entry) === null) {
       append(today,"b","–","is-waiting");
@@ -460,7 +479,15 @@ function drawRecordRow(list, entry) {
   }
   append(head,"span","⌄","suggest-chevron").setAttribute("aria-hidden","true");
   const chosen = recordState.dates.get(entry.id);
-  if (open) drawRecordTrade(row,entry,entry.columns[chosen] ? chosen : entry.columns[2] ? 2 : 0);
+  if (open) drawRecordTrade(row,entry,entry.columns[chosen] ? chosen : entry.columns[2] ? 2 : 0,key);
+}
+
+// "+3" over "wins".
+function drawRecordEffect(host, {value,unit}) {
+  const effect = append(host,"span","","record-effect");
+  if (value === null) append(effect,"b","–","record-flat");
+  else append(effect,"b",signed(value),!value ? "record-flat" : value > 0 ? "record-plus" : "record-minus");
+  append(effect,"small",Math.abs(value) === 1 ? unit : `${unit}s`);
 }
 
 // Trades without a grade, by reason, in one closed line.
@@ -480,6 +507,136 @@ function drawUngraded(body, entries) {
       append(line,"span",`${recordLeagueName(entry.leagueId)} · ${recordMonth(entry.date)}`);
     }
   }
+}
+
+// What to show, as on the Players tab.
+function drawRecordViews(body, state) {
+  const views = append(body,"div","","record-views");
+  views.setAttribute("role","group");
+  views.setAttribute("aria-label","What to show");
+  for (const [id,label] of RECORD_VIEWS) tradeButton(views,label,`record-view-${id}`,"",() => {
+    state.view = id;
+    drawTradeRecord();
+  }).setAttribute("aria-pressed",String(state.view === id));
+}
+
+// The headings above the lines of a card. Hidden from screen readers: each line says it all.
+function recordHeads(card, words, title = "") {
+  const row = append(card,"div","","record-line record-heads");
+  if (title) append(row,"h4",title);
+  for (const word of words) append(row,"span",word).setAttribute("aria-hidden","true");
+}
+
+// A line that shows its trades when it is tapped. says: the whole line in words.
+function recordLine(card, key, says, fill, trades) {
+  const open = recordState.open.has(key), part = append(card,"article","",`record-part${open ? " is-open" : ""}`);
+  part.dataset.line = key;
+  const button = tradeButton(part,"",`record-line-${key}`,"record-line",() => {
+    recordState.open[open ? "delete" : "add"](key);
+    drawTradeRecord();
+  });
+  button.setAttribute("aria-expanded",String(open));
+  button.setAttribute("aria-label",says);
+  fill(button);
+  append(button,"span","⌄","suggest-chevron").setAttribute("aria-hidden","true");
+  if (open) trades(append(part,"div","","record-list"));
+}
+
+// "Show all 46" and back.
+function recordAll(host, key, count) {
+  const all = recordState.all.has(key);
+  tradeButton(host,all ? "Show fewer" : `Show all ${count}`,`record-all-${key}`,"record-all",() => {
+    recordState.all[all ? "delete" : "add"](key);
+    drawTradeRecord();
+  }).setAttribute("aria-expanded",String(all));
+}
+
+// The newest season first. A league's name has a line of its own, so it is never cut; its
+// numbers are below.
+function drawRecordSeasons(host, {list,total}, win, notes) {
+  const {gain} = globalThis.SCCTradeSeasons, key = win ? "win" : "build", units = value => `${win ? "win" : "draft spot"}${Math.abs(value) === 1 ? "" : "s"}`;
+  const card = append(host,"section","",`record-card is-seasons is-${key}`), head = append(card,"h4","","record-total");
+  append(head,"span",win ? "Win now" : "Build");
+  append(head,"small",plural(list.length,"season"));
+  append(head,"strong",`${signed(total)} ${units(total)}`,!total ? "record-flat" : total > 0 ? "record-plus" : "record-minus");
+  if (list.length) recordHeads(card,["Newest first",win ? "Record" : "Own 1st","Est. without",win ? "Wins" : "Spots"]);
+  for (const one of recordState.all.has(key) ? list : list.slice(0,RECORD_SEASONS)) {
+    const change = gain(one), year = `’${String(one.year).slice(2)}`, name = recordLeagueName(one.leagueId), finish = one.finish === "1st" ? "Title" : one.finish, trades = plural(one.deals.length,"trade");
+    const real = win ? `${one.won}–${one.games - one.won}` : recordSpot(1,one.own.at), other = win ? `${one.without}–${one.games - one.without}` : recordSpot(1,one.own.was);
+    const says = `${name} ${year}, ${trades}${one.running ? " so far" : ""}${finish ? `, ${finish}` : ""}: ${real}, estimated ${other} without your trades, ${signed(change)} ${units(change)}`;
+    recordLine(card,`season-${one.leagueId}-${one.year}`,says,button => {
+      append(button,"strong",`${name}\u00a0${year}`);
+      const sub = append(button,"small",`${trades}${one.running ? " so far" : ""}`);
+      if (finish) append(sub,"b",` · ${finish}`);
+      append(button,"b",real);
+      append(button,"span",other);
+      const cell = append(button,"span");
+      recordSteps(cell,change);
+      append(cell,"span"," ");
+      recordArrow(cell,Math.sign(change),"");
+    },inside => drawSeasonTrades(inside,one,win));
+  }
+  if (list.length > RECORD_SEASONS) recordAll(card,key,list.length);
+  for (const note of notes) append(card,"p",note,"record-note");
+}
+
+// The trades of a season, newest first, with what each of them did in that season.
+function drawSeasonTrades(list, one, win) {
+  const {WHY,FIRST_DAY} = globalThis.SCCTradeRecord, found = new Map((recordState.entries.get(one.leagueId) || []).map(entry => [entry.id,entry]));
+  for (const deal of one.deals) {
+    const entry = found.get(deal.id);
+    if (entry && !entry.why) {
+      drawRecordRow(list,entry,{key:"season",league:false,value:win ? entry.inSeason.wins : entry.inSeason.spots,unit:win ? "win" : "spot"});
+      continue;
+    }
+    const row = append(list,"div","","record-trade record-plain"), names = append(append(row,"div","","record-head"),"span","","record-names");
+    row.dataset.trade = `season-${deal.id}`;
+    append(names,"strong",recordNames(deal.sides.me) || "Budget money");
+    append(names,"span",`for\u00a0${recordNames(deal.sides.them) || "budget money"}`);
+    append(append(names,"small"),"i",`${recordMonth(deal.date)} · No grade: ${entry ? WHY[entry.why].replace(/^[A-Z](?![A-Z])/,letter => letter.toLowerCase()) : deal.date < FIRST_DAY ? "no prices before April 2022" : "not read yet"}`);
+  }
+  if (one.deals.length > 1) append(list,"p",`Each trade by itself${win ? "" : ", in spots of your own 1st"}. Together they can do more or less.`,"record-note");
+}
+
+function drawRecordYears(body, state) {
+  const {win,build} = globalThis.SCCTradeSeasons.groups([...state.years.values()].filter(Boolean)), notes = [];
+  if (build.sold) notes.push(`${plural(build.sold,"more season")} without your own 1st.`);
+  if (build.open) notes.push(`${plural(build.open,"more season")} once the regular season is over.`);
+  const cards = append(body,"div","","record-cards");
+  if (win.list.length) drawRecordSeasons(cards,win,true,[]);
+  if (build.list.length || notes.length) drawRecordSeasons(cards,build,false,notes);
+  if (win.list.length || build.list.length) append(body,"p","Each season replayed without any of your trades that year. Tap one to see them.","record-note");
+  else if (!notes.length && state.status === "ready") append(body,"p","No season with a trade before its playoffs yet.","status");
+}
+
+// Your trades by the best piece you got, and by the best one you gave. Tapped, a position
+// shows its trades, newest first.
+function drawRecordPatterns(body, graded) {
+  const {patterns,winsOf} = globalThis.SCCTradeSeasons, cards = append(body,"div","","record-cards");
+  for (const [side,title] of [["me","Best piece you got"],["them","Best piece you gave"]]) {
+    const list = patterns(graded,side,id => playerInfo(id).position);
+    if (!list.length) continue;
+    const card = append(cards,"section","","record-card is-works");
+    recordHeads(card,["B or better","Wins"],title);
+    for (const {position,entries,good,wins} of list) {
+      const key = `${side}-${position}`, share = Math.round(100 * good), tenths = wins === null ? null : Math.round(10 * wins) / 10, label = position === "PICK" ? "PK" : position, trades = plural(entries.length,"trade");
+      const added = tenths === null ? "–" : `${tenths > 0 ? "+" : tenths < 0 ? "−" : ""}${Math.abs(tenths).toFixed(1)}`;
+      recordLine(card,key,`${title}, ${position === "PICK" ? "pick" : position}: ${trades}, ${share}% are a B or better${tenths === null ? "" : `, ${added} wins on average`}`,button => {
+        const name = append(button,"span","","record-piece");
+        append(name,"span",label,`exposure-position pos-${position === "PICK" ? "picks" : position.toLowerCase()}`);
+        append(name,"span",trades,"record-count");
+        const cell = append(button,"span","","record-share");
+        append(append(cell,"span","","record-track"),"span").style.width = `${share}%`;
+        append(cell,"strong",`${share}%`);
+        append(button,"strong",added,!tenths ? "record-flat" : tenths > 0 ? "record-plus" : "record-minus");
+      },inside => {
+        for (const entry of recordState.all.has(key) ? entries : entries.slice(0,RECORD_INSIDE)) drawRecordRow(inside,entry,{key,league:true,value:winsOf(entry),unit:"win"});
+        if (entries.length > RECORD_INSIDE) recordAll(inside,key,entries.length);
+      });
+    }
+  }
+  if (cards.childElementCount) append(body,"p","Wins: what a trade added to your team’s record, on average. Tap a line for its trades, newest first.","record-note");
+  else if (recordState.status === "ready") append(body,"p","No trade has a later grade yet. The first one comes six weeks after the trade.","status");
 }
 
 function paintRecordWork() {
@@ -514,8 +671,10 @@ function drawTradeRecord() {
       tradeButton(body,"Try again","record-again","rankings-more",readRecordAgain);
       return;
     }
+    const view = graded.length ? state.view : "trades", mine = view === "trades";
+    if (graded.length) drawRecordViews(body,state);
     const {trend} = globalThis.SCCTradeRecord, [up,same,down] = [1,0,-1].map(direction => graded.filter(entry => trend(entry) === direction).length);
-    if (up + same + down) {
+    if (mine && up + same + down) {
       const balance = append(body,"div","","record-balance"), words = append(balance,"p"), bar = append(balance,"div","","record-bar");
       const better = append(words,"span"), even = append(words,"span",`${same} same`), worse = append(words,"span");
       recordArrow(better,1,"").setAttribute("aria-hidden","true");
@@ -534,16 +693,18 @@ function drawTradeRecord() {
       append(body,"p",`${plural(state.failed.size,"league season")} could not be read.`,"partner-note");
       tradeButton(body,"Try again","record-again","rankings-more",readRecordAgain);
     }
+    if (view === "seasons") drawRecordYears(body,state);
+    if (view === "works") drawRecordPatterns(body,graded);
     const list = append(body,"div","","record-list");
-    for (const entry of graded.slice(0,state.shown)) drawRecordRow(list,entry);
-    const left = graded.length - state.shown;
+    if (mine) for (const entry of graded.slice(0,state.shown)) drawRecordRow(list,entry);
+    const left = mine ? graded.length - state.shown : 0;
     if (left > 0) tradeButton(body,`Show ${Math.min(left,RECORD_SHOWN)} more of ${graded.length}`,"record-more","rankings-more",() => {
       state.shown += RECORD_SHOWN;
       drawTradeRecord();
     });
     if (!graded.length && state.status === "ready" && !state.failed.size) says("No trades to grade here.");
     if (!playerDatabase && !all.length) says("Waiting for Sleeper's player list…");
-    if (skipped.length) drawUngraded(body,skipped);
+    if (mine && skipped.length) drawUngraded(body,skipped);
     if (state.status === "ready" && !state.older && Number(SEASON) - 2 >= RECORD_FIRST) tradeButton(body,`Read ${Number(SEASON) - 2 > RECORD_FIRST ? `${RECORD_FIRST} to ` : ""}${Number(SEASON) - 2}`,"record-older","rankings-more",() => {
       saveChoice(RECORD_OLDER_KEY,"1");
       state.older = true;

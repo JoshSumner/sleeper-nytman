@@ -96,6 +96,8 @@ const PICTURES = {
   "buy-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator("#buyNowBody .suggest-toggle").first()); },
   "record-trade": async page => (await openRecordTrade(page)).locator(".record-head"),
   "record-grade": async page => { const id = await (await openRecordTrade(page)).getAttribute("data-trade"), trade = page.locator(`[data-trade="${id}"]`); await unfold(trade.locator(".record-head")); return trade.locator(".record-column").first(); },
+  "record-seasons": async page => { await openRecordTrade(page); await page.locator("[data-focus=record-view-seasons]").click(); return page.locator("#tradeRecordBody .record-card").first(); },
+  "record-works": async page => { await openRecordTrade(page); await page.locator("[data-focus=record-view-works]").click(); return page.locator("#tradeRecordBody .record-card").first(); },
   "teams-dots": async page => { await tab(page, "teams"); await ready(page.locator("#portfolioHealthTrack")); return page.locator("#portfolioSection > summary"); },
   "teams-row": async page => { await tab(page, "teams"); await open(page, "portfolioSection"); await ready(page.locator(".outlook-row-score .outlook-row-number").first()); return page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first(); },
   "outlook-positions": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-positions").first()); },

@@ -130,7 +130,7 @@ const BRACKET = [{ r: 1, m: 1, t1: 2, t2: 3, w: 2, l: 3, p: 1 }];
 test("while a team builds, its own next 1st counts in Value and that season's points do not", () => {
   const deal = trade("2025-10-08", { d: 1, a: 2 }, [], { leg: 5 }), players = { 1: ["d"], 2: ["a"], 3: ["x"], 4: ["x", "c"] }, scores = { a: 12, c: 9, d: 9, x: 20 };
   const prices = { "2025-10-01": { a: 300, d: 300, "2026 R1": 200, "2026 R2": 100 } };
-  const go = (first, second) => run(deal, [league(2025, { trades: [deal], players, scores, bracket: BRACKET, wins: { 1: 4, 2: 10, 3: 9, 4: 5 }, max: { 1: 1000, 4: 1005, 2: 1500, 3: 1400 }, rivals: { 1: 1, 2: 2, 3: 1, 4: 2 }, ...first }), league(2026, { players, scores, weeks: 16, ...second })], prices).columns[2];
+  const go = (first, second, inSeason) => (result => inSeason ? result.inSeason : result.columns[2])(run(deal, [league(2025, { trades: [deal], players, scores, bracket: BRACKET, wins: { 1: 4, 2: 10, 3: 9, 4: 5 }, max: { 1: 1000, 4: 1005, 2: 1500, 3: 1400 }, rivals: { 1: 1, 2: 2, 3: 1, 4: 2 }, ...first }), league(2026, { players, scores, weeks: 16, ...second })], prices));
   // With a instead of d the best possible score is 3 a week higher: no longer the first pick.
   const open = go({}, { drafts: [] });
   assert.deepEqual([open.own.season, open.own.at, open.own.was, open.own.sure], ["2026", 1, 2, false]);
@@ -144,9 +144,26 @@ test("while a team builds, its own next 1st counts in Value and that season's po
   assert.deepEqual([done.own.at, done.own.was, done.own.sure], [2, 3, true]);
   // Ten more wins would have put this team into the playoffs: the last pick.
   assert.deepEqual(go({ rivals: { 1: 1, 2: 1, 3: 2, 4: 2 } }, { drafts: [] }).own.was, 4);
-  // Sold in the meantime, or drafted by somebody else: no gain.
-  assert.equal(go({ traded: [{ season: "2026", round: 1, roster_id: 1, owner_id: 2 }] }, { drafts: [] }).own, undefined);
-  assert.equal(go({}, { drafts: [{ ...drafts[0], picks: [{ ...drafts[0].picks[0], by: 4 }] }] }).own, undefined);
+  // In the list of that season: wins and spots of that year alone.
+  assert.deepEqual([go({}, {}, true).wins, go({}, {}, true).spots], [0, 1]);
+  // Sold during the season: no gain. Sold after the regular season: the better spot was part of the price.
+  const traded = [{ season: "2026", round: 1, roster_id: 1, owner_id: 4 }], sale = day => ({ traded, trades: [deal, { ...trade(day, {}, [{ ...pick(2026, 1, 1, 4), previous_owner_id: 1 }]), roster_ids: [1, 4] }] });
+  assert.equal(go({ traded }, { drafts: [] }).own, undefined);
+  assert.equal(go(sale("2025-11-05"), { drafts: [] }).own, undefined);
+  assert.deepEqual([go(sale("2025-12-20"), { drafts: [] }).own.at, go(sale("2025-12-20"), { drafts: [] }).own.was], [1, 2]);
+  assert.equal(go({}, { drafts: [{ ...drafts[0], picks: [{ ...drafts[0].picks[0], by: 4 }] }] }).own.at, 2, "sold the year after");
+});
+
+test("without the trade my old player comes back, also when they sent him on to another team, but not from waivers", () => {
+  // b (30 a week) for a (10), and Week 1 to 4 on team 2, then on team 3, then nowhere.
+  const deal = trade("2026-08-01", { a: 1, b: 2 }), season = league(2026, { trades: [deal], players: { 1: ["a"], 2: ["b"], 3: ["x"], 4: ["c"] }, scores: { a: 10, b: 30, x: 20, c: 5 }, weeks: 12, rivals: { 1: 1, 3: 1, 2: 2, 4: 2 } });
+  for (let week = 5; week <= 12; week++) {
+    const rows = season.replay.rowsOf(week), from = rows.find(row => row.roster_id === 2), to = rows.find(row => row.roster_id === 3);
+    from.players = []; from.starters = []; from.players_points = {}; from.points = 0;
+    if (week <= 8) { to.players = ["x", "b"]; to.players_points = { x: 20, b: 30 }; }
+  }
+  const { record: mine } = run(deal, [season], { "2026-07-31": { a: 300, b: 300 } }).columns[2];
+  assert.deepEqual([mine.games, mine.won, mine.without], [12, 0, 8]);
 });
 
 test("a pick is priced as its round, then by its place, then as the player it became", () => {
