@@ -121,10 +121,10 @@
    * least: {mine, theirs}, the share of the usual gain each team needs. Below 1 the
    * trade may be small, below 0 it may cost that team a little. least.points: the most
    * points a week the other team's lineup may lose, whatever its goal (BEST-DEALS.1).
-   * judge: my team's gain by title chance instead of its goal (TITLE-PROFILE.2), as
-   * {quick(send, get), near(sends, gets), exact(sends, gets), looks}. quick guesses the
-   * gain from two bundles(), 1 = just worth it. near says early whether it can be worth
-   * it, by my lineup alone. exact gives {score, ...}, or null when it is not worth it,
+   * judge: my team's gain by its chance to reach the championship game instead of its
+   * goal (TITLE-PROFILE.2), as {quick(send, get), near(sends, gets), exact(sends, gets),
+   * looks}. quick guesses the gain from two bundles(), 1 = just worth it. near says early
+   * whether it can be worth it, by my lineup alone. exact gives {score, ...}, or null when it is not worth it,
    * and becomes idea.title. looks: how many trades to work out, LINEUPS when left out.
    * My team then takes a running back whatever its goal and before the rest is good. All
    * rules on prices, tight ends, the other team and what a player must add stay.

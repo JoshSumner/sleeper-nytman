@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.64.0 | 2026-12-31 | TITLE-PROFILE.4: Title Profile and its plans go by your chance to reach the championship game instead of winning it, tested again for that and for trades (premium, for two usernames) | #259 |
 | 1.63.0 | 2026-12-31 | TITLE-PROFILE.3: players who could outscore their price in Title Profile, and up to three of them under a plan (premium, for two usernames); PLAYER-CARD.7: the points chart on a player card has all 17 week numbers, and a moon for his bye | #258 |
 | 1.62.0 | 2026-12-31 | TITLE-PROFILE.2: Build my plan in Title Profile, up to three fair trades that raise your title chance, when to make each, and what would lower it (premium, for two usernames); title chances go by the points your players should score at their age | #257 |
 | 1.61.0 | 2026-12-31 | LIVE-OFFSEASON.1: once the season is over, Live shows how it ended: your titles, top 3 finishes and final places; playoff boxes no longer hide leagues after the season | #256 |

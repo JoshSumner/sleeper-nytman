@@ -12874,7 +12874,7 @@ async function openTitle(page, fixture, username = "browser-test", serveValues) 
 }
 
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
-  test(`TITLE-PROFILE.1 my chance in both seasons, and my team next to past winners at ${width}px`, async ({ page }) => {
+  test(`TITLE-PROFILE.1 my chance in both seasons, and my team next to past finalists at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
     const { diagnostics, section } = await openTitle(page, titleFixture());
@@ -12882,11 +12882,11 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.keyboard.press("Enter");
     const row = section.locator('[data-title-league="100"]'), toggle = row.locator(".title-toggle");
     await expect(section.locator(".title-head")).toContainText(/2027.*2028/);
-    await expect(toggle).toHaveAttribute("aria-label", /^Twelve Friends\. Title chance: \d+% in 2027, \d+% in 2028\. Average team: 8%\.$/);
+    await expect(toggle).toHaveAttribute("aria-label", /^Twelve Friends\. Chance to reach the championship game: \d+% in 2027, \d+% in 2028\. Average team: 17%\.$/);
     await expect(section.locator("#titleProfileSummary")).toHaveText("Above average in 1 of 1 league for 2027");
-    // What is on screen is what the module says, and the league adds up to 1.
+    // What is on screen is what the module says, and the league adds up to 2: two teams get there.
     const known = await page.evaluate(() => { const { league, mine } = titleChance(leagueData[0]); return { next: mine.next, after: mine.after, all: league.teams.reduce((sum, team) => sum + team.next, 0) }; });
-    expect(known.all).toBeCloseTo(1, 9);
+    expect(known.all).toBeCloseTo(2, 9);
     await expect(toggle.locator(".title-next")).toHaveText(`${Math.round(100 * known.next)}%`);
     await expect(toggle.locator(".title-after")).toHaveText(`${Math.round(100 * known.after)}%`);
     expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -12897,21 +12897,21 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(toggle).toBeFocused();
     // The two groups have the names of the goals, each with its season.
     await expect(row.locator(".title-profile-box h4")).toHaveText(["Win now · 2027", "Build · 2028"]);
-    await expect(row.locator(".title-profile-count").first()).toHaveText(/^What teams had that won the title the season after\. For you that is 2027\. You match \d of 6\.$/);
+    await expect(row.locator(".title-profile-count").first()).toHaveText(/^What teams had that reached the championship game the season after\. For you that is 2027\. You match \d of 6\.$/);
     await expect(row.locator(".title-profile-count").last()).toHaveText(/two seasons later\. For you that is 2028\. You match \d of 3\.$/);
     // What is missing comes first.
     const first = row.locator(".title-measure").first();
     await expect(first.locator("strong")).toHaveText("Running backs");
     await expect(first.locator(".title-measure-match")).toHaveText("Not yet");
     await expect(first).toContainText("You: 12th of 12, value 10");
-    await expect(first).toContainText("Top third won 12%, bottom third 5%");
-    await expect(row.locator(".title-measure").filter({ hasText: "Receivers" }).locator(".title-measure-match")).toHaveText("Like a winner");
+    await expect(first).toContainText("Got there: 24% of the top third, 10% of the bottom third");
+    await expect(row.locator(".title-measure").filter({ hasText: "Receivers" }).locator(".title-measure-match")).toHaveText("Like a finalist");
     await expect(row.locator(".title-measure").filter({ hasText: "Rookies" })).toContainText("You: tied 1st of 12, 1 player");
     const sure = section.locator("summary", { hasText: "How sure is this?" });
     await sure.focus();
     await page.keyboard.press("Enter");
     await expect(section).toContainText("It is a chance, not a promise.");
-    await expect(section).toContainText("The 2026 title games were not final at that time, so both finalists count");
+    await expect(section).toContainText("which two teams reached the next championship game. Who wins it is up to one week, so that is not counted.");
     expect(await noSideways(page)).toBe(true);
     expect(await page.evaluate(() => [...document.querySelectorAll("#titleProfileSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
 
@@ -12919,8 +12919,10 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.locator("#portfolioSection > summary").click();
     await page.locator('#portfolioStandings [data-portfolio-league="100"]').click();
     const line = page.locator("#portfolio-detail-100 .title-line");
-    await expect(line).toHaveAttribute("aria-label", new RegExp(`^Title chance: ${Math.round(100 * known.next)}% in 2027, ${Math.round(100 * known.after)}% in 2028\\. Average team: 8%\\.$`));
+    await expect(line).toHaveAttribute("aria-label", new RegExp(`^Chance to reach the championship game: ${Math.round(100 * known.next)}% in 2027, ${Math.round(100 * known.after)}% in 2028\\. Average team: 17%\\.$`));
     expect(await line.evaluate(el => el.previousElementSibling.className)).toBe("outlook-head");
+    // No text is cut: a box can fit while its text does not.
+    expect(await line.evaluate(el => [...el.children].filter(item => item.scrollWidth > item.clientWidth + 1).map(item => item.textContent))).toEqual([]);
     expect(await line.evaluate(el => [...el.querySelectorAll("*")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right).map(item => `${item.className} ${item.textContent} ${item.getBoundingClientRect().right} ${el.getBoundingClientRect().right}`))).toEqual([]);
     expect(await noSideways(page)).toBe(true);
     expect(diagnostics.errors).toEqual([]);
@@ -12948,7 +12950,7 @@ for (const [name, options, why] of [
   if (options.settings) fixture.getNFLWeek = () => 13;
   const { diagnostics, section } = await openTitle(page, fixture);
   await section.locator("summary").first().click();
-  const without = section.locator("summary", { hasText: "1 league without a title chance" });
+  const without = section.locator("summary", { hasText: "1 league without a number" });
   await without.click();
   await expect(section.locator(".target-rest")).toHaveText(`Twelve Friends${why}`);
   await expect(section.locator("[data-title-league]")).toHaveCount(0);
@@ -12962,7 +12964,7 @@ test("TITLE-PROFILE.1 a closed trade deadline early in the season is no reason f
   fixture.getNFLWeek = () => 13;
   const { section } = await openTitle(page, fixture);
   await section.locator("summary").first().click();
-  await section.locator("summary", { hasText: "1 league without a title chance" }).click();
+  await section.locator("summary", { hasText: "1 league without a number" }).click();
   await expect(section.locator(".target-rest")).toContainText("The 2026 season has to be nearly over first.");
 });
 
@@ -13029,10 +13031,10 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     const { diagnostics, row, box, goal } = await openPlan(page, { width, theme });
     // What each goal means, with its season.
     await goal("build").click();
-    await expect(box).toContainText("Build raises your chance to win the 2028 title, with picks and players in their prime. It may cost some of your chance for 2027.");
+    await expect(box).toContainText("Build raises your chance to reach the 2028 championship game, with picks and players in their prime. It may cost some of your chance for 2027.");
     await expect(goal("build")).toBeFocused();
     await goal("now").click();
-    await expect(box).toContainText("Win now raises your chance to win the 2027 title. It may cost some of your chance for 2028.");
+    await expect(box).toContainText("Win now raises your chance to reach the 2027 championship game. It may cost some of your chance for 2028.");
     const build = box.locator(".plan-build");
     await expect(build).toHaveText(/^Build my planabout \d+ seconds?$/);
     expect((await build.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -13042,7 +13044,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(title).toHaveText(/^Your plan: \d trades?$/);
     await expect(title).toBeFocused();
     const { steps, moves, raw } = await planOnPage(page);
-    expect(raw.at(-1).next - raw[0].next).toBeGreaterThanOrEqual(.01);
+    expect(raw.at(-1).next - raw[0].next).toBeGreaterThanOrEqual(.02);
     expect(new Set(moves.map(move => move.them)).size).toBe(moves.length);
     // The first number is the chance on top, the last one that of the whole plan.
     await expect(row.locator(".title-chances strong").first()).toHaveText(steps[0][0]);
@@ -13054,7 +13056,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
       for (const name of [...move.sends, ...move.gets]) await expect(shown.nth(i).locator(".partner-pieces").filter({ hasText: name })).not.toHaveCount(0);
       await expect(shown.nth(i).locator(".plan-chances dt")).toHaveText(["2027", "2028"]);
     }
-    await expect(box).toContainText(/your estimated chance goes from about 1 in \d+ to 1 in \d+ for 2027\. Each trade is fair by market value and helps the other team too, but a manager can still say no\./);
+    await expect(box).toContainText(/your estimated chance goes from (about 1 in \d+ to 1 in \d+|\d+% to \d+%) for 2027\. Each trade is fair by market value and helps the other team too, but a manager can still say no\./);
     expect(await noSideways(page)).toBe(true);
     expect(await row.evaluate(el => [...el.querySelectorAll(".title-plan *")].filter(item => item.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
 
@@ -13089,10 +13091,10 @@ test("TITLE-PROFILE.2 one goal per league: a change in one section shows in the 
   await box.locator(".plan-build").click();
   // Also for the season after.
   await expect(box.locator('[data-focus="plan-result-100"]')).toHaveText(/^Your plan: \d trades?$/);
-  await expect(box).toContainText(/your estimated chance goes from about 1 in \d+ to 1 in \d+ for 2028\./);
+  await expect(box).toContainText(/your estimated chance goes from (about 1 in \d+ to 1 in \d+|\d+% to \d+%) for 2028\./);
   const build = await planOnPage(page);
   expect(build.moves.some(move => move.backs)).toBe(true);
-  expect(build.raw.at(-1).after - build.raw[0].after).toBeGreaterThanOrEqual(.01);
+  expect(build.raw.at(-1).after - build.raw[0].after).toBeGreaterThanOrEqual(.02);
   await goal("now").click();
   // The plan of before, at once.
   await expect(box.locator(".plan-build")).toHaveCount(0);
@@ -13155,7 +13157,7 @@ test("TITLE-PROFILE.2 says so when no trade helps, when it fails, and when the l
   await page.evaluate(() => { SCCTitlePlan.search = () => null; });
   await box.getByRole("button", { name: /^Try again/ }).click();
   await expect(box.locator(".plan-title").first()).toHaveText("No trade to suggest");
-  await expect(box).toContainText("No fair trade raises your chance for this goal by 1 point or more right now.");
+  await expect(box).toContainText("No fair trade raises your chance for this goal by 2 points or more right now.");
   await expect(box.locator(".plan-move")).toHaveCount(0);
   // Past the trade deadline nothing can be done "now".
   await page.evaluate(() => { SCCTitlePlan.search = window.search; titlePlans.delete(leagueData[0]); renderTitleProfile(); });

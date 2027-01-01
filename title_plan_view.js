@@ -1,21 +1,25 @@
 "use strict";
 
 // "Build my plan" (TITLE-PROFILE.2): in an open league of Title Profile, up to three
-// fair trades that raise my title chance most for the league's goal, when to make each,
-// and what would lower the chance. Loads after title_profile_view.js; the teams, goals
+// fair trades that raise my chance to reach the championship game most for the league's
+// goal, when to make each, and what would lower the chance. Loads after title_profile_view.js; the teams, goals
 // and trade boxes are those of Trade Suggestions, the math is in title_plan.js.
 // Read-only: nothing is sent to Sleeper, and nothing extra is asked from it.
 
 const PLAN_TIME_KEY = "scc_plan_ms_v1";
 const PLAN_MS = 230;                  // for one manager on a phone, until this device has made a plan
-const PLAN_BIG = .1;                  // a jump that few teams of the test made
+const PLAN_BIG = .15;                 // a jump that few teams of the test made
 const titlePlans = new WeakMap();     // item -> Map goal -> {inputs, plan} or {inputs, failed}
 let titlePlanRun = null;              // the plan being worked out: {item, goal, move, checked, of, per, left}
 
 const planPercent = chance => globalThis.SCCTitleChance.percent(chance);
 
-// "1 in 8", from the percent on screen.
-const planOdds = chance => `1 in ${Math.round(100 / Math.max(1,Math.round(100 * chance)))}`;
+// "about 1 in 6 to 1 in 4", from the percents on screen; in percent where that would say
+// the same twice or be far off, as "1 in 2" for 40%.
+function planOdds(before, after) {
+  const round = chance => Math.max(1,Math.round(100 * chance)), [from,to] = [before,after].map(chance => Math.round(100 / round(chance)));
+  return from === to || Math.max(before,after) > .35 ? `${planPercent(before)} to ${planPercent(after)}` : `about 1 in ${from} to 1 in ${to}`;
+}
 
 // "8% → 12%"; under one point is about the same.
 function planChange(before, after) {
@@ -204,12 +208,12 @@ function appendTitlePlanResult(host, item, known, {moves,steps,warnings}) {
   title.tabIndex = -1;
   title.dataset.focus = `plan-result-${id}`;
   const first = steps[0], last = steps.at(-1);
-  if (!moves.length) says(`No fair trade raises your chance for this goal by 1 point or more right now. Try another goal, or look again when values or rosters change.`,"plan-says");
+  if (!moves.length) says(`No fair trade raises your chance for this goal by 2 points or more right now. Try another goal, or look again when values or rosters change.`,"plan-says");
   else {
     appendPlanChances(host,first,last);
-    const odds = {now:["next"],build:["after"],both:["next","after"]}[goal].map(key => `from about ${planOdds(first[key])} to ${planOdds(last[key])} for ${TITLE_SEASONS[key === "next" ? 0 : 1]}`);
+    const odds = {now:["next"],build:["after"],both:["next","after"]}[goal].map(key => `from ${planOdds(first[key],last[key])} for ${TITLE_SEASONS[key === "next" ? 0 : 1]}`);
     says(`With ${["this trade","both trades"][moves.length - 1] || `all ${moves.length} trades`} your estimated chance goes ${odds.join(" and ")}. Each trade is fair by market value and helps the other team too, but a manager can still say no.`,"plan-says");
-    if (Math.max(last.next - first.next,last.after - first.after) >= PLAN_BIG) says("A jump of 10 points or more is less sure: few teams in the test made one, and they won a little less often than expected.");
+    if (Math.max(last.next - first.next,last.after - first.after) >= PLAN_BIG) says("A jump of 15 points or more is less sure: few teams in the test made one, and they got there less often than expected.");
     for (const {name,moves:list} of planGroups(moves,leagueTrading(item.league).state === "closed")) {
       append(host,"h6",name,"plan-when");
       const rows = append(host,"ol","","plan-moves");

@@ -1,3 +1,21 @@
+### TITLE-PROFILE.4 — The chance to reach the championship game (2026-12-31)
+
+- **Objective (owner request, #250):** Title Profile and its plans go by the chance to reach the championship game instead of winning it. Owner: getting there is nearly as valuable as winning, and nobody knows what happens in the one week of the final.
+- **Branch / baseline:** `feature/championship-game` from `main` at `8a2c923`. Started on `feature/title-signs`, whose code is identical to that merge.
+- **How it works:** a team's strength is the same kind of sum as before. Two teams are drawn from it, one after the other, so the chances of a league add up to 2 and an average team of 12 has 17%.
+- **Learned again:** the weights come from the two finalists of 2,945 leagues (1,442 for the season after, 3,713 for after the rookie draft). They changed little. The finalists of 2026 are known, so the note about unfinished title games is gone.
+- **Tested on seasons the weights had not seen,** six groups: 2026 expected 5.2, 8.6, 12.0, 16.1, 22.2, 37.2%, reached 3.1, 6.6, 11.8, 15.9, 24.1, 39.9%. For the season after, 2025: expected 6.8, 10.5, 13.5, 16.9, 21.4, 32.2%, reached 4.2, 8.7, 11.9, 17.9, 24.3, 34.2%. The largest miss is 2.9 points; the approved plan asked for about 2 points on chances half as large.
+- **Trades measured again** (8,538 trades of the 2025 offseason): teams whose trades raised their chance by 5 points or more went from 18.4 to 28.2%, and 27.9% got there (797 teams); for the season after from 22.5 to 31.4%, and 32.4% (207 teams). The rules for trades stayed: picks count nothing for the next season and little for the one after. Jumps of 15 points or more came out smaller (42.4% expected, 35.8% real, 106 teams); the plan says so from there on, before from 10.
+- **Decisions (assistant, changeable):** a trade must now add 2 points instead of 1, because the chance is about twice as large, so the bar is the same. Under 1 point still says "about the same". A sentence says percents instead of "1 in 4" where both numbers would be the same or one is above 35%. The section keeps its name.
+- **Fixed on the way:** under the score in Team Outlook the average was cut off at 390 px, also in the version before. The test now looks at the text and not only at its box.
+- **Files:** `title_chance.js`, `title_plan.js`, `title_profile_view.js`, `title_plan_view.js`, `title_profile.css`, comments in `trade_partners.js` and `trade_partners_view.js`, `index.html`, `version.js` (1.64.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`, `test_title_chance.js`, `test_title_plan.js`, `test_command_center_browser.js`.
+- **Tests (locally run by the assistant):** all 1,290 Node tests passed. Browser: 448 of 449 passed in the full run; `automatic refresh retrieves and displays a newer staging snapshot` failed there and passed 4 of 4 times when run alone, as in earlier batches. Packaging passed. The version check passed.
+- **Checked with the owner's real leagues:** 1,428 chances and 336 plan steps are the same as in a separate calculation. Of the trades in the plans before, 38 of 42 (Win now), 30 of 32 (Build) and 33 of 36 (Both) are still there. A Win now plan adds 12.3 points on average for 2027, a Build plan 6.0 for 2028. A plan takes 1 to 3 seconds as before. Looked at in dark at 320, 390 and 1280 px; light is covered by the browser tests.
+- **Known limitations:** weak teams get there a little less often than expected and strong ones a little more. How large jumps are held back was chosen on the same trades it was tested on. From the start of the season the numbers pause (#255).
+- **Next:** the trades of the 2026 offseason as a second check of what a trade does; the yearly check in January.
+- **Rollback:** revert the commit; nothing is saved in the browser.
+- **Status:** the owner approved opening the pull request (#259). CI, merge and deployment pending.
+
 ### TITLE-PROFILE.3 and PLAYER-CARD.7 — Players who could outscore their price; week numbers and bye (2026-12-31)
 
 - **Objective (owner request, #250):** the third step of Title Profile, players who could score more than their price says; and on a player card all 17 week numbers under the points, with a sign for the bye.
@@ -13,7 +31,7 @@
 - **Known limitations:** three of four players with a sign still don't make it, and in 2025 the signs helped little. The second sign alone is rare (8 to 27 players in five seasons). The rule was found on the same five seasons, apart from the test with earlier seasons only. Prices are not those of your own league.
 - **Next:** chances to reach the championship game instead of winning it. A first test on the same leagues says it can be predicted about as well (2026, best sixth of teams: expected 38%, reached it 40%). The effect of trades has to be measured again for it.
 - **Rollback:** revert the commit; nothing is saved in the browser.
-- **Status:** the owner approved opening the pull request (#258). CI, merge and deployment pending.
+- **Status:** merged 2026-12-31 as #258 (`8a2c923`) after all CI checks passed (449 browser and 1,289 Node tests); version 1.63.0 deployed. All 183 files of the live site are the ones of `main`.
 
 ### TITLE-PROFILE.2 — Title Profile, step 2: Build my plan (2026-12-31)
 
