@@ -1,0 +1,577 @@
+"use strict";
+
+// Trade Record (TRADE-RECORD.2): a row of the Trade Desk, for everyone. Every trade you
+// made in your dynasty leagues, newest first, with its grade on the trade date and now.
+// trade_record_store.js reads, trade_replay.js replays the weeks, trade_record.js has the
+// rules. Loads after best_deals_view.js. Read-only: nothing leaves the browser.
+
+const RECORD_SHOWN = 10, RECORD_FIRST = 2022, RECORD_OLDER_KEY = "scc_trade_record_older_v1";
+const RECORD_FRESH = 10 * 60000;                    // after that, opening the section looks for new trades
+// The local previews show seasons that did not happen, so nothing of them is kept.
+const recordStore = globalThis.SCCTradeStore.create({
+  read:path => globalThis.SCCSleeperPace.background(`${API}/${path}`,address => getData(address)),
+  saved:globalThis.SCCSeasonClock.preview() ? {get:async () => null,put:async () => {}} : globalThis.SCCTradeStore.browser
+});
+// leagues: id -> league of any season; next: id -> the same league a season later; items:
+// id -> loaded league; seasons: id -> promise of a league season for the grades. entries:
+// league season id -> its trades. failed: league seasons that could not be read.
+const newRecordState = () => ({status:"",work:"",at:0,rests:false,older:savedChoice(RECORD_OLDER_KEY,value => value === "1","") === "1",shown:RECORD_SHOWN,
+  leagues:new Map(),next:new Map(),items:new Map(),seasons:new Map(),entries:new Map(),failed:new Set(),open:new Set(),dates:new Map(),without:false});
+let recordState = newRecordState(), recordRunning = false;
+
+const recordVisible = () => $("tradeRecordSection").open && document.body.dataset.activeTab === "teams";
+const recordItems = () => loadedUsername ? leagueData.filter(item => item?.myRoster && !item.failed && leagueType(item.league) === "Dynasty") : [];
+const recordId = league => String(league.league_id);
+const recordYears = state => Array.from({length:Math.max(0,Number(SEASON) - RECORD_FIRST + 1)},(_,i) => Number(SEASON) - i).filter(year => year >= Number(SEASON) - 1 || state.older);
+
+// ---- Reading ----
+
+// Two leagues at a time: the first trades show soon, and no turn is lost while one waits for an answer.
+async function recordWork(state, jobs, run) {
+  await Promise.all(Array.from({length:2},async () => { while (jobs.length && state === recordState && !state.rests && recordVisible()) await run(jobs.shift()); }));
+}
+
+const loadOlderValues = () => loadMarketFile("older","./player_value_history_2022.jsonl",globalThis.SCCValueHistory.valid,async file => {
+  const response = await fetch(file,{cache:"no-cache"});
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return globalThis.SCCValueHistory.parse(await response.text());
+});
+
+// Who could play in a season: the file of the running season, or the one under its year.
+const recordLetters = new Map();
+function lettersOf(year) {
+  if (!recordLetters.has(year)) {
+    const load = (async () => {
+      const {read} = globalThis.SCCLineupChecks, now = read(await getData("./player_week_status.json","no-cache"),year);
+      if (now) return now;
+      // Before the first week of a season is over, the file is still last season's.
+      if (year === Number(SEASON)) return {through:0,players:{}};
+      const old = read(await getData(`./player_week_status_${year}.json`,"no-cache"),year);
+      if (!old) throw new Error(`No player status for ${year}`);
+      return old;
+    })();
+    recordLetters.set(year,load);
+    load.catch(() => recordLetters.delete(year));
+  }
+  return recordLetters.get(year);
+}
+
+const recordPositions = id => { const player = playerDatabase?.[id]; return (player?.fantasy_positions || [player?.position]).filter(Boolean).map(position => String(position).toUpperCase()); };
+
+// One league season: from the loaded league while it can change, else from the store.
+function recordSeason(state, league) {
+  const id = recordId(league);
+  if (!state.seasons.has(id)) {
+    const load = (async () => {
+      const item = state.items.get(id), ahead = leagueAhead(league), over = !item || !seasonRunning() && !ahead;
+      let core;
+      if (item) {
+        await loadPortfolioPicks(item);
+        const entry = portfolioPicksCache.get(id), {slimRoster,slimTraded} = globalThis.SCCTradeStore;
+        if (entry?.status !== "ready") throw new Error("Picks unavailable");
+        core = {rosters:item.rosters.map(slimRoster),bracket:item.playoff?.resolvedWinners || item.playoff?.winners || [],traded:slimTraded(entry.traded),drafts:await recordStore.drafts(entry.drafts)};
+      } else core = await recordStore.core(id);
+      const trades = await recordStore.trades(id,over ? {over} : {last:ahead ? 1 : Math.min(18,Math.max(1,Number(currentNFLWeek) || 1))});
+      return {id,league,...core,trades,replay:null,over,ahead,item};
+    })();
+    state.seasons.set(id,load);
+    load.catch(() => state.seasons.delete(id));
+  }
+  return state.seasons.get(id);
+}
+
+// The last week of a league season that can be replayed.
+async function recordLast(season) {
+  const leg = globalThis.SCCTradeReplay.lastLeg(season.league,season.bracket);
+  return season.ahead ? 0 : Math.min(leg,(await lettersOf(Number(season.league.season))).through,season.item ? lastCompletedNFLWeek() : leg);
+}
+
+async function loadRecordReplay(season) {
+  if (season.replay) return;
+  const year = Number(season.league.season), last = await recordLast(season), running = seasonRunning();
+  // Sleeper corrects points until some days after a week.
+  const [weeks,before,letters] = await Promise.all([recordStore.weeks(season.id,last,week => season.over || !running || week < currentNFLWeek - 1),recordStore.averages(year - 1),season.ahead ? {players:{}} : lettersOf(year)]);
+  season.replay ||= globalThis.SCCTradeReplay.season({league:season.league,rosters:season.rosters,bracket:season.bracket,weeks,letters:letters.players,before,eligible:recordPositions,last});
+}
+
+// The picks of every team as Portfolio Summary shows them: "season|round|roster" -> {slot, sure}.
+function recordSpots(item) {
+  const spots = new Map(), entry = portfolioPicksCache.get(recordId(item.league));
+  if (entry?.status !== "ready") return null;
+  const order = ownDraftOrder(item);
+  for (const roster of item.rosters) for (const row of globalThis.SCCPortfolioPicks.pickRows({league:item.league,rosters:item.rosters,winners:item.playoff?.winners,previous:lastResults(item),
+    order,traded:entry.traded,drafts:entry.drafts,myRosterId:roster.roster_id,usernames:new Map()})) {
+    if (row.named && row.slot != null) spots.set(`${row.season}|${row.round}|${row.originalRosterId}`,{slot:Math.round((row.slot + (row.slotMax ?? row.slot)) / 2),sure:!row.estimated});
+  }
+  return spots;
+}
+
+// A short code of everything a league's grades depend on.
+function recordSign(parts) {
+  const words = JSON.stringify(parts);
+  let code = 5381;
+  for (let i = 0; i < words.length; i += 1) code = Math.imul(code,33) ^ words.charCodeAt(i);
+  return `${words.length}-${code >>> 0}`;
+}
+
+// The grades of one league season. What is final, or unchanged since the last visit, is not worked out again.
+async function readRecord(state, league) {
+  const module = globalThis.SCCTradeRecord, id = recordId(league), me = String(commissionerAccountId), saved = await recordStore.results(id,me);
+  const first = await recordSeason(state,league), roster = module.mine(first,me), year = Number(league.season);
+  const trades = roster === null ? [] : first.trades.filter(trade => trade.roster_ids.includes(roster) && module.dayOf(trade.created) >= module.FIRST_DAY);
+  const chain = [first];
+  if (trades.length) for (let later = state.next.get(id); later; later = state.next.get(recordId(later))) {
+    const season = await recordSeason(state,later);
+    if (module.mine(season,me) !== roster) break;
+    chain.push(season);
+  }
+  const newest = chain.at(-1), {history,older,picks} = marketFiles, left = Number(newest.league.season) < Number(SEASON), today = {on:module.dayOf(Date.now()),season:Number(SEASON),
+    over:!seasonRunning() || Number(currentNFLWeek) > (Number(newest.league.settings?.playoff_week_start) || 15) - 1,spots:newest.item ? recordSpots(newest.item) : null};
+  const sign = recordSign([module.RULES,today.on,history.data.at(-1).date,left,[...today.spots || []],await Promise.all(chain.map(async season => [season.id,season.rosters,season.bracket,season.traded,season.drafts.length,season.trades.map(trade => trade.transaction_id),await recordLast(season)]))]);
+  const known = saved?.rules === module.RULES ? saved.results : {}, results = {}, keep = result => result && (saved.sign === sign || result.final);
+  const open = trades.filter(trade => !keep(known[trade.transaction_id]));
+  for (const trade of trades) if (keep(known[trade.transaction_id])) results[trade.transaction_id] = known[trade.transaction_id];
+  if (open.some(trade => !module.without(trade,first))) {
+    // A grade is final after two years, so later seasons need no weeks.
+    for (const season of chain) if (Number(season.league.season) <= year + 2) await loadRecordReplay(season);
+  }
+  // The season before says where a pick falls.
+  const before = state.leagues.get(String(league.previous_league_id || "")), earlier = before && open.some(trade => trade.draft_picks.length) ? await recordSeason(state,before) : null;
+  let last = performance.now();
+  for (const trade of open) {
+    results[trade.transaction_id] = module.grade({trade,chain,before:earlier,roster,prices:recordPrices(),position:id => playerDatabase?.[id]?.position,today,left});
+    if (performance.now() - last > 30) {
+      await new Promise(resolve => setTimeout(resolve,0));
+      last = performance.now();
+    }
+  }
+  if (state !== recordState) return;
+  state.entries.set(id,Object.values(results));
+  if (open.length || Object.keys(known).length !== trades.length || saved?.sign !== sign) await recordStore.keepResults(id,me,{rules:module.RULES,sign,results});
+}
+
+let recordPriced = null;
+function recordPrices() {
+  const files = [marketFiles.history.data,marketFiles.older.data,marketFiles.picks.data];
+  if (!recordPriced || files.some((file,i) => file !== recordPriced.files[i])) recordPriced = {files,prices:globalThis.SCCTradeRecord.prices(files[0],files[1],files[2].curve.values)};
+  return recordPriced.prices;
+}
+
+// The leagues of the years that are read, with how they follow each other.
+async function loadRecordLeagues(state) {
+  const add = league => {
+    state.leagues.set(recordId(league),league);
+    if (String(league.previous_league_id || "0") !== "0") state.next.set(String(league.previous_league_id),league);
+  };
+  for (const item of recordItems()) {
+    add(item.league);
+    state.items.set(recordId(item.league),item);
+    if (item.previous) add(item.previous.league);
+  }
+  for (const year of recordYears(state)) if (year < Number(SEASON)) for (const league of await recordStore.leagues(commissionerAccountId,year)) if (leagueType(league) === "Dynasty") add(league);
+}
+
+async function fillTradeRecord() {
+  if (recordRunning || !recordVisible() || !playerDatabase || !commissionerAccountId || recordState.status === "ready") return;
+  recordRunning = true;
+  const state = recordState, on = () => state === recordState && recordVisible();
+  const says = work => { state.work = work; paintRecordWork(); };
+  try {
+    state.status = "loading";
+    state.at = Date.now();
+    says("Looking for your trades…");
+    await Promise.all([loadPickHistory(),loadValueHistory(),loadOlderValues()]);
+    if (["picks","history","older"].some(name => marketFiles[name].status !== "ready")) throw new Error("No market values");
+    await loadRecordLeagues(state);
+    if (!on()) return;
+    // What was worked out at the last visit shows at once.
+    const me = String(commissionerAccountId), known = [...state.leagues.values()].filter(league => !state.entries.has(recordId(league)));
+    await Promise.all(known.map(async league => {
+      const saved = await recordStore.results(recordId(league),me);
+      if (saved?.rules === globalThis.SCCTradeRecord.RULES && !state.entries.has(recordId(league))) state.entries.set(recordId(league),Object.values(saved.results));
+    }));
+    if (!on()) return;
+    drawTradeRecord();
+    for (const year of [Number(SEASON) + 1,...recordYears(state)]) {
+      const leagues = [...state.leagues.values()].filter(league => Number(league.season) === year), jobs = [...leagues];
+      let done = 0;
+      const progress = () => says(`Reading your ${year} trades: ${done} of ${plural(leagues.length,"league")}`);
+      if (jobs.length) progress();
+      await recordWork(state,jobs,async league => {
+        try {
+          await readRecord(state,league);
+          state.failed.delete(recordId(league));
+        } catch (error) {
+          if (error.resting) state.rests = true;
+          else state.failed.add(recordId(league));
+          console.warn("A league's trades are unavailable:",error);
+        }
+        done++;
+        if (!on()) return;
+        progress();
+        drawTradeRecord();
+      });
+      if (!on() || state.rests) return;
+    }
+    state.status = "ready";
+  } catch (error) {
+    if (error.resting) state.rests = true;
+    else state.status = "failed";
+    console.warn("Trade Record unavailable:",error);
+  } finally {
+    recordRunning = false;
+    if (state.status === "loading") state.status = "";
+    says("");
+    if (state.rests) void globalThis.SCCSleeperPace.afterRest(resumeTradeRecord);
+    if (recordVisible()) drawTradeRecord();
+  }
+  // The account or the years changed meanwhile.
+  if (recordState !== state && recordVisible()) void fillTradeRecord();
+}
+
+function resumeTradeRecord() {
+  if (!recordState.rests) return;
+  recordState.rests = false;
+  renderTradeRecord();
+}
+
+// Looks for new trades; everything that is over stays read.
+function readRecordAgain() {
+  recordState.status = "";
+  recordState.rests = false;
+  recordState.seasons.clear();
+  recordStore.forget();
+  renderTradeRecord();
+}
+
+// ---- Words ----
+
+const recordMonth = day => { const date = new Date(`${day}T12:00:00Z`); return `${date.toLocaleDateString("en-US",{month:"short",timeZone:"UTC"})} ’${day.slice(2,4)}`; };
+const recordDay = day => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
+const recordLabel = (result, i) => i === 2 && !result.final ? "Today" : recordMonth(result.columns[i].on);
+const recordSpot = (round, slot) => `${round}.${String(slot).padStart(2,"0")}`;
+const recordRound = round => ["","1st","2nd","3rd"][round] || `${round}th`;
+const withoutSuffix = name => name.replace(/ (Jr\.?|Sr\.?|II|III|IV)$/,"");
+// "B. Bowers", as on the player card; a defense by its team's name.
+const recordBrief = ({name,position}) => position === "DEF" ? name.split(" ").at(-1) : globalThis.SCCPlayerCard.shortName({name:withoutSuffix(name),position});
+const recordWide = () => innerWidth >= 1000;
+const recordSorted = pieces => [...pieces].sort((a, b) => (b.at?.[0]?.value ?? 0) - (a.at?.[0]?.value ?? 0));
+
+// "B. Bowers, D. Henry, K. Allen" or "2027 1.07, 1.11": everything, so a line may wrap, but
+// never inside a name, nor between a year's first two picks.
+function recordNames(pieces) {
+  let season = "", before = 0;
+  return recordSorted(pieces).map((piece, i) => {
+    const gap = i ? ", " : "";
+    if (!piece.pick) { season = ""; const info = playerInfo(piece.id); return gap + (recordWide() ? info.name : recordBrief(info)).replaceAll(" ","\u00a0"); }
+    const {pick} = piece, at = piece.at?.findLast(Boolean), slot = at?.slot ?? at?.spot?.slot, words = slot ? recordSpot(pick.round,slot) : recordRound(pick.round), same = season === pick.season;
+    season = pick.season;
+    before = same ? before + 1 : 0;
+    return same ? `${before === 1 ? ",\u00a0" : gap}${words}` : `${gap}${pick.season}\u00a0${words}`;
+  }).join("");
+}
+
+const recordPlaces = places => places.map(([place,season]) => `${place === "1st" ? "Title" : place} ’${season.slice(2)}`).join(", ");
+
+// A piece on one of the dates: its name that day and what became of it.
+function recordPiece(piece, i) {
+  const at = piece.at[i], {pick} = piece, result = {position:pick ? "PICK" : playerInfo(piece.id).position,sub:[],points:at.points,then:piece.at[0].points,use:piece.use[i],player:Boolean(at.id)};
+  result.name = pick ? `${pick.season} ${at.spot ? recordSpot(pick.round,at.spot.slot) : recordRound(pick.round)}` : playerInfo(piece.id).name;
+  if (pick && at.spot && !at.spot.sure) result.sub.push("estimated");
+  if (pick && at.id) {
+    result.sub.push(`${pick.season} ${recordSpot(pick.round,at.slot)}`);
+    Object.assign(result,{name:playerInfo(at.id).name,position:playerInfo(at.id).position});
+  }
+  if (at.again) result.sub.push(`traded ${recordMonth(at.again)}`);
+  if (at.dropped) result.sub.push("dropped");
+  return result;
+}
+
+// ---- Drawing ----
+
+function recordArrow(host, direction, words = direction > 0 ? "up" : "down") {
+  if (!direction) return append(host,"span","","record-arrow");
+  const arrow = svgNode(host,"svg",{viewBox:"0 0 10 10",class:`record-arrow ${direction > 0 ? "is-up" : "is-down"}`,role:"img","aria-label":words});
+  svgNode(arrow,"path",{d:direction > 0 ? "M5 1l4.5 8h-9z" : "M5 9L.5 1h9z"});
+  return arrow;
+}
+
+const recordTone = letter => `tone-${letter[0].toLowerCase()}`;
+const signed = value => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value)}`;
+const recordSteps = (host, value, plain = false) => append(host,"strong",signed(value),plain || !value ? "record-flat" : value > 0 ? "record-plus" : "record-minus");
+
+function recordCell(row, value = "", className = "", tag = "td") {
+  const cell = append(row,tag,value,className);
+  if (tag === "th") cell.scope = "row";
+  return cell;
+}
+
+function recordTable(host, className, heads) {
+  const table = append(host,"table","",`record-table ${className}`), row = append(append(table,"thead"),"tr");
+  for (const [words,kind = ""] of heads) append(row,"th",words,kind).scope = "col";
+  return append(table,"tbody");
+}
+
+// You against them: number, bar, number, and what it does to the grade.
+function appendVersus(host, result, i) {
+  const column = result.columns[i], body = recordTable(host,"record-versus",[["You","is-you"],[""],["Them"],["Grade"]]);
+  const duel = (name, a, b, steps) => {
+    const row = append(body,"tr");
+    recordCell(row,a.toLocaleString("en-US"),a >= b ? "is-more" : "");
+    const middle = recordCell(row,name,"","th"), bar = append(middle,"span","","record-bar");
+    bar.setAttribute("aria-hidden","true");
+    append(bar,"span").style.flexGrow = String(a || (b ? 0 : 1));
+    append(bar,"span").style.flexGrow = String(b || (a ? 0 : 1));
+    recordCell(row,b.toLocaleString("en-US"),b >= a ? "is-more" : "");
+    recordSteps(recordCell(row),steps);
+  };
+  const note = (name, sub, steps, className = "") => {
+    const row = append(body,"tr");
+    recordCell(row);
+    const middle = recordCell(row,name,className,"th");
+    if (sub) append(middle,"small",sub);
+    recordCell(row);
+    recordSteps(recordCell(row),steps);
+  };
+  duel(i === 2 && !result.final ? "Value today" : `Value ${recordLabel(result,i)}`,Math.max(0,Math.round(column.me)),Math.round(column.them),column.steps.value);
+  if (!i) {
+    if (result.goal) {
+      const change = result.goal.lineup;
+      note(`Goal: ${result.goal.win ? "Win now" : "Build"}`,Math.abs(change) < .05 ? "same lineup" : `lineup ${change > 0 ? "+" : "−"}${Math.abs(change).toFixed(1)} a week`,column.steps.goal);
+    }
+  } else {
+    if (column.points) duel("Points from starts",...column.points,column.steps.points);
+    if (column.places.length) note(recordPlaces(column.places),"",column.steps.title,"record-place");
+  }
+  append(host,"p","Even trade = B. +1 is one step up: B+.","record-note");
+}
+
+// The same seasons, replayed without the trade.
+function appendRecordTeam(host, result, i) {
+  const column = result.columns[i];
+  if (!i || !column.record.games) return;
+  const body = recordTable(host,"record-team",[["Your team","is-title"],["With it"],["Est. without"],[""]]);
+  const line = (name, sub, a, b, change, plain = false) => {
+    const row = append(body,"tr"), head = recordCell(row,name,"","th");
+    if (sub) append(head,"small",sub);
+    recordCell(row,a,"is-more");
+    recordCell(row,b);
+    const cell = recordCell(row);
+    recordSteps(cell,change,plain);
+    append(cell,"span"," ");
+    recordArrow(cell,plain ? 0 : Math.sign(change),change > 0 ? "better with it" : "worse with it");
+  };
+  const wins = ({won,games}) => `${won}–${games - won}`;
+  // Losing more is no harm to a team that builds.
+  for (const [name,tally] of [["Record",column.record],["Playoffs",column.knockout]]) if (tally.games)
+    line(name,"",wins(tally),`${tally.without}–${tally.games - tally.without}`,tally.won - tally.without,name === "Record" && result.goal?.win === false && tally.won < tally.without);
+  const {own} = column;
+  if (own) line(`Own ${own.season} 1st`,own.worth ? `worth ${signed(Math.round(own.worth))}, in Value` : "no change",recordSpot(1,own.at),recordSpot(1,own.was),own.was - own.at);
+}
+
+function appendRecordPieces(host, result, side, i) {
+  const body = recordTable(host,`record-pieces ${i ? "" : "is-first"} is-${side}`,[[side === "me" ? "You got" : "They got","is-title"],[recordLabel(result,0)],...i ? [[recordLabel(result,i)],["Starts"],["Out"],["Wins"]] : []]);
+  for (const piece of recordSorted(result.sides[side])) {
+    const shown = recordPiece(piece,i), row = append(body,"tr"), head = recordCell(row,"","","th"), box = append(head,"div","","record-piece"), {use} = shown;
+    append(box,"span",shown.position === "PICK" ? "PK" : shown.position,`exposure-position pos-${shown.position === "PICK" ? "picks" : shown.position.toLowerCase()}`);
+    const words = append(box,"div");
+    if (shown.position === "PICK" || !i) append(words,"span",shown.name);
+    else {
+      // The short name on a phone, the full one where there is room.
+      append(words,"span",recordBrief(shown),"record-brief");
+      append(words,"span",shown.name,"record-full");
+    }
+    if (shown.sub.length) append(words,"small",shown.sub.join(", "));
+    recordCell(row,shown.then,i ? "" : "is-more");
+    if (!i) continue;
+    const now = recordCell(row,"","is-now");
+    append(now,"strong",shown.points);
+    append(now,"span"," ");
+    recordArrow(now,Math.sign(shown.points - shown.then));
+    if (!shown.player || !use.games) { for (let n = 0; n < 3; n += 1) recordCell(row,"–"); continue; }
+    recordCell(row,use.healthy ? `${Math.round(100 * use.starts / use.healthy)}%` : "–","is-plain");
+    recordCell(row,use.out,use.out ? "is-plain" : "");
+    recordSteps(recordCell(row),use.wins);
+  }
+}
+
+function drawRecordTrade(row, entry, i) {
+  const body = append(row,"div","","record-body"), left = append(body,"div","","record-column"), dates = append(left,"div","","record-dates");
+  dates.setAttribute("role","group");
+  dates.setAttribute("aria-label","Grade on");
+  entry.columns.forEach((column,n) => {
+    if (!column) return;
+    const button = tradeButton(dates,"",`record-${entry.id}-${n}`,"",() => {
+      recordState.dates.set(entry.id,n);
+      drawTradeRecord();
+    });
+    append(button,"span",recordLabel(entry,n));
+    append(button,"strong",column.letter,recordTone(column.letter));
+    button.setAttribute("aria-pressed",String(n === i));
+  });
+  // Too new: one big game would decide today's grade.
+  if (entry.next) {
+    const next = append(dates,"div","","record-next");
+    append(next,"span","Next grade");
+    append(next,"strong",recordDay(entry.next));
+  }
+  appendVersus(left,entry,i);
+  appendRecordTeam(append(body,"div","","record-column record-results"),entry,i);
+  appendRecordPieces(append(body,"div","","record-column record-mine"),entry,"me",i);
+  appendRecordPieces(append(body,"div","","record-column record-theirs"),entry,"them",i);
+}
+
+// The league's name today: it may have had another one.
+function recordLeagueName(id) {
+  let league = recordState.leagues.get(id);
+  for (let later = league; later; later = recordState.next.get(recordId(later))) league = later;
+  return String(league?.name || "").trim();
+}
+
+function drawRecordRow(list, entry) {
+  const open = recordState.open.has(entry.id), row = append(list,"article","",`record-trade${open ? " is-open" : ""}`), {latest,trend} = globalThis.SCCTradeRecord, now = latest(entry), first = entry.columns[0];
+  row.dataset.trade = entry.id;
+  const head = tradeButton(row,"",`record-${entry.id}`,"record-head",() => {
+    recordState.open[open ? "delete" : "add"](entry.id);
+    drawTradeRecord();
+  });
+  head.setAttribute("aria-expanded",String(open));
+  const names = append(head,"span","","record-names");
+  append(names,"strong",recordNames(entry.sides.me));
+  append(names,"span",`for\u00a0${recordNames(entry.sides.them)}`);
+  const league = append(names,"small");
+  append(league,"span",recordLeagueName(entry.leagueId));
+  // A long league name gives way, not the title.
+  if (now.places?.length) append(league,"b",` · ${recordPlaces(now.places)}`);
+  if (!open) {
+    const then = append(head,"span","","record-then");
+    append(then,"b",first.letter);
+    append(then,"small",recordMonth(entry.date));
+    recordArrow(head,trend(entry),trend(entry) > 0 ? "better, now" : "worse, now");
+    const today = append(head,"span","","record-now");
+    if (trend(entry) === null) {
+      append(today,"b","–","is-waiting");
+      append(today,"small",entry.next ? recordDay(entry.next) : "you left");
+      if (entry.next) today.title = `Next grade on ${recordDay(entry.next)}`;
+    } else {
+      append(today,"b",now.letter,recordTone(now.letter));
+      append(today,"small",recordLabel(entry,2));
+    }
+  }
+  append(head,"span","⌄","suggest-chevron").setAttribute("aria-hidden","true");
+  const chosen = recordState.dates.get(entry.id);
+  if (open) drawRecordTrade(row,entry,entry.columns[chosen] ? chosen : entry.columns[2] ? 2 : 0);
+}
+
+// Trades without a grade, by reason, in one closed line.
+function drawUngraded(body, entries) {
+  const {WHY} = globalThis.SCCTradeRecord, more = append(body,"details","","partner-more record-without");
+  more.open = recordState.without;
+  more.addEventListener("toggle",() => { recordState.without = more.open; });
+  append(more,"summary",`${plural(entries.length,"trade")} without a grade`).dataset.focus = "record-without";
+  for (const why of Object.keys(WHY)) {
+    const found = entries.filter(entry => entry.why === why);
+    if (!found.length) continue;
+    append(more,"h4",`${WHY[why]} (${found.length})`);
+    const list = append(more,"ul","","partner-ideas");
+    for (const entry of found) {
+      const line = append(list,"li","","target-rest");
+      append(line,"strong",`${recordNames(entry.sides.me) || "Budget money"} for ${recordNames(entry.sides.them) || "budget money"}`);
+      append(line,"span",`${recordLeagueName(entry.leagueId)} · ${recordMonth(entry.date)}`);
+    }
+  }
+}
+
+function paintRecordWork() {
+  const line = $("tradeRecordBody").querySelector(".record-work");
+  if (!line) return;
+  const words = recordState.work || (recordState.rests ? globalThis.SCCSleeperPace.note() : "");
+  line.textContent = words;
+  line.hidden = !words;
+}
+
+// New rows come in above while you read: what you look at stays where it is.
+function keepRecordPlace(body, draw) {
+  const top = element => element?.getBoundingClientRect().top, rows = [...body.querySelectorAll("[data-trade]")], start = rows[0] && top(rows[0]);
+  const anchor = start < 60 ? rows.find(row => row.getBoundingClientRect().bottom > 100) : rows.find(row => row.classList.contains("is-open") && top(row) < innerHeight);
+  const id = anchor?.dataset.trade, before = top(anchor);
+  keepSuggestionFocus(body,draw);
+  const after = id && top(body.querySelector(`[data-trade="${CSS.escape(id)}"]`)), panel = body.closest(".tab-panel");
+  if (after != null && after !== before) panel.scrollTop += after - before;
+}
+
+function drawTradeRecord() {
+  const section = $("tradeRecordSection"), body = $("tradeRecordBody"), state = recordState;
+  if (!section.open) return body.replaceChildren();
+  const all = [...state.entries.values()].flat().sort((a, b) => b.time - a.time), graded = all.filter(entry => !entry.why), skipped = all.filter(entry => entry.why), oldest = graded.at(-1)?.date;
+  text("tradeRecordSummary",graded.length ? `${plural(graded.length,"trade")} since ${new Date(`${oldest}T12:00:00Z`).toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"})}` : "How your trades turned out");
+  keepRecordPlace(body,() => {
+    body.replaceChildren();
+    const says = message => append(body,"p",message,"status");
+    if (!recordItems().length) return says(loadedUsername ? "No dynasty leagues here. Trade Record grades trades in dynasty leagues." : "Load your leagues to see your trades.");
+    if (state.status === "failed" && !graded.length) {
+      says("Trade Record is unavailable right now.");
+      tradeButton(body,"Try again","record-again","rankings-more",readRecordAgain);
+      return;
+    }
+    const {trend} = globalThis.SCCTradeRecord, [up,same,down] = [1,0,-1].map(direction => graded.filter(entry => trend(entry) === direction).length);
+    if (up + same + down) {
+      const balance = append(body,"div","","record-balance"), words = append(balance,"p"), bar = append(balance,"div","","record-bar");
+      const better = append(words,"span"), even = append(words,"span",`${same} same`), worse = append(words,"span");
+      recordArrow(better,1,"").setAttribute("aria-hidden","true");
+      append(better,"strong",` ${up}`);
+      append(better,"span"," got better");
+      even.className = "record-flat";
+      append(worse,"strong",down);
+      append(worse,"span"," got worse ");
+      recordArrow(worse,-1,"").setAttribute("aria-hidden","true");
+      bar.setAttribute("aria-hidden","true");
+      for (const value of [up,same,down]) append(bar,"span").style.flexGrow = String(value);
+    }
+    append(body,"p","","partner-note record-work").setAttribute("role","status");
+    paintRecordWork();
+    if (state.failed.size && state.status === "ready") {
+      append(body,"p",`${plural(state.failed.size,"league season")} could not be read.`,"partner-note");
+      tradeButton(body,"Try again","record-again","rankings-more",readRecordAgain);
+    }
+    const list = append(body,"div","","record-list");
+    for (const entry of graded.slice(0,state.shown)) drawRecordRow(list,entry);
+    const left = graded.length - state.shown;
+    if (left > 0) tradeButton(body,`Show ${Math.min(left,RECORD_SHOWN)} more of ${graded.length}`,"record-more","rankings-more",() => {
+      state.shown += RECORD_SHOWN;
+      drawTradeRecord();
+    });
+    if (!graded.length && state.status === "ready" && !state.failed.size) says("No trades to grade here.");
+    if (!playerDatabase && !all.length) says("Waiting for Sleeper's player list…");
+    if (skipped.length) drawUngraded(body,skipped);
+    if (state.status === "ready" && !state.older && Number(SEASON) - 2 >= RECORD_FIRST) tradeButton(body,`Read ${Number(SEASON) - 2 > RECORD_FIRST ? `${RECORD_FIRST} to ` : ""}${Number(SEASON) - 2}`,"record-older","rankings-more",() => {
+      saveChoice(RECORD_OLDER_KEY,"1");
+      state.older = true;
+      state.status = "";
+      renderTradeRecord();
+    });
+  });
+}
+
+// Called with every redraw of the Teams tab.
+function renderTradeRecord() {
+  drawTradeRecord();
+  void fillTradeRecord();
+}
+
+function resetTradeRecord() {
+  recordState = newRecordState();
+  recordStore.forget();
+  $("tradeRecordSection").open = false;
+  renderTradeRecord();
+}
+
+$("tradeRecordSection").addEventListener("toggle",() => {
+  const old = recordState.status === "ready" && Date.now() - recordState.at > RECORD_FRESH;
+  if ($("tradeRecordSection").open && (old || recordState.failed.size || recordState.status === "failed" || recordState.rests)) return readRecordAgain();
+  renderTradeRecord();
+});
+document.addEventListener("scc:tab",event => {
+  if (event.detail === "teams") void fillTradeRecord();
+});
+renderTradeRecord();

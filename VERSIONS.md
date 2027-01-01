@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.68.0 | 2026-12-31 | TRADE-RECORD.2: Trade Record in Trade Desk grades your past dynasty trades, for the trade date and for now, and shows your record with and without each one | #268 |
 | 1.67.1 | 2026-12-31 | TRADE-RECORD.1: the app keeps well under the number of calls Sleeper allows, and Best Deals pauses when Sleeper refuses; prices and injuries back to 2022, for the trade record | #267 |
 | 1.67.0 | 2026-12-31 | TRADE-DESK.1: Trade Suggestions, Best Deals, Title Profile, Sell Now and Buy Now are now rows of one section on Teams, Trade Desk | #266 |
 | 1.66.0 | 2026-12-31 | ROSTER-SORT.1: in Portfolio Summary, tap 2026 or Market to sort the rosters of all dynasty leagues | #265 |

@@ -24,10 +24,12 @@ const dealsAllowed = () => globalThis.SCCBestDeals.allowed(loadedUsername);
 const dealsVisible = () => dealsAllowed() && $("bestDealsSection").open && document.body.dataset.activeTab === "teams";
 
 // Takes its turn with all reading in the background, so that the app stays within Sleeper's limit.
-async function dealData(path) {
+const dealData = path => dealRead(() => globalThis.SCCSleeperPace.background(`${API}/${path}`,address => getData(address)));
+
+async function dealRead(read) {
   const state = dealState;
   try {
-    return await globalThis.SCCSleeperPace.background(`${API}/${path}`,address => getData(address));
+    return await read();
   } catch (error) {
     if (error.resting) state.rests = true;
     throw error;
@@ -112,7 +114,7 @@ async function loadDealTrades() {
     own.startup = startup;
     if (owners) own.owners = owners;
     kept[id] = own;
-    for (let week = 1; week <= last; week++) if (!Array.isArray(own.weeks[week]) || !finished && week >= last - 1) jobs.push({id,own,week});
+    for (let week = 1; week <= last; week++) if (!Array.isArray(own.weeks[week]) || !finished && week >= last - 1) jobs.push({id,own,week,over:finished || week < last - 1});
   };
   const before = [], {startupOf} = globalThis.SCCBestDeals;
   for (const {item,id} of dealLeagues()) {
@@ -140,10 +142,11 @@ async function loadDealTrades() {
   });
   if (!current()) return;
   history.total = jobs.length;
-  await dealWork(jobs,async ({id,own,week}) => {
+  await dealWork(jobs,async ({id,own,week,over}) => {
     if (!current()) return;
     try {
-      const trades = globalThis.SCCBestDeals.compact(await dealData(`league/${encodeURIComponent(id)}/transactions/${week}`),
+      // Trade Record keeps the same weeks, so neither reads what the other has.
+      const trades = globalThis.SCCBestDeals.compact(await dealRead(() => recordStore.weekTrades(id,week,over)),
         new Map(Object.entries(own.owners).map(([roster,owner]) => [Number(roster),owner])),own.startup);
       if (!trades) throw new Error("No list of trades");
       own.weeks[week] = trades;
