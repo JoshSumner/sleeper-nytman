@@ -92,6 +92,22 @@ const PICTURES = {
   "trades-league": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); return ready(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); },
   "trades-idea": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); return ready(page.locator("#tradeSuggestionsBody .partner-idea").first()); },
   "calculator-verdict": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); await page.getByRole("button", { name: "Open in calculator" }).first().click(); return ready(page.locator("#tradeView .trade-box").filter({ has: page.locator(".trade-gauge") })); },
+  "calculator-season": async page => {
+    const box = page.locator("#tradeView .trade-season"), leagues = page.locator("#tradeSuggestionsBody .suggest-toggle");
+    // A trade that changes something: the first idea of each league in turn.
+    for (let i = 0; i < 12; i++) {
+      await tab(page, "teams"); await open(page, "tradeSuggestionsSection");
+      if (i >= await leagues.count()) break;
+      await unfold(leagues.nth(i));
+      const idea = leagues.nth(i).locator("xpath=ancestor::*[@data-suggest-league]").getByRole("button", { name: "Open in calculator" }).first();
+      if (!await idea.waitFor({ timeout: 6000 }).then(() => true, () => false)) continue;
+      await idea.click();
+      if (!await box.evaluate(one => one.open)) await box.locator("summary").click();
+      await box.locator("table").waitFor({ timeout: 20000 });
+      if (await box.locator(".trade-up").count()) break;
+    }
+    return box;
+  },
   "sell-player": async page => { await tab(page, "teams"); await open(page, "sellNowSection"); return ready(page.locator("#sellNowBody .suggest-toggle").first()); },
   "buy-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator("#buyNowBody .suggest-toggle").first()); },
   "record-trade": async page => (await openRecordTrade(page)).locator(".record-head"),

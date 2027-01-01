@@ -103,6 +103,24 @@ test("other rosters can be tried, to judge a trade later", () => {
   assert.ok(of(F.forecast(season, 0, { players: swapped }), 6).chance > of(F.forecast(season, 0), 6).chance + .3);
 });
 
+test("a season without projections yet: by expected points, less sure, null is unknown", () => {
+  const ids = [1, 2, 3, 4, 5, 6], league = { season: "2026", roster_positions: [...SLOTS, "BN"], scoring_settings: { rec: 1 }, settings: { playoff_week_start: GAMES + 1, playoff_teams: 2 } };
+  const rosters = ids.map(id => ({ roster_id: id, players: [`q${id}`, `r${id}`, `x${id}`] })), player = id => [id[0] === "q" ? "QB" : "RB"];
+  const early = (points, over = {}) => F.early({ league: { ...league, ...over }, rosters, points, player });
+  const season = early(id => id[0] === "x" ? null : 22 - Number(id[1])), result = F.forecast(season, 0);
+  assert.equal(result.left, GAMES);
+  assert.equal(result.random, true);
+  assert.deepEqual(result.teams.map(team => team.rosterId), ids);
+  assert.ok(Math.abs(sum(result.teams.map(team => team.slot)) - 21) < 1e-9);
+  // The same lineups with real projections are surer about the best team.
+  const sure = F.forecast({ ...season, weights: undefined, unsure: undefined }, 0);
+  assert.ok(of(result, 1).chance < of(sure, 1).chance && of(result, 1).chance > 1 / 3);
+  // A trade moves the spot of the 1st, for both.
+  const after = F.forecast(season, 0, { players: ids.map(id => id === 1 ? ["q6", "r6"] : id === 6 ? ["q1", "r1"] : [`q${id}`, `r${id}`]) });
+  assert.ok(of(after, 1).slot < of(result, 1).slot && of(after, 6).slot > of(result, 6).slot);
+  assert.ok(early(() => 10, { settings: { playoff_week_start: GAMES + 1, playoff_teams: 0 } }).error);
+});
+
 test("no forecast: no playoffs, late start, unfilled rosters, a finished week without scores", () => {
   assert.equal(fixture({ settings: { playoff_week_start: 0 } }).error, "playoffs");
   assert.equal(fixture({ settings: { playoff_teams: 0 } }).error, "playoffs");

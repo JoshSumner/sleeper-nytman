@@ -1,3 +1,19 @@
+### TRADE-SEASON.1 and TRADE-DESK.2 — What a trade does to the season (2027-01-01)
+
+- **Objective (#182 and owner request):** show in the calculator what a trade does to both teams' season, and open the calculator from Trade Desk.
+- **Branch / baseline:** `feature/trade-season` from `main` at `9115282`.
+- **Decisions (owner):** both in one go; the box is in the calculator, not on every suggestion; under one point of playoff chance is "about the same"; the season after the next (2028) and the spot of its 1st are shown too.
+- **Decisions (assistant, changeable):** next season's score and rank are shown during the season as well, below the playoff lines, because #182 asks for trades that are mostly about the future; the box is closed at first, because in season it reads the league's matchup weeks; the spot of a 1st has no color.
+- **How good is the 2028 1st?** Tested on 2,618 past superflex league seasons (2023 to 2026, from the owner's research, not in the repository): January rosters, points per game of the season before lowered by age, against how the next season ended. Correlation .58 with points scored. The app's own code on a quarter of such leagues, one-quarterback leagues included (7,754 teams): 2.4 spots off on average, 3.0 when always guessing the middle, correlation .53, and no lean (predicted 4, 7, 10: real average 4.1, 7.0, 10.0). Team values and picks added almost nothing, so they are left out. The weights were fitted on the same leagues; with one or two weights that matters little. For two seasons ahead it was 2.7 against 3.0, so there is no 2029 1st.
+- **Files:** new `trade_season.js`, `trade_season_view.js`, `test_trade_season.js`, `help/images/calculator-season.png`; changed `season_forecast.js`, `test_season_forecast.js`, `trade_view.js`, `trade_view.css`, `trade_partners.css`, `trade_partners_view.js`, `team_outlook_view.js`, `index.html`, `capture_help_images.js`, `help/trades.html`, `test_command_center_browser.js`, `version.js` (1.71.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with the owner's leagues:** three trades for 2027 and 2028, and the playoff lines with one league set back to the end of Week 10 of 2026, at 320, 390 and 1280px. Working out a trade took about 30 ms on a computer.
+- **Tests (locally run by the assistant):** Node 1,391 of 1,391. Full browser run: 502 passed, 2 failed, both corrected in the test only and then passed 12 of 12 repeats. (1) TEAM-OUTLOOK.2 expected the list of age ratings without the added year. (2) TRADE-RECORD.3 at 390px: with the new row Trade Desk is 57px taller, so the sticky heading covered a button the test clicks; Playwright then also scrolled sideways to reach it, past the Live tab, which loaded. The test now scrolls up first. The full run was not repeated locally after that; CI runs it.
+- **Known limitations:** the owner's regular seasons are over, so the playoff lines show again when Sleeper has projections for 2027. Players who would have to be cut after an uneven trade still count. The forecast's error for a single team is larger than most trades change it.
+- **Rollback:** revert the commit; nothing is saved differently.
+- **Status:** owner approved the pull request (#272). CI and merge pending.
+
+---
+
 ### NO-PROJECTION.1 — No false "limited data" for backups (2027-01-01)
 
 - **Objective (owner request):** explain and fix "Limited Saturday data coverage" in the day before the Week 17 Saturday games.
@@ -10,7 +26,7 @@
 - **Tests (locally run by the assistant):** Node 1,385 of 1,385. Browser 495 of 496 in the full run; the automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone. The first Node run had one failure, on `main` too: last night's refresh wrote the letter `U` (PUP and NFI lists, TRADE-RECORD.1) into `player_week_status.json` for the first time, and `test_lineup_checks.js` did not know it. The data is right; the test now knows the letter.
 - **Known limitations:** Sleeper does not say why a player has no projected stats; "not expected to play" is the reading of it.
 - **Rollback:** revert the commit; nothing is saved differently.
-- **Status:** approved by the owner for pull request #271. CI and merge pending.
+- **Status:** merged as #271 (`9115282`, 2027-01-01). CI passed (1,385 Node and all 496 browser tests). Live as 1.70.1: all 205 files are those of `main`, and the page and the guide open without errors.
 
 ---
 
