@@ -10,6 +10,19 @@ const { resolveSchedulePeriod } = require("./nfl_schedule_period_transition.js")
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
+// An event may only be without a status when its sources conflict: in this collection, or
+// in an earlier one of the same week, which nfl_staging_preservation.js keeps even when
+// today's sources agree again. The second must show in the evidence itself: two different
+// statuses, or one source that calls the practice an estimate and one that does not.
+// A conflict about who the player is still blocks.
+const conflictNow = e => e.verification_status === "CONFLICT" && e.participation_agrees === false;
+function conflictKept(e) {
+  if (e.preservation_status !== "CONFLICT" || e.conflict_details?.identity !== false || !Array.isArray(e.prior_observations)) return false;
+  const evidence = [...e.prior_observations, ...e.observations];
+  return new Set(evidence.map(o => o.status)).size > 1 ||
+    new Set(evidence.map(o => o.estimated).filter(value => typeof value === "boolean")).size > 1;
+}
+
 // Read-only same-period and consecutive-week gate. Schedule and roster must come from the
 // independently validated collection run, not from the candidate itself.
 function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
@@ -79,7 +92,7 @@ function evaluateBetaPublication(candidate, publishedBytes, options = {}) {
         Object.hasOwn(e, key) && e[key] !== candidate[key]
       )) return block("EVENT_PERIOD_MISMATCH");
       if (teams.get(e.team) !== e.game_id || !candidate.team_calendars[e.team]?.reports.some(r => r.date === e.practice_date && r.practice_report_expected === true)) return block("INVALID_EVENT_CALENDAR");
-      if (!["FP", "LP", "DNP"].includes(e.status) && !(e.status === null && e.verification_status === "CONFLICT" && e.participation_agrees === false)) return block("INVALID_PARTICIPATION");
+      if (!["FP", "LP", "DNP"].includes(e.status) && !(e.status === null && (conflictNow(e) || conflictKept(e)))) return block("INVALID_PARTICIPATION");
       if (e.observations.some(o => !["FP", "LP", "DNP"].includes(o.status))) return block("INVALID_OBSERVATION_STATUS");
       const match = rematched.events[i];
       if (!match || e.sleeper_id !== match.sleeper_id || e.identity_status !== match.identity_status || JSON.stringify([...e.candidate_ids].sort()) !== JSON.stringify([...match.candidate_ids].sort())) {
