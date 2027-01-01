@@ -119,7 +119,7 @@
     if (panel && panel.dataset.tab !== activeTab) setActive(panel.dataset.tab);
   }
 
-  // Shows a section: its tab, and the section around it (Trade Desk) opened too.
+  // Shows a section: its tab, and the section around it (such as Trade Desk) opened too.
   function openSection(id) {
     const section = byId(id);
     const panel = panelOf(section);
@@ -142,7 +142,7 @@
 
   // ---- Open-section rules -------------------------------------------------
 
-  // One open at a time: on a tab, and among the tools of the Trade Desk.
+  // One open at a time: on a tab, and among the tools of Trade Desk and Beta Features.
   const SECTIONS = ".tab-panel-inner > details.dashboard-section, .trade-desk-tools > details.dashboard-section";
 
   function sectionsBeside(section) {
@@ -210,14 +210,19 @@
     }
   }
 
-  // Trade Desk (TRADE-DESK.1): open or closed as it was left. Closing it closes the
-  // tool inside, which ends its work and empties it, as closing that tool does.
-  function initTradeDesk() {
+  // Closing a section with tools closes the tool inside, which ends its work and empties
+  // it, as closing that tool does. Trade Desk (TRADE-DESK.1) opens as it was left.
+  function initTools() {
+    for (const tools of document.querySelectorAll(".trade-desk-tools")) {
+      const section = tools.closest("details");
+      section.addEventListener("toggle", () => {
+        if (!section.open) for (const tool of tools.querySelectorAll(":scope > details[open]")) tool.open = false;
+      });
+    }
     const desk = byId("tradeDeskSection"), key = "scc_trade_desk_open_v1";
     if (!desk) return;
     try { desk.open = localStorage.getItem(key) === "1"; } catch (_) { /* private mode */ }
     desk.addEventListener("toggle", () => {
-      if (!desk.open) for (const tool of desk.querySelectorAll(".trade-desk-tools > details[open]")) tool.open = false;
       try { localStorage.setItem(key, desk.open ? "1" : "0"); } catch (_) { /* private mode */ }
     });
   }
@@ -609,7 +614,7 @@
     });
 
     initSections();
-    initTradeDesk();
+    initTools();
     placeSlateSections();
     observe();
     initPlayersIcon();

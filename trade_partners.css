@@ -1,8 +1,9 @@
 /* TRADE-DESK.1 — the trade tools as slim rows of one section. An open tool has its
-   header on top while you scroll, so the desk's own header scrolls away. */
+   header on top while you scroll, so the desk's own header scrolls away. Beta Features
+   (BETA.1) is built the same way. */
 .tab-panel-inner > #tradeDeskSection { --section-accent:var(--accent); }
-.tab-panel-inner > #tradeDeskSection[open] > summary { position:static; }
-.tab-panel-inner > #tradeDeskSection[open] > .trade-desk-tools { padding:0; }
+.tab-panel-inner > :is(#tradeDeskSection,#betaSection)[open] > summary { position:static; }
+.tab-panel-inner > :is(#tradeDeskSection,#betaSection)[open] > .trade-desk-tools { padding:0; }
 .trade-desk-tools > .dashboard-section { margin:0; border-bottom:1px solid var(--border); }
 .trade-desk-tools > .dashboard-section:last-child { border-bottom:0; }
 .trade-desk-tools > .dashboard-section > summary { min-height:56px; padding:7px 15px; border:0; border-radius:0; background:transparent; }

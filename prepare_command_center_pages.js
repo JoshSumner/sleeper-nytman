@@ -83,6 +83,7 @@ function preparePages(root, destination) {
     "help/lineups.html",
     "help/games.html",
     "help/trades.html",
+    "help/trade-record.html",
     "help/teams.html",
     "help/players.html",
     "help/leagues.html",

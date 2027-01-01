@@ -15,7 +15,7 @@ test("production package includes Monday Night Miracles help", () => {
     const files = preparePages(__dirname, destination);
     expect(files).toContain("help/monday-night-miracles.html");
     // NAV.1 tab shell assets.
-    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","account.css","account.js","help/navigation.html","help_cards.js","help/index.html","help/lineups.html","help/games.html","help/trades.html","help/teams.html","help/players.html","help/leagues.html","help/guide.css","help/guide.js","help/images/suggestions-move.png"]));
+    expect(files).toEqual(expect.arrayContaining(["nav.css","nav.js","account.css","account.js","help/navigation.html","help_cards.js","help/index.html","help/lineups.html","help/games.html","help/trades.html","help/trade-record.html","help/teams.html","help/players.html","help/leagues.html","help/guide.css","help/guide.js","help/images/suggestions-move.png"]));
     // UX.1 assets.
     expect(files).toEqual(expect.arrayContaining(["ux_improvements.css","players_icon.js"]));
     // POLISH.1 assets.
@@ -616,6 +616,14 @@ async function prepare(page, options = {}) {
 async function openTradeDesk(page) {
   await page.locator("#tabbtn-teams").click();
   await page.locator("#tradeDeskSection > summary").click();
+}
+
+// Beta Features open. The section is there only for the usernames that test them.
+async function openBetaTools(page) {
+  await page.locator("#tabbtn-teams").click();
+  await expect(page.locator("#tradeDeskSection")).toBeVisible();
+  const section = page.locator("#betaSection");
+  if (await section.isVisible()) await section.locator("> summary").click();
 }
 
 async function loadRecommendationDashboard(page, week = 13) {
@@ -8209,8 +8217,9 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   await loadDashboard(page, base);
   const tail = tab => page.evaluate(name => [...document.querySelector(`#tab-${name} > .tab-panel-inner`).children]
     .slice(-3).map(el => el.id || el.querySelector(".placeholder-title")?.textContent.trim() || el.className), tab);
-  expect(await tail("teams")).toEqual(["portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+  expect(await tail("teams")).toEqual(["portfolioAllPicks", "commissionerSection", "betaSection"]);
   await expect(page.locator("#commissionerSection")).toBeHidden();
+  await expect(page.locator("#betaSection")).toBeHidden();
   expect((await tail("players")).slice(-3)).toEqual(["exposureSection", "playersSheet", "Waiver Suggestions"]);
   // TOP-VALUES.1: Sleeper does not share trade offers, so the inbox is not promised anywhere.
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
@@ -8218,9 +8227,11 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   await expect(page.locator("#titleProfileSection")).toBeHidden();
   // Teams order, and the tools inside the Trade Desk.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeDeskSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+    .toEqual(["tradeDeskSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection", "betaSection"]);
   expect(await page.evaluate(() => [...document.querySelectorAll("#tradeDeskSection > .trade-desk-tools > details")].map(d => d.id)))
-    .toEqual(["tradeSuggestionsSection", "bestDealsSection", "titleProfileSection", "sellNowSection", "buyNowSection", "tradeRecordSection"]);
+    .toEqual(["tradeSuggestionsSection", "sellNowSection", "buyNowSection", "tradeRecordSection"]);
+  expect(await page.evaluate(() => [...document.querySelectorAll("#betaSection > .trade-desk-tools > details")].map(d => d.id)))
+    .toEqual(["bestDealsSection", "titleProfileSection"]);
   await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
   await page.locator("#tabbtn-players").click();
   const box = page.locator("#tab-players .placeholder-section").first();
@@ -11120,7 +11131,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     const desk = page.locator("#tradeDeskSection"), tools = desk.locator(".trade-desk-tools > details"), portfolio = page.locator("#portfolioSection");
     const isOpen = (target, open) => expect(target).toHaveJSProperty("open", open);
     await expect(section.locator(".suggest-league")).toHaveCount(1);
-    // Rows a thumb can hit, and only open ones have a turned arrow. Premium tools stay hidden.
+    // Rows a thumb can hit, and only open ones have a turned arrow.
     expect((await tools.filter({ visible: true }).locator("> summary").evaluateAll(all => all.map(row => row.getBoundingClientRect().height))).every(height => height >= 44 && height < 76)).toBe(true);
     await expect(tools.filter({ visible: true })).toHaveCount(4);
     const turned = id => page.locator(`#${id} > summary .section-chevron`).evaluate(el => { el.style.transition = "none"; return getComputedStyle(el).transform; });
@@ -11582,7 +11593,7 @@ test("HELP-QUICK-START.1 every ? in the app and every link and picture in the gu
   expect(links.length).toBeGreaterThan(10);
   expect(links.filter(([, name, id]) => !exists(name, id)).map(([href]) => href)).toEqual([]);
   const reference = fs.readFileSync(path.join(__dirname, "HELP_REFERENCE.md"), "utf8");
-  for (const name of ["index.html", "lineups.html", "games.html", "trades.html", "teams.html", "players.html", "leagues.html"]) {
+  for (const name of ["index.html", "lineups.html", "games.html", "trades.html", "trade-record.html", "teams.html", "players.html", "leagues.html"]) {
     const html = read(name);
     for (const [href, file, id] of html.matchAll(/href="([a-z-]+\.html)?(?:#([a-z-]+))?"/g)) if (file || id) expect(exists(file || name, id), `${name}: ${href}`).toBe(true);
     for (const [, id] of html.matchAll(/HELP_REFERENCE\.md#([a-z-]+)/g)) expect(reference).toContain(`<a id="${id}"></a>`);
@@ -12591,6 +12602,60 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`BETA.1 Beta Features is a section of its own below Commissioner at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const diagnostics = await prepare(page, commissionerFixture());
+    await openCommissioner(page);
+    const beta = page.locator("#betaSection"), commissioner = page.locator("#commissionerSection"), tools = beta.locator("> .trade-desk-tools > details"), title = page.locator("#titleProfileSection"), deals = page.locator("#bestDealsSection");
+    const isOpen = (target, open) => expect(target).toHaveJSProperty("open", open);
+    await expect(beta.locator("> summary .section-title")).toHaveText("Beta Features");
+    expect((await beta.boundingBox()).y).toBeGreaterThan((await commissioner.boundingBox()).y);
+    await expect(commissioner.locator(".trade-desk-tools")).toHaveCount(0);
+    await beta.locator("> summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(tools.locator("> summary .section-title")).toHaveText(["Best Deals", "Title Profile"]);
+    expect((await tools.locator("> summary").evaluateAll(all => all.map(row => row.getBoundingClientRect().height))).every(height => height >= 44 && height < 76)).toBe(true);
+    // One tool open at a time, and its header stays in view, not the section's as well.
+    await title.locator("> summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#titleProfileBody")).not.toBeEmpty();
+    await expect(beta.locator("> summary")).toHaveCSS("position", "static");
+    await expect(title.locator("> summary")).toHaveCSS("position", "sticky");
+    await deals.locator("> summary").click();
+    await isOpen(title, false);
+    await isOpen(beta, true);
+    expect(await noSideways(page)).toBe(true);
+    expect(await page.evaluate(() => [...document.querySelectorAll("#betaSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
+    // Another section closes it, and the tool inside ends its work.
+    await commissioner.locator("> summary").click();
+    await isOpen(beta, false);
+    await isOpen(deals, false);
+    await expect(page.locator("#bestDealsBody")).toBeEmpty();
+    // A way back to a tool opens the section around it.
+    await page.evaluate(() => SCCNav.openSection("titleProfileSection"));
+    await expect(title.locator("> summary")).toBeVisible();
+    await isOpen(commissioner, false);
+    await beta.getByRole("button", { name: "Close Beta Features" }).click();
+    await isOpen(beta, false);
+    await isOpen(title, false);
+    await expect(page.locator("body")).not.toContainText("Premium");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("BETA.1 who tests the tools but runs no leagues sees Beta Features without Commissioner", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics, section } = await openTitle(page, titleFixture());
+  await expect(section.locator("> summary")).toBeVisible();
+  await expect(page.locator("#commissionerSection")).toBeHidden();
+  // Another account in the same visit: both are gone.
+  await page.evaluate(() => { loadedUsername = "somebody-else"; renderBestDeals(); renderTitleProfile(); });
+  await expect(page.locator("#betaSection")).toBeHidden();
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("COMMISSIONER.1 is hidden for everyone else, and says when it can't check a league", async ({ page }) => {
   const fixture = commissionerFixture({ failing: new Set(["users"]) }), diagnostics = await prepare(page, fixture);
   await openCommissioner(page, "skol33");
@@ -12853,7 +12918,7 @@ async function openDeals(page, options, username = "browser-test") {
   await page.route("**/player_value_history.jsonl", route => route.fulfill({ status: 200, contentType: "application/octet-stream",
     body: JSON.stringify({ date: new Date(DEALS_DAY - 86400000).toISOString().slice(0, 10), values: { 402: 480, 202: 500, 203: 200, 100: 900, 102: 420 } }) }));
   await loadRecommendationDashboard(page);
-  await openTradeDesk(page);
+  await openBetaTools(page);
   const section = page.locator("#bestDealsSection");
   return { diagnostics, section, asked, row: owner => section.locator(`[data-deal="${owner}"]`) };
 }
@@ -12915,7 +12980,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     const first = asked.length;
     await page.reload();
     await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
-    await page.locator("#tabbtn-teams").click();
+    await openBetaTools(page);
     await section.locator("summary").first().click();
     await expect(row("o4")).toBeVisible();
     await dealsDone(section);
@@ -12985,7 +13050,7 @@ test("BEST-DEALS.1 the time of year shows in Buy Now, Sell Now and Best Deals, a
   await dealsDone(section);
   // Only one section is open at a time.
   const note = async id => {
-    await page.locator(`#${id}Section`).evaluate(node => { node.open = true; });
+    await page.evaluate(name => SCCNav.openSection(name), `${id}Section`);
     await expect(page.locator(`#${id}Body`)).not.toContainText("Looking through");
     await page.evaluate(() => { drawTradeTargets(); drawBestDeals(); });
     return page.locator(`#${id}Body .market-season`);
@@ -13329,6 +13394,193 @@ for (const [width, theme] of [[320, "light"], [1280, "dark"]]) {
   });
 }
 
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-RECORD.3 whole seasons with and without all trades, and what works by position, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, section, asked, rows } = await openRecord(page, { recent: true });
+    await section.locator("> summary").click();
+    await recordDone(section);
+    const views = section.getByRole("group", { name: "What to show" }).getByRole("button"), cards = section.locator(".record-card"), read = asked.length;
+    await expect(views).toHaveText(["My trades", "Seasons", "What works"]);
+    await expect(views.first()).toHaveAttribute("aria-pressed", "true");
+    expect((await views.evaluateAll(all => all.map(button => button.getBoundingClientRect().height))).every(height => height >= 44)).toBe(true);
+
+    await views.nth(1).focus();
+    await page.keyboard.press("Enter");
+    await expect(views.nth(1)).toBeFocused();
+    await expect(views.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(rows).toHaveCount(0);
+    await expect(section.locator(".record-balance")).toHaveCount(0);
+    // 2025: 15 against 7 a week with the receiver, the other way round without him. 2026 is not over.
+    await expect(cards).toHaveCount(1);
+    const lines = cards.locator("button.record-line");
+    await expect(cards.locator("h4")).toHaveText("Win now2 seasons+14 wins");
+    await expect(cards.locator(".record-heads span")).toHaveText(["Newest first", "Record", "Est. without", "Wins"]);
+    await expect(lines).toHaveText(["Browser Test League ’263 trades so far12–012–00 ⌄", "Browser Test League ’252 trades · 2nd14–00–14+14 ⌄"]);
+    await expect(lines.nth(1)).toHaveAccessibleName("Browser Test League ’25, 2 trades, 2nd: 14–0, estimated 0–14 without your trades, +14 wins");
+    await expect(lines.first()).toHaveAccessibleName("Browser Test League ’26, 3 trades so far: 12–0, estimated 12–0 without your trades, 0 wins");
+    expect((await lines.evaluateAll(all => all.map(line => line.getBoundingClientRect().height))).every(height => height >= 44)).toBe(true);
+    await expect(section.locator(".record-all")).toHaveCount(0);
+    await expect(section.locator("#tradeRecordBody > .record-note")).toHaveText("Each season replayed without any of your trades that year. Tap one to see them.");
+
+    // A season opens its trades, newest first: what each did in that season, and its grade now.
+    await lines.nth(1).focus();
+    await page.keyboard.press("Enter");
+    await expect(lines.nth(1)).toBeFocused();
+    await expect(lines.nth(1)).toHaveAttribute("aria-expanded", "true");
+    const deals = section.locator(".record-part .record-trade"), names = width < 1000 ? ["T. Player2", "T. Player1"] : ["Team1 Player2", "Team1 Player1"];
+    await expect(deals).toHaveCount(2);
+    await expect(deals.first().locator(".record-names small")).toHaveText("Nov ’25 · No grade: no market value");
+    await expect(deals.first().locator("button")).toHaveCount(0);
+    await expect(deals.nth(1).locator(".record-names strong")).toContainText(names[0]);
+    await expect(deals.nth(1).locator(".record-names small")).toHaveText("Aug ’25 · 2nd ’25");
+    await expect(deals.nth(1).locator(".record-effect")).toHaveText("+14wins");
+    await expect(deals.nth(1).locator(".record-now small")).toHaveText("Today");
+    await expect(section.locator(".record-part .record-note")).toHaveText("Each trade by itself. Together they can do more or less.");
+    // And a trade opens as in My trades, with its own dates.
+    await deals.nth(1).locator(".record-head").click();
+    await expect(deals.nth(1).locator(".record-dates button")).toHaveCount(3);
+    await deals.nth(1).locator(".record-dates button").first().focus();
+    await page.keyboard.press("Enter");
+    await expect(deals.nth(1).locator(".record-dates button").first()).toBeFocused();
+    await expect(deals.nth(1).locator(".record-versus tbody th").first()).toHaveText("Value Aug ’25");
+    expect(await noSideways(page)).toBe(true);
+    const inside = () => page.evaluate(() => [...document.querySelectorAll("#tradeRecordSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1)
+      && [...document.querySelectorAll("#tradeRecordSection .record-line > *")].every(cell => cell.scrollWidth <= cell.clientWidth + 1));
+    expect(await inside()).toBe(true);
+    // Side by side only where there is room.
+    const place = () => cards.evaluateAll(all => new Set(all.map(card => Math.round(card.getBoundingClientRect().top))).size);
+
+    await views.nth(2).click();
+    // The trade of November has no later grade yet.
+    await expect(cards).toHaveCount(2);
+    await expect(cards.locator("h4")).toHaveText(["Best piece you got", "Best piece you gave"]);
+    await expect(cards.first().locator(".record-heads span")).toHaveText(["B or better", "Wins"]);
+    await expect(cards.first().locator("button.record-line")).toHaveText(["WR1 trade100%+14.0⌄", "TE1 trade0%0.0⌄"]);
+    await expect(cards.first().locator("button.record-line").first()).toHaveAccessibleName("Best piece you got, WR: 1 trade, 100% are a B or better, +14.0 wins on average");
+    // The title and the headings beside it don't touch.
+    expect(await cards.first().locator(".record-heads > *").evaluateAll(all => all.every((cell, i) => { const box = one => { const range = document.createRange(); range.selectNodeContents(one); return range.getBoundingClientRect(); }; return !i || box(all[i - 1]).right + 3 < box(cell).left; }))).toBe(true);
+    // The same trade is in both cards, and opens only where it was tapped.
+    for (const card of [cards.first(), cards.nth(1)]) await card.locator("button.record-line").first().click();
+    await expect(deals).toHaveCount(2);
+    await expect(deals.locator(".record-effect")).toHaveText(["+14wins", "+14wins"]);
+    await expect(deals.first().locator(".record-names small")).toHaveText("Browser Test League · Aug ’25 · 2nd ’25");
+    await deals.nth(1).locator(".record-head").click();
+    await expect(deals.nth(1).locator(".record-head")).toBeFocused();
+    await expect(deals.locator(".record-body")).toHaveCount(1);
+    await expect(deals.nth(1).locator(".record-versus tbody tr").first()).toBeVisible();
+    expect(await place()).toBe(width < 1000 ? 2 : 1);
+    expect(await noSideways(page)).toBe(true);
+    expect(await inside()).toBe(true);
+    await views.first().click();
+    await expect(rows).toHaveCount(3);
+    await expect(section.locator(".record-trade.is-open")).toHaveCount(0);
+    // Everything comes from what was read for the trades.
+    expect(asked.length).toBe(read);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+
+    // The next visit shows the seasons at once, and works out none that is over.
+    await page.waitForTimeout(700);
+    await page.reload();
+    await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+    await page.locator("#tabbtn-teams").click();
+    await page.evaluate(() => { window.replayed = []; const { season } = SCCTradeSeasons; SCCTradeSeasons.season = options => { replayed.push(options.chain[0].id); return season(options); }; });
+    await section.locator("> summary").click();
+    await recordDone(section);
+    await views.nth(1).click();
+    await expect(cards.locator("h4")).toHaveText("Win now2 seasons+14 wins");
+    expect(await page.evaluate(() => replayed)).toEqual([]);
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`TRADE-RECORD.3 both goals with long names, a loss, no change and Show all, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { diagnostics, section } = await openRecord(page);
+    await section.locator("> summary").click();
+    await recordDone(section);
+    await section.getByRole("button", { name: "Seasons" }).click();
+    const cards = section.locator(".record-card"), win = section.locator(".record-card.is-win"), build = section.locator(".record-card.is-build");
+    await page.evaluate(() => {
+      recordState.leagues.get("99").name = recordState.leagues.get("100").name = "The League of Extraordinarily Long Names and Some More";
+      const deals = Array.from({ length: 12 }, (_, i) => ({ id: i ? `old${i}` : "t2025-08-20", time: 20 - i, date: i < 11 ? "2025-08-20" : "2022-02-01", sides: { me: [{ id: "102" }], them: [] } }));
+      const one = (year, more) => ({ leagueId: "99", year, deals, win: true, running: false, games: 28, won: 17, without: 11, finish: "", sold: false, own: null, final: true, ...more }), own = (at, was) => ({ win: false, own: { season: "2026", at, was, sure: true } });
+      recordState.years = new Map([one(2022, { without: 17 }), one(2023, { won: 13, without: 12 }), one(2024, { won: 12, without: 11 }), one(2025, { won: 9, without: 14.5 }), one(2026, { finish: "1st", won: 27, without: 10 }),
+        one(2022, own(10, 12)), one(2023, own(7, 4)), one(2024, { win: false, sold: true }), one(2025, { win: false, sold: true }), one(2026, { win: false, running: true })].map((entry, i) => [String(i), entry]));
+      drawTradeRecord();
+    });
+    const name = "The League of Extraordinarily Long Names and Some More", lines = card => card.locator("button.record-line");
+    await expect(cards).toHaveCount(2);
+    await expect(win.locator("h4")).toHaveText("Win now5 seasons+13.5 wins");
+    await expect(lines(win)).toHaveCount(4);
+    await expect(lines(win).first()).toHaveText(`${name} ’2612 trades · Title27–110–18+17 ⌄`);
+    await expect(lines(win).nth(1)).toHaveText(`${name} ’2512 trades9–1914.5–13.5−5.5 ⌄`);
+    await expect(build.locator("h4")).toHaveText("Build2 seasons−1 draft spot");
+    await expect(build.locator(".record-heads span")).toHaveText(["Newest first", "Own 1st", "Est. without", "Spots"]);
+    await expect(lines(build)).toHaveText([`${name} ’2312 trades1.071.04−3 ⌄`, `${name} ’2212 trades1.101.12+2 ⌄`]);
+    await expect(lines(build).first()).toHaveAccessibleName(`${name} ’23, 12 trades: 1.07, estimated 1.04 without your trades, −3 draft spots`);
+    await expect(build.locator(".record-note")).toHaveText(["2 more seasons without your own 1st.", "1 more season once the regular season is over."]);
+    // Names are never cut, and no number leaves its column.
+    expect(await cards.evaluateAll(all => all.every(card => [...card.querySelectorAll(".record-line > *, h4 > *")].every(cell => cell.scrollWidth <= cell.clientWidth + 1)))).toBe(true);
+    expect(await noSideways(page)).toBe(true);
+    // While a team builds, its trades count in spots. What was not graded says why.
+    await lines(build).first().click();
+    const deals = build.locator(".record-trade");
+    await expect(deals).toHaveCount(12);
+    await expect(deals.first().locator(".record-effect small")).toHaveText(/^spots?$/);
+    await expect(deals.nth(1).locator(".record-names > span")).toHaveText("for budget money");
+    await expect(deals.nth(1).locator(".record-names small")).toHaveText("Aug ’25 · No grade: not read yet");
+    await expect(deals.last().locator(".record-names small")).toHaveText("Feb ’22 · No grade: no prices before April 2022");
+    await expect(build.locator(".record-part .record-note")).toHaveText("Each trade by itself, in spots of your own 1st. Together they can do more or less.");
+    expect(await noSideways(page)).toBe(true);
+    await lines(build).first().click();
+    await expect(deals).toHaveCount(0);
+    const more = section.locator(".record-all");
+    await expect(more).toHaveText("Show all 5");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(lines(win)).toHaveCount(5);
+    await expect(lines(win).last()).toHaveText(`${name} ’2212 trades17–1117–110 ⌄`);
+    await expect(more).toHaveText("Show fewer");
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("TRADE-RECORD.3 seasons and what works have words when there is nothing to show, and older years join them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { diagnostics, section } = await openRecord(page), body = section.locator("#tradeRecordBody"), cards = section.locator(".record-card");
+  await section.locator("> summary").click();
+  await recordDone(section);
+  await section.getByRole("button", { name: "Seasons" }).click();
+  await section.getByRole("button", { name: "Read 2022 to 2024" }).click();
+  await recordDone(section);
+  // The view stays, and 2024 is there: won with the quarterback and with the one before him.
+  await expect(section.getByRole("button", { name: "Seasons" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards.locator("button.record-line > strong")).toHaveText(["Browser Test League ’26", "Browser Test League ’25", "Browser Test League ’24"]);
+  await expect(cards.locator("button.record-line > small").last()).toHaveText("1 trade · Title");
+  // More than five trades of a position: the newest five first, then all.
+  await page.evaluate(() => { const entries = recordState.entries.get("99"), trade = entries.find(entry => !entry.why); for (let i = 1; i < 8; i++) entries.push({ ...trade, id: `copy${i}` }); });
+  await section.getByRole("button", { name: "What works" }).click();
+  const receivers = cards.first().locator('[data-line="me-WR"]');
+  await receivers.locator("> button").click();
+  await expect(receivers.locator(".record-trade")).toHaveCount(5);
+  await receivers.getByRole("button", { name: "Show all 8" }).click();
+  await expect(receivers.locator(".record-trade")).toHaveCount(8);
+  await expect(receivers.getByRole("button", { name: "Show fewer" })).toBeFocused();
+  await section.getByRole("button", { name: "Seasons" }).click();
+  await page.evaluate(() => { recordState.years = new Map([["99", null]]); for (const entry of [...recordState.entries.values()].flat()) if (!entry.why) entry.columns[2] = null; drawTradeRecord(); });
+  await expect(body).toContainText("No season with a trade before its playoffs yet.");
+  await section.getByRole("button", { name: "What works" }).click();
+  await expect(body).toContainText("No trade has a later grade yet. The first one comes six weeks after the trade.");
+  await expect(cards).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("TRADE-RECORD.2 older years are read only when asked for, then always, with a title and a final grade", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const { diagnostics, section, asked, rows, row } = await openRecord(page);
@@ -13430,6 +13682,8 @@ for (const season of ["lastweek", "playoffs", "offseason", "renewed", "preseason
     await head.click();
     // Not drafted in any of them: the spot is an estimate.
     await expect(row("2025-08-20").locator(".is-them tbody tr").nth(1).locator("th")).toHaveText(/2026 1\.0\destimated$/);
+    await section.getByRole("button", { name: "Seasons" }).click();
+    await expect(section.locator("button.record-line > strong")).toHaveText(["Browser Test League ’25", "Browser Test League ’24"]);
     expect(diagnostics.errors).toEqual([]);
   });
 }
@@ -13480,7 +13734,7 @@ async function openTitle(page, fixture, username = "browser-test", serveValues) 
     body: source.replace(/const members = new Set\(\[.*?\]\)/, `const members = new Set(["${deals.code(username)}"])`) }));
   await page.route("**/player_market_values.json", serveValues || (route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) })));
   await loadRecommendationDashboard(page, fixture.getNFLWeek?.());
-  await openTradeDesk(page);
+  await openBetaTools(page);
   return { diagnostics, section: page.locator("#titleProfileSection") };
 }
 
@@ -13691,10 +13945,12 @@ test("TITLE-PROFILE.2 one goal per league: a change in one section shows in the 
   const { moves } = await planOnPage(page);
   // A plan may ask for backs; my team has the worst of the league.
   expect(moves.some(move => move.backs)).toBe(true);
+  await openTradeDesk(page);
   await page.locator("#tradeSuggestionsSection > summary").click();
   await page.locator('[data-suggest-league="100"] .suggest-toggle').click();
   await page.locator('[data-focus="partner-goal-100-build"]').click();
   // One section is open at a time; the league in it stays open.
+  await openBetaTools(page);
   await section.locator("summary").first().click();
   await expect(goal("build")).toHaveAttribute("aria-pressed", "true");
   await expect(goal("now")).toHaveAttribute("aria-pressed", "false");
@@ -13710,6 +13966,7 @@ test("TITLE-PROFILE.2 one goal per league: a change in one section shows in the 
   // The plan of before, at once.
   await expect(box.locator(".plan-build")).toHaveCount(0);
   expect((await planOnPage(page)).moves).toEqual(moves);
+  await openTradeDesk(page);
   await page.locator("#tradeSuggestionsSection > summary").click();
   await expect(page.locator('[data-focus="partner-goal-100-now"]')).toHaveAttribute("aria-pressed", "true");
   expect(diagnostics.errors).toEqual([]);

@@ -1,6 +1,6 @@
 "use strict";
 
-// Title Profile (TITLE-PROFILE.1): a section on the Teams tab, for the usernames in
+// Title Profile (TITLE-PROFILE.1): a row of Beta Features, for the usernames in
 // best_deals.js. My chance to reach the championship game of each dynasty league in the
 // next two seasons, and how my team compares with past finalists. The same chance is in Team Outlook of an open
 // league. Loads after best_deals_view.js and uses the teams of Team Outlook; the math
@@ -70,7 +70,7 @@ function appendTitleChance(host, item) {
   line.setAttribute("role","group");
   line.setAttribute("aria-label",titleSentence(known));
   const name = append(line,"span","Championship game chance ","title-line-name");
-  append(name,"span","Premium","deal-premium");
+  append(name,"span","Beta","beta-tag");
   [known.mine.next,known.mine.after].forEach((chance,i) => {
     const cell = append(line,"span","","title-line-chance");
     append(cell,"small",String(TITLE_SEASONS[i]));

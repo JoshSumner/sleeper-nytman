@@ -1,5 +1,5 @@
 /* Title Profile (TITLE-PROFILE.1). Rows and notes are those of Trade Suggestions
-   (trade_partners.css); the Premium tag is in best_deals.css. */
+   (trade_partners.css); the Beta tag is in best_deals.css. */
 .title-head, .trade-cards .title-toggle { display:grid; grid-template-columns:minmax(0,1fr) 58px 58px 18px; align-items:center; column-gap:6px; }
 .title-head { margin:12px 0 4px; padding:0 13px; color:var(--muted); font-size:12px; }
 .title-head span:not(:first-child), .title-next, .title-after { text-align:right; font-variant-numeric:tabular-nums; }

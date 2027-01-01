@@ -1,3 +1,38 @@
+### BETA.1 — Beta Features, a section for Best Deals and Title Profile (2027-01-01)
+
+- **Objective (owner request):** move both tools out of Trade Desk and say "Beta" instead of "Premium".
+- **Branch / baseline:** `feature/trade-seasons`, together with TRADE-RECORD.3 below.
+- **Decisions (owner):** a section of its own, "Beta Features", right below Commissioner. A first version had them inside Commissioner; the owner saw it and preferred this.
+- **Decisions (assistant, changeable):** the rows have no tag of their own, because the section's name says it; the chance in Team Outlook has a Beta tag. The section starts closed at every visit, as Commissioner does. Who sees the tools has not changed.
+- **Files:** `index.html`, `nav.js` (`initTools()` instead of `initTradeDesk()`), `best_deals_view.js`, `title_profile_view.js`, `best_deals.css` (`.beta-tag`), `title_profile.css`, `trade_partners.css`, `test_command_center_browser.js`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `VERSIONS.md`.
+- **Tests (locally run by the assistant):** Node 1,375 of 1,375. Browser 491 of 492 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has all new files.
+- **Known limitations:** the list only hides the tools; anyone can type a username (#231).
+- **Rollback:** revert the commit; nothing is saved differently.
+- **Status:** accepted by the owner, in pull request #269. CI and merge pending.
+
+---
+
+### TRADE-RECORD.3 — Seasons and What works (2027-01-01)
+
+- **Objective (#224, owner's plan):** last of three pull requests: show what all trades of a year did for a team, and which kinds of trades worked.
+- **Branch / baseline:** `feature/trade-seasons` from `main` at `c911f2d`.
+- **Decisions (owner, plan and mockups):** Win now counts wins, Build counts the spots of the own 1st; a season belongs to the goal most of its trades had; the number of trades is always shown in What works. After trying it the owner asked to open both views further, so a position shows its trades with wins and grades, and a season shows the trades of that league and year. Everything is newest first: seasons had been sorted by the biggest change, and the trades of a position by the best grade.
+- **Decisions (assistant, changeable):** a season with playoffs always counts as Win now, because the playoffs then decide the draft spot (the mockup showed a title season as lost draft spots); trades after the regular season don't count, because they cannot change it; league names have a line of their own, as they were cut to "Fight Mil…" at 320px; Trade Record has its own guide page, because the trades guide had 591 of 600 words.
+- **Two rules of single trades corrected, so that both views agree (approved by the owner):**
+  - *Est. without* said "your old players back", but left out a player whom the other team had traded on. Now he comes back wherever he is. This changes the estimate of 27 of the owner's 160 trades with a later grade, by up to 9 games over two seasons, and two letters by one step.
+  - The gain of the own 1st counted only when the same team also drafted with it. Now it counts when the pick was still there at the end of the regular season, as its better spot was part of the later price. This changes three trades by up to two letters.
+  - In all 5 of 166 graded trades change a letter: 4 better, 1 worse. `RULES` is 4 (3 was never released), so saved grades are worked out again, from the saved weeks.
+- **Different from the prototype:** rookies drafted with a traded pick now count; a player on no team that week does not come back (he had been counted with 0 points); players who only passed through are back where they came from. Totals of the owner's leagues: +47 wins in 46 seasons and +13 draft spots in 17, instead of +39 in 41 and +5 in 24 in the mockup.
+- **Files:** new `trade_seasons.js`, `test_trade_seasons.js`, `help/trade-record.html`, `help/images/record-seasons.png`, `help/images/record-works.png`; changed `trade_record.js`, `trade_record_view.js`, `trade_record.css`, `index.html`, `prepare_command_center_pages.js`, `capture_help_images.js`, `help/index.html`, `help/trades.html` (the section moved to the new page), `test_trade_record.js`, `test_command_center_browser.js`, `version.js` (1.69.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with the owner's leagues:** all 63 seasons have Sleeper's own record, and the browser gives the same numbers as Node. In all 16 seasons with a single graded trade, the season and its trade show the same wins, and the same draft spots where there is a pick. An opened season shows what each trade did in that season alone, which can differ from the wins since the trade in its details. Moving the rule for pick spots into `spotsOf()` changed no grade (209 trades compared). The first visit after the update made 186 calls to Sleeper, the next one 105. With everything worked out again on a phone setting four times slower, the longest pause was 0.11 seconds. The local season previews now replay 2025 as well: they took the status file of 2026 for last season's.
+- **Tests (locally run by the assistant):** Node 1,375 of 1,375. Browser 491 of 492 in the full run; the automatic refresh test went over its 30 seconds while everything ran at once, as before, and passed 5 of 5 times alone. Packaging has all new files.
+- **Known limitations:** everything "without" is an estimate and assumes no other move instead. Wins of single trades don't add up to a season.
+- **Next:** close #224 after the merge; the trades of the 2026 offseason are a second check of the effects found in Title Profile.
+- **Rollback:** revert the commit; saved results of the new rules are then worked out again by the old ones.
+- **Status:** accepted by the owner, in pull request #269. CI and merge pending.
+
+---
+
 ### TRADE-RECORD.2 — My trades, graded (2026-12-31)
 
 - **Objective (#224, owner's plan):** second of three pull requests: see how past dynasty trades turned out, with a grade for the trade date and one for now.
@@ -12,7 +47,7 @@
 - **Known limitations:** "without it" is an estimate and assumes no other move instead. There are no prices before April 2022 and none in January 2023. The browser can clear saved seasons; they are then read again.
 - **Next:** Seasons and What works (third pull request, 1.69.0).
 - **Rollback:** revert the commit. What the browser saved (`scc-seasons-v1`) is then unused.
-- **Status:** reviewed by the owner, who asked for the pull request (#268). CI and merge pending.
+- **Status:** merged by the owner as #268 (`c911f2d`) on 2026-12-31. CI: 1,365 Node tests and all 482 browser tests passed, also on `main`. Deployed as 1.68.0: all 199 live files are the tested ones, and the page and the guide open without errors.
 
 ### TRADE-RECORD.1 — A safe pace for Sleeper, and older data (2026-12-31)
 

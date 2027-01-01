@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.69.0 | 2027-01-01 | TRADE-RECORD.3: Trade Record also shows each season with and without all your trades, and which kinds of trades worked; old players you traded away now come back in every estimate. BETA.1: Best Deals and Title Profile moved from Trade Desk to a section of their own, Beta Features, and are no longer called Premium | #269 |
 | 1.68.0 | 2026-12-31 | TRADE-RECORD.2: Trade Record in Trade Desk grades your past dynasty trades, for the trade date and for now, and shows your record with and without each one | #268 |
 | 1.67.1 | 2026-12-31 | TRADE-RECORD.1: the app keeps well under the number of calls Sleeper allows, and Best Deals pauses when Sleeper refuses; prices and injuries back to 2022, for the trade record | #267 |
 | 1.67.0 | 2026-12-31 | TRADE-DESK.1: Trade Suggestions, Best Deals, Title Profile, Sell Now and Buy Now are now rows of one section on Teams, Trade Desk | #266 |

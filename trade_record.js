@@ -27,7 +27,7 @@
   const picks = () => node ? require("./portfolio_picks.js") : root.SCCPortfolioPicks;
 
   // Another number here when a rule changes: saved results are then worked out again.
-  const RULES = 2;
+  const RULES = 4;
   const LETTERS = ["F", "D", "C−", "C", "C+", "B−", "B", "B+", "A−", "A", "A+"], EVEN = 6;
   const DAY = .07, LATER = .12, LEAST = 15, MOST_VALUE = 5, WEEKLY = 4, MOST_POINTS = 3, LINEUP = 2;
   // What a roster spot costs, as on the other screens, but fixed: an old grade must not
@@ -164,6 +164,32 @@
     return trade.roster_ids.some(id => !piecesOf(trade, id).length) ? "money" : "";
   }
 
+  /*
+   * Where picks fall, seen from a league season and its later ones (chain, before and today
+   * as in grade): drafted, in the order, or by the results of the season before. Before
+   * that regular season is over nobody knows.
+   */
+  function spotsOf({ chain, before = null, today }) {
+    const seasons = before ? [before, ...chain] : chain, isToday = on => on === today.on;
+    const drafted = pick => { for (const season of chain) { const found = madeOf(season).get(pickKey(pick)); if (found) return found; } return null; };
+    function place(pick, on) {
+      const shown = isToday(on) && !drafted(pick) && today.spots?.get(pickKey(pick));
+      if (shown) return shown;
+      const now = isToday(on) && today.over && Number(pick.season) === today.season + 1, season = seasons.find(one => Number(one.league.season) === Number(pick.season) - 1);
+      if (on < `${pick.season}-01-05` && !now) {
+        // While the playoffs are on, by the standings: who will win was not known that day.
+        const played = Number(pick.season) - 1, start = Number(season?.league.settings?.playoff_week_start) || 15, slot = on > weekEnd(played, start - 1) && season?.replay?.spot(pick.roster_id);
+        return slot ? { slot, sure: false } : null;
+      }
+      const done = drafted(pick);
+      if (done) return { slot: done.slot, sure: true };
+      if (!season) return null;
+      const range = picks().placeRanges({ league: season.league, rosters: season.rosters, winners: season.bracket }).get(pick.roster_id);
+      return range ? { slot: season.rosters.length - Math.round((range.min + range.max) / 2) + 1, sure: false } : null;
+    }
+    return { drafted, place };
+  }
+
   const WHY = {
     startup: "Startup draft", late: "Picks of a draft after the rookie draft", teams: "Three or more teams", money: "Only budget money on one side",
     price: "No market value", quarterback: "Quarterback in a league that starts one"
@@ -192,27 +218,9 @@
     const due = plus(date, WAIT), early = last < due, next = early && !final ? due : null;
     const middle = later(date, 1).slice(0, 7) < last.slice(0, 7) ? later(date, 1) : null, dates = [date, middle, early ? null : last], isToday = on => on === today.on;
     const after = chain.flatMap(season => season.trades).filter(other => other.created > trade.created).sort((a, b) => a.created - b.created);
-    const drafted = pick => { for (const season of chain) { const found = madeOf(season).get(pickKey(pick)); if (found) return found; } return null; };
-    const teamCount = season => season.rosters.length, kicks = id => ["K", "DEF"].includes(position(id));
+    const { drafted, place } = spotsOf({ chain, before, today });
+    const kicks = id => ["K", "DEF"].includes(position(id));
 
-    // Where a pick falls: drafted, in the order, or by the results of the season before.
-    // Before that regular season is over nobody knows.
-    const seasons = before ? [before, ...chain] : chain;
-    function place(pick, on) {
-      const shown = isToday(on) && !drafted(pick) && today.spots?.get(pickKey(pick));
-      if (shown) return shown;
-      const now = isToday(on) && today.over && Number(pick.season) === today.season + 1, season = seasons.find(one => Number(one.league.season) === Number(pick.season) - 1);
-      if (on < `${pick.season}-01-05` && !now) {
-        // While the playoffs are on, by the standings: who will win was not known that day.
-        const played = Number(pick.season) - 1, start = Number(season?.league.settings?.playoff_week_start) || 15, slot = on > weekEnd(played, start - 1) && season?.replay?.spot(pick.roster_id);
-        return slot ? { slot, sure: false } : null;
-      }
-      const done = drafted(pick);
-      if (done) return { slot: done.slot, sure: true };
-      if (!season) return null;
-      const range = picks().placeRanges({ league: season.league, rosters: season.rosters, winners: season.bracket }).get(pick.roster_id);
-      return range ? { slot: teamCount(season) - Math.round((range.min + range.max) / 2) + 1, sure: false } : null;
-    }
     const pickValue = (pick, on) => { const spot = place(pick, on); return spot ? book.spot(pick.season, pick.round, spot.slot, on) : book.round(pick.season, pick.round, on); };
 
     // A piece on a later day: still there, drafted, traded again (that day's value) or dropped.
@@ -255,7 +263,7 @@
     // ---- the weeks ----
     const idOn = (piece, on) => { if (piece.id) return piece.id; const done = drafted(piece.pick); return done && done.on <= on ? done.id : null; };
     const tally = () => dates.map(() => ({ won: 0, without: 0, games: 0 })), record = tally(), knockout = tally(), used = dates.map(() => ({}));
-    const change = { wins: {}, points: {}, max: {} };
+    const change = { wins: {}, points: {}, max: {} }, atOnce = { games: 0, wins: 0 };
     for (const season of chain) {
       const { replay } = season, played = Number(season.league.season);
       if (!replay) continue;
@@ -268,7 +276,9 @@
         const phases = middle && on <= middle ? [1, 2] : [2];
         const mineNow = sides.me.map(piece => idOn(piece, on)).filter(id => id && mineRow.players.includes(id));
         const theirsNow = sides.them.map(piece => idOn(piece, on)).filter(id => id && theirRow.players.includes(id));
-        const a = replay.week(week, roster, new Set(mineNow), theirsNow), b = replay.week(week, them, new Set(theirsNow), mineNow);
+        // To me they all come back, also from a third team; nobody has points for one without a team.
+        const back = sides.them.map(piece => idOn(piece, on)).filter(id => id && !mineRow.players.includes(id) && rows.some(row => row.players?.includes(id)));
+        const a = replay.week(week, roster, new Set(mineNow), back), b = replay.week(week, them, new Set(theirsNow), mineNow);
         if (!a || !b) continue;
         const real = replay.scores(week), other = { ...real, [roster]: a.without, [them]: b.without };
         scores[week] = { real, other, alone: {} };
@@ -279,6 +289,8 @@
           for (const phase of phases) { record[phase].games += replay.gamesAWeek; record[phase].won += won[roster]; record[phase].without += then[roster]; }
           // Only the draft after the first season counts for a team that builds.
           if (season === first) {
+            atOnce.games += replay.gamesAWeek;
+            atOnce.wins += won[roster] - then[roster];
             for (const id in won) change.wins[id] = (change.wins[id] || 0) + then[id] - won[id];
             for (const [id, team] of [[roster, a], [them, b]]) {
               change.points[id] = (change.points[id] || 0) + team.without - team.points;
@@ -333,7 +345,7 @@
     // ---- what the team was after that day ----
     const goal = goalOn({ trade, season: first, roster, them, sides, date, year });
     const win = !goal || goal.rank <= goal.teams / 2;
-    const own = win ? null : ownFirst({ season: first, roster, year, last, today, drafted, place, book, change });
+    const mineFirst = ownFirst({ season: first, roster, year, last: today.on, today, place, book, change }), own = win || mineFirst?.on > last ? null : mineFirst;
 
     // ---- the letters ----
     const pieces = Math.max(1, Math.min(sides.me.length, sides.them.length)), total = (side, i) => sides[side].reduce((sum, piece) => sum + market().above(piece.at[i].value, LEVEL), 0);
@@ -365,7 +377,8 @@
       return column;
     });
     for (const piece of all) for (const at of piece.at) if (at) at.points = market().above(at.value, LEVEL);
-    return { ...about, final, next, goal: goal && { ...goal, win }, columns, sides };
+    // inSeason: what it did in the season it was made in, for the list of that season.
+    return { ...about, final, next, goal: goal && { ...goal, win }, columns, sides, inSeason: { wins: atOnce.games ? atOnce.wins : null, spots: mineFirst ? mineFirst.was - mineFirst.at : null } };
   }
 
   function finishOf(season, roster) {
@@ -395,16 +408,26 @@
     const team = teams.find(one => one.id === roster);
     if (!team) return null;
     return { rank: teams.indexOf(team) + 1, teams: teams.length, lineup: line(swap(team.players, names("them"), names("me"))) - team.points,
-      own: !(season.traded || []).some(pick => String(pick.season) === String(year + 1) && pick.round === 1 && pick.roster_id === roster && pick.owner_id !== roster) };
+      own: !sold(season, year, roster) };
   }
 
-  // My own 1st of the next draft, with the trade and without it, or null when I do not
-  // have it or that season is not over.
-  function ownFirst({ season, roster, year, last, today, drafted, place, book, change }) {
+  // Whether another team has my own 1st of the next draft, by the trades of that season.
+  const sold = (season, year, roster) => (season.traded || []).some(pick => String(pick.season) === String(year + 1) && pick.round === 1 && pick.roster_id === roster && pick.owner_id !== roster);
+
+  // Whether my own next 1st was still mine when the regular season ended. Sold later, its
+  // better spot was part of the price.
+  function keptFirst({ season, roster, year }) {
+    const key = pickKey({ season: year + 1, round: 1, roster_id: roster }), end = weekEnd(year, (Number(season.league.settings?.playoff_week_start) || 15) - 1);
+    const sale = season.trades.filter(trade => dayOf(trade.created) > end).sort((a, b) => a.created - b.created).flatMap(trade => trade.draft_picks || []).find(pick => pickKey(pick) === key);
+    return sale ? sale.previous_owner_id === roster : !sold(season, year, roster);
+  }
+
+  // My own 1st of the next draft, as it is and without these trades (change: see replay.spot),
+  // or null when I did not have it or that season is not over.
+  function ownFirst({ season, roster, year, last, today, place, book, change }) {
     if (!Object.keys(change.wins).length) return null;
-    const pick = { season: String(year + 1), round: 1, roster_id: roster }, done = drafted(pick);
-    const kept = done ? done.by === roster : !(season.traded || []).some(one => String(one.season) === pick.season && one.round === 1 && one.roster_id === roster && one.owner_id !== roster);
-    if (!kept || year === today.season && !today.over) return null;
+    if (!keptFirst({ season, roster, year }) || year === today.season && !today.over) return null;
+    const pick = { season: String(year + 1), round: 1, roster_id: roster };
     const on = least(`${year + 1}-01-05`, today.on), real = season.replay.spot(roster), other = season.replay.spot(roster, change);
     if (on > last || real === null) return null;
     const now = place(pick, on), at = now?.slot ?? real, was = Math.max(1, Math.min(season.rosters.length, at + other - real));
@@ -415,7 +438,7 @@
   // 1 better than on the trade date, -1 worse, 0 the same; null without a later grade.
   const trend = record => record.columns.at(-1) ? Math.sign(latest(record).total - record.columns[0].total) : null;
 
-  const api = { RULES, LETTERS, EVEN, LEVEL, FIRST_DAY, WHY, pickKey, dayOf, kickoff, weekEnd, letterOf, prices, mine, sidesOf, without, draftsOf, grade, latest, trend };
+  const api = { RULES, LETTERS, EVEN, LEVEL, FIRST_DAY, WHY, pickKey, dayOf, kickoff, weekEnd, letterOf, prices, mine, sidesOf, piecesOf, sentBy, without, draftsOf, madeOf, spotsOf, goalOn, keptFirst, ownFirst, finishOf, grade, latest, trend };
   if (node) module.exports = api;
   else root.SCCTradeRecord = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

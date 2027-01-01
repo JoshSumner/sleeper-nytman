@@ -595,7 +595,7 @@ function appendDealViews(host) {
 
 function drawBestDeals() {
   const section = $("bestDealsSection"), body = $("bestDealsBody");
-  section.hidden = !dealsAllowed();
+  $("betaSection").hidden = section.hidden = !dealsAllowed();
   if (section.hidden || !section.open) return body.replaceChildren();
   const {leagues,waiting,profiles,rows} = dealRows(), states = leagues.map(item => tradeSuggestion(item));
   const deals = rows.reduce((sum,row) => sum + row.all,0);
@@ -648,7 +648,7 @@ function openBestDeal(view, key, focus) {
 
 function resetBestDeals() {
   dealState = newDealState();
-  $("bestDealsSection").open = false;
+  $("bestDealsSection").open = $("betaSection").open = false;
   renderBestDeals();
 }
 
