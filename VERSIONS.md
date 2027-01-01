@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.67.0 | 2026-12-31 | TRADE-DESK.1: Trade Suggestions, Best Deals, Title Profile, Sell Now and Buy Now are now rows of one section on Teams, Trade Desk | #266 |
 | 1.66.0 | 2026-12-31 | ROSTER-SORT.1: in Portfolio Summary, tap 2026 or Market to sort the rosters of all dynasty leagues | #265 |
 | 1.65.1 | 2026-12-31 | CACHE.1: after a release the browser no longer mixes new files with old saved ones | #264 |
 | 1.65.0 | 2026-12-31 | YEAR.4: outside the season Today shows your next drafts, which leagues are renewed and the biggest value moves of your dynasty players | #263 |

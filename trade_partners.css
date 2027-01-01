@@ -1,5 +1,19 @@
-/* TRADE-PARTNERS.1 — Trade Suggestions, the first section on the Teams tab. */
-.tab-panel-inner > :is(#tradeSuggestionsSection,#sellNowSection,#buyNowSection,#titleProfileSection) { --section-accent:var(--accent); }
+/* TRADE-DESK.1 — the trade tools as slim rows of one section. An open tool has its
+   header on top while you scroll, so the desk's own header scrolls away. */
+.tab-panel-inner > #tradeDeskSection { --section-accent:var(--accent); }
+.tab-panel-inner > #tradeDeskSection[open] > summary { position:static; }
+.tab-panel-inner > #tradeDeskSection[open] > .trade-desk-tools { padding:0; }
+.trade-desk-tools > .dashboard-section { margin:0; border-bottom:1px solid var(--border); }
+.trade-desk-tools > .dashboard-section:last-child { border-bottom:0; }
+.trade-desk-tools > .dashboard-section > summary { min-height:56px; padding:7px 15px; border:0; border-radius:0; background:transparent; }
+.trade-desk-tools > .dashboard-section > summary .section-title { font-size:16px; }
+.trade-desk-tools > .dashboard-section > summary .section-description { margin-top:1px; }
+.trade-desk-tools > .dashboard-section:not([open]) > summary .section-chevron { transform:none; }
+/* In a slim row the ? would sit in the middle, where thumbs tap to open it. */
+.trade-desk-tools > .dashboard-section:not([open]) > summary .section-help-link { display:none; }
+.trade-desk-tools > .dashboard-section[open] > summary { position:sticky; top:0; z-index:6; border-bottom:1px solid color-mix(in srgb,var(--border) 50%,var(--section-accent)); background:color-mix(in srgb,var(--panel) 86%,var(--section-accent)); }
+.trade-desk-tools > .dashboard-section[open] > .section-content { padding:12px 10px 4px; }
+/* TRADE-PARTNERS.1 — Trade Suggestions. */
 .trade-cards { font-variant-numeric:tabular-nums; }
 .trade-cards p, .trade-cards h4 { margin:0; }
 .trade-cards button { font-family:inherit; }

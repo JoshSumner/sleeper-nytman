@@ -40,6 +40,7 @@ async function card(page, section) {
 const tab = (page, name) => page.locator(`#tabbtn-${name}`).click();
 async function open(page, section) {
   const box = page.locator(`#${section}`);
+  await box.evaluate(el => { const desk = el.parentElement.closest("details"); if (desk) desk.open = true; });
   if (!await box.isVisible()) return false;
   if (!await box.evaluate(el => el.open)) await box.locator("summary").first().click();
   return true;

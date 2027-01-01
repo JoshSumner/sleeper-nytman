@@ -1,6 +1,6 @@
 "use strict";
 
-// Trade Suggestions (TRADE-PARTNERS.1): the first section on the Teams tab. One
+// Trade Suggestions (TRADE-PARTNERS.1): the first tool of the Trade Desk on Teams. One
 // row per dynasty league with my goal and how many trades there are; an open row
 // lists the leaguemates to trade with. Loads after trade_view.js and
 // team_outlook_view.js; the math is in trade_partners.js.
@@ -174,8 +174,7 @@ function openTradeIdea(item, rosterId, idea, focus, origin = null) {
 function openTradeSuggestions(item) {
   const id = String(item.league.league_id), from = tradeSuggestions.from?.id === id ? tradeSuggestions.from.focus : null;
   tradeSuggestions.open.add(id);
-  $("tradeSuggestionsSection").open = true;
-  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  globalThis.SCCNav.openSection("tradeSuggestionsSection");
   renderTradeSuggestions();
   const row = tradeSuggestionRow(item);
   const target = from && row?.querySelector(`[data-focus="${CSS.escape(from)}"]`) || row?.querySelector(".suggest-toggle");

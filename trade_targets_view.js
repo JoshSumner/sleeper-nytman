@@ -317,8 +317,7 @@ function renderTradeTargets() {
 // Back from the calculator, to the trade that was opened.
 function openTradeTarget(section, key, focus) {
   targetState.open.add(key);
-  $(`${section.id}Section`).open = true;
-  globalThis.SCCNav.selectTab("teams",{smooth:false});
+  globalThis.SCCNav.openSection(`${section.id}Section`);
   renderTradeTargets();
   const body = $(`${section.id}Body`), target = body.querySelector(`[data-focus="${CSS.escape(focus)}"]`) || body.querySelector(`[data-focus="${CSS.escape(`target-${key}`)}"]`);
   target?.closest(".target-idea, .suggest-toggle")?.scrollIntoView({block:"center"});

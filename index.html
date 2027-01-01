@@ -3960,6 +3960,16 @@ button.nfl-week-return:focus-visible {
 </section>
 <section id="tab-teams" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-teams" data-tab="teams" tabindex="-1">
 <div class="tab-panel-inner">
+<!-- TRADE-DESK.1: one section for the trade tools; nav.js opens and closes them -->
+<details id="tradeDeskSection" class="dashboard-section">
+  <summary class="section-toggle">
+    <div>
+      <span class="section-title">Trade Desk <a class="section-help-link" href="help/trades.html" target="_blank" rel="noopener noreferrer" aria-label="Trade Desk feature guide" title="How the Trade Desk works" onclick="event.stopPropagation()">?</a></span>
+      <span class="section-description">Trades that help your dynasty teams</span>
+    </div>
+    <span class="section-chevron" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="section-content trade-desk-tools">
 <!-- TRADE-PARTNERS.1: drawn by trade_partners_view.js -->
 <details id="tradeSuggestionsSection" class="dashboard-section portfolio-own-section">
   <summary class="section-toggle">
@@ -4026,6 +4036,8 @@ button.nfl-week-return:focus-visible {
   </summary>
   <div class="section-content">
     <div id="buyNowBody" class="trade-cards target-cards"></div>
+  </div>
+</details>
   </div>
 </details>
 

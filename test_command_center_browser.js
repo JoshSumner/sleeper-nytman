@@ -612,6 +612,12 @@ async function prepare(page, options = {}) {
 
   return { errors, warnings, unexpectedRequests };
 }
+// Teams with the Trade Desk open: its tools are listed, none is open yet.
+async function openTradeDesk(page) {
+  await page.locator("#tabbtn-teams").click();
+  await page.locator("#tradeDeskSection > summary").click();
+}
+
 async function loadRecommendationDashboard(page, week = 13) {
   await page.goto(base + "/?injuryPreview=1");
 
@@ -8210,9 +8216,11 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   await expect(page.locator("body")).not.toContainText("Trades in your Inbox");
   await expect(page.locator("#bestDealsSection")).toBeHidden();
   await expect(page.locator("#titleProfileSection")).toBeHidden();
-  // Teams order: Trade Suggestions, Best Deals, Title Profile, Sell Now, Buy Now, Portfolio Summary, Trophy Case, Dynasty Draft Picks, Commissioner.
+  // Teams order, and the tools inside the Trade Desk.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeSuggestionsSection", "bestDealsSection", "titleProfileSection", "sellNowSection", "buyNowSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+    .toEqual(["tradeDeskSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection"]);
+  expect(await page.evaluate(() => [...document.querySelectorAll("#tradeDeskSection > .trade-desk-tools > details")].map(d => d.id)))
+    .toEqual(["tradeSuggestionsSection", "bestDealsSection", "titleProfileSection", "sellNowSection", "buyNowSection"]);
   await expect(page.locator("#tab-teams .placeholder-section")).toHaveCount(0);
   await page.locator("#tabbtn-players").click();
   const box = page.locator("#tab-players .placeholder-section").first();
@@ -11097,12 +11105,84 @@ async function openPartners(page, fixture, loadLeagues = loadRecommendationDashb
   await page.route("**/player_market_values.json", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
   await loadLeagues(page);
-  await page.locator("#tabbtn-teams").click();
+  await openTradeDesk(page);
   const section = page.locator("#tradeSuggestionsSection");
   await section.locator("summary").first().focus();
   await page.keyboard.press("Enter");
   return { diagnostics, section, league: section.locator('[data-suggest-league="100"]') };
 }
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-DESK.1 the trade tools are rows of one section, one open at a time, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, section } = await openPartners(page, partnersFixture());
+    const desk = page.locator("#tradeDeskSection"), tools = desk.locator(".trade-desk-tools > details"), portfolio = page.locator("#portfolioSection");
+    const isOpen = (target, open) => expect(target).toHaveJSProperty("open", open);
+    await expect(section.locator(".suggest-league")).toHaveCount(1);
+    // Rows a thumb can hit, and only open ones have a turned arrow. Premium tools stay hidden.
+    expect((await tools.filter({ visible: true }).locator("> summary").evaluateAll(all => all.map(row => row.getBoundingClientRect().height))).every(height => height >= 44 && height < 76)).toBe(true);
+    await expect(tools.filter({ visible: true })).toHaveCount(3);
+    const turned = id => page.locator(`#${id} > summary .section-chevron`).evaluate(el => { el.style.transition = "none"; return getComputedStyle(el).transform; });
+    expect(await turned("sellNowSection")).toBe("none");
+    expect(await turned("tradeSuggestionsSection")).not.toBe("none");
+    // The open tool keeps its header in view, not the desk's as well.
+    await expect(section.locator("> summary")).toHaveCSS("position", "sticky");
+    await expect(desk.locator("> summary")).toHaveCSS("position", "static");
+    // Only an open tool has its own ?: in a closed row a tap in the middle would hit it.
+    await expect(section.locator("> summary .section-help-link")).toBeVisible();
+    for (const id of ["sellNowSection", "buyNowSection"]) await expect(page.locator(`#${id} > summary .section-help-link`)).toBeHidden();
+    await expect(desk.locator("> summary .section-help-link")).toHaveAttribute("href", "help/trades.html");
+    await page.locator("#buyNowSection > summary").click();
+    await isOpen(page.locator("#buyNowSection"), true);
+    await isOpen(section, false);
+    await isOpen(desk, true);
+    await page.locator("#buyNowSection").getByRole("button", { name: "Close Buy Now" }).click();
+    await isOpen(page.locator("#buyNowSection"), false);
+    await expect(page.locator("#buyNowSection > summary")).toBeFocused();
+    expect(await page.evaluate(() => [...document.querySelectorAll("#tradeDeskSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
+    // Another section closes the desk, and the tool inside ends its work.
+    await section.locator("> summary").click();
+    await isOpen(section, true);
+    await portfolio.locator("> summary").click();
+    await isOpen(desk, false);
+    await isOpen(section, false);
+    await expect(section.locator("#tradeSuggestionsBody")).toBeEmpty();
+    await desk.locator("> summary").focus();
+    await page.keyboard.press("Enter");
+    await isOpen(portfolio, false);
+    await expect(section.locator("> summary")).toBeVisible();
+    await desk.getByRole("button", { name: "Close Trade Desk" }).click();
+    await isOpen(desk, false);
+    await expect(desk.locator("> summary")).toBeFocused();
+    expect(diagnostics.errors).toEqual([]);
+  });
+}
+
+test("TRADE-DESK.1 the desk opens as it was left, and a link to a tool opens it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { diagnostics, section, league } = await openPartners(page, partnersFixture()), desk = page.locator("#tradeDeskSection");
+  await expect(league).toBeVisible();
+  await page.reload();
+  // Open again, with the tools listed and none of them open.
+  await expect(desk).toHaveJSProperty("open", true);
+  await expect(section).toHaveJSProperty("open", false);
+  await loadRecommendationDashboard(page);
+  await page.locator("#tabbtn-teams").click();
+  await expect(section.locator("> summary")).toBeVisible();
+  await desk.locator("> summary").click();
+  await expect(desk).toHaveJSProperty("open", false);
+  await page.reload();
+  await expect(page.locator("#tradeSuggestionsSummary")).toBeAttached();
+  await expect(desk).toHaveJSProperty("open", false);
+  // From the calculator, with the desk closed.
+  await loadRecommendationDashboard(page);
+  await page.evaluate(() => openTradeSuggestions(leagueData[0]));
+  await expect(desk).toHaveJSProperty("open", true);
+  await expect(league.locator(".suggest-toggle")).toBeFocused();
+  await expect(league.locator(".suggest-toggle")).toBeInViewport();
+  expect(diagnostics.errors).toEqual([]);
+});
 
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   test(`PLAYER-CARD.4 a league row says what the teams want and opens the calculator, and back, at ${width}px`, async ({ page }) => {
@@ -11179,8 +11259,8 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
     const { diagnostics, section, league } = await openPartners(page, partnersFixture());
-    // First on the tab; the closed row already has the goal and the count.
-    expect(await page.evaluate(() => document.querySelector("#tab-teams .dashboard-section").id)).toBe("tradeSuggestionsSection");
+    // First in the Trade Desk; the closed row already has the goal and the count.
+    expect(await page.evaluate(() => document.querySelector(".trade-desk-tools > .dashboard-section").id)).toBe("tradeSuggestionsSection");
     const toggle = league.locator(".suggest-toggle");
     await expect(toggle).toContainText("Contending · Goal: Win now (2026)");
     await expect(league.locator(".suggest-count strong")).toHaveText(/^[1-9]\d*$/);
@@ -11346,7 +11426,7 @@ async function openTargets(page, id, { goal, trades = [], fixture = partnersFixt
     return served.trades ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, generatedAt: 1, names: {}, trades: served.trades }) }) : route.abort();
   });
   await loadRecommendationDashboard(page);
-  await page.locator("#tabbtn-teams").click();
+  await openTradeDesk(page);
   const section = page.locator(`#${id}Section`);
   await section.locator("summary").first().focus();
   await page.keyboard.press("Enter");
@@ -11574,7 +11654,8 @@ test("HELP-QUICK-START.1 a card that cannot load says so and can be tried again"
   await page.goto(base);
   let fail = true;
   await page.route("**/help/trades.html", route => fail ? route.fulfill({ status: 503, body: "" }) : route.fallback());
-  await page.locator("#tabbtn-teams").click();
+  await openTradeDesk(page);
+  await page.locator("#sellNowSection > summary").click();
   await page.locator("#sellNowSection .section-help-link").click();
   const sheet = page.locator(".help-sheet");
   await expect(sheet).toContainText("This help did not load.");
@@ -12340,6 +12421,7 @@ test("YEAR.2 a renewed league trades again, keeps my goal, its story and its pic
   expect(await page.evaluate(() => Object.fromEntries(leagueData.map(item => [item.league.league_id, leagueTrading(item.league).label]))))
     .toMatchObject({ 900: "Trades open through week 11", 905: "Trades open through week 11", 101: "Season over. Trading opens when the league is renewed" });
   const waiting = page.locator('#tradeSuggestionsBody [data-suggest-league="101"]'), open = page.locator('#tradeSuggestionsBody [data-suggest-league="900"]');
+  await openTradeDesk(page);
   await page.locator("#tradeSuggestionsSection > summary").click();
   await expect(waiting.locator("small").first()).toContainText("Not renewed yet");
   await expect(open.locator("small").first()).toContainText("Goal: Both");
@@ -12771,7 +12853,7 @@ async function openDeals(page, options, username = "browser-test") {
   await page.route("**/player_value_history.jsonl", route => route.fulfill({ status: 200, contentType: "application/octet-stream",
     body: JSON.stringify({ date: new Date(DEALS_DAY - 86400000).toISOString().slice(0, 10), values: { 402: 480, 202: 500, 203: 200, 100: 900, 102: 420 } }) }));
   await loadRecommendationDashboard(page);
-  await page.locator("#tabbtn-teams").click();
+  await openTradeDesk(page);
   const section = page.locator("#bestDealsSection");
   return { diagnostics, section, asked, row: owner => section.locator(`[data-deal="${owner}"]`) };
 }
@@ -13045,7 +13127,7 @@ async function openTitle(page, fixture, username = "browser-test", serveValues) 
     body: source.replace(/const members = new Set\(\[.*?\]\)/, `const members = new Set(["${deals.code(username)}"])`) }));
   await page.route("**/player_market_values.json", serveValues || (route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) })));
   await loadRecommendationDashboard(page, fixture.getNFLWeek?.());
-  await page.locator("#tabbtn-teams").click();
+  await openTradeDesk(page);
   return { diagnostics, section: page.locator("#titleProfileSection") };
 }
 
