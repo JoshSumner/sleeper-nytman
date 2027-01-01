@@ -1,3 +1,14 @@
+### ROSTER-SORT.1 — Sort rosters by season or market rank (2026-12-31)
+
+- **Objective (owner request):** sort the rosters in Portfolio Summary by this year's performance or by market value, one selection for all leagues that have one.
+- **Branch / baseline:** `feature/roster-sort` from `main` at `531915a`.
+- **Decisions (assistant, changeable):** the column headings are the buttons, tiny and with a small arrow (owner); the season's rank stays the default; position groups stay; the choice is kept in this browser (`scc_roster_sort_v1`).
+- **Files:** `app.js`, `portfolio_history.js` (`rosterGroups`), `portfolio.css`, `test_portfolio_history.js`, `test_command_center_browser.js`, `version.js` (1.66.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,315 of 1,315. Browser 459 of 460 in the full run; the automatic refresh test ran into its 30-second limit while six tests ran at once, and then passed 6 of 6 times on its own. With the owner's leagues all 21 dynasty rosters follow after one tap, at 390 and 1280 px.
+- **Known limitations:** redraft, keeper and Chopped rosters have no market ranks and keep the season's order. While market ranks load, or when they fail, the order is the season's.
+- **Rollback:** revert the commit; the saved choice is then ignored.
+- **Status:** the owner approved opening the pull request (#265). CI, merge and deployment pending.
+
 ### CACHE.1 — No mix of old and new files after a release (2026-12-31)
 
 - **Objective (owner):** the owner's local page failed with "seasonEnd is not a function". The browser had kept a `portfolio_history.js` from before #256 beside new files. On the live site the same could happen for up to ten minutes after a release.
@@ -9,7 +20,7 @@
 - **Checked with a real browser:** it visits the packaged site with the old file, the file is replaced, and it comes back. Without the marks it shows the owner's error; with them all 34 leagues load, and only the changed file is loaded again.
 - **Known limitations:** the page itself can still be up to ten minutes old; it then asks for the files it belongs to, which the browser usually still has. Data files and pictures have no mark; data is always asked for anew.
 - **Rollback:** revert the commit.
-- **Status:** the owner approved opening the pull request (#264). CI, merge and deployment pending.
+- **Status:** merged as #264 (`531915a`) after all CI checks passed (457 browser and 1,314 Node tests); version 1.65.1 deployed. All 186 files of the live site were the ones of `main`, all 113 script and style addresses of the page have their mark, and the owner's 29 leagues load without errors.
 
 ### YEAR.4 — Today outside the season (2026-12-31)
 

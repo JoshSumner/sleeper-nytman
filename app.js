@@ -4025,6 +4025,25 @@ function portfolioDraft(host, item) {
   return entry;
 }
 
+// ROSTER-SORT.1: dynasty rosters are sorted by this season's rank or by market rank.
+// One choice for all of them, kept in this browser.
+const ROSTER_SORT_KEY = "scc_roster_sort_v1";
+const rosterSort = () => savedChoice(ROSTER_SORT_KEY,value => ["rank","market"].includes(value),"rank");
+
+function chooseRosterSort(host, by) {
+  if (by === rosterSort()) return;
+  saveChoice(ROSTER_SORT_KEY,by);
+  trackEvent("sort_portfolio_roster",{sort_by:by});
+  for (const roster of $("portfolioStandings").querySelectorAll(".portfolio-roster-market")) {
+    const id = roster.closest('[id^="portfolio-detail-"]')?.id.slice("portfolio-detail-".length);
+    const item = leagueData.find(entry => String(entry.league.league_id) === id);
+    if (!item) continue;
+    roster.replaceChildren();
+    renderPortfolioRoster(roster,item);
+  }
+  host.querySelector(`[data-roster-sort="${by}"]`)?.focus({preventScroll:true});
+}
+
 function renderPortfolioRoster(host, item, draft = portfolioDraft(host, item)) {
   const players = portfolioRosterPlayers(item);
   const heading = append(host,"div","","portfolio-detail-heading");
@@ -4035,14 +4054,22 @@ function renderPortfolioRoster(host, item, draft = portfolioDraft(host, item)) {
     return;
   }
   const columns = append(host,"div","","portfolio-player-row portfolio-player-columns");
-  columns.setAttribute("aria-hidden","true");
   // Market values come from dynasty trades, so only dynasty rosters show them.
   const showMarket = leagueType(item?.league || {}) === "Dynasty";
   host.classList.toggle("portfolio-roster-market",showMarket);
   // No column while the league has not drafted this season.
   const showDraft = Boolean(draft && (draft.status === "loading" || draft.costs));
   host.classList.toggle("portfolio-roster-draft",showDraft);
-  for (const label of ["",...(showDraft ? ["Draft"] : []),"Age","PPG",SEASON,...(showMarket ? ["Market"] : [])]) append(columns,"span",label);
+  for (const label of ["",...(showDraft ? ["Draft"] : []),"Age","PPG",SEASON,...(showMarket ? ["Market"] : [])]) {
+    const by = showMarket ? {[SEASON]:"rank",Market:"market"}[label] : null, cell = append(columns,"span",by ? "" : label);
+    if (!by) { cell.setAttribute("aria-hidden","true"); continue; }
+    const button = append(cell,"button",label,"portfolio-sort");
+    button.type = "button";
+    button.dataset.rosterSort = by;
+    button.setAttribute("aria-pressed",String(rosterSort() === by));
+    button.setAttribute("aria-label",by === "rank" ? `Sort all dynasty rosters by ${SEASON} rank` : "Sort all dynasty rosters by market rank");
+    button.addEventListener("click",() => chooseRosterSort(host,by));
+  }
   const market = showMarket ? currentMarket() : null;
   if (showMarket && !marketFiles.values.status) {
     void loadMarketFile("values","./player_market_values.json",globalThis.SCCMarketValues.validValues);
@@ -4054,7 +4081,9 @@ function renderPortfolioRoster(host, item, draft = portfolioDraft(host, item)) {
       renderPortfolioRoster(host,item);
     });
   }
-  for (const group of globalThis.SCCPortfolioHistory.rosterGroups(players)) {
+  for (const player of players) player.market = market?.byId.get(player.id)?.positionRank ?? null;
+  // Without market ranks the order stays the season's.
+  for (const group of globalThis.SCCPortfolioHistory.rosterGroups(players,market ? rosterSort() : "rank")) {
     const pos = group.position.toLowerCase();
     const block = append(host,"div","","portfolio-position-group");
     const label = append(block,"div","","portfolio-position-heading");

@@ -310,9 +310,13 @@
   /*
    * Groups roster players by position and sorts each group by positional
    * rank (unranked last, then by name). players: [{id, name, position,
-   * team, age, rank, ppg, tag}].
+   * team, age, rank, market, ppg, tag}]. by: "rank" is this season's, "market"
+   * the one by trade value; the other one decides between players without it.
    */
-  function rosterGroups(players) {
+  function rosterGroups(players, by = "rank") {
+    const place = value => Number.isInteger(value) ? value : Infinity;
+    const compare = (a, b, key) => place(a[key]) === place(b[key]) ? 0 : place(a[key]) - place(b[key]);
+    const [first, second] = by === "market" ? ["market", "rank"] : ["rank", "market"];
     const groups = new Map();
     for (const player of Array.isArray(players) ? players : []) {
       const pos = String(player?.position || "").toUpperCase() || "—";
@@ -329,8 +333,7 @@
         position,
         label: POSITION_LABELS[position] || position,
         players: list.sort((a, b) =>
-          (Number.isInteger(a.rank) ? a.rank : Infinity) -
-            (Number.isInteger(b.rank) ? b.rank : Infinity) ||
+          compare(a, b, first) || compare(a, b, second) ||
           String(a.name).localeCompare(String(b.name)))
       }));
   }

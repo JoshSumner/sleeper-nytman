@@ -111,6 +111,15 @@ test("roster groups follow QB, RB, WR, TE then K and DEF, sorted by rank", () =>
   assert.deepEqual(groups[2].players.map(p => p.name), ["Alpha", "Zed"]);
 });
 
+test("ROSTER-SORT.1 a roster sorts by market rank, players without one last, by season rank", () => {
+  const players = () => [["Season", 1, 9], ["Value", 30, 2], ["No market B", 12, null], ["No market A", 5, null], ["Nothing Z", null, null], ["Nothing C", null, null]]
+    .map(([name, rank, market]) => ({ name, position: "WR", rank, market }));
+  const names = by => H.rosterGroups(players(), by)[0].players.map(player => player.name);
+  assert.deepEqual(names("market"), ["Value", "Season", "No market A", "No market B", "Nothing C", "Nothing Z"]);
+  assert.deepEqual(names("rank"), ["Season", "No market A", "No market B", "Value", "Nothing C", "Nothing Z"]);
+  assert.deepEqual(names(), names("rank"));
+});
+
 test("descriptions read as text for screen readers", () => {
   assert.equal(H.seasonDescription({ season: "2025", place: 1, teams: 12, record: "15-13", tier: "gold" }),
     "2025: 1st of 12, record 15-13, champion");

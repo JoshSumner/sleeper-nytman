@@ -127,6 +127,11 @@
   font-size:10px;
 }
 .portfolio-player-columns span:not(:first-child) { text-align:right; }
+/* ROSTER-SORT.1: the two headings that sort; the chosen one has a small arrow. */
+.portfolio-sort { position:relative; display:flex; align-items:center; justify-content:flex-end; gap:2px; width:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:none; color:var(--purple); font-size:10px; font-weight:400; line-height:14px; white-space:nowrap; cursor:pointer; }
+.portfolio-sort::after { content:""; position:absolute; inset:-14px -3px -10px; }
+.portfolio-sort[aria-pressed="true"] { color:var(--text); font-weight:700; }
+.portfolio-sort[aria-pressed="true"]::before { content:""; flex:none; border:3px solid transparent; border-top:4px solid currentColor; border-bottom:0; }
 .portfolio-position-group { margin-top:10px; }
 .portfolio-position-heading {
   display:flex;

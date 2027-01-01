@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.66.0 | 2026-12-31 | ROSTER-SORT.1: in Portfolio Summary, tap 2026 or Market to sort the rosters of all dynasty leagues | #265 |
 | 1.65.1 | 2026-12-31 | CACHE.1: after a release the browser no longer mixes new files with old saved ones | #264 |
 | 1.65.0 | 2026-12-31 | YEAR.4: outside the season Today shows your next drafts, which leagues are renewed and the biggest value moves of your dynasty players | #263 |
 | 1.64.2 | 2026-12-31 | PRACTICE-REPORTS.3: practice reports that call a running back HB and RB, or a two-way player WR/CB and CB, are no longer a conflict | #262 |
