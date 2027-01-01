@@ -86,15 +86,15 @@ function keptConflictFixture() {
   f.candidate = mergeStagingSnapshots(f.published, f.candidate);
   return f;
 }
-test("a conflict kept from earlier in the week does not block the other reports, and stays a conflict", () => {
+test("a conflict kept from earlier in the week does not block the other reports, and the page shows the status as estimated", () => {
   const f = keptConflictFixture(), [event] = f.candidate.events;
   assert.deepEqual([event.status, event.preservation_status, event.verification_status, event.participation_agrees], [null, "CONFLICT", "UNVERIFIED_PERIOD", true]);
   const result = run(f);
   assert.equal(result.decision, "DRY_RUN", JSON.stringify(result));
-  // On screen it is a conflict, never the status that the sources agree on now.
+  // The event itself stays without a status. Its reports differ only on the estimate.
   const { buildStagingPracticeCard } = require("./nfl_staging_practice_adapter.js");
   const card = buildStagingPracticeCard({player_id:"1",name:"Example Player",team:"SF"}, f.candidate, f.options.expectedPeriod, f.options.now);
-  assert.deepEqual(card.days.map(day => [day.date, day.status]), [["2026-12-04", "CONFLICT"]]);
+  assert.deepEqual(card.days.map(day => [day.date, day.status, day.candidate_status, day.estimated]), [["2026-12-04", "UNVERIFIED", "LP", true]]);
 });
 test("two different statuses during the week are a conflict too", () => {
   const f = keptConflictFixture(), [event] = f.candidate.events;

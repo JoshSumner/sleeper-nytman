@@ -8,6 +8,8 @@
     vikings: { label: 'Minnesota Vikings mode', code: 'MIN', color: '#181224', engine: 'SCCGriddy' }
   };
   const accounts = new Map([['formrfrogtownr','bears'], ...['nytman','weezul93','codeinedreamer','wheresbaldo69','skol33'].map(name => [name,'vikings'])]);
+  // Accounts that want another player on the Players tab than their team's.
+  const ownPlayers = new Map([['codeinedreamer','bijan']]);
   let choice, team = null, selected = false;
   try { choice = localStorage.getItem(key); } catch (_) {}
   if (!['light', 'dark'].includes(choice)) choice = null;
@@ -39,7 +41,9 @@
   }
   window.SCCTheme = Object.freeze({
     setLoadedAccount(username) {
-      const next = typeof username === 'string' ? accounts.get(username.trim().toLowerCase()) || null : null;
+      const account = typeof username === 'string' ? username.trim().toLowerCase() : '';
+      const next = accounts.get(account) || null;
+      root.toggleAttribute('data-bijan-account', ownPlayers.get(account) === 'bijan');
       if (next === team) return;
       window.SCCIceman?.cancel();
       window.SCCGriddy?.cancel();

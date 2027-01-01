@@ -8542,6 +8542,10 @@ function renderPracticeReportSources(
     day => day.agreement === "CONFLICT"
   );
 
+  const estimateDays = sourceReport.days.filter(
+    day => day.estimate_differs && day.agreement !== "CONFLICT"
+  );
+
   const singlePublisherDays = sourceReport.days.filter(
     day => day.agreement === "SINGLE_PUBLISHER"
   );
@@ -8597,6 +8601,17 @@ function renderPracticeReportSources(
       conflictDays.length || contextConflict
         ? "status"
         : "green"
+    );
+  }
+
+  if (estimateDays.length) {
+    append(
+      reliability, "div",
+      `Some reports call the participation an estimate on ` +
+        `${estimateDays.length} reported ` +
+        `${estimateDays.length === 1 ? "day" : "days"}. ` +
+        `All give the same status.`,
+      "status"
     );
   }
 
@@ -9641,7 +9656,9 @@ function renderPracticeCard(container, player, leagues, compact = false, shortQu
         if (day.estimated === true) {
           append(
             reportRow, "div",
-            "Participation was reported as estimated."
+            day.estimate_differs
+              ? "Some reports call this an estimate. All give the same status."
+              : "Participation was reported as estimated."
           );
         }
       }
@@ -10710,6 +10727,15 @@ function renderSuggestionPracticeIndicators(
         value,
         `suggestion-practice-value ${style}`
       );
+
+      if (candidate && day.estimated === true) {
+        append(
+          tile,
+          "small",
+          "Est.",
+          "suggestion-practice-estimated"
+        );
+      }
 
       const description = [
         weekday,

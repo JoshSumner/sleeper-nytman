@@ -17,7 +17,33 @@
     LP: 1,
     FP: 2
   };
+
+  // PRACTICE-REPORTS.2 (owner rule, 2026-12-31): reports that give the same status and
+  // differ only on whether the practice was an estimate are no conflict. True for such
+  // events of one day; false when a status, the player or his position disagree, or when
+  // the stored reports do not show the reason.
+  function estimateDiffers(events) {
+    const evidence = events.flatMap(event => [
+      ...(event.prior_observations || []),
+      ...(event.observations || [])
+    ]);
+    const statuses = new Set(evidence.map(observation => observation.status));
+    const estimates = new Set(evidence.map(observation => observation.estimated)
+      .filter(value => typeof value === "boolean"));
+    const [status] = statuses;
+
+    return statuses.size === 1 && Object.hasOwn(ranks, status) &&
+      estimates.size === 2 && events.every(event =>
+        (event.status === null || event.status === status) &&
+        event.conflict_details?.identity !== true &&
+        event.position_family_compatible !== false &&
+        event.diagnostic_class !== "POSITION_CONFLICT"
+      );
+  }
+
   function practiceEventsConflict(events) {
+    if (estimateDiffers(events)) return false;
+
     const statuses = new Set(events.map(event => event.status));
     const estimates = new Set(events.flatMap(event =>
       (event.observations || []).map(observation => observation.estimated)
@@ -468,6 +494,9 @@
 
       const conflict = practiceEventsConflict(matches);
 
+      // The status all reports give; the event itself has none then.
+      const estimateOnly = estimateDiffers(matches);
+
       const deadline = Date.parse(
         report.expected_by
       );
@@ -482,12 +511,13 @@
               ? "UPCOMING"
               : "AWAITING";
 
-      const candidate =
-        !conflict &&
-        event &&
-        Object.hasOwn(ranks, event.status)
-          ? event.status
-          : null;
+      const candidate = estimateOnly
+        ? matches.flatMap(item => [...(item.observations || []), ...(item.prior_observations || [])])[0].status
+        : !conflict &&
+          event &&
+          Object.hasOwn(ranks, event.status)
+            ? event.status
+            : null;
 
       const estimates = candidate
         ? matches.flatMap(item => (item.observations || []).map(
@@ -496,6 +526,7 @@
         : [];
 
       const estimated =
+        estimateOnly ||
         estimates.length &&
         estimates.every(value => value === true)
           ? true
@@ -515,6 +546,7 @@
           ? labels[candidate]
           : null,
         estimated,
+        estimate_differs: estimateOnly,
         verification_status:
           event?.verification_status ?? null,
         preservation_status:
@@ -538,10 +570,6 @@
       ...resolveStagingInjury(events, period, now),
       identity_associations: events.filter(event =>
         event.calendar_status === "EXPECTED_DATE" &&
-        event.preservation_status !== "CONFLICT" &&
-        event.verification_status !== "CONFLICT" &&
-        event.participation_agrees !== false &&
-        event.diagnostic_class !== "POSITION_CONFLICT" &&
         !practiceEventsConflict(events.filter(other =>
           other.practice_date === event.practice_date &&
           other.calendar_status === "EXPECTED_DATE")) &&
@@ -1005,6 +1033,7 @@
             statuses: new Set(),
             publishers: new Set(),
             estimated: new Set(),
+            events: new Set(),
             conflict: false
           });
         }
@@ -1014,12 +1043,9 @@
         day.statuses.add(record.status);
         day.publishers.add(publisher.team);
         day.estimated.add(record.estimated);
+        day.events.add(event);
 
-        if (
-          event.verification_status === "CONFLICT" ||
-          event.preservation_status === "CONFLICT" ||
-          event.participation_agrees === false
-        ) {
+        if (practiceEventsConflict([event])) {
           day.conflict = true;
         }
       }
@@ -1055,10 +1081,11 @@
         practice_date: date,
         statuses: Array.from(evidence.statuses).sort(),
         publisher_count: evidence.publishers.size,
+        estimate_differs: estimateDiffers([...evidence.events]),
         agreement:
           evidence.conflict ||
           evidence.statuses.size !== 1 ||
-          evidence.estimated.size !== 1
+          evidence.estimated.size !== 1 && !estimateDiffers([...evidence.events])
             ? "CONFLICT"
             : evidence.publishers.size > 1
               ? "AGREEMENT"
