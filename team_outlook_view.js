@@ -84,8 +84,8 @@ function outlookPlayer(id, league, byId, taxi) {
     value:byId.get(id)?.points ?? null,
     tier:byId.get(id)?.tier ?? null,
     rating:globalThis.SCCPlayerRankings.ageRating(position,info.age),
-    // This season, and one more than Prime looks at for next season's outlook.
-    ratings:Number(info.age) > 0 ? Array.from({length:module.YEARS + 1},(_,years) => rate(years)) : null,
+    // This season, and two more than Prime looks at, for the outlooks of the next two.
+    ratings:Number(info.age) > 0 ? Array.from({length:module.YEARS + 2},(_,years) => rate(years)) : null,
     injury:info.injury, out, share:out ? module.playShare(info.injury,outlookMissed(id)) : 1, taxi
   };
 }
@@ -122,7 +122,7 @@ function teamOutlook(item, savedOnly = false) {
       traded:picks.traded, drafts:picks.drafts, rosterId:roster.roster_id
     });
     const pickList = owned.map(pick => ({
-      season:String(pick.season), estimated:pick.estimated, name:pick.text || globalThis.SCCPortfolioPicks.roundName(pick.round),
+      key:`pick:${pick.season}:${pick.round}:${pick.originalRosterId}`, season:String(pick.season), estimated:pick.estimated, name:pick.text || globalThis.SCCPortfolioPicks.roundName(pick.round),
       points:globalThis.SCCTeamOutlook.pickPoints(pick,item.rosters.length,slots,
         byId.get(trade.pickAsset(pick,item.rosters.length,byId).id)?.points || 0)
     }));
@@ -152,6 +152,21 @@ function nextTeamOutlook(item, savedOnly = false) {
     }))}));
   }
   return {status:"ready",outlook:nextOutlooks.get(now.outlook)};
+}
+
+// And one season further, players another year older. Values and picks are today's.
+const laterOutlooks = new WeakMap();
+function laterTeamOutlook(item) {
+  const next = nextTeamOutlook(item).outlook, module = globalThis.SCCTeamOutlook;
+  if (!next) return null;
+  if (!laterOutlooks.has(next)) {
+    const older = player => ({...player,ratings:player.ratings?.slice(1) ?? null,
+      points:module.nextSeason(player.points,player.position,Number(player.age) > 0 ? Number(player.age) + 1 : null)});
+    laterOutlooks.set(next,module.evaluate({league:item.league,wire:next.wire.map(older),teams:next.teams.map(team => ({
+      rosterId:team.rosterId, pickList:team.pickList, picks:team.raw.picks, players:team.players.map(older)
+    }))}));
+  }
+  return laterOutlooks.get(next);
 }
 
 function appendOutlookPart(host, label, rank, teams, part) {

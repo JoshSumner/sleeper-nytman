@@ -13,14 +13,14 @@ const TRADE_PICKER_SHOWN = 8;
 const tradeState = {
   mode:"", leagueId:"", teams:[null,null],
   league:[[],[]], custom:[[],[]],
-  picker:null, query:"", impactOpen:false, note:""
+  picker:null, query:"", impactOpen:false, seasonOpen:false, fromDesk:false, note:""
 };
 let tradePainted = null, tradeSequence = 0;
 const tradePicksAwaited = new Set();
 
 function resetTradeView() {
   Object.assign(tradeState,{leagueId:"",teams:[null,null],league:[[],[]],custom:[[],[]],
-    picker:null,query:"",impactOpen:false,note:""});
+    picker:null,query:"",impactOpen:false,seasonOpen:false,fromDesk:false,note:""});
   tradePainted = null;
   tradePicksAwaited.clear();
   $("tradeView")?.replaceChildren();
@@ -526,6 +526,7 @@ function appendTradeImpact(host, item, sends) {
 }
 
 function drawTrade(host, market, config, mode, item) {
+  if (tradeState.fromDesk) appendTradeDeskLink(host);
   const modes = append(host,"div","","trade-modes");
   modes.setAttribute("role","group");
   modes.setAttribute("aria-label","Trade type");
@@ -586,7 +587,10 @@ function drawTrade(host, market, config, mode, item) {
   if (result.level === "leans" || result.level === "lopsided") {
     appendTradeFixes(host,{mode,sends:entries,pools,config,names});
   }
-  if (mode === "league" && entries[0].length && entries[1].length) appendTradeImpact(host,item,entries);
+  if (mode === "league" && entries[0].length && entries[1].length) {
+    appendTradeSeason(host,item,entries);
+    appendTradeImpact(host,item,entries);
+  }
   if (entries.flat().length) {
     tradeButton(host,"Clear trade","trade-clear","trade-clear",() => changeTrade(() => {
       tradeState[mode] = [[],[]];
@@ -610,7 +614,7 @@ function renderTradeView() {
   const config = market ? globalThis.SCCTrade.settings(marketFiles.values.data,market.period) : null;
   // Scores and refreshes repaint often; redraw only when something shown changed.
   const painted = JSON.stringify([mode,tradeState.leagueId,tradeState.teams,tradeState.league,tradeState.custom,
-    tradeState.picker,tradeState.note,marketFiles.values.status,market?.period.days,marketFiles.values.data?.generatedAt,
+    tradeState.picker,tradeState.note,tradeState.fromDesk,marketFiles.values.status,market?.period.days,marketFiles.values.data?.generatedAt,
     loadedUsername,accountVersion,currentNFLWeek,seasonStats.size,seasonRanksStatus,Boolean(playerDatabase),item && tradeSeason(item).key,
     tradeLeagues().map(other => other.league.league_id),
     item ? [tradePicks(item)?.status,tradeState.teams.map(rosterId => tradeRoster(item,rosterId)?.players)] : null]);

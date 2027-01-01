@@ -160,7 +160,7 @@ function openTradeIdea(item, rosterId, idea, focus, origin = null) {
   tradeState.mode = "league";
   saveChoice(TRADE_MODE_KEY,"league");
   syncTradeTeams(item);
-  Object.assign(tradeState,{teams:[Number(item.myRoster.roster_id),rosterId],league:[[],[]],picker:null,note:""});
+  Object.assign(tradeState,{teams:[Number(item.myRoster.roster_id),rosterId],league:[[],[]],picker:null,note:"",fromDesk:false});
   idea.sends.forEach(piece => addTradeEntry(0,piece.entry));
   idea.gets.forEach(piece => addTradeEntry(1,piece.entry));
   setPlayersPrefs({view:"trade"});

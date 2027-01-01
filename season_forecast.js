@@ -36,6 +36,11 @@
   const WEEKLY = .18;       // how much one team's score moves from week to week
   const MAX_WEEKLY = .16;   // the same for its best possible lineup
   const UNSURE = .075;      // how far off a team's strength usually is
+  // A season before there are projections for it (TRADE-SEASON.1): best lineups by last
+  // season's points per game, lowered by age. Fitted on 2,618 league seasons (2023 to 2026)
+  // from the rosters in January: r .58 with points, .52 with the spot of the 1st, which was
+  // 2.4 spots off on average, against 3.0 for always guessing the middle.
+  const EARLY = { weights: [{ week: 0, score: [0, 0, .8], max: [0, 0, .7] }], unsure: .11 };
   const MIN_PROJECTED = 100;   // players with a projection, before a file counts
 
   const sum = list => list.reduce((total, n) => total + n, 0);
@@ -170,6 +175,13 @@
     };
   }
 
+  // Such a season. points(id): points per game expected in it, null when unknown. Opponents
+  // are drawn at random. {error} as in read().
+  function early({ league, rosters, points, player, rule }) {
+    const season = read({ league, rosters, weeks: [], completed: 0, projections: {}, player, rule });
+    return season.error ? season : { ...season, ...EARLY, projection: points };
+  }
+
   // What the mix works with, one number per team for each input.
   function inputs(season, week, players = season.rosterAt(week)) {
     const { ids, scores, most, best } = season, soFar = season.averages(week);
@@ -225,7 +237,8 @@
    * miss pick by Max PF, lowest first, and playoff teams pick after them.
    * players: other rosters than the real ones, to try a trade.
    */
-  function forecast(season, week, { runs = RUNS, weights = WEIGHTS, players } = {}) {
+  function forecast(season, week, { runs = RUNS, weights = season.weights || WEIGHTS, players } = {}) {
+    const unsure = season.unsure ?? UNSURE;
     const { ids, games, spots, median, opponents, pointsSpot } = season, teams = ids.length, left = games - week;
     const given = inputs(season, week, players), mix = weightsAt(week, weights);
     const strength = key => ids.map((_, i) => sum(mix[key].map((weight, j) => weight * given[key][j][i])));
@@ -262,7 +275,7 @@
     };
     const rising = (a, b) => a - b;
     for (let run = 0; run < runs; run++) {
-      for (let i = 0; i < teams; i++) { luck[i] = UNSURE * draw(); won[i] = wins[i]; scored[i] = points[i]; }
+      for (let i = 0; i < teams; i++) { luck[i] = unsure * draw(); won[i] = wins[i]; scored[i] = points[i]; }
       for (const posted of pairsOf) {
         const pairs = posted || drawPairs();
         for (let i = 0; i < teams; i++) scored[i] += sorted[i] = scores[i] = 1 + scoring[i] + luck[i] + WEEKLY * draw();
@@ -307,7 +320,7 @@
   }
 
   const api = {
-    RUNS, WEIGHTS, WEEKLY, UNSURE, unsupported, lastSpot, regularWeeks, validProjections, read, inputs, weightsAt, forecast, swing, percent, share, mean, placeOrder, weekWins
+    RUNS, WEIGHTS, WEEKLY, UNSURE, unsupported, lastSpot, regularWeeks, validProjections, read, early, inputs, weightsAt, forecast, swing, percent, share, mean, placeOrder, weekWins
   };
   if (node) module.exports = api;
   else root.SCCSeasonForecast = api;

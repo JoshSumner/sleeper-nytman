@@ -10884,8 +10884,8 @@ test("TEAM-OUTLOOK.2 age ratings move on a year at a time, also into next season
   await expect(outlook.locator(".outlook-facts").first()).toContainText("In prime4 of 4 now, 2 in 2027, 2 in 2028");
   expect(await page.evaluate(() => {
     const ratings = (result, id) => result.outlook.teams.find(team => team.rosterId === 1).players.find(player => player.id === id).ratings;
-    return [ratings(teamOutlook(leagueData[0]), "102"), ratings(nextTeamOutlook(leagueData[0]), "102"), ratings(teamOutlook(leagueData[0]), "101"), ratings(teamOutlook(leagueData[0]), "103")];
-  })).toEqual([[4, 3, 2, 2], [3, 2, 2], [4, 3, 2, 1], null]);
+    return [ratings(teamOutlook(leagueData[0]), "102"), ratings(nextTeamOutlook(leagueData[0]), "102"), ratings(teamOutlook(leagueData[0]), "101"), ratings(teamOutlook(leagueData[0]), "103"), ratings({ outlook: laterTeamOutlook(leagueData[0]) }, "102")];
+  })).toEqual([[4, 3, 2, 2, 1], [3, 2, 2, 1], [4, 3, 2, 1, 1], null, [2, 2, 1]]);
 });
 
 for (const failing of ["values", "picks", "stats"]) {
@@ -11199,6 +11199,143 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     expect(diagnostics.errors).toEqual([]);
   });
 }
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-DESK.2 the calculator is a row of Trade Desk, with a way back, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics } = await openPartners(page, partnersFixture()), desk = page.locator("#tradeDeskSection"), row = page.locator("#tradeCalculatorRow");
+    await expect(row).toHaveAccessibleName("Trade Calculator Is it fair, and what does it do to both teams?");
+    // Second, as wide and as tall as the other rows.
+    expect(await page.evaluate(() => [...document.querySelector("#tradeDeskSection .trade-desk-tools").children].slice(0, 3).map(item => item.id))).toEqual(["tradeSuggestionsSection", "tradeCalculatorRow", "sellNowSection"]);
+    const box = async target => (await target.boundingBox()), other = await box(page.locator("#sellNowSection > summary")), own = await box(row);
+    expect(own.width).toBeCloseTo(other.width, 0);
+    expect(own.height).toBeGreaterThanOrEqual(56);
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tabbtn-players")).toHaveAttribute("aria-selected", "true");
+    const back = page.locator("#tradeView").getByRole("button", { name: "‹ Back to Trade Desk" });
+    await expect(back).toBeFocused();
+    await expect(page.locator('[data-players-view="trade"]')).toHaveAttribute("aria-pressed", "true");
+    await addToSide(page, 0, "Team1 Player1");
+    await expect(back).toBeVisible();
+    expect(await noSideways(page)).toBe(true);
+    await back.click();
+    await expect(page.locator("#tabbtn-teams")).toHaveAttribute("aria-selected", "true");
+    await expect(desk).toHaveJSProperty("open", true);
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    // The trade is still there, and the other way in has no way back to the desk.
+    await page.locator("#tabbtn-players").click();
+    await expect(tradeSide(page, 0).locator(".trade-asset")).toHaveCount(1);
+    await expect(back).toHaveCount(0);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+// A league trade in the calculator: my back and my 1st for team 2's.
+async function openSeasonTrade(page, fixture) {
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadRecommendationDashboard(page, fixture.getNFLWeek?.());
+  await openTradeDesk(page);
+  await page.locator("#tradeCalculatorRow").click();
+  await addToSide(page, 0, "Team1 Player1");
+  await addToSide(page, 1, "Team2 Player1");
+  return { diagnostics, box: page.locator(".trade-season") };
+}
+// {"2026 Playoffs": [mine, theirs], ...}, by the season each line stands under.
+const seasonRows = box => box.locator("tbody tr:not(.trade-season-year)").evaluateAll(all => Object.fromEntries(all.map(row => [`${parseInt(row.parentElement.rows[0].textContent, 10)} ${row.cells[0].firstChild.textContent}`, [...row.cells].slice(1).map(cell => cell.textContent)])));
+const NEXT_ROWS = ["2027 Score", "2027 Rank", "2027 2028 1st", "2028 Score", "2028 Rank"];
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-SEASON.1 what a trade does to both seasons, before and after, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const fixture = forecastFixture({ traded: [{ season: "2027", round: 1, roster_id: 3, owner_id: 1 }] }), { diagnostics, box } = await openSeasonTrade(page, fixture);
+    const summary = box.locator("summary"), table = box.locator("table");
+    await expect(summary).toHaveText("Season impact, both teamsPlayoff chance, record, place and next 1st");
+    // Nothing is read or worked out before it opens.
+    expect(fixture.asked.filter(path => /matchups|regular\/2026$/.test(path) && !/matchups\/4$/.test(path))).toEqual([]);
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(table).toBeVisible();
+    await expect(box.locator("div > p").first()).toHaveText("The rest of the 2026 season, after Week 3, played 2,000 times with and without this trade.");
+    await expect(table.locator("thead th")).toHaveCount(2);
+    await expect(table.locator("thead th").first()).toHaveText("You");
+    const rows = await seasonRows(box);
+    expect(Object.keys(rows)).toEqual(["2026 Playoffs", "2026 Record", "2026 Place", "2026 2027 1st", ...NEXT_ROWS]);
+    await expect(table.locator(".trade-season-year")).toHaveText(["2026 season", "2027 season", "2028 season"]);
+    for (const cell of rows["2026 Playoffs"]) expect(cell).toMatch(/^([<>]?\d+% → [<>]?\d+%|[<>]?\d+% about the same)$/);
+    for (const cell of rows["2026 Record"]) expect(cell).toMatch(/^\d-\d( → \d-\d| no change)$/);
+    for (const cell of [...rows["2026 2027 1st"], ...rows["2027 2028 1st"]]) expect(cell).toMatch(/^1\.0\d( → 1\.0\d| no change)$/);
+    // The numbers are those of the forecast itself, with the two players exchanged.
+    const own = await page.evaluate(() => {
+      const item = tradeLeague(), { season } = seasonForecasts.get(item), lists = season.rosterAt(3), change = (list, out, into) => list.filter(id => id !== out).concat(into);
+      const after = SCCSeasonForecast.forecast(season, 3, { players: [change(lists[0], "101", "201"), change(lists[1], "201", "101"), lists[2], lists[3]] });
+      return [SCCSeasonForecast.forecast(season, 3), after].map(at => at.teams.find(team => team.rosterId === 1).chance);
+    });
+    expect(rows["2026 Playoffs"][0]).toBe(await page.evaluate(([was, now]) => Math.abs(now - was) < .01 ? `${SCCSeasonForecast.percent(was, true)} about the same` : `${SCCSeasonForecast.percent(was, true)} → ${SCCSeasonForecast.percent(now, true)}`, own));
+    expect(await noSideways(page)).toBe(true);
+    expect(await box.evaluate(host => [...host.querySelectorAll("*")].filter(item => item.getBoundingClientRect().right > innerWidth || item.scrollWidth > item.clientWidth + 1 && item.clientWidth && getComputedStyle(item).display !== "inline").length)).toBe(0);
+    expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+    // Another piece: it stays open and follows, without asking Sleeper again.
+    const asked = fixture.asked.length;
+    await addToSide(page, 1, "2027 1st");
+    await expect(box).toHaveJSProperty("open", true);
+    await expect(table.locator("tr", { hasText: "2027 1st" }).locator("td").nth(1)).toContainText("goes to you");
+    await addToSide(page, 0, "2028 1st");
+    await expect(table.locator("tr", { hasText: "2028 1st" }).locator("td").first()).toContainText("goes to");
+    await expect(summary).toBeVisible();
+    expect(fixture.asked.length).toBe(asked);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TRADE-SEASON.1 after the regular season it is about the next one", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = forecastFixture({ weeksDone: 7 }), { diagnostics, box } = await openSeasonTrade(page, fixture);
+  await expect(box.locator("summary")).toHaveText("Season impact, both teams2027 and 2028: score, rank and next 1st");
+  await box.locator("summary").click();
+  await expect(box.locator("div > p").first()).toHaveText("The 2026 regular season is over, so this is about 2027 and 2028.");
+  const rows = await seasonRows(box);
+  expect(Object.keys(rows)).toEqual(NEXT_ROWS);
+  await expect(box.locator("tbody tr").last().locator("th")).toHaveText("Rankof 4");
+  await expect(box.locator("tr", { hasText: "2028 1st" }).locator("th")).toHaveText("2028 1stestimate");
+  await expect(box).toContainText("In past leagues such an estimate was 2 to 3 spots off on average.");
+  // The same as Team Outlook for next season, without the trade.
+  const found = await page.evaluate(() => {
+    const item = tradeLeague(), next = nextTeamOutlook(item).outlook, later = laterTeamOutlook(item), one = at => at.teams.find(team => team.rosterId === 1);
+    const aged = one(next).players.filter(player => player.points > 0).map(player => [SCCTeamOutlook.nextSeason(player.points, player.position, Number(player.age) > 0 ? Number(player.age) + 1 : null), one(later).players.find(same => same.id === player.id).points]);
+    return { scores: [next, later].map(at => [1, 2].map(id => String(at.teams.find(team => team.rosterId === id).score))), aged, picks: [one(next).raw.picks, one(later).raw.picks] };
+  });
+  for (const [i, label] of ["2027 Score", "2028 Score"].entries()) expect(rows[label].map(cell => cell.split(" ")[0])).toEqual(found.scores[i]);
+  // For 2028 players are one more year older, and picks keep their value.
+  expect(found.aged.length).toBeGreaterThan(0);
+  for (const [expected, points] of found.aged) expect(points).toBe(expected);
+  expect(found.picks[1]).toBe(found.picks[0]);
+  expect(fixture.asked.filter(path => /matchups\/[1-5]$/.test(path) || /regular\/2026$/.test(path) && /projections/.test(path))).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE-SEASON.1 says why there is no playoff chance, and tries again after a failure", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const projections = { 2026: {} }, { box } = await openSeasonTrade(page, forecastFixture({ projections })), says = box.locator("div > p").first();
+  await box.locator("summary").click();
+  await expect(says).toHaveText("Playoff chances start when Sleeper posts 2026 projections.");
+  expect(Object.keys(await seasonRows(box))).toEqual(NEXT_ROWS);
+  await page.evaluate(() => { tradeSources.delete(tradeLeague()); seasonProjections.clear(); window.keptGetData = getData; getData = () => Promise.reject(new Error("offline")); tradePainted = null; renderTradeView(); });
+  await expect(says).toHaveText("The season forecast is unavailable right now.");
+  delete projections[2026];
+  await page.evaluate(() => { getData = window.keptGetData; });
+  await box.locator("summary").click();
+  await box.locator("summary").click();
+  await expect(says).toContainText("played 2,000 times");
+  await expect(box.locator("tbody tr:not(.trade-season-year)")).toHaveCount(9);
+});
 
 test("TRADE-DESK.1 the desk opens as it was left, and a link to a tool opens it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -13505,6 +13642,9 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     expect(await place()).toBe(width < 1000 ? 2 : 1);
     expect(await noSideways(page)).toBe(true);
     expect(await inside()).toBe(true);
+    // Up to the switch first. Under the sticky heading, Playwright would also scroll sideways
+    // to reach it, past the Live tab, which then loads.
+    await page.locator("#tab-teams").evaluate(panel => { panel.scrollTop = 0; });
     await views.first().click();
     await expect(rows).toHaveCount(3);
     await expect(section.locator(".record-trade.is-open")).toHaveCount(0);

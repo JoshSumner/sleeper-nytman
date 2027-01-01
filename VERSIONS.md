@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.71.0 | 2027-01-01 | TRADE-SEASON.1: the trade calculator shows what a trade does to both seasons: playoff chance, record, place and next 1st, Team Outlook for the next two seasons, and an estimate of the 1st after next season. TRADE-DESK.2: the calculator is a row of Trade Desk | #272 |
 | 1.70.1 | 2027-01-01 | NO-PROJECTION.1: backups whom Sleeper lists without projected stats no longer count as limited data in lineup suggestions; when a projection is really missing, the player is named | #271 |
 | 1.70.0 | 2027-01-01 | TRADE-RECORD.4: Trade Record has a chart from the grades on the trade dates to the grades now; tap a grade to see only its trades | #270 |
 | 1.69.0 | 2027-01-01 | TRADE-RECORD.3: Trade Record also shows each season with and without all your trades, and which kinds of trades worked; old players you traded away now come back in every estimate. BETA.1: Best Deals and Title Profile moved from Trade Desk to a section of their own, Beta Features, and are no longer called Premium | #269 |

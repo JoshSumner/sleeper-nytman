@@ -70,13 +70,27 @@
 .trade-fix .trade-name{font-size:14px}
 .trade-apply{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--bg);font-size:14px!important;font-weight:800}
 
-.trade-impact summary{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:8px 12px;cursor:pointer;font-size:14px}
-.trade-impact summary small{font-size:12px;color:var(--muted)}
+:is(.trade-impact,.trade-season) summary{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:8px 12px;cursor:pointer;font-size:14px}
+:is(.trade-impact,.trade-season) summary small{font-size:12px;color:var(--muted)}
 .trade-impact-team{padding:8px 12px;border-top:1px solid var(--border);font-size:13px;line-height:19px}
 #tradeView .trade-impact-team h4{font-size:13px}
 .trade-up{color:var(--theme-ink-5dd6a0, #5dd6a0)}
 .trade-down{color:var(--theme-ink-ff9a9a, #ff9a9a)}
 .trade-impact > p{padding:8px 12px;border-top:1px solid var(--border);font-size:12px}
+/* Season impact: both teams side by side, before and after. */
+.trade-season > div{border-top:1px solid var(--border);padding:8px 12px}
+.trade-season p{font-size:13px;line-height:18px}
+.trade-season .rankings-none{padding:0;color:var(--muted);margin-top:6px!important;font-size:12px;line-height:17px;text-align:left}
+.trade-season-table{width:100%;max-width:520px;margin:6px 0;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:18px}
+.trade-season-table :is(th,td){padding:6px 0 6px 8px;border-top:1px solid var(--border);text-align:left;vertical-align:top;font-weight:600}
+.trade-season-table :is(th,td):first-child{width:27%;padding-left:0;color:var(--muted);font-size:13px;font-weight:500}
+.trade-season-table .trade-season-year th:first-child{width:auto;padding-top:10px;color:var(--text);font-size:13px;font-weight:800}
+.trade-season-table .trade-season-year + tr > *{border-top:0}
+.trade-season-table thead :is(th,td){border-top:0;font-size:13px;overflow-wrap:anywhere}
+.trade-season-table td > span{white-space:nowrap}
+.trade-season-table small{display:inline-block;color:var(--muted);font-size:12px;line-height:16px;font-weight:400;overflow-wrap:anywhere}
+.trade-season-table :is(th small,.trade-season-note){display:block}
+@media (max-width:359px){.trade-season-table thead th{font-size:12px}}
 .trade-clear{align-self:center;min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--muted);font-size:13px!important;text-decoration:underline}
 
 .players-add-trade{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:13px;font-weight:700;color:var(--muted)}
