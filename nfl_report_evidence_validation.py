@@ -13,7 +13,22 @@ from bs4 import BeautifulSoup
 
 ET = ZoneInfo('America/New_York')
 POSITION_GROUPS = {'OLB':'LB','ILB':'LB','MLB':'LB','SAF':'S','FS':'S','SS':'S',
-                   'DT':'DL','DE':'DL','NT':'DL','OT':'T','LT':'T','RT':'T'}
+                   'DT':'DL','DE':'DL','NT':'DL','OT':'T','LT':'T','RT':'T',
+                   'HB':'RB'}
+
+
+def positions_agree(labels, groups=POSITION_GROUPS):
+    """Whether all labels share a position (owner rule PRACTICE-REPORTS.3).
+
+    HB is RB, and a combined label such as WR/CB fits each of its parts.
+    RB and WR, or WR and CB from two sources, still disagree.
+    """
+    families = []
+    for label in labels:
+        label = str(label or '').strip().upper()
+        parts = [label] if label in groups else [p.strip() for p in label.split('/') if p.strip()] or [label]
+        families.append({groups.get(p, p) for p in parts})
+    return bool(families) and bool(set.intersection(*families))
 
 
 def local_date(value):
@@ -88,9 +103,8 @@ def consolidate(records):
     for entries in groups.values():
         signatures = {(r['status'], r['estimated']) for r in entries}
         positions = sorted({r['position'] for r in entries})
-        families = {POSITION_GROUPS.get(p,p) for p in positions}
         # Do not merge incompatible positions into an assumed player identity.
-        conflict = len(signatures) != 1 or len(families) != 1
+        conflict = len(signatures) != 1 or not positions_agree(positions)
         output.append({'player': entries[0]['player'], 'team': entries[0]['team'],
                        'game_id': entries[0]['game_id'], 'practice_date': entries[0]['practice_date'],
                        'positions': positions, 'verification_status': 'CONFLICT' if conflict else 'UNVERIFIED_PERIOD',

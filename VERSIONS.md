@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.64.2 | 2026-12-31 | PRACTICE-REPORTS.3: practice reports that call a running back HB and RB, or a two-way player WR/CB and CB, are no longer a conflict | #262 |
 | 1.64.1 | 2026-12-31 | PRACTICE-REPORTS.2: a practice day shows its status as estimated instead of "Conflict" when all reports give the same status and only some call it an estimate. NAV.1B: one account has Bijan Robinson on its Players tab | #261 |
 | 1.64.0 | 2026-12-31 | TITLE-PROFILE.4: Title Profile and its plans go by your chance to reach the championship game instead of winning it, tested again for that and for trades (premium, for two usernames) | #259 |
 | 1.63.0 | 2026-12-31 | TITLE-PROFILE.3: players who could outscore their price in Title Profile, and up to three of them under a plan (premium, for two usernames); PLAYER-CARD.7: the points chart on a player card has all 17 week numbers, and a moon for his bye | #258 |

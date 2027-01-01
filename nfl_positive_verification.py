@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 from bs4 import BeautifulSoup
-from nfl_report_evidence_validation import classify, inspect_source, local_date, POSITION_GROUPS
+from nfl_report_evidence_validation import classify, inspect_source, local_date, positions_agree
 
 
 def source_capture_id(entry):
@@ -753,7 +753,7 @@ def evaluate_candidate_conflicts(entries):
 
     statuses = set()
     known_estimates = set()
-    position_families = set()
+    positions = set()
     unknown_estimates = False
 
     for record in entries:
@@ -776,13 +776,11 @@ def evaluate_candidate_conflicts(entries):
         if not isinstance(position, str) or not position.strip():
             result['invalid_evidence'] = True
         else:
-            position_families.add(
-                POSITION_GROUPS.get(position, position)
-            )
+            positions.add(position)
 
     result['participation_conflict'] = len(statuses) > 1
     result['estimated_conflict'] = len(known_estimates) > 1
-    result['position_conflict'] = len(position_families) > 1
+    result['position_conflict'] = bool(positions) and not positions_agree(positions)
 
     result['estimated_uncertain'] = (
         unknown_estimates or len(known_estimates) != 1
@@ -1213,9 +1211,9 @@ def analyze(path, directory):
     for entries in groups.values():
         first = entries[0]
         signatures = {(r['status'],r['estimated']) for r in entries}
-        families = {POSITION_GROUPS.get(r['position'],r['position']) for r in entries}
+        same_position = positions_agree({r['position'] for r in entries})
         supported = [r for r in entries if r['article_supported']]
-        state = 'CONFLICT' if len(signatures)!=1 or len(families)!=1 else ('ARTICLE_SUPPORTED' if supported else 'UNVERIFIED_PERIOD')
+        state = 'CONFLICT' if len(signatures)!=1 or not same_position else ('ARTICLE_SUPPORTED' if supported else 'UNVERIFIED_PERIOD')
         events.append(dict(player=first['player'], team=first['team'], game_id=first['game_id'], practice_date=first['practice_date'], status=first['status'] if len(signatures)==1 else None, verification_status=state, observations=entries))
     unique_dated = deduplicate_dated_candidates(dated_candidates)
     association_result = associate_dated_candidates(events, unique_dated)

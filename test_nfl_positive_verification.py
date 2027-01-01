@@ -859,6 +859,12 @@ class TestCandidateConflictEvaluation(unittest.TestCase):
         self.assertEqual(result['status'], 'LP')
         self.assertEqual(result['conflict_reasons'], [])
 
+    def test_half_back_and_combined_positions_agree(self):
+        for first, second, conflict in (('HB', 'RB', False), ('WR/CB', 'CB', False), ('WR', 'CB', True)):
+            with self.subTest(first=first, second=second):
+                result = self.evaluate(self.candidate(position=first), self.candidate(position=second))
+                self.assertEqual(result['position_conflict'], conflict)
+
     def test_empty_observation_collection(self):
         result = self.evaluate()
         self.assertEqual(result['observation_count'], 0)

@@ -57,6 +57,15 @@ class TestEvidenceValidation(unittest.TestCase):
         other = dict(record, position='LB')
         self.assertEqual(consolidate([record, other])[0]['verification_status'], 'UNVERIFIED_PERIOD')
 
+    def test_half_back_and_combined_positions(self):
+        for first, second, expected in (('HB', 'RB', 'UNVERIFIED_PERIOD'), ('WR/CB', 'CB', 'UNVERIFIED_PERIOD'),
+                                        ('WR', 'WR/CB', 'UNVERIFIED_PERIOD'), ('WR', 'CB', 'CONFLICT'),
+                                        ('WR/CB', 'RB', 'CONFLICT'), ('HB', 'FB', 'CONFLICT')):
+            with self.subTest(first=first, second=second):
+                record = dict(self.result(), position=first)
+                other = dict(record, position=second)
+                self.assertEqual(consolidate([record, other])[0]['verification_status'], expected)
+
     def test_position_ambiguity(self):
         record = self.result()
         other = dict(record, position='QB')

@@ -1,3 +1,16 @@
+### PRACTICE-REPORTS.3 — HB is RB, and WR/CB fits WR and CB (2026-12-31)
+
+- **Objective (owner decision):** a practice report is no conflict only because sites name the same position differently.
+- **Branch / baseline:** `feature/position-names` from `main` at `3719c1d` (built on #261 before its merge; same content).
+- **How:** `positions_agree` (`nfl_report_evidence_validation.py`) is the one rule between sources: HB is RB, and a combined label fits each of its parts. The three Python checks use it. `nfl_injury_matching.js` has the same rule between a report and Sleeper. Sleeper lists Travis Hunter as DB with WR as second position, so a combined label is also compared with `fantasy_positions`.
+- **Safeguards kept:** team and name still have to match, and a combined label needs the whole name, never a similar one. RB and WR, HB and FB, or WR and CB from two sources still conflict. Two players who both fit stay undecided.
+- **Files:** `nfl_report_evidence_validation.py`, `nfl_page_evidence.py`, `nfl_positive_verification.py`, `nfl_injury_matching.js`, `build_nfl_injury_staging.js`, their five test files, `version.js` (1.64.2), `VERSIONS.md`, `HELP_REFERENCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Checked with the live file of Week 17:** its reports run through the new checks, matching and merging. 3 of 100 player cards change: Chase Brown (FP, FP, FP), Samaje Perine (LP, LP, FP) and Travis Hunter (LP, LP, LP). The other 97 are identical.
+- **Tests (locally run by the assistant):** Python 742 of 742. Node 1,307 of 1,307. The full browser run was still going when the pull request was opened; CI runs the same tests.
+- **Known limitations:** the site shows it after the next update of the practice reports, not with the deployment. The replay used the stored reports; a real collection has not run with this code.
+- **Rollback:** revert the commit.
+- **Status:** the owner approved opening the pull request (#262). CI, merge, deployment and the next update pending.
+
 ### PRACTICE-REPORTS.2 — "Estimated" instead of "Conflict" (2026-12-31)
 
 - **Objective (owner decision):** when all reports of a practice day give the same status and only some call it an estimate, show that status with "Estimated" instead of "Conflict".
@@ -11,7 +24,7 @@
 - **Known limitations:** the sites also name positions differently, and that is a rule about who the player is, so it was left alone. Chase Brown and Samaje Perine (HB and RB) still show "Conflict" on 6 days. Travis Hunter (CB and WR/CB) and Jarrett Kingston (G/T and OT) are not matched to a player at all, so Hunter shows "Awaiting Report" although he was limited on all three days.
 - **Next:** the owner decides whether HB counts as RB, and whether a combined position such as WR/CB fits each of its parts.
 - **Rollback:** revert the commit.
-- **Status:** the owner approved opening the pull request (#261). CI, merge and deployment pending.
+- **Status:** merged 2027-01-01 01:01 UTC as #261 (`3719c1d`) after all CI checks passed (452 browser and 1,303 Node tests). Check of the deployment pending.
 
 ### TITLE-PROFILE.4 — The chance to reach the championship game (2026-12-31)
 

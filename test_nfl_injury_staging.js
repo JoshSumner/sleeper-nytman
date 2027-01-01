@@ -483,3 +483,14 @@ test("diagnostics retain position counts and approximate associations", () => {
   assert.equal(diagnostics.by_position.RB.MATCHED, 1);
   assert.equal(diagnostics.approximate_associations[0].method, "LAST_NAME");
 });
+
+test("PRACTICE-REPORTS.3 one site's HB and another's RB, or WR/CB and CB, are one player", () => {
+  const withPositions = (...positions) => ({ events: [{ ...event, observations: positions.map(position => ({ ...event.observations[0], position })) }] });
+  const two = { ...player, position: "DB", fantasy_positions: ["DB", "WR"] };
+  for (const [evidence, roster] of [[withPositions("HB", "RB"), { 1: player }], [withPositions("HB"), { 1: player }], [withPositions("WR/CB", "CB"), { 1: two }]]) {
+    const [result] = buildStaging(evidence, roster, period).events;
+    assert.deepEqual([result.sleeper_id, result.identity_status], ["1", "MATCHED"]);
+  }
+  // Two players who both fit stay undecided.
+  assert.equal(buildStaging(withPositions("WR/CB", "CB"), { 1: two, 2: { ...two, position: "WR" } }, period).events[0].identity_status, "AMBIGUOUS");
+});

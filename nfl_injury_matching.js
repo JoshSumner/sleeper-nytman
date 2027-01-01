@@ -45,6 +45,22 @@
     return 1 - d[a.length][b.length] / Math.max(a.length, b.length);
   }
 
+  // PRACTICE-REPORTS.3 (owner rule): HB is RB, and a combined label such as WR/CB
+  // fits each of its parts, also a second position that Sleeper lists.
+  const positionName = value => {
+    const label = String(value || "").trim().toUpperCase();
+    return label === "HB" ? "RB" : label;
+  };
+  const isCombined = value => String(value || "").includes("/");
+
+  function positionFits(label, sleeper) {
+    if (positionName(label) === positionName(sleeper.position)) return true;
+    if (!isCombined(label)) return false;
+    const own = [sleeper.position, ...(Array.isArray(sleeper.fantasy_positions) ? sleeper.fantasy_positions : [])]
+      .map(positionName).filter(Boolean);
+    return String(label).split("/").map(positionName).some(part => own.includes(part));
+  }
+
   function matchInjuryPlayer(sleeper, teams, options = {}) {
     if (!sleeper || !Array.isArray(teams)) {
       return null;
@@ -74,9 +90,10 @@
     const positionCandidates = (
       matchingTeams[0].players || []
     ).filter(player =>
-      String(player.position || "").toUpperCase()
-        === position
+      positionFits(player.position, sleeper)
     );
+    // A combined label needs the whole name, never a similar one.
+    const approximateCandidates = positionCandidates.filter(player => !isCombined(player.position));
 
     const exactCandidates = positionCandidates.filter(
       player => normalizeName(player.player) === name
@@ -94,11 +111,11 @@
     };
     const surname = lastName(sleeper.name);
     const lastNameCandidates = options.allowLastName === true && surname
-      ? positionCandidates.filter(player => lastName(player.player) === surname)
+      ? approximateCandidates.filter(player => lastName(player.player) === surname)
       : [];
 
     const spellingCandidates = options.allowSpelling === true && surname
-      ? positionCandidates.filter(player => lastName(player.player) &&
+      ? approximateCandidates.filter(player => lastName(player.player) &&
         nameSimilarity(sleeper.name, player.player) >= 0.9)
       : [];
 
