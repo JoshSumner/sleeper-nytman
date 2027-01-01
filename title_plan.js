@@ -1,9 +1,9 @@
 /*
  * Title plan (TITLE-PROFILE.2)
  * Pure helpers for "Build my plan": up to three fair trades with different managers
- * that raise the title chance of my team most, when to make each, and what would
- * lower the chance. The chance is the one of title_chance.js, the search and all
- * trade rules are those of trade_partners.js.
+ * that raise my team's chance to reach the championship game most, when to make each,
+ * and what would lower it. The chance is the one of title_chance.js, the search and
+ * all trade rules are those of trade_partners.js.
  *
  * Read-only. No Sleeper changes.
  *
@@ -11,8 +11,8 @@
  *   A plan may ask for a running back at any time, also for the season after. Trade
  *   Suggestions and Best Deals keep the "last piece" rule.
  *   Every goal says what it means, with its season.
- * Other rules: a trade must raise the chance for the goal by one point (8% to 9%) or
- *   more, and may not cost more in the other season than it brings in this one.
+ * Other rules: a trade must raise the chance for the goal by two points (17% to 19%) or
+ *   more, as much as one point of the chance to win it all, and may not cost more in the other season than it brings in this one.
  *   Players who come in the plan are not sent on, so every trade also works alone.
  */
 (function (root) {
@@ -23,9 +23,9 @@
   const chance = () => load("./title_chance.js", "SCCTitleChance"), partners = () => load("./trade_partners.js", "SCCTradePartners"), lineups = () => load("./best_ball.js", "SCCBestBall");
 
   const MOVES = 3;
-  const LEAST = .01;          // of title chance: one point
+  const LEAST = .02;          // of the chance: two points
   const OTHER = .25;          // how much the other season counts when trades are compared
-  const PIECE = .001;         // a trade with fewer pieces is easier to agree on
+  const PIECE = .002;         // a trade with fewer pieces is easier to agree on
   const STARS = 10;           // of my players tried in "what would lower your chance"
   const NEAR = .1;            // an example's price, up or down
   const YEARS = { points: 0, expected: 1, expectedAfter: 2 };   // seasons from the last one
@@ -36,8 +36,8 @@
   const isPick = piece => piece.position === "PICK";
 
   const meaning = (goal, season) => ({
-    now: `Win now raises your chance to win the ${season} title. It may cost some of your chance for ${season + 1}.`,
-    build: `Build raises your chance to win the ${season + 1} title, with picks and players in their prime. It may cost some of your chance for ${season}.`,
+    now: `Win now raises your chance to reach the ${season} championship game. It may cost some of your chance for ${season + 1}.`,
+    build: `Build raises your chance to reach the ${season + 1} championship game, with picks and players in their prime. It may cost some of your chance for ${season}.`,
     both: `Both looks for the best average of ${season} and ${season + 1}.`
   })[goal];
 
@@ -84,9 +84,9 @@
     ...(drafted ? { points: best(team.players, slots, 0) } : { expected: best(team.players, slots, 1) }) });
 
   // Today's chances are those of Title Profile. Trades count from there, by the weights
-  // tested on real trades. base: today's parts, chances and what a point of each counts.
+  // tested on real trades. base: today's parts, strengths and what a point of each counts.
   function finish(state) {
-    const { both, slopes, traded } = chance(), parts = state.teams.map(team => team.parts ||= measure(team, state));
+    const { both, slopes, traded, finals } = chance(), parts = state.teams.map(team => team.parts ||= measure(team, state));
     let { base } = state, next, after;
     if (!base) {
       [next, after] = both(parts, state.drafted);
@@ -95,7 +95,8 @@
       next = traded(base.parts, parts, base.next, base.per.next);
       after = traded(base.parts, parts, base.after, base.per.after);
     }
-    return { ...state, base, chances: new Map(state.teams.map((team, i) => [team.rosterId, { next: next[i], after: after[i] }])) };
+    const [soon, later] = [next, after].map(finals);
+    return { ...state, base, strengths: { next, after }, chances: new Map(state.teams.map((team, i) => [team.rosterId, { next: soon[i], after: later[i] }])) };
   }
 
   // One team after a trade. entry: player as in the league's lists, by id.
@@ -152,11 +153,11 @@
   // How the search of trade_partners.js judges my side. deep: every trade is worked
   // out, not only the most promising ones.
   function judge(state, { me, them, goal, deep = false }) {
-    const find = finder(state), own = state.chances.get(me), team = state.teams.find(row => row.rosterId === me);
-    // The change of a chance is about chance x (1 - chance) x the change of the sum. Only
-    // for the order in which trades are worked out exactly.
-    const slope = (per, odds) => Object.fromEntries(Object.entries(per).map(([key, n]) => [key, odds * (1 - odds) * n]));
-    const next = slope(state.base.per.next, own.next), after = slope(state.base.per.after, own.after);
+    const find = finder(state), at = state.teams.findIndex(row => row.rosterId === me), team = state.teams[at];
+    // About how much the chance changes per point of each part. Only for the order in
+    // which trades are worked out exactly.
+    const slope = season => { const rise = chance().rise(state.strengths[season], at); return Object.fromEntries(Object.entries(state.base.per[season]).map(([key, n]) => [key, rise * n])); };
+    const next = slope("next"), after = slope("after");
     /*
      * The first guess at the points: mostly what each side does to my lineup as it is
      * now, which misses that the one can start in the place of the other, and partly
@@ -252,7 +253,7 @@
   // ---- What would lower the chance ----
 
   /*
-   * Fair trades that would cost the goal one point or more, the worst first: my best
+   * Fair trades that would cost the goal two points or more, the worst first: my best
    * players sold for picks of the same value, and my best 1sts spent on an older
    * player of the same value. pieces: mine. others: [{rosterId, pieces}].
    */

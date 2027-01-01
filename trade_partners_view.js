@@ -229,7 +229,7 @@ function appendTradeIdea(host, item, team, idea, index, mineNext, theirNext, ori
 }
 
 // prefix and meaning: for the same buttons in Title Profile, where a goal is about the
-// chance to win and not about points and value. The goal itself is one per league.
+// chance to get far and not about points and value. The goal itself is one per league.
 function appendTradeGoals(host, item, mine, goal, next, {prefix = "partner-goal",meaning = globalThis.SCCTradePartners.goalMeaning(goal,goalSeason(next))} = {}) {
   const module = globalThis.SCCTradePartners, suggested = suggestedTradeGoal(item,mine), id = String(item.league.league_id);
   const goals = append(host,"div","","partner-goals");

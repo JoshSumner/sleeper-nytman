@@ -1,8 +1,8 @@
 "use strict";
 
 // Title Profile (TITLE-PROFILE.1): a section on the Teams tab, for the usernames in
-// best_deals.js. My chance to win each dynasty league in the next two seasons, and how
-// my team compares with past winners. The same chance is in Team Outlook of an open
+// best_deals.js. My chance to reach the championship game of each dynasty league in the
+// next two seasons, and how my team compares with past finalists. The same chance is in Team Outlook of an open
 // league. Loads after best_deals_view.js and uses the teams of Team Outlook; the math
 // is in title_chance.js.
 // Read-only: nothing is sent to Sleeper, and nothing extra is asked from it.
@@ -57,7 +57,7 @@ function titleChance(item, savedOnly = true) {
 const titleAverage = league => globalThis.SCCTitleChance.percent(league.average);
 const titleSentence = ({league,mine}) => {
   const {percent} = globalThis.SCCTitleChance;
-  return `Title chance: ${percent(mine.next)} in ${TITLE_SEASONS[0]}, ${percent(mine.after)} in ${TITLE_SEASONS[1]}. Average team: ${titleAverage(league)}.`;
+  return `Chance to reach the championship game: ${percent(mine.next)} in ${TITLE_SEASONS[0]}, ${percent(mine.after)} in ${TITLE_SEASONS[1]}. Average team: ${titleAverage(league)}.`;
 };
 
 // ---- In Team Outlook, under the score ----
@@ -69,7 +69,7 @@ function appendTitleChance(host, item) {
   const line = append(host,"div","","title-line"), {percent} = globalThis.SCCTitleChance;
   line.setAttribute("role","group");
   line.setAttribute("aria-label",titleSentence(known));
-  const name = append(line,"span","Title chance ","title-line-name");
+  const name = append(line,"span","Championship game chance ","title-line-name");
   append(name,"span","Premium","deal-premium");
   [known.mine.next,known.mine.after].forEach((chance,i) => {
     const cell = append(line,"span","","title-line-chance");
@@ -99,11 +99,11 @@ function titleOwn({key,own}) {
   return `value ${tradeNumber(own)}`;
 }
 
-const TITLE_MATCH = [["Like a winner","good"],["In between","middle"],["Not yet","gap"]];
+const TITLE_MATCH = [["Like a finalist","good"],["In between","middle"],["Not yet","gap"]];
 const TITLE_TERMS = {
   points:`Your best lineup, ${SEASON} points`,
   value:"What your players would bring in trades",
-  pickShare:"Winners had their value in players, not in picks",
+  pickShare:"Finalists had their value in players, not in picks",
   rookies:`Drafted in ${SEASON} or later and worth something in trades`,
   veterans:`${Object.entries(globalThis.SCCTitleChance.VETERAN).map(([position,age]) => `${position} ${age}+`).join(", ")} with ${globalThis.SCCTitleChance.PRODUCES} points a game or more`
 };
@@ -113,7 +113,7 @@ function appendTitleProfile(host, {league,mine}, season) {
   const box = append(host,"section","","title-profile-box");
   // The same names as the goals in Trade Suggestions, each for one season here.
   append(box,"h4",globalThis.SCCTradePartners.goalName(later ? "build" : "now",TITLE_SEASONS[0]));
-  append(box,"p",`What teams had that won the title ${later ? "two seasons later" : "the season after"}. For you that is ${TITLE_SEASONS[later ? 1 : 0]}. You match ${matches} of ${list.length}.`,"title-profile-count");
+  append(box,"p",`What teams had that reached the championship game ${later ? "two seasons later" : "the season after"}. For you that is ${TITLE_SEASONS[later ? 1 : 0]}. You match ${matches} of ${list.length}.`,"title-profile-count");
   const rows = append(box,"ul","","title-measures"), teams = league.teams.length;
   // What is missing first.
   for (const row of [...list].sort((a,b) => b.third - a.third)) {
@@ -121,7 +121,7 @@ function appendTitleProfile(host, {league,mine}, season) {
     append(item,"strong",row.name);
     append(item,"span",word,"title-measure-match");
     append(item,"span",`You: ${row.shared ? "tied " : ""}${ordinal(row.place)} of ${teams}, ${titleOwn(row)}`,"title-measure-own");
-    append(item,"small",`${TITLE_TERMS[row.key] ? `${TITLE_TERMS[row.key]}. ` : ""}Top third won ${row.rates[0]}%, bottom third ${row.rates[2]}%`);
+    append(item,"small",`${TITLE_TERMS[row.key] ? `${TITLE_TERMS[row.key]}. ` : ""}Got there: ${row.rates[0]}% of the top third, ${row.rates[2]}% of the bottom third`);
   }
 }
 
@@ -134,10 +134,10 @@ function drawTitleLeague(host, item, known) {
     append(own,"strong",percent(chance));
     own.append(` ${ordinal(rank)} of ${teams}`);
   }
-  append(host,"p",`An average team here wins ${titleAverage(league)} of the time.`,"partner-note");
+  append(host,"p",`Your chance to reach the championship game. An average team here has ${titleAverage(league)}.`,"partner-note");
   appendTitlePlan(host,item,known);
-  append(host,"h4","You next to past winners","title-compare");
-  append(host,"p",'As their teams looked in January. "Top third won 12%" means: of all teams in the best third of their league, 12% won the title (leagues of 12, average 8%).',"partner-note");
+  append(host,"h4","You next to past finalists","title-compare");
+  append(host,"p","As their teams looked in January. The percents say how many teams in the best and the worst third of their league reached the championship game (leagues of 12, average 17%).","partner-note");
   appendTitleProfile(host,known,"next");
   appendTitleProfile(host,known,"after");
 }
@@ -186,7 +186,7 @@ function drawTitleProfile() {
   const failed = leagues.filter(row => row.known.status === "failed" || row.known.status === "loading" && titleState.stuck.has(row.item));
   const waiting = leagues.filter(row => row.known.status === "loading" && !titleState.stuck.has(row.item)), without = leagues.filter(row => ["none","wait"].includes(row.known.status));
   const above = ready.filter(({known}) => known.mine.next > known.league.average).length;
-  text("titleProfileSummary",ready.length && !waiting.length ? `Above average in ${above} of ${plural(ready.length,"league")} for ${TITLE_SEASONS[0]}` : "Your chance to win each league");
+  text("titleProfileSummary",ready.length && !waiting.length ? `Above average in ${above} of ${plural(ready.length,"league")} for ${TITLE_SEASONS[0]}` : "Your chance to reach the championship game");
   keepSuggestionFocus(body,() => {
     body.replaceChildren();
     const says = message => append(body,"p",message,"status");
@@ -194,12 +194,12 @@ function drawTitleProfile() {
     appendTitleViews(body);
     if (titleState.view === "signs") return drawTitleSigns(body,leagues.map(row => row.item),says);
     if (failed.length === leagues.length) return says("Title Profile is unavailable right now.");
-    append(body,"p","Your chance to win each league. In a league of 12 an average team wins 8% of the time, 1 title in 12 seasons. The line on each bar marks the average team.","partner-note");
+    append(body,"p","Your chance to reach the championship game. Two teams get there, so an average team in a league of 12 has 17%, about 1 season in 6. The line on each bar marks the average team.","partner-note");
     if (ready.length) {
       const head = append(body,"div","","title-head");
       append(head,"span",ready.length > 1 ? "Best chance first" : "");
       for (const season of TITLE_SEASONS) append(head,"span",String(season));
-      const list = append(body,"ul","","suggest-list"), top = Math.max(.2,...ready.map(({known}) => known.mine.next));
+      const list = append(body,"ul","","suggest-list"), top = Math.max(.4,...ready.map(({known}) => known.mine.next));
       for (const row of ready) drawTitleRow(list,row,top);
     }
     if (waiting.length) says(`Working out ${plural(waiting.length,"league")}…`);
@@ -208,7 +208,7 @@ function drawTitleProfile() {
       const box = append(body,"details","","partner-more");
       box.open = titleState.open.has("without");
       box.addEventListener("toggle",() => titleState.open[box.open ? "add" : "delete"]("without"));
-      append(box,"summary",`${plural(without.length,"league")} without a title chance`).dataset.focus = "title-without";
+      append(box,"summary",`${plural(without.length,"league")} without a number`).dataset.focus = "title-without";
       const lines = append(box,"ul","","partner-ideas");
       for (const {name,known} of without) {
         const line = append(lines,"li","","target-rest");
@@ -221,11 +221,10 @@ function drawTitleProfile() {
     sure.open = titleState.open.has("sure");
     sure.addEventListener("toggle",() => titleState.open[sure.open ? "add" : "delete"]("sure"));
     append(sure,"summary","How sure is this?").dataset.focus = "title-sure";
-    for (const line of ["It is a chance, not a promise. Even at 20%, somebody else wins 4 times out of 5.",
-      "Learned from 2,945 dynasty leagues: how each team looked in January and who won the next title. It counts the points your best lineup should score at your players' ages, their market value and your picks, always against your own league.",
-      "Tested by learning without 2026 first, then comparing with 1,176 leagues of that year: teams at about 20% won 21% of the titles, teams at about 8% won 8%, teams at about 2% won 2%. The season after was tested the same way on 657 leagues of 2025.",
-      "What a trade does was measured on its own, with about 8,500 trades of the 2025 offseason. Teams whose trades raised their chance by 5 points or more went from 11% to 19%, and won 20% of the next titles. Picks did nothing for the next title and little for the one after, so a plan counts them that way.",
-      "The 2026 title games were not final at that time, so both finalists count, each for about half a title.",
+    for (const line of ["It is a chance, not a promise. Even at 40%, your team misses the championship game 3 times out of 5.",
+      "Learned from 2,945 dynasty leagues: how each team looked in January and which two teams reached the next championship game. Who wins it is up to one week, so that is not counted. It counts the points your best lineup should score at your players' ages, their market value and your picks, always against your own league.",
+      "Tested by learning without 2026 first, then comparing with 1,176 leagues of that year: 40% of the teams at about 37% got there, 16% of those at about 16% and 3% of those at about 5%. The season after was tested the same way on 657 leagues of 2025.",
+      "What a trade does was measured on its own, with about 8,500 trades of the 2025 offseason. Teams whose trades raised their chance by 5 points or more went from 18% to 28%, and 28% of them got there. Picks did nothing for the next season and little for the one after, so a plan counts them that way.",
       "It doesn't know about injuries, trades and lineups still to come. Rookies count with their value, not with points."]) append(sure,"p",line,"partner-note");
   });
 }
@@ -247,7 +246,7 @@ async function fillTitleProfile() {
           await new Promise(resolve => setTimeout(resolve,0));
           if (on() && titleChance(item,false).status === "loading") state.stuck.add(item);
         } catch (error) {
-          console.warn("Title chance unavailable:",error);
+          console.warn("Championship game chance unavailable:",error);
           state.stuck.add(item);
         }
       }

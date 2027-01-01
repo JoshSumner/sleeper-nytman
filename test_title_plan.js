@@ -28,8 +28,8 @@ const names = pieces => pieces.map(piece => piece.id).join("+");
 const near = (a, b, text) => assert.ok(Math.abs(a - b) < 1e-9, `${text}: ${a} against ${b}`);
 
 test("a goal says what it means, with both seasons", () => {
-  assert.equal(P.meaning("now", 2027), "Win now raises your chance to win the 2027 title. It may cost some of your chance for 2028.");
-  assert.equal(P.meaning("build", 2027), "Build raises your chance to win the 2028 title, with picks and players in their prime. It may cost some of your chance for 2027.");
+  assert.equal(P.meaning("now", 2027), "Win now raises your chance to reach the 2027 championship game. It may cost some of your chance for 2028.");
+  assert.equal(P.meaning("build", 2027), "Build raises your chance to reach the 2028 championship game, with picks and players in their prime. It may cost some of your chance for 2027.");
   assert.equal(P.meaning("both", 2027), "Both looks for the best average of 2027 and 2028.");
 });
 
@@ -43,21 +43,21 @@ test("a plan starts from the chances of Title Profile", () => {
   }
 });
 
-test("a trade is worth it from one point on, and not when it costs more in the other season", () => {
-  assert.equal(P.worth("now", { next: .0099, after: .1 }), null);
-  assert.ok(P.worth("now", { next: .01, after: 0 }) > 0);
+test("a trade is worth it from two points on, and not when it costs more in the other season", () => {
+  assert.equal(P.worth("now", { next: .0199, after: .1 }), null);
+  assert.ok(P.worth("now", { next: .02, after: 0 }) > 0);
   assert.ok(P.worth("now", { next: .03, after: -.03 }) > 0);
   assert.equal(P.worth("now", { next: .03, after: -.031 }), null);
-  assert.equal(P.worth("build", { next: .05, after: .009 }), null);
+  assert.equal(P.worth("build", { next: .05, after: .019 }), null);
   assert.ok(P.worth("build", { next: -.01, after: .02 }) > 0);
-  assert.equal(P.worth("both", { next: .03, after: -.012 }), null);
-  assert.ok(P.worth("both", { next: .03, after: -.01 }) > 0);
+  assert.equal(P.worth("both", { next: .05, after: -.012 }), null);
+  assert.ok(P.worth("both", { next: .05, after: -.01 }) > 0);
 });
 
-test("a trade changes both teams, the league still adds up to 1, and undoing it brings the same chances back", () => {
+test("a trade changes both teams, the league still adds up to 2, and undoing it brings the same chances back", () => {
   const state = begin(), out = partner(ME).pieces.filter(p => p.id === "spare" || p.key === `p${ME}`), into = partner(9).pieces.filter(p => ["b9", "c9"].includes(p.id));
   const after = P.commit(state, ME, 9, out, into);
-  for (const key of ["next", "after"]) near(sum([...after.chances.values()].map(row => row[key])), 1, key);
+  for (const key of ["next", "after"]) near(sum([...after.chances.values()].map(row => row[key])), 2, key);
   assert.ok(chance(after).next > chance(state).next && chance(after, 9).next < chance(state, 9).next);
   // Quick and thorough ways of working it out agree.
   const quick = P.trade(state, ME, 9, out, into);
