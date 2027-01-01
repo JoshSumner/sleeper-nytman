@@ -44,7 +44,7 @@ h2 { margin:0 0 2px; font-size:21px; line-height:1.25; }
 .guide-key.plain li { grid-template-columns:84px minmax(0,1fr); }
 .in-app .guide-app-link { display:none; }
 .in-app .guide { padding-top:4px; }
-:root[data-theme="light"] { color-scheme:light; --bg:#f6f7fa; --panel:#fff; --border:#ccd1dc; --text:#171b24; --soft:#3d4452; --muted:#5b6374; --purple:#5b45c9; --green:#0f7a50; --orange:#96590a; --red:#bb2f3e; }
+:root[data-theme="light"] { color-scheme:light; --bg:#f6f7fa; --panel:#fff; --border:#ccd1dc; --text:#171b24; --soft:#3d4452; --muted:#5b6374; --purple:#5b45c9; --green:#0f7a50; --orange:#96590a; --red:#bb2f3e; --theme-ink-7fc9a4:#236b50; --theme-ink-8ab4e8:#245e9e; --theme-ink-f0ad65:#94500f; --theme-ink-f08080:#a52d39; }
 :root[data-theme="light"] .guide-tip { background:#e1f2ea; color:#1e3f31; }
 :root[data-theme="light"] .guide-cards svg { background:#e9e5fb; }
 :root[data-theme="light"] .guide-steps li::before { color:#fff; }

@@ -53,6 +53,16 @@ async function openTeam(page) {
   await open(page, "portfolioSection");
   await unfold(page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first());
 }
+// A trade of several players that got better, with a top 3 finish. The first reading of all leagues takes minutes.
+async function openRecordTrade(page) {
+  await tab(page, "teams");
+  await open(page, "tradeRecordSection");
+  await page.waitForFunction(() => recordState.status === "ready", null, { timeout: 300000 });
+  const found = page.locator("#tradeRecordBody [data-trade]").filter({ has: page.locator(".record-names b") }).filter({ has: page.locator(".record-head > .is-up") })
+    .filter({ has: page.locator(".record-names strong", { hasText: "," }) }), more = page.locator('[data-focus="record-more"]');
+  while (!await found.count() && await more.count()) await more.click();
+  return found.first();
+}
 // A suggestion with this tag, inside an opened league card.
 async function suggestion(page, section, tag) {
   if (!await open(page, section)) return null;
@@ -84,6 +94,8 @@ const PICTURES = {
   "calculator-verdict": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); await page.getByRole("button", { name: "Open in calculator" }).first().click(); return ready(page.locator("#tradeView .trade-box").filter({ has: page.locator(".trade-gauge") })); },
   "sell-player": async page => { await tab(page, "teams"); await open(page, "sellNowSection"); return ready(page.locator("#sellNowBody .suggest-toggle").first()); },
   "buy-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator("#buyNowBody .suggest-toggle").first()); },
+  "record-trade": async page => (await openRecordTrade(page)).locator(".record-head"),
+  "record-grade": async page => { const id = await (await openRecordTrade(page)).getAttribute("data-trade"), trade = page.locator(`[data-trade="${id}"]`); await unfold(trade.locator(".record-head")); return trade.locator(".record-column").first(); },
   "teams-dots": async page => { await tab(page, "teams"); await ready(page.locator("#portfolioHealthTrack")); return page.locator("#portfolioSection > summary"); },
   "teams-row": async page => { await tab(page, "teams"); await open(page, "portfolioSection"); await ready(page.locator(".outlook-row-score .outlook-row-number").first()); return page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first(); },
   "outlook-positions": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-positions").first()); },
@@ -121,7 +133,7 @@ async function main() {
     await page.waitForFunction(() => /^Loaded \d+ of/.test(document.querySelector("#status").textContent) && !document.querySelector("#loadButton").disabled, null, { timeout: 60000 });
     await page.waitForTimeout(2500);
     // Room around a suggestion, which has none of its own inside its card.
-    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
+    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
     for (const [name, find] of Object.entries(PICTURES)) {
       if (only.length && !only.includes(name)) continue;
       const target = await find(page).catch(() => null);

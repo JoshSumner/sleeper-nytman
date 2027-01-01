@@ -3799,6 +3799,7 @@ function renderPortfolioStandings(items) {
   globalThis.renderTradeTargets?.();
   globalThis.renderBestDeals?.();
   globalThis.renderTitleProfile?.();
+  globalThis.renderTradeRecord?.();
   renderTrophyCase();
   renderAllPicks();
   if (!ranked.length && !chopped.length) {
@@ -13025,7 +13026,7 @@ const rankingsDraft = {status:"",rows:{}};
 let rankingsUsers = new Map();
 // status: "" | "loading" | "ready" | "failed"
 const marketFiles = {values:{status:"",data:null},trades:{status:"",data:null},
-  picks:{status:"",data:null},history:{status:"",data:null}};
+  picks:{status:"",data:null},history:{status:"",data:null},older:{status:"",data:null}};
 // Full-PPR numbers for the selected week: projections and, once the week is
 // over, points for players I do not have. {week, status, projected, actual}
 let playersWeek = {week:null,status:"",projected:null,actual:null};
@@ -13063,6 +13064,7 @@ function resetPlayers() {
   globalThis.resetTradeTargets?.();
   globalThis.resetBestDeals?.();
   globalThis.resetTitleProfile?.();
+  globalThis.resetTradeRecord?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");

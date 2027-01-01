@@ -1,0 +1,151 @@
+/* TRADE-RECORD.2 — Trade Record, a row of the Trade Desk. */
+.record-list { display:flex; flex-direction:column; gap:8px; }
+.record-list:not(:empty) { margin-bottom:8px; }
+.trade-cards .record-work:not([hidden]) { margin:6px 4px 10px; }
+.record-balance { margin:0 4px 10px; max-width:520px; }
+.record-balance p { display:flex; justify-content:space-between; gap:8px; font-size:13px; line-height:18px; }
+.record-bar { display:flex; gap:2px; margin-top:4px; }
+.record-bar span { flex:0 1 0; height:6px; border-radius:1px; background:var(--record-them); }
+.record-bar span:first-child { border-radius:3px 1px 1px 3px; background:var(--accent); }
+.record-bar span:last-child { border-radius:1px 3px 3px 1px; }
+.record-balance .record-bar span:first-child { background:var(--record-up); }
+.record-balance .record-bar span:last-child { background:var(--record-down); }
+
+#tradeRecordSection, .help-sheet, .guide { --record-up:var(--theme-ink-7fc9a4, #7fc9a4); --record-down:var(--theme-ink-f08080, #f08080); --record-them:color-mix(in srgb,var(--muted) 62%,var(--bg)); }
+.record-plus { color:var(--record-up); }
+.record-minus { color:var(--record-down); }
+.record-flat { color:var(--muted); }
+.record-arrow { display:inline-block; flex:none; width:10px; height:10px; }
+.record-arrow.is-up { fill:var(--record-up); }
+.record-arrow.is-down { fill:var(--record-down); }
+.tone-a { --tone:var(--theme-ink-7fc9a4, #7fc9a4); }
+.tone-b { --tone:var(--theme-ink-8ab4e8, #8ab4e8); }
+.tone-c { --tone:var(--theme-ink-f0ad65, #f0ad65); }
+.tone-d, .tone-f { --tone:var(--theme-ink-f08080, #f08080); }
+
+/* How the grade works: in the guide (help/trades.html) and on the ? card made from it. */
+.grade-scale { display:grid; grid-template-columns:repeat(11,minmax(0,1fr)); gap:3px; margin:0 0 14px; padding:0; list-style:none; text-align:center; }
+.grade-scale b { display:block; padding:6px 0; border-radius:6px; background:color-mix(in srgb,var(--panel) 80%,var(--tone)); color:var(--tone); font-size:14px; font-weight:800; line-height:20px; }
+.grade-scale span { display:block; margin-top:3px; color:var(--tone); font-size:11px; font-weight:650; line-height:14px; }
+.grade-scale .is-even b { background:var(--tone); color:var(--bg); }
+.grade-scale .is-even span { color:var(--text); }
+.grade-sum { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; margin:0 0 14px; padding:10px; border-radius:10px; background:color-mix(in srgb,var(--muted) 14%,transparent); color:var(--muted); font-size:13px; line-height:22px; }
+.grade-sum b { color:var(--tone); font-size:16px; font-weight:800; }
+.grade-rules { width:100%; border-collapse:collapse; font-size:15px; line-height:20px; text-align:left; }
+.grade-rules thead th { padding:0 0 4px; color:var(--muted); font-size:13px; font-weight:600; }
+.grade-rules tbody th { width:31%; padding:9px 10px 9px 0; color:var(--text); font-weight:700; vertical-align:top; }
+.grade-rules tbody td { padding:9px 0; color:var(--muted); }
+.grade-rules tbody tr + tr { border-top:1px solid var(--border); }
+.grade-less { margin:8px 0 0; color:var(--muted); font-size:14px; line-height:20px; }
+
+.record-trade { border:1px solid var(--border); border-radius:12px; background:var(--bg); }
+.record-trade.is-open { border-color:var(--accent); }
+.trade-cards .record-head { display:flex; align-items:center; gap:8px; width:100%; min-height:72px; padding:8px 8px 8px 12px; border:0; border-radius:12px; background:transparent; color:var(--text); font-weight:400; text-align:left; }
+.record-trade.is-open > .record-head { border-radius:12px 12px 0 0; box-shadow:inset 0 -1px var(--border); }
+.record-trade.is-open > .record-head .suggest-chevron { transform:rotate(180deg); }
+.record-names { flex:1; min-width:0; }
+.record-names > * { display:block; overflow-wrap:anywhere; }
+.record-names strong { font-size:15px; line-height:20px; }
+.record-names > span { color:var(--muted); font-size:13px; line-height:18px; }
+.record-names small { display:flex; margin-top:1px; white-space:nowrap; color:var(--muted); font-size:12px; line-height:16px; }
+.record-names small span { overflow:hidden; text-overflow:ellipsis; }
+.record-names small b { flex:none; white-space:pre; }
+.record-names > span { margin-top:1px; }
+.record-names b, .record-place { color:var(--theme-ink-f0c568, #f0c568); font-weight:650; }
+.record-then, .record-now { display:flex; flex:none; flex-direction:column; align-items:center; align-self:flex-start; gap:3px; min-width:42px; margin-top:4px; }
+.record-then b, .record-now b { height:32px; font-size:15px; line-height:32px; color:var(--muted); }
+.record-now b { width:42px; border-radius:9px; background:color-mix(in srgb,var(--bg) 82%,var(--tone)); color:var(--tone); font-size:18px; font-weight:800; letter-spacing:-.3px; text-align:center; }
+.record-now b.is-waiting { background:transparent; color:var(--muted); font-weight:400; }
+.record-then small, .record-now small { color:var(--muted); font-size:11px; line-height:13px; white-space:nowrap; }
+.record-head > .record-arrow { align-self:flex-start; margin-top:11px; }
+
+.record-body { display:grid; gap:14px; padding:10px 10px 12px; }
+.record-column { min-width:0; }
+.record-column:empty { display:none; }
+.record-dates { display:flex; gap:6px; margin-bottom:14px; }
+.trade-cards .record-dates button { flex:1; min-width:0; min-height:56px; padding:5px 0 6px; border:1px solid var(--border); border-radius:11px; background:transparent; color:var(--text); }
+.trade-cards .record-dates button[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); background:color-mix(in srgb,var(--bg) 86%,var(--accent)); }
+.record-dates span { display:block; color:var(--muted); font-size:12px; font-weight:600; line-height:16px; }
+.record-dates button[aria-pressed="true"] span { color:var(--text); }
+.record-next { flex:1; min-width:0; box-sizing:border-box; min-height:56px; padding:5px 0 6px; border:1px dashed var(--border); border-radius:11px; text-align:center; }
+.record-dates strong { display:block; color:var(--tone); font-size:22px; font-weight:800; line-height:26px; }
+
+.record-dates .record-next strong { color:var(--muted); font-size:16px; font-weight:650; }
+
+.record-table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.record-table thead th { padding:0 0 4px; color:var(--muted); font-size:11px; font-weight:600; line-height:14px; text-align:right; vertical-align:bottom; white-space:nowrap; }
+.record-table thead th.is-title { color:var(--text); font-size:13px; font-weight:700; line-height:18px; text-align:left; }
+.record-table tbody th { padding:6px 0; font-weight:600; line-height:19px; text-align:left; vertical-align:top; }
+.record-table td { padding:6px 0; color:var(--muted); font-size:13px; line-height:19px; text-align:right; vertical-align:top; white-space:nowrap; }
+.record-table small { display:block; color:var(--muted); font-size:11px; font-weight:400; line-height:14px; }
+.record-table td.is-more, .record-table td.is-plain, .record-table .is-now strong { color:var(--text); }
+.record-table td.is-more { font-weight:700; }
+.record-team tbody tr + tr, .record-pieces tbody tr + tr { border-top:1px solid color-mix(in srgb,var(--border) 70%,var(--bg)); }
+
+.record-versus thead th { font-size:12px; }
+.record-versus thead th.is-you { color:var(--accent); }
+.record-versus th:first-child, .record-versus td:first-child { text-align:left; }
+.record-versus thead th:nth-child(1) { width:19%; }
+.record-versus thead th:nth-child(2) { width:47%; }
+.record-versus tbody th { padding:5px 8px; font-size:13px; line-height:17px; text-align:center; white-space:nowrap; }
+.record-versus td { padding:5px 0; font-size:15px; line-height:20px; vertical-align:middle; }
+.record-versus td:last-child { font-size:16px; }
+.trade-cards .record-note { margin-top:3px; color:var(--muted); font-size:11px; line-height:15px; }
+
+.record-team thead th:nth-child(1) { width:36%; }
+.record-team thead th:nth-child(2) { width:18%; }
+.record-team thead th:nth-child(3) { width:26%; }
+.record-team tbody th { font-size:13px; white-space:nowrap; }
+.record-team td { font-size:14px; }
+
+.record-pieces thead th.is-title::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--accent); }
+.record-pieces.is-them thead th.is-title::before { background:var(--record-them); }
+.record-pieces thead th:nth-child(1) { width:36%; }
+.record-pieces thead th:nth-child(2) { width:13%; }
+.record-pieces thead th:nth-child(3) { width:18%; padding-right:13px; }
+.record-pieces thead th:nth-child(4) { width:14%; }
+.record-pieces thead th:nth-child(5) { width:9%; }
+.record-pieces thead th:nth-child(6) { width:10%; }
+.record-pieces.is-first thead th:nth-child(1) { width:80%; }
+.record-pieces.is-first thead th:nth-child(2) { width:20%; }
+.record-pieces.is-first td { font-size:14px; }
+.record-piece { display:flex; align-items:flex-start; gap:7px; }
+.record-piece > div { min-width:0; font-size:14px; white-space:nowrap; }
+.record-piece .exposure-position { flex:none; box-sizing:border-box; width:28px; margin-top:1px; padding:1px 0; line-height:15px; }
+.record-full { display:none; }
+.record-pieces .is-now strong { font-size:14px; }
+
+.record-without h4 { margin:10px 0 2px; font-size:13px; }
+
+@media (max-width:359px) {
+  .grade-scale { gap:2px; }
+  .grade-scale b { font-size:13px; }
+  .grade-scale span { font-size:10px; }
+  .record-pieces:not(.is-first) .exposure-position { display:none; }
+  .record-pieces:not(.is-first) .record-piece > div { font-size:13px; }
+  .record-pieces td { font-size:12px; }
+  .record-pieces .is-now strong { font-size:13px; }
+  .record-pieces .record-arrow { width:8px; height:8px; }
+  .record-pieces thead th:not(.is-title) { font-size:10px; }
+  .record-pieces:not(.is-first) thead th:nth-child(1) { width:30%; }
+  .record-pieces:not(.is-first) thead th:nth-child(2) { width:15%; }
+  .record-pieces thead th:nth-child(3) { width:19%; padding-right:9px; }
+  .record-pieces thead th:nth-child(4) { width:17%; }
+  .record-pieces thead th:nth-child(5) { width:8%; }
+  .record-pieces thead th:nth-child(6) { width:11%; }
+  .record-team thead th:nth-child(1) { width:30%; }
+  .record-team thead th:nth-child(3) { width:32%; }
+  .record-team tbody th { font-size:12px; }
+  .record-team td { font-size:13px; }
+  .record-versus tbody th { font-size:12px; }
+  .record-versus td { font-size:14px; }
+}
+@media (min-width:1000px) {
+  .record-body { grid-template:"left mine theirs" auto "left team theirs" 1fr / 300px minmax(0,1fr) minmax(0,1fr); gap:18px 32px; padding:14px 16px 16px; }
+  .record-mine { grid-area:mine; }
+  .record-theirs { grid-area:theirs; }
+  .record-results { grid-area:team; }
+  .record-column:first-child { grid-area:left; }
+  .record-brief { display:none; }
+  .record-full { display:inline; }
+}

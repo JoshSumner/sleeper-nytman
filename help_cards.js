@@ -2,7 +2,8 @@
 
 // HELP-QUICK-START.1: every "?" opens a quick card on top of the page, so nobody
 // leaves the app or has to load their leagues again. A card is the matching
-// section of a guide (help/*.html): its title, first line, picture and steps.
+// section of a guide (help/*.html): its title, first line, picture and steps, or
+// its parts marked data-card when it has any.
 // "Show me more" opens the whole guide in the same sheet. Without this script,
 // or with a modifier key, the links open the guide like any other page.
 (function () {
@@ -103,15 +104,15 @@
     if (request !== latest) return;
     const title = make("h2", "", section.querySelector("h2").textContent), content = [make("div", "help-sheet-handle"), title];
     // A section may keep a picture just for its card in a <template>.
-    const own = section.querySelector("template"), picture = (own ? own.content : section).querySelector("img");
-    for (const part of [section.querySelector("p"), picture, section.querySelector("ol")]) {
+    const own = section.querySelector("template"), picture = (own ? own.content : section).querySelector("img"), marked = section.querySelectorAll("[data-card]");
+    for (const part of marked.length ? marked : [section.querySelector("p"), picture, section.querySelector("ol")]) {
       if (!part) continue;
       const copy = document.importNode(part, true);
       if (part === picture) {
         copy.src = new URL(part.getAttribute("src"), url).href;
         copy.loading = "eager";
         copy.className = "help-sheet-picture";
-      } else copy.className = copy.localName === "ol" ? "help-sheet-steps" : "help-sheet-lead";
+      } else if (!marked.length || !copy.className) copy.className = copy.localName === "ol" ? "help-sheet-steps" : "help-sheet-lead";
       content.push(copy);
     }
     content.push(actions(button("Got it", "help-sheet-main", () => sheet.close()),

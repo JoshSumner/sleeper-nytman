@@ -60,6 +60,7 @@ function preparePages(root, destination) {
     "trade_partners.css",
     "trade_targets.css",
     "best_deals.css",
+    "trade_record.css",
     "title_profile.css",
     "today_offseason.css",
     "commissioner.css",
