@@ -20,9 +20,10 @@ const recordStore = globalThis.SCCTradeStore.create({
 // league season id -> its trades; years: the same id -> that season without them, or null.
 // failed: league seasons that could not be read. view: one of RECORD_VIEWS; all: the lists
 // of Seasons and What works that are shown to the end. open: trades and, in those two views,
-// the lines whose trades are shown.
+// the lines whose trades are shown. flow: the grade picked in the diagram of My trades, as
+// {side: "from" or "to", grade}; the list then has only its trades.
 const newRecordState = () => ({status:"",work:"",at:0,rests:false,older:savedChoice(RECORD_OLDER_KEY,value => value === "1","") === "1",shown:RECORD_SHOWN,
-  leagues:new Map(),next:new Map(),items:new Map(),seasons:new Map(),entries:new Map(),years:new Map(),failed:new Set(),view:"trades",all:new Set(),open:new Set(),dates:new Map(),without:false});
+  leagues:new Map(),next:new Map(),items:new Map(),seasons:new Map(),entries:new Map(),years:new Map(),failed:new Set(),view:"trades",all:new Set(),open:new Set(),dates:new Map(),without:false,flow:null});
 let recordState = newRecordState(), recordRunning = false;
 
 const recordVisible = () => $("tradeRecordSection").open && document.body.dataset.activeTab === "teams";
@@ -639,6 +640,71 @@ function drawRecordPatterns(body, graded) {
   else if (recordState.status === "ready") append(body,"p","No trade has a later grade yet. The first one comes six weeks after the trade.","status");
 }
 
+const recordGrades = entry => {
+  const {gradeOf} = globalThis.SCCTradeFlow;
+  return {from:gradeOf(entry.columns[0].letter),to:gradeOf(entry.columns.at(-1).letter)};
+};
+
+// From the grade on the trade date to the grade now (TRADE-RECORD.4): a band for each way,
+// as thick as it has trades. A tapped grade shows its bands and its trades only.
+function drawRecordFlow(body, later, fresh) {
+  const {GRADES,flows,fits,count,layout,band} = globalThis.SCCTradeFlow, state = recordState, pick = state.flow;
+  const list = flows(later.map(entry => [entry.columns[0].letter,entry.columns.at(-1).letter])), plan = layout(list), chosen = flow => fits(flow,pick);
+  const name = grade => grade === "D" ? "D/F" : grade, key = one => `record-flow-${one.side}-${one.grade}`;
+  const box = append(body,"div","","record-flow"), words = append(box,"p","","record-moves");
+  const ways = [[1,"up a letter"],[0,"same"],[-1,"down a letter"]].map(([way,says]) => {
+    const part = append(words,"span");
+    if (way > 0) recordArrow(part,way,"").setAttribute("aria-hidden","true");
+    append(part,"strong",count(list,flow => chosen(flow) && flow.way === way));
+    append(part,"span",says);
+    return [way,part];
+  });
+  recordArrow(ways[2][1],-1,"").setAttribute("aria-hidden","true");
+  const dates = append(box,"p","","record-flow-dates"), chart = append(box,"div","","record-flow-chart");
+  append(dates,"span","Trade date");
+  append(dates,"span","Now");
+  chart.style.height = `${plan.height}px`;
+  // The picked grade is drawn from the same place, so nothing moves under the finger.
+  const side = id => {
+    const column = append(chart,"div","","record-flow-side");
+    column.setAttribute("role","group");
+    column.setAttribute("aria-label",id === "from" ? "Grade on the trade date" : "Grade now");
+    for (const one of plan[id]) {
+      const own = pick?.side === id, on = own && pick.grade === one.grade, n = own || !pick ? one.n : count(list,flow => chosen(flow) && flow[id] === one.grade);
+      const button = tradeButton(column,"",key({side:id,grade:one.grade}),`${recordTone(one.grade)}${pick && !on && (own || !n) ? " is-faded" : ""}`,() => {
+        Object.assign(state,{flow:on ? null : {side:id,grade:one.grade},shown:RECORD_SHOWN});
+        drawTradeRecord(keepSuggestionFocus);
+      });
+      Object.assign(button.style,{top:`${one.top}px`,height:`${one.height}px`});
+      button.setAttribute("aria-pressed",String(on));
+      button.setAttribute("aria-label",`${id === "from" ? "Trade date" : "Now"} ${name(one.grade)}: ${plural(n,"trade")}`);
+      const label = append(button,"span");
+      append(label,"strong",name(one.grade));
+      append(label,"small",n);
+      append(button,"i").style.height = `${Math.max(3,one.size)}px`;
+    }
+  };
+  side("from");
+  const svg = svgNode(chart,"svg",{viewBox:`0 0 100 ${plan.height}`,preserveAspectRatio:"none",role:"img","aria-label":`From the trade date to now: ${list.map(flow => `${flow.n} ${name(flow.from)} to ${name(flow.to)}`).join(", ")}`});
+  // Bands that are not picked lie behind the others.
+  for (const flow of [...plan.bands].sort((a,b) => chosen(a) - chosen(b) || Math.abs(a.way) - Math.abs(b.way)))
+    svgNode(svgNode(svg,"path",{d:band(flow),class:!chosen(flow) ? "is-dim" : flow.way > 0 ? "is-up" : flow.way < 0 ? "is-down" : "is-same"}),"title",{},`${plural(flow.n,"trade")} from ${name(flow.from)} to ${name(flow.to)}`);
+  side("to");
+  const foot = append(box,"div","","record-flow-foot");
+  if (!pick) {
+    append(foot,"span",`Tap a grade to see its trades.${fresh ? ` ${fresh} ${fresh === 1 ? "is" : "are"} still too new.` : ""}`);
+    return;
+  }
+  const other = pick.side === "from" ? "to" : "from", n = count(list,chosen), which = pick.grade === "A" ? "an A" : pick.grade === "D" ? "a D or F" : `a ${pick.grade}`;
+  const parts = GRADES.map(grade => [grade,count(list,flow => chosen(flow) && flow[other] === grade)]).filter(([,many]) => many).map(([grade,many]) => `${many}\u00a0${name(grade)}`).join(", ");
+  append(foot,"b",pick.side === "from" ? `${n} started as ${which}. Now ${parts}.` : `${n} ${n === 1 ? "is" : "are"} ${which} now. Started as ${parts}.`);
+  tradeButton(foot,"Show all","record-flow-all","",() => {
+    Object.assign(state,{flow:null,shown:RECORD_SHOWN});
+    drawTradeRecord(keepSuggestionFocus);
+    body.querySelector(`[data-focus="${key(pick)}"]`)?.focus({preventScroll:true});
+  });
+}
+
 function paintRecordWork() {
   const line = $("tradeRecordBody").querySelector(".record-work");
   if (!line) return;
@@ -657,12 +723,12 @@ function keepRecordPlace(body, draw) {
   if (after != null && after !== before) panel.scrollTop += after - before;
 }
 
-function drawTradeRecord() {
+function drawTradeRecord(keep = keepRecordPlace) {
   const section = $("tradeRecordSection"), body = $("tradeRecordBody"), state = recordState;
   if (!section.open) return body.replaceChildren();
   const all = [...state.entries.values()].flat().sort((a, b) => b.time - a.time), graded = all.filter(entry => !entry.why), skipped = all.filter(entry => entry.why), oldest = graded.at(-1)?.date;
   text("tradeRecordSummary",graded.length ? `${plural(graded.length,"trade")} since ${new Date(`${oldest}T12:00:00Z`).toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"})}` : "How your trades turned out");
-  keepRecordPlace(body,() => {
+  keep(body,() => {
     body.replaceChildren();
     const says = message => append(body,"p",message,"status");
     if (!recordItems().length) return says(loadedUsername ? "No dynasty leagues here. Trade Record grades trades in dynasty leagues." : "Load your leagues to see your trades.");
@@ -673,20 +739,11 @@ function drawTradeRecord() {
     }
     const view = graded.length ? state.view : "trades", mine = view === "trades";
     if (graded.length) drawRecordViews(body,state);
-    const {trend} = globalThis.SCCTradeRecord, [up,same,down] = [1,0,-1].map(direction => graded.filter(entry => trend(entry) === direction).length);
-    if (mine && up + same + down) {
-      const balance = append(body,"div","","record-balance"), words = append(balance,"p"), bar = append(balance,"div","","record-bar");
-      const better = append(words,"span"), even = append(words,"span",`${same} same`), worse = append(words,"span");
-      recordArrow(better,1,"").setAttribute("aria-hidden","true");
-      append(better,"strong",` ${up}`);
-      append(better,"span"," got better");
-      even.className = "record-flat";
-      append(worse,"strong",down);
-      append(worse,"span"," got worse ");
-      recordArrow(worse,-1,"").setAttribute("aria-hidden","true");
-      bar.setAttribute("aria-hidden","true");
-      for (const value of [up,same,down]) append(bar,"span").style.flexGrow = String(value);
-    }
+    const later = graded.filter(entry => entry.columns.at(-1)), fits = entry => globalThis.SCCTradeFlow.fits(recordGrades(entry),state.flow);
+    // A picked grade can be empty after a new reading.
+    if (state.flow && !later.some(fits)) state.flow = null;
+    // Too new: a second grade comes. In a league you left, it does not.
+    if (mine && later.length) drawRecordFlow(body,later,graded.filter(entry => !entry.columns.at(-1) && entry.next).length);
     append(body,"p","","partner-note record-work").setAttribute("role","status");
     paintRecordWork();
     if (state.failed.size && state.status === "ready") {
@@ -696,15 +753,16 @@ function drawTradeRecord() {
     if (view === "seasons") drawRecordYears(body,state);
     if (view === "works") drawRecordPatterns(body,graded);
     const list = append(body,"div","","record-list");
-    if (mine) for (const entry of graded.slice(0,state.shown)) drawRecordRow(list,entry);
-    const left = mine ? graded.length - state.shown : 0;
-    if (left > 0) tradeButton(body,`Show ${Math.min(left,RECORD_SHOWN)} more of ${graded.length}`,"record-more","rankings-more",() => {
+    const trades = state.flow ? later.filter(fits) : graded;
+    if (mine) for (const entry of trades.slice(0,state.shown)) drawRecordRow(list,entry);
+    const left = mine ? trades.length - state.shown : 0;
+    if (left > 0) tradeButton(body,`Show ${Math.min(left,RECORD_SHOWN)} more of ${trades.length}`,"record-more","rankings-more",() => {
       state.shown += RECORD_SHOWN;
       drawTradeRecord();
     });
     if (!graded.length && state.status === "ready" && !state.failed.size) says("No trades to grade here.");
     if (!playerDatabase && !all.length) says("Waiting for Sleeper's player list…");
-    if (mine && skipped.length) drawUngraded(body,skipped);
+    if (mine && !state.flow && skipped.length) drawUngraded(body,skipped);
     if (state.status === "ready" && !state.older && Number(SEASON) - 2 >= RECORD_FIRST) tradeButton(body,`Read ${Number(SEASON) - 2 > RECORD_FIRST ? `${RECORD_FIRST} to ` : ""}${Number(SEASON) - 2}`,"record-older","rankings-more",() => {
       saveChoice(RECORD_OLDER_KEY,"1");
       state.older = true;

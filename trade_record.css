@@ -7,14 +7,36 @@
 .record-list { display:flex; flex-direction:column; gap:8px; }
 .record-list:not(:empty) { margin-bottom:8px; }
 .trade-cards .record-work:not([hidden]) { margin:6px 4px 10px; }
-.record-balance { margin:0 4px 10px; max-width:520px; }
-.record-balance p { display:flex; justify-content:space-between; gap:8px; font-size:13px; line-height:18px; }
+/* From the grade on the trade date to the grade now (TRADE-RECORD.4). */
+.record-flow { max-width:520px; margin:0 4px 6px; }
+.trade-cards .record-flow p { display:flex; justify-content:space-between; gap:6px; }
+.trade-cards .record-moves { color:var(--muted); font-size:13px; line-height:18px; white-space:nowrap; }
+.record-moves > span { display:flex; align-items:center; gap:4px; }
+.record-moves strong { color:var(--text); }
+.trade-cards .record-flow-dates { margin:8px 0; color:var(--muted); font-size:12px; font-weight:600; line-height:16px; }
+.record-flow-chart { display:grid; grid-template-columns:58px minmax(0,1fr) 58px; }
+.record-flow-chart svg { display:block; width:100%; height:100%; }
+.record-flow-chart .is-up { fill:var(--record-up); fill-opacity:.62; }
+.record-flow-chart .is-down { fill:var(--record-down); fill-opacity:.62; }
+.record-flow-chart .is-same { fill:var(--muted); fill-opacity:.36; }
+.record-flow-chart .is-dim { fill:var(--muted); fill-opacity:.1; }
+.record-flow-side { position:relative; }
+.trade-cards .record-flow-side button { position:absolute; left:0; display:flex; align-items:center; justify-content:space-between; width:100%; padding:0; border:0; border-radius:8px; background:transparent; color:var(--text); }
+.record-flow-side:last-child button { flex-direction:row-reverse; }
+.trade-cards .record-flow-side button[aria-pressed="true"] { box-shadow:0 0 0 1.5px var(--text); }
+.record-flow-side button > span { display:flex; flex-direction:column; align-items:center; width:44px; }
+.record-flow-side strong { color:var(--tone); font-size:18px; font-weight:800; line-height:20px; }
+.record-flow-side small { color:var(--muted); font-size:13px; line-height:16px; font-variant-numeric:tabular-nums; }
+.record-flow-side i { flex:none; width:8px; border-radius:3px; background:var(--tone); }
+.record-flow-side .is-faded strong { color:var(--muted); }
+.record-flow-side .is-faded i { opacity:.35; }
+.record-flow-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; color:var(--muted); font-size:13px; line-height:18px; }
+.record-flow-foot b { color:var(--text); font-weight:500; }
+.trade-cards .record-flow-foot button { flex:none; min-height:44px; padding:0 4px; border:0; background:transparent; color:var(--accent); font-size:13px; font-weight:700; }
 .record-bar { display:flex; gap:2px; margin-top:4px; }
 .record-bar span { flex:0 1 0; height:6px; border-radius:1px; background:var(--record-them); }
 .record-bar span:first-child { border-radius:3px 1px 1px 3px; background:var(--accent); }
 .record-bar span:last-child { border-radius:1px 3px 3px 1px; }
-.record-balance .record-bar span:first-child { background:var(--record-up); }
-.record-balance .record-bar span:last-child { background:var(--record-down); }
 
 #tradeRecordSection, .help-sheet, .guide { --record-up:var(--theme-ink-7fc9a4, #7fc9a4); --record-down:var(--theme-ink-f08080, #f08080); --record-them:color-mix(in srgb,var(--muted) 62%,var(--bg)); }
 .record-plus { color:var(--record-up); }
@@ -170,6 +192,8 @@
 .record-part > .record-list > .record-note { margin:0; padding:8px 12px; border-top:1px solid var(--border); }
 
 @media (max-width:359px) {
+  .trade-cards .record-moves { gap:4px; font-size:12px; letter-spacing:-.1px; }
+  .record-moves > span { gap:3px; }
   .trade-cards .record-views button { font-size:13px; letter-spacing:-.2px; }
   .record-card { padding:10px 10px 8px; }
   .record-part .record-list { margin:0 -10px; }

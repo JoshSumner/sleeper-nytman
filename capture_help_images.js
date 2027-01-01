@@ -95,6 +95,7 @@ const PICTURES = {
   "sell-player": async page => { await tab(page, "teams"); await open(page, "sellNowSection"); return ready(page.locator("#sellNowBody .suggest-toggle").first()); },
   "buy-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator("#buyNowBody .suggest-toggle").first()); },
   "record-trade": async page => (await openRecordTrade(page)).locator(".record-head"),
+  "record-flow": async page => { await openRecordTrade(page); return page.locator("#tradeRecordBody .record-flow"); },
   "record-grade": async page => { const id = await (await openRecordTrade(page)).getAttribute("data-trade"), trade = page.locator(`[data-trade="${id}"]`); await unfold(trade.locator(".record-head")); return trade.locator(".record-column").first(); },
   "record-seasons": async page => { await openRecordTrade(page); await page.locator("[data-focus=record-view-seasons]").click(); return page.locator("#tradeRecordBody .record-card").first(); },
   "record-works": async page => { await openRecordTrade(page); await page.locator("[data-focus=record-view-works]").click(); return page.locator("#tradeRecordBody .record-card").first(); },
@@ -135,7 +136,7 @@ async function main() {
     await page.waitForFunction(() => /^Loaded \d+ of/.test(document.querySelector("#status").textContent) && !document.querySelector("#loadButton").disabled, null, { timeout: 60000 });
     await page.waitForTimeout(2500);
     // Room around a suggestion, which has none of its own inside its card.
-    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
+    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,.record-flow,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
     for (const [name, find] of Object.entries(PICTURES)) {
       if (only.length && !only.includes(name)) continue;
       const target = await find(page).catch(() => null);
