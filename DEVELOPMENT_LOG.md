@@ -1,3 +1,20 @@
+### CHOPPED.2 — This week in a Chopped league (2027-01-02)
+
+- **Objective (owner request):** know each week how likely I am to be chopped, and whether to save or spend. Second of the planned steps.
+- **Branch and baseline:** `feature/chopped-week` from `24ab8a4` (1.74.0).
+- **Decisions (owner):** one part with danger and money; the words Hold, Build, Push and In danger; everyone with a Chopped league sees it.
+- **Decisions (assistant, changeable):** the danger uses projections only, not points already scored; "In danger" needs at least average danger; leagues of other sizes go by the chops to come; kickers and defenses count with Sleeper's standard points.
+- **Checked against the study:** the size of the luck was found in one season and tested on the other, 2025 and 2026, 427 leagues. Teams said to have 14.0% were chopped 14.3% and 14.1% of the time, those with 25% 26.5% and 26.6%, those with 4.5% 4.0% and 3.9%. "In danger" marks 21% of the teams to week 8, 29% in weeks 9 to 13 and 33% after that, and includes 48%, 54% and 49% of the chopped ones. The app's module gives the same chances as the study for 9,073 team-weeks.
+- **Found while rehearsing real weeks:** (1) a team third in danger with a 1% chance was marked, because one team had nearly all the danger; now at least average danger is needed. (2) Fullbacks and a two-way player could not be scored; they count where they can be started. (3) Some leagues chop two teams a week; the danger counts the two lowest.
+- **Files:** new `chopped_odds.js`, `chopped_week_view.js`, `chopped_replay.js`, `test_chopped_odds.js`, `test_chopped_replay.js`, `help/images/chopped-week.png`; changed `chopped_view.js`, `chopped.css`, `app.js`, `season_clock.js`, `index.html`, `capture_help_images.js`, `help/teams.html`, `test_command_center_browser.js`, `test_season_clock.js`, `LOCAL_TESTING.md`, `version.js` (1.75.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`.
+- **Checked with real leagues:** the rehearsal of six weeks of 2025 and 2026 gives the study's money exactly for all 203 teams; projected points differ by 0.9 on average and 2.8 at most, because the app uses each league's full scoring.
+- **Tests (locally run by the assistant):** Node 1,440 of 1,440. Full browser run: 525 of 527 passed. The help page for teams was 13 words over its limit; it was shortened and its test passes. The automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone. Only that help text changed after the full run.
+- **Known limitations:** no Chopped league is being played by the owner now, so live use starts in September 2027. The danger doesn't change during games. A chop that Sleeper files late can leave a team too many for a while; the part says so.
+- **Rollback:** revert the commit; nothing is saved.
+- **Status:** pull request #276. CI and merge pending.
+
+---
+
 ### CHOPPED.1 — A section for Chopped leagues (2027-01-02)
 
 - **Objective (owner request):** know what it takes to survive a Chopped league. A study first, then four pull requests; this is the first: the section, past bids and the season's money.
@@ -11,7 +28,7 @@
 - **Tests (locally run by the assistant):** Node 1,429 of 1,429. Full browser run: 517 of 523 passed. Five failures were older tests that did not know the section yet (its place on Teams, its one request for last year's leagues, a page without a signed-in user); they were updated and pass. The sixth, the automatic refresh test, went over its time while everything ran at once, as before, and passed 5 of 5 times alone. No app file changed after the full run.
 - **Known limitations:** Chopped leagues exist since 2025, older guillotine leagues are not covered. An opened league needs 18 calls the first time. The danger to be chopped is not shown yet.
 - **Rollback:** revert the commit; saved past weeks in the browser are harmless.
-- **Status:** pull request #275. CI and merge pending.
+- **Status:** merged as `24ab8a4` (#275). One browser test failed in the first CI run, because the section's request for last year's leagues came while it counted requests; the test now waits for it. Then CI passed: 1,429 Node and 523 browser tests. Live as 1.74.0 on 2027-01-02; all 219 files checked.
 
 ---
 

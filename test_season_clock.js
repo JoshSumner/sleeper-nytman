@@ -87,6 +87,12 @@ test("previews work on this computer only, and each is a part of the year", () =
   for (const where of [place("joshsumner.github.io", "?season=offseason"), place("localhost"), place("localhost", "?season=constructor"), undefined]) assert.equal(clock.preview(where), null);
 });
 
+test("a finished week of Chopped leagues can be rehearsed, on this computer only", () => {
+  assert.deepEqual(clock.preview(place("localhost", "?season=chopped&week=12&year=2025")), { season: "2025", season_type: "regular", week: 12 });
+  assert.deepEqual(clock.previewChopped(place("127.0.0.1", "?season=chopped")), { season: 2026, week: 7 });
+  for (const where of [place("joshsumner.github.io", "?season=chopped&week=7"), place("localhost", "?season=chopped&week=18"), place("localhost", "?season=renewed"), undefined]) assert.equal(clock.previewChopped(where), null);
+});
+
 test("only a league Sleeper calls complete is finished", () => {
   assert.equal(clock.leagueFinished({ status: "complete" }), true);
   for (const status of ["in_season", "post_season", "pre_draft", "drafting", undefined]) assert.equal(clock.leagueFinished({ status }), false);

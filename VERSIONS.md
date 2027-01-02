@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.75.0 | 2027-01-02 | CHOPPED.2: Your Chopped leagues show your danger to be chopped this week and whether to hold, build, push or spend now, with all teams and their money | #276 |
 | 1.74.0 | 2027-01-02 | CHOPPED.1: Chopped leagues have a section of their own on Teams, with every waiver bid of every week, the losing ones too, and your money against a typical finalist. They left Portfolio Summary | #275 |
 | 1.73.0 | 2027-01-01 | Players who go on IR: who to buy for teams that build, how to replace your own, and the news on Today. Every trade shows both teams' rating, record and depth. Trade Record is now called Trade Grades | #274 |
 | 1.72.0 | 2027-01-01 | TRADE-ANSWER.1: a trade with your team in the calculator gets an answer (take it, counter or pass) with the reasons, and up to three fair counters close to the offer | #273 |

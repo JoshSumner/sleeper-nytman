@@ -1,12 +1,13 @@
 "use strict";
 
 // Chopped (CHOPPED.1): a section of its own on Teams, for everyone with a Chopped league.
-// One row per league; an open one shows every waiver bid of every week, its season in money
+// One row per league; an open one shows this week (chopped_week_view.js), every waiver bid of
+// every week, its season in money
 // against a typical finalist, and the roster while there is one. Seasons that are over come
 // from Sleeper once and are then kept (trade_record_store.js); the rules are in chopped.js.
 // Loads after trade_record_view.js. Read-only: nothing leaves the browser.
 
-const CHOPPED_PARTS = [["bids","Bids"],["season","Season"],["roster","Roster"]], CHOPPED_BIDS = 8;
+const CHOPPED_PARTS = [["week","Week"],["bids","Bids"],["season","Season"],["roster","Roster"]], CHOPPED_BIDS = 8;
 const CHOPPED_FRESH = 10 * 60000;                   // after that, opening the section looks for new bids
 const CHOPPED_WHY = {roster:"no free roster spot",budget:"not enough money",other:"not possible"};
 const choppedStore = pastSeasons();
@@ -110,19 +111,20 @@ function choppedSeason(row) {
 const choppedPlace = chop => `${chop.tied ? "T" : ""}${ordinal(chop.place)}`;
 
 // The line under a league's name.
-function choppedNews({chop,rosters,mine,budget,leftOf,drafted,item}) {
+function choppedNews({chop,rosters,mine,budget,leftOf,drafted,item}, week) {
   if (!drafted) return emptyLeagueReason(item) || "Not drafted yet";
   if (!chop) return "Standing unknown";
   if (chop.status === "won") return "Last team standing";
   if (chop.status === "out") return `Chopped in week ${chop.week}`;
-  if (!budget) return "Still alive";
-  const left = leftOf(mine), more = rosters.filter(team => !(Number(team.settings?.eliminated) > 0) && leftOf(team) > left).length;
-  return `${choppedMoney(left)} left, ${more ? `${ordinal(more + 1)} most` : "the most"}`;
+  if (!budget) return week ? `${plural(chop.teamsLeft,"team")} left` : "Still alive";
+  const left = leftOf(mine), count = week ? `${plural(chop.teamsLeft,"team")} left · ` : "", more = rosters.filter(team => !(Number(team.settings?.eliminated) > 0) && leftOf(team) > left).length;
+  return `${count}${choppedMoney(left)}${count ? "" : " left"}, ${more ? `${ordinal(more + 1)} most` : "the most"}`;
 }
 
 function choppedHeadline(rows, hidden) {
   const alive = rows.filter(row => row.chop?.status === "alive" && row.drafted).length, won = rows.filter(row => row.chop?.status === "won").length, out = rows.length - alive;
-  if (alive) return `${plural(alive,"league")} alive${out ? `, ${out} out` : ""}`;
+  const danger = rows.filter(row => choppedWeek(row)?.danger).length;
+  if (alive) return `${plural(alive,"league")} alive${danger ? `, ${danger} in danger` : ""}${out ? `, ${out} out` : ""}`;
   if (rows.length) return `${plural(rows.length,"league")} in ${SEASON}${won ? `, ${won} won` : rows[0].chop?.place ? `, best finish ${ordinal(rows[0].chop.place)}` : ""}`;
   if (hidden) return "Hidden by your filter";
   const past = [...choppedState.past].filter(([,leagues]) => leagues.length);
@@ -133,7 +135,7 @@ function choppedHeadline(rows, hidden) {
 function choppedName(row, entry, team) {
   if (team === Number(row.mine.roster_id)) return "You";
   const owner = row.rosters.find(other => Number(other.roster_id) === team)?.owner_id;
-  return entry.people[owner]?.name || `Team ${team}`;
+  return entry.people?.[owner]?.name || `Team ${team}`;
 }
 
 // ---- Drawing ----
@@ -146,6 +148,8 @@ function toggleChopped(set, key) {
 
 function drawChoppedRow(list, row) {
   const state = choppedState, open = state.open.has(row.id), {chop} = row, box = append(list,"article","",`suggest-league${open ? " is-open" : ""}`), id = `chopped-detail-${row.id}`;
+  // This week, when its danger is known.
+  const about = choppedWeek(row), now = about && !about.why ? about : null;
   box.dataset.choppedLeague = row.id;
   const button = tradeButton(box,"",`chopped-${row.id}`,"suggest-toggle",() => toggleChopped(state.open,row.id));
   button.setAttribute("aria-expanded",String(open));
@@ -153,8 +157,13 @@ function drawChoppedRow(list, row) {
   const words = append(button,"span","","suggest-text"), name = append(words,"span","","suggest-name league-name-row");
   prependLeagueTypeIcon(name,row.league);
   appendLeagueNameLabel(name,row.name);
-  append(words,"small",choppedNews(row));
-  if (row.drafted && chop) {
+  append(words,"small",choppedNews(row,now));
+  if (now && (choppedFaab(row) || now.danger || now.final)) append(words,"span",CHOPPED_PHASES[now.phase],`chopped-phase is-${now.phase}`);
+  if (now && !now.final) {
+    const end = append(button,"span","","suggest-count chopped-place");
+    append(end,"strong",choppedPercent(now.mine.risk),now.danger ? "is-danger" : "");
+    append(end,"small","danger");
+  } else if (row.drafted && chop) {
     const end = append(button,"span","","suggest-count chopped-place");
     append(end,"strong",chop.status === "alive" ? String(chop.teamsLeft) : choppedPlace(chop),chop.status === "alive" ? "" : portfolioRankColor(chop.place));
     append(end,"small",chop.status === "alive" ? "teams left" : `of ${chop.total}`);
@@ -171,12 +180,13 @@ function drawChoppedRow(list, row) {
   const entry = choppedSeason(row);
   if (entry.people?.[commissionerAccountId]?.runs) appendCommissionerTag(head);
   if (chop?.tied) append(body,"p",`You share ${ordinal(chop.place)} to ${ordinal(chop.placeTo)}: ${chop.placeTo - chop.place + 1} teams were chopped that week.`,"chopped-says");
-  const parts = CHOPPED_PARTS.filter(([key]) => key !== "roster" || row.item && row.mine.players?.length);
-  const wanted = state.part || (chop?.status === "alive" ? "bids" : "season"), part = parts.some(([key]) => key === wanted) ? wanted : "season";
+  const parts = CHOPPED_PARTS.filter(([key]) => key === "week" ? about : key !== "roster" || row.item && row.mine.players?.length);
+  const wanted = state.part || (chop?.status === "alive" ? about ? "week" : "bids" : "season"), part = parts.some(([key]) => key === wanted) ? wanted : "season";
   const views = append(body,"div","","record-views chopped-parts");
   views.setAttribute("role","group");
   views.setAttribute("aria-label",`Parts of ${row.name}`);
   for (const [key,label] of parts) tradeButton(views,label,`chopped-${row.id}-${key}`,"",() => { state.part = key; drawChopped(); }).setAttribute("aria-pressed",String(key === part));
+  if (part === "week") return void drawChoppedWeek(body,row,entry);
   if (part === "roster") return void renderPortfolioRoster(append(body,"section","","portfolio-roster"),row.item);
   if (entry.status === "ready") return void (part === "bids" ? drawChoppedBids : drawChoppedSeason)(body,row,entry);
   append(body,"p",entry.status === "loading" ? state.rests ? globalThis.SCCSleeperPace.note() : "Reading every bid of the season…" : "The bids are unavailable right now.","status").setAttribute("role","status");
@@ -330,7 +340,7 @@ function drawChopped() {
   const section = $("choppedSection"), body = $("choppedBody"), state = choppedState, {rows,hidden,any} = choppedRows(), past = [...state.past].filter(([,leagues]) => leagues.length);
   section.hidden = !any && !past.length;
   if (section.hidden) section.open = false;
-  const alive = rows.filter(row => row.chop?.status === "alive").sort((a, b) => a.chop.teamsLeft - b.chop.teamsLeft || a.name.localeCompare(b.name));
+  const alive = rows.filter(row => row.chop?.status === "alive").sort((a, b) => (choppedWeek(b)?.mine?.risk ?? -1) - (choppedWeek(a)?.mine?.risk ?? -1) || a.chop.teamsLeft - b.chop.teamsLeft || a.name.localeCompare(b.name));
   const out = rows.filter(row => !alive.includes(row)).sort(choppedByPlace);
   text("choppedSummary",section.hidden ? "" : choppedHeadline([...out,...alive],hidden));
   if (!section.open) return body.replaceChildren();
