@@ -50,7 +50,7 @@
 /* Player card league rows: status sits right beside the points. */
 
 /* Trophy Case and All Dynasty Picks as their own Teams sections. */
-#portfolioTrophyCase,#portfolioAllPicks{--section-accent:var(--blue)}
+#choppedSection,#portfolioTrophyCase,#portfolioAllPicks{--section-accent:var(--blue)}
 .portfolio-own-section .portfolio-trophy-totals{margin:3px 0 0;display:flex;gap:8px;flex-wrap:wrap}
 .portfolio-trophy-league .portfolio-trophy-name{flex:1 1 auto}
 .portfolio-allpicks-league .portfolio-trophy-name{flex:0 1 auto}

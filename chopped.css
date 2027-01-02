@@ -1,0 +1,62 @@
+/* CHOPPED.1 — the Chopped section on Teams. Rows are those of Trade Suggestions, the parts
+   of an open league those of Trade Grades. */
+#choppedBody > .partner-note:first-child { margin:0 4px 10px; }
+#choppedBody .suggest-name { display:flex; }
+.chopped-place strong { white-space:nowrap; }
+.chopped-group { margin:14px 4px 6px !important; color:var(--muted); font-size:13px; }
+.chopped-year { margin:10px 0 0; }
+.chopped-year > summary { min-height:44px; box-sizing:border-box; padding:12px 4px; }
+.chopped-body > .portfolio-league-head { min-height:0; margin:8px 0 0; }
+.trade-cards .chopped-says { margin:8px 0 10px; font-size:14px; }
+.chopped-body .chopped-parts { clear:both; max-width:420px; margin-top:8px; }
+.chopped-parts:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+
+.chopped-weeks { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+.trade-cards .chopped-weeks button { flex:none; width:44px; height:44px; padding:0; border:1.5px solid var(--border); border-radius:10px; background:transparent; color:var(--text); font-size:22px; line-height:1; }
+.trade-cards .chopped-weeks button[aria-disabled="true"] { opacity:.35; }
+.chopped-weeks select { flex:0 1 140px; min-width:0; height:44px; margin:0; text-align:center; text-align-last:center; }
+.chopped-weeks select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+.chopped-bids, .chopped-list { margin:0; padding:0; list-style:none; }
+.chopped-bids { margin-top:8px; }
+.chopped-bids > li { padding:10px 0; border-top:1px solid var(--border); }
+.chopped-bids > li:has(> details) { padding-bottom:0; }
+.chopped-top { display:flex; align-items:center; gap:8px; font-size:15px; }
+.chopped-top .exposure-position { flex:none; min-width:30px; }
+.chopped-top strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+.chopped-bids .partner-note { font-size:13px; line-height:18px; }
+.chopped-bids .partner-note strong { color:var(--text); }
+.chopped-bids .partner-note .is-over { color:var(--theme-ink-f0c568, #f0c568); }
+.chopped-bids .partner-note .is-mine { color:var(--text); }
+.chopped-list { padding-bottom:10px; }
+.chopped-list li { display:grid; grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.2em; align-items:center; gap:10px; padding:3px 0; font-size:13px; line-height:18px; }
+.chopped-list span { overflow-wrap:anywhere; }
+.chopped-list b { font-weight:500; text-align:right; }
+.chopped-list li > i { height:8px; border-radius:2px; background:color-mix(in srgb,var(--muted) 18%,transparent); }
+.chopped-list i > i { display:block; height:100%; border-radius:2px; background:var(--muted); }
+.chopped-list .is-mine { font-weight:700; }
+.chopped-list .is-mine b { font-weight:700; }
+.chopped-list .is-mine i > i { background:var(--accent); }
+.chopped-bids .partner-more > .partner-note { padding-bottom:10px; }
+.trade-cards .chopped-free { padding-top:10px; border-top:1px solid var(--border); font-size:13px; line-height:19px; }
+
+.chopped-numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; max-width:460px; margin:4px 0 14px; }
+.chopped-numbers b { display:block; font-size:20px; line-height:26px; }
+.chopped-numbers span { display:block; color:var(--muted); font-size:12px; line-height:16px; }
+.chopped-chart { max-width:460px; }
+.chopped-chart svg { display:block; width:100%; touch-action:pan-y; }
+.chopped-chart svg:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.chopped-chart text { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.chopped-chart path { fill:none; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+.chopped-chart path.is-you { stroke:var(--accent); }
+.chopped-chart path.is-typical { stroke:var(--muted); stroke-width:2; stroke-dasharray:1 5; }
+.chopped-chart circle { fill:var(--accent); stroke:var(--bg); stroke-width:2; }
+.trade-cards .chopped-legend { display:flex; gap:18px; font-size:13px; line-height:20px; }
+.chopped-legend span::before { content:""; display:inline-block; width:18px; margin-right:6px; border-top:3px solid var(--accent); vertical-align:4px; }
+.chopped-legend .is-typical::before { border-top:3px dotted var(--muted); }
+.chopped-table { width:100%; max-width:620px; border-collapse:collapse; font-size:13px; line-height:18px; }
+.chopped-table th, .chopped-table td { padding:6px 10px 6px 0; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+.chopped-table thead th { color:var(--muted); font-size:12px; font-weight:600; }
+.chopped-table th:first-child { width:3.2em; }
+.chopped-table td:nth-child(2) { width:4.4em; white-space:nowrap; }
+.chopped-table td:last-child { padding-right:0; }

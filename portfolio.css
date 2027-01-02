@@ -567,25 +567,7 @@
   white-space:nowrap;
 }
 
-/* CHOPPED-ROWS.1 — Chopped leagues in the ranked list: alive at the top with
-   "N teams left" across the rank columns, finished at the bottom with their
-   final place and dashes for PF and Max. */
-.portfolio-chopped-left {
-  grid-column:2 / -1;
-  justify-self:end;
-  padding-right:2px;
-  color:var(--theme-ink-b8d46a, #b8d46a);
-  font-size:12px;
-  font-weight:600;
-  white-space:nowrap;
-}
-.portfolio-chopped-note {
-  margin:0;
-  color:var(--muted);
-  font-size:12px;
-}
-
-/* YEAR.2: finished redraft and Chopped leagues, closed under the others. Outside
+/* YEAR.2: finished redraft leagues, closed under the others. Outside
    the season the table has the rank for next season and the score. */
 .portfolio-finished { margin-top:10px; border-top:1px solid var(--border); }
 .portfolio-finished > summary { padding:12px 0; color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; }
@@ -597,4 +579,3 @@
 .portfolio-league-detail { display:flow-root; }
 .portfolio-league-head:has(> .portfolio-league-logo) { display:block; min-height:32px; max-width:620px; }
 .portfolio-league-logo { float:right; width:62px; height:62px; margin:0 0 0 10px !important; border-radius:12px; object-fit:cover; }
-.portfolio-league-head:has(+ .portfolio-chopped-note) { min-height:0; margin-bottom:0; }

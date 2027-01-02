@@ -199,7 +199,7 @@ test('a player card league name has its type glyph, the short name with the full
   ctx.appendTradeIndicator=(el,trade)=>trades.push([el.cls,trade]);
   ctx.leagueData=[{league:{league_id:'L2',settings:{type:2}}}];
   ctx.leagueType=league=>league?.settings?.type===2?'Dynasty':'Redraft';
-  vm.runInContext(section('function portfolioShortName(','function portfolioChoppedPlace('),ctx);
+  vm.runInContext(section('function portfolioShortName(','function renderPortfolioPlaces('),ctx);
   const view=fs.readFileSync(require('node:path').join(__dirname,'player_card_view.js'),'utf8');
   const start=view.indexOf('function appendCardLeagueName('),end=view.indexOf('// What kind of league it is',start);
   assert.ok(start>=0&&end>start);

@@ -5,7 +5,8 @@
  * never changes, so it is read once per browser and then kept (Cache Storage: about
  * 0.1 MB for each league and season, too much for localStorage). Without that storage,
  * in a private window or on an address without https, it lasts for the visit.
- * All calls take their turn in sleeper_pace.js. Best Deals reads its trades here too.
+ * All calls take their turn in sleeper_pace.js. Best Deals reads its trades here too,
+ * and the Chopped section its leagues, teams and bids.
  */
 (function (root) {
   const NAME = "scc-seasons-v1", SHORT_DRAFT = 6, TRADE_WEEKS = 18;
@@ -96,6 +97,21 @@
 
       // The leagues of a user in a season that is over.
       leagues: (user, season) => kept(`leagues/${user}/${season}`, async () => list(await read(`user/${encodeURIComponent(user)}/leagues/nfl/${season}`)).map(slimLeague)),
+
+      // The teams of a league season that is over, and the people of any: {user id: {name, runs}}.
+      // runs: this is a commissioner.
+      teams: id => kept(`teams/${id}`, async () => list(await read(`league/${encodeURIComponent(id)}/rosters`)).map(slimRoster)),
+      people(id, over) {
+        const load = async () => Object.fromEntries(list(await read(`league/${encodeURIComponent(id)}/users`)).map(user => [String(user.user_id), { name: String(user.display_name || user.username || ""), runs: user.is_owner === true }]));
+        return over ? kept(`people/${id}`, load) : once(`people/${id}`, load);
+      },
+
+      // Every waiver bid, chop and money trade of a league up to a week, in one list. slim makes a week small.
+      async moves(id, last, over, slim) {
+        const weeks = await Promise.all(Array.from({ length: last }, (_, i) => weekOf("moves", id, i + 1, over || i + 1 < last - 1,
+          async () => slim(await read(`league/${encodeURIComponent(id)}/transactions/${i + 1}`)))));
+        return weeks.flat();
+      },
 
       // Everything else of a season that is over: {rosters, bracket, traded, drafts}.
       core: id => kept(`league/${id}`, async () => {
