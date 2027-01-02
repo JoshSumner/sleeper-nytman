@@ -360,7 +360,9 @@ function portfolioRankColor(rank) {
 
 
 // Shows next season's leagues as just renewed in the local previews (?season=).
-const previewAnswer = globalThis.SCCSeasonClock.previewRenewed() ? globalThis.SCCLeagueSeasons.asRenewed(Number(SEASON) + 1) : null;
+// Or Chopped leagues as they were in a finished week.
+const previewWeek = globalThis.SCCSeasonClock.previewChopped();
+const previewAnswer = previewWeek ? globalThis.SCCChoppedReplay.asOfWeek(previewWeek.season,previewWeek.week,async url => (await fetch(url)).json()) : globalThis.SCCSeasonClock.previewRenewed() ? globalThis.SCCLeagueSeasons.asRenewed(Number(SEASON) + 1) : null;
 
 // cache "no-cache": the browser keeps the answer, but asks each time whether it is still
 // the newest (SPEED.1). For large files that seldom change.

@@ -43,6 +43,7 @@ This server tells the browser to keep no copies. Others, such as `python3 -m htt
 | `http://localhost:8000/?season=offseason` | The offseason, before any league is renewed |
 | `http://localhost:8000/?season=renewed` | The offseason, after your leagues are renewed |
 | `http://localhost:8000/?season=preseason` | The preseason, with the date of Week 1 and renewed leagues |
+| `http://localhost:8000/?season=chopped&week=7` | Your Chopped leagues as they were in week 7 of 2026, after its waivers (any week from 1 to 17, and `&year=2025`). Injuries of that time are not known; other leagues show today's teams |
 
 The `season` addresses show your real, finished 2025 leagues as if it were that part of the year, so they say 2025 where the real app will say 2026; the note on Today, Lineups and Live says so. They work only on your own computer. Rosters and results are from 2025; market values and injuries are today's. In `renewed` and `preseason` your 2026 leagues stand in for the renewed ones, with today's rosters, no games and no draft yet.
 

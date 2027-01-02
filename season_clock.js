@@ -68,7 +68,17 @@
   function preview(place = root.location) {
     if (!["localhost", "127.0.0.1", "[::1]"].includes(place?.hostname)) return null;
     const name = new URLSearchParams(place.search).get("season");
+    const chopped = previewChopped(place);
+    if (chopped) return { season: String(chopped.season), season_type: "regular", week: chopped.week };
     return name && Object.hasOwn(PREVIEWS, name) ? { ...PREVIEWS[name] } : null;
+  }
+
+  // A finished week of Chopped leagues (chopped_replay.js): ?season=chopped&week=7, 2026
+  // unless &year=2025.
+  function previewChopped(place = root.location) {
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(place?.hostname)) return null;
+    const asked = new URLSearchParams(place.search), week = whole(asked.get("week")) ?? 7;
+    return asked.get("season") === "chopped" && week >= 1 && week <= 17 ? { season: asked.get("year") === "2025" ? 2025 : 2026, week } : null;
   }
 
   // In a preview: whether next season's leagues are there yet. Null outside one.
@@ -109,7 +119,7 @@
     return shown ? Promise.resolve(shown) : get();
   }
 
-  const api = { LAST_WEEK, STORE, seasonFor, read, leagueFinished, preview, previewRenewed, startSeason, adopt, load };
+  const api = { LAST_WEEK, STORE, seasonFor, read, leagueFinished, preview, previewChopped, previewRenewed, startSeason, adopt, load };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.SCCSeasonClock = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

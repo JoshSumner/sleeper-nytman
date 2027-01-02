@@ -164,6 +164,8 @@ const PICTURES = {
   "teams-row": async page => { await tab(page, "teams"); await open(page, "portfolioSection"); await ready(page.locator(".outlook-row-score .outlook-row-number").first()); return page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first(); },
   "outlook-positions": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-positions").first()); },
   "outlook-head": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-head").first()); },
+  // While a league is on, or with HELP_SITE="http://localhost:8000/?season=chopped&week=3".
+  "chopped-week": async page => { await tab(page, "teams"); await open(page, "choppedSection"); const row = page.locator("#choppedBody .suggest-toggle:has(.chopped-phase)"); return ready(row.first()); },
   "chopped-bid": async page => { const league = await openChopped(page, "Bids"); return league.locator(".chopped-bids > li:has(details)").first(); },
   "chopped-season": async page => { const league = await openChopped(page, "Season"); return league.locator(".chopped-chart"); },
   "trophy-year": async page => { await tab(page, "teams"); await open(page, "portfolioTrophyCase"); return ready(page.locator("#portfolioTrophyBody summary, #portfolioTrophyBody button").first(), 60000); },

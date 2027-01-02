@@ -8024,7 +8024,7 @@ function choppedRosters(myEliminated) {
 
 // Week 13 of 2026. League 100 has 18 teams: team t was chopped in week 19 - t, so 1 to 6 are alive.
 // out: I was chopped in week 9, together with team 10. League 90 of 2025, where I was the last one.
-function choppedFixture({ out = false, fail = () => false, past = true, name = "Sleeper Vikings Chaos Chopped League" } = {}) {
+function choppedFixture({ week: rich = false, points = {}, out = false, fail = () => false, past = true, name = "Sleeper Vikings Chaos Chopped League" } = {}) {
   const asked = [], day = 86400000, start = Date.parse("2026-09-09T12:00:00Z"), LOST = "This player was claimed by another owner.", FULL = "Unfortunately, your roster will have too many players after this transaction.";
   const wednesday = week => start + (week - 1) * 7 * day, used = { 1: 360, 2: 300, 3: 900, 4: 100 };
   const teams = (mine, weekOf) => Array.from({ length: 18 }, (_, i) => i + 1).map(id => ({ roster_id: id, owner_id: id === 1 ? "200" : `o${id}`, players: id === 1 && mine ? ["123"] : [], starters: id === 1 && mine ? ["123"] : [],
@@ -8046,7 +8046,26 @@ function choppedFixture({ out = false, fail = () => false, past = true, name = "
     if (kind === "rosters" && id === "90") return teams(true, team => team === 1 ? null : 19 - team);
     if (kind === "transactions") return id === "90" ? (number === "5" ? [bid(5, 1, "2", 360)] : []) : [...(weeks[number] || []), ...(number < 13 ? [chop(Number(number), 19 - number)] : [])];
   };
-  return { asked, options: { league: choppedLeague, rosters: teams(!out, gone), players, sleeperRoute } };
+  const fixture = { league: choppedLeague, rosters: teams(!out, gone), players, sleeperRoute };
+  // CHOPPED.2: every team still in has a quarterback and a fullback with projections.
+  if (rich) {
+    const line = { 1: 70, 2: 75, 3: 80, 4: 100, 5: 105, 6: 110, ...points };
+    fixture.league = { ...choppedLeague, roster_positions: ["QB", "RB", "BN"], settings: { ...choppedLeague.settings, waiver_type: 2 } };
+    fixture.projections = { "123": 15 };
+    fixture.projectionStats = {};
+    fixture.rosters = fixture.rosters.map(team => {
+      const t = team.roster_id;
+      if (team.settings.eliminated) return team;
+      for (const [id, position] of [[`q${t}`, "QB"], [`f${t}`, "FB"]]) players[id] = { player_id: id, first_name: "Pat", last_name: `${position}${t}`, full_name: `Pat ${position}${t}`, position, fantasy_positions: [position === "FB" ? "RB" : position], team: "ATL", active: true };
+      const core = { pass_yd: 0, pass_td: 0, pass_int: 0, rec: 0, rec_yd: 0, rec_td: 0, rush_yd: 0, rush_td: 0, fum_lost: 0 };
+      fixture.projections[`q${t}`] = line[t] - 10;
+      fixture.projectionStats[`q${t}`] = { ...core, pass_yd: (line[t] - 10) * 25 };
+      fixture.projections[`f${t}`] = 10;
+      fixture.projectionStats[`f${t}`] = { ...core, rush_yd: 100 };
+      return { ...team, players: [...team.players, `q${t}`, `f${t}`], starters: [`q${t}`, `f${t}`] };
+    });
+  }
+  return { asked, options: fixture };
 }
 
 async function openChopped(page, settings = {}) {
@@ -8081,9 +8100,12 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await choppedRead(page);
     expect(asked.filter(path => path.startsWith("league/100/transactions"))).toHaveLength(13);
 
-    const open = row("100").locator(".chopped-body"), parts = open.locator(".chopped-parts button"), cards = open.locator(".chopped-bids > li");
-    await expect(parts).toHaveText(["Bids", "Season", "Roster"]);
-    await expect(parts.first()).toHaveAttribute("aria-pressed", "true");
+    // CHOPPED.2: Week comes first. Without projections of every team it says so and shows no danger.
+    const open = row("100").locator(".chopped-body"), all = open.locator(".chopped-parts button"), parts = open.locator('.chopped-parts button:not([data-focus$="-week"])'), cards = open.locator(".chopped-bids > li");
+    await expect(all).toHaveText(["Week", "Bids", "Season", "Roster"]);
+    await expect(all.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(open.locator(".status")).toHaveText("A team has no projected points this week, so the danger is unknown.");
+    await parts.first().click();
     // The latest week with bids. The dearest first, mine always, the rest on request.
     await expect(open.locator("select")).toHaveValue("9");
     await expect(open.locator(".partner-note").first()).toHaveText("11 players for $644, $374 more than needed.");
@@ -8139,6 +8161,56 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     expect(diagnostics.unexpectedRequests).toEqual([]);
   });
 }
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`CHOPPED.2 in danger: what to do, all teams and their money, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { asked, diagnostics, section, row, head } = await openChopped(page, { week: true });
+    await expect(page.locator("#choppedSummary")).toHaveText("1 league alive, 1 in danger");
+    await section.locator(":scope > summary").click();
+    await expect(head("100").locator("small").first()).toHaveText("6 teams left · $640, 5th most");
+    await expect(head("100").locator(".chopped-phase")).toHaveText("In danger");
+    await expect(row("100").locator(".chopped-place")).toHaveText(/^\d\d%danger$/);
+    // Nothing more is asked for the danger.
+    expect(asked).not.toContain("league/100/transactions/1");
+    await head("100").focus();
+    await page.keyboard.press("Enter");
+    await choppedRead(page);
+    const open = row("100").locator(".chopped-body");
+    await expect(open.locator(".chopped-advice")).toHaveText(/^Spend now: you are the most likely to be chopped\. About \d+ more points would make you as safe as the average team\. Good players are cheap by now, so get the points you need\.$/);
+    await expect(open.locator(".chopped-numbers p")).toHaveText([/^\d\d%danger to be chopped in week 13$/, "70your projected points", /^\d\dis average danger$/]);
+    await expect(open.getByRole("img", { name: /^Projected points of all 6 teams, from 70 to 110\. You: 70\./ })).toBeVisible();
+    await expect(open.locator(".chopped-strip i")).toHaveCount(7);
+    // Most danger first; the fullback counts as a running back.
+    const lines = open.locator(".chopped-teams tbody tr");
+    await expect(lines.locator("th")).toHaveText(["You", "Manager 2", "Manager 3", "Manager 4", "Manager 5", "Manager 6"]);
+    await expect(lines.locator("td:nth-child(2)")).toHaveText(["70", "75", "80", "100", "105", "110"]);
+    await expect(lines.locator("td:nth-child(4)")).toHaveText(["$640", "$700", "$100", "$900", "$1,000", "$1,000"]);
+    await expect(open.locator(".chopped-small")).toContainText("The most anyone can bid against you is $1,000.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await open.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("CHOPPED.2 a safe team builds, a hurt player counts as out, and an unknown projection is no zero", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { diagnostics, section, head, row } = await openChopped(page, { week: true, points: { 1: 120 } });
+  await section.locator(":scope > summary").click();
+  await expect(head("100").locator(".chopped-phase")).toHaveText("Build");
+  await expect(page.locator("#choppedSummary")).toHaveText("1 league alive");
+  await head("100").click();
+  await expect(row("100").locator(".chopped-advice")).toContainText("Build your final lineup. Good players cost far less than in September. Buy starters who will still help at the end. You have spent 36%, a typical finalist 93% by now.");
+  await page.evaluate(() => { playerDatabase.q1.injury_status = "IR"; choppedWeeks.delete(choppedRows().rows[0].rosters); drawChopped(); });
+  await expect(head("100").locator(".chopped-phase")).toHaveText("In danger");
+  await expect(row("100").locator(".chopped-numbers p").nth(1)).toHaveText("10your projected points");
+  await page.evaluate(() => { playerDatabase.q1.injury_status = null; currentProjectionStats.set("q2", { pts_ppr: 20 }); choppedWeeks.delete(choppedRows().rows[0].rosters); drawChopped(); });
+  await expect(row("100").locator(".chopped-body .status")).toHaveText("Some projections can't be scored with this league's rules.");
+  await expect(row("100").locator(".chopped-place")).toHaveText("6teams left");
+  expect(diagnostics.errors).toEqual([]);
+});
 
 test("CHOPPED.1 a league I am out of starts with its season, and hides behind the filter only", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -8204,6 +8276,7 @@ test("CHOPPED.1 says so when Sleeper does not answer, and tries again", async ({
   await section.locator(":scope > summary").click();
   await expect(section).toContainText("Your Chopped leagues of past seasons are unavailable right now.");
   await head("100").click();
+  await row("100").locator(".chopped-parts button", { hasText: "Bids" }).click();
   await expect(row("100")).toContainText("The bids are unavailable right now.");
   // My roster needs no bids.
   await row("100").locator(".chopped-parts button", { hasText: "Roster" }).click();
