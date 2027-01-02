@@ -70,6 +70,25 @@
 .trade-fix .trade-name{font-size:14px}
 .trade-apply{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--bg);font-size:14px!important;font-weight:800}
 
+.answer-place{display:contents}
+.trade-answer{padding:12px;border-width:1.5px;font-size:13px;line-height:19px}
+#tradeView .trade-answer h3{display:flex;flex-direction:column;font-size:20px;line-height:26px}
+.trade-answer h3 small{font-size:12px;line-height:16px;font-weight:600;color:var(--muted)}
+.trade-answer.is-take{border-color:var(--theme-ink-5dd6a0, #5dd6a0)}
+.trade-answer.is-counter{border-color:var(--accent)}
+.trade-answer ul{margin:0;padding:0;list-style:none}
+.trade-answer .answer-checks{margin-top:6px}
+.answer-checks li{display:grid;grid-template-columns:18px minmax(0,1fr);padding:3px 0;overflow-wrap:anywhere}
+.answer-mark{font-weight:800;color:var(--muted)}
+.is-good > .answer-mark{color:var(--theme-ink-5dd6a0, #5dd6a0)}
+.is-bad > .answer-mark{color:var(--theme-ink-ff9a9a, #ff9a9a)}
+#tradeView .answer-note{margin-top:8px;color:var(--muted)}
+.trade-answer .answer-counters{margin-top:8px}
+.answer-counters li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:10px 0;border-top:1px solid var(--border)}
+.answer-effect{grid-column:1 / -1;font-size:12px;line-height:17px;color:var(--muted)}
+.answer-tag{font-size:12px;font-weight:700;color:var(--muted)}
+.trade-answer > .suggest-link{margin-top:8px}
+
 :is(.trade-impact,.trade-season) summary{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:8px 12px;cursor:pointer;font-size:14px}
 :is(.trade-impact,.trade-season) summary small{font-size:12px;color:var(--muted)}
 .trade-impact-team{padding:8px 12px;border-top:1px solid var(--border);font-size:13px;line-height:19px}

@@ -13,14 +13,14 @@ const TRADE_PICKER_SHOWN = 8;
 const tradeState = {
   mode:"", leagueId:"", teams:[null,null],
   league:[[],[]], custom:[[],[]],
-  picker:null, query:"", impactOpen:false, seasonOpen:false, fromDesk:false, note:""
+  picker:null, query:"", impactOpen:false, seasonOpen:false, fromDesk:false, counter:null, idea:"", note:""
 };
 let tradePainted = null, tradeSequence = 0;
 const tradePicksAwaited = new Set();
 
 function resetTradeView() {
   Object.assign(tradeState,{leagueId:"",teams:[null,null],league:[[],[]],custom:[[],[]],
-    picker:null,query:"",impactOpen:false,seasonOpen:false,fromDesk:false,note:""});
+    picker:null,query:"",impactOpen:false,seasonOpen:false,fromDesk:false,counter:null,idea:"",note:""});
   tradePainted = null;
   tradePicksAwaited.clear();
   $("tradeView")?.replaceChildren();
@@ -181,6 +181,9 @@ function changeTrade(change) {
 function tradeSides() {
   return tradeState[tradeMode()];
 }
+
+// Which pieces are on which side, whatever their order.
+const tradeSideKeys = sides => JSON.stringify(sides.map(list => list.map(entry => entry.key).sort()));
 
 function addTradeEntry(side, entry) {
   const sides = tradeSides();
@@ -584,9 +587,11 @@ function drawTrade(host, market, config, mode, item) {
       pool:pools[side].filter(entry => entry.position === "PICK" && mode === "custom" || !used.has(entry.key))});
   }
   appendTradeVerdict(host,result,names,config);
-  if (result.level === "leans" || result.level === "lopsided") {
-    appendTradeFixes(host,{mode,sends:entries,pools,config,names});
-  }
+  const judged = ["fair","leans","lopsided"].includes(result.level);
+  const fixes = place => { if (judged && result.level !== "fair") appendTradeFixes(place,{mode,sends:entries,pools,config,names}); };
+  // An offer to my team gets an answer with counters instead; its script loads last.
+  if (judged && mine >= 0 && tradeState.idea !== tradeSideKeys(tradeState.league) && globalThis.SCCTradeAnswer && typeof appendTradeAnswer === "function") appendTradeAnswer(host,item,entries,mine,fixes);
+  else fixes(host);
   if (mode === "league" && entries[0].length && entries[1].length) {
     appendTradeSeason(host,item,entries);
     appendTradeImpact(host,item,entries);

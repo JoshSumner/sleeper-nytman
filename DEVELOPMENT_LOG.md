@@ -1,3 +1,18 @@
+### TRADE-ANSWER.1 — Your answer to a trade offer (2027-01-01)
+
+- **Objective (#183):** judge an offer another manager made, and suggest a fair counter.
+- **Branch / baseline:** `feature/trade-answer` from `main` at `1d31bd1`.
+- **Decisions (owner):** in the calculator, not a step of its own; a looser rule for the other team, because it has said whom it wants.
+- **Decisions (assistant, changeable):** at most two changes; the piece they want is the most valuable one I send; what I add is worth at most half of it; the other team may lose at most a point a week and 100 points of future value, or what its own offer would cost it. Weaker counters must bring at least a quarter of the usual gain, and picks for picks only count when they fully help: in the first try many weak counters changed nothing. Injured players are named, not judged.
+- **How often is there a counter?** 916 made-up offers in the owner's 21 dynasty leagues, each for one of the better pieces, at 55% to 115% of its price: 3% take it, 54% counter, 43% pass. Of those not taken, 56% have a counter and 20% one that fully helps the goal. The strict rules of Trade Suggestions for both teams found one in 15%. Real offers are likely better than random ones.
+- **Files:** new `trade_answer.js`, `trade_answer_view.js`, `test_trade_answer.js`, `help/images/calculator-answer.png`; changed `trade_partners.js` (`lineupRules()` taken out of `between()`, same results), `trade_partners_view.js`, `trade_view.js`, `trade_view.css`, `index.html`, `capture_help_images.js`, `help/trades.html`, `test_command_center_browser.js`, `version.js` (1.72.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `DEVELOPMENT_LOG.md`.
+- **Tests (locally run by the assistant):** Node 1,401 of 1,401. Browser 509 of 510 in the full run; the automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone.
+- **Known limitations:** offers are entered by hand, because Sleeper does not share them. A trade I build myself gets an answer as well; only ideas opened from the app's lists don't, until they are changed. It does not know how a manager values players.
+- **Rollback:** revert the commit; nothing is saved differently.
+- **Status:** owner approved the pull request (#273). CI and merge pending.
+
+---
+
 ### TRADE-SEASON.1 and TRADE-DESK.2 — What a trade does to the season (2027-01-01)
 
 - **Objective (#182 and owner request):** show in the calculator what a trade does to both teams' season, and open the calculator from Trade Desk.
@@ -10,7 +25,7 @@
 - **Tests (locally run by the assistant):** Node 1,391 of 1,391. Full browser run: 502 passed, 2 failed, both corrected in the test only and then passed 12 of 12 repeats. (1) TEAM-OUTLOOK.2 expected the list of age ratings without the added year. (2) TRADE-RECORD.3 at 390px: with the new row Trade Desk is 57px taller, so the sticky heading covered a button the test clicks; Playwright then also scrolled sideways to reach it, past the Live tab, which loaded. The test now scrolls up first. The full run was not repeated locally after that; CI runs it.
 - **Known limitations:** the owner's regular seasons are over, so the playoff lines show again when Sleeper has projections for 2027. Players who would have to be cut after an uneven trade still count. The forecast's error for a single team is larger than most trades change it.
 - **Rollback:** revert the commit; nothing is saved differently.
-- **Status:** owner approved the pull request (#272). CI and merge pending.
+- **Status:** merged as #272 (`1d31bd1`, 2027-01-01). CI passed (1,391 Node and all 504 browser tests). After the merge one browser test on `main` timed out, because the test machine's own web server did not deliver a file; the rerun on the same code passed, and so did 20 of 20 local repeats. Live as 1.71.0: all 208 files are those of `main`, and the page and the guide open without errors.
 
 ---
 

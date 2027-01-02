@@ -92,6 +92,23 @@ const PICTURES = {
   "trades-league": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); return ready(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); },
   "trades-idea": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); return ready(page.locator("#tradeSuggestionsBody .partner-idea").first()); },
   "calculator-verdict": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); await page.getByRole("button", { name: "Open in calculator" }).first().click(); return ready(page.locator("#tradeView .trade-box").filter({ has: page.locator(".trade-gauge") })); },
+  "calculator-answer": async page => {
+    const answer = page.locator("#tradeView .trade-answer"), leagues = page.locator("#tradeSuggestionsBody .suggest-toggle");
+    // An idea of Trade Suggestions without its last piece makes an offer that is too low.
+    for (let i = 0; i < 12; i++) {
+      await tab(page, "teams"); await open(page, "tradeSuggestionsSection");
+      if (i >= await leagues.count()) break;
+      await unfold(leagues.nth(i));
+      const ideas = leagues.nth(i).locator("xpath=ancestor::*[@data-suggest-league]").locator(".partner-idea").filter({ has: page.locator(".partner-pieces:nth-child(2) .partner-piece:nth-of-type(2)") });
+      if (!await ideas.first().waitFor({ timeout: 6000 }).then(() => true, () => false)) continue;
+      await ideas.first().getByRole("button", { name: "Open in calculator" }).click();
+      await page.locator("#tradeView .trade-verdict").waitFor();
+      await page.locator("#tradeView .trade-side").nth(1).locator(".trade-remove").last().click();
+      await answer.locator("h3").waitFor();
+      if (await answer.locator(".answer-counters li").count() > 1) break;
+    }
+    return answer;
+  },
   "calculator-season": async page => {
     const box = page.locator("#tradeView .trade-season"), leagues = page.locator("#tradeSuggestionsBody .suggest-toggle");
     // A trade that changes something: the first idea of each league in turn.
