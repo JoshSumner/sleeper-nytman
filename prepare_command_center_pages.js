@@ -107,6 +107,8 @@ function preparePages(root, destination) {
       throw new Error("Invalid public Player Intelligence snapshot");
     files.add("player_intelligence.json");
   }
+  // The sealed numbers of the locked Chopped part, once they exist.
+  if (fs.existsSync(path.join(root,"chopped_locked.json"))) files.add("chopped_locked.json");
   // Who could not play in the seasons before this one; each new season adds a file.
   for (const name of fs.readdirSync(root)) if (/^player_week_status_\d{4}\.json$/.test(name)) files.add(name);
   for (const name of ["index.html", "nfl-injury-preview.html", "gameday.html"]) {

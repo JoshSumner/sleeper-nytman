@@ -8282,6 +8282,65 @@ test("CHOPPED.3 nobody to buy, a hurt player, and no parts without the projectio
   expect(diagnostics.errors).toEqual([]);
 });
 
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`CHOPPED.4 the locked part opens with the code only, for the owner only, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    // Made-up numbers and a made-up code; few rounds keep the test quick.
+    const numbers = { version: 1, bid: [2, 0, 0, 0, 0, 2, 0, 0, 3, 0, 0, -3], high: { w: [.3, 0, 0, 0, 0, .3, 0, 0, .2, 0, 0, 0], cut: [.2, .3, .4, .5], half: [0, 0, 0, 0, 0], most: [.1, .1, .1, .1, .1] }, names: .35 };
+    const sealed = JSON.stringify(await require("./chopped_lock.js").seal(numbers, "made up words here", 1000));
+    let reads = 0;
+    const { diagnostics, section, row, head } = await openChopped(page, { week: true, offers: true });
+    await page.route("**/chopped_locked.json*", route => { reads++; return route.fulfill({ contentType: "application/json", body: sealed }); });
+    await section.locator(":scope > summary").click();
+    await head("100").click();
+    await choppedRead(page);
+    const open = row("100").locator(".chopped-body"), part = name => open.locator(".chopped-parts button", { hasText: name }), code = open.getByLabel("Locked. Code"), forecast = open.locator(".chopped-bids .is-mine", { hasText: /Real bid|No money/ });
+    // The second Beta account: no box, and the file isn't even read.
+    await page.evaluate(() => { SCCBestDeals.allowed = () => true; drawChopped(); });
+    await part("Rivals").click();
+    await expect(open.locator(".chopped-bids > li")).toHaveCount(5);
+    await expect(code).toHaveCount(0);
+    expect(reads).toBe(0);
+
+    await choppedForBeta(page);
+    await expect(code).toHaveAttribute("type", "password");
+    await expect(forecast).toHaveCount(0);
+    await code.fill("made up words there");
+    await code.press("Enter");
+    await expect(open.getByRole("status")).toHaveText("That is not the code.");
+    await expect(forecast).toHaveCount(0);
+    await code.fill("Made up  words here ");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await open.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(forecast).toHaveCount(5);
+    await expect(forecast.first()).toHaveText(/^Real bid: \d+% likely\. Highest about \$\d+, usually under \$\d+\.$/);
+    await expect(code).toHaveCount(0);
+    // Team 3 has the least money and comes last.
+    await expect(open.locator(".chopped-top").last()).toHaveText("Manager 3$100");
+    // The key is kept, never the code.
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toMatch(/up\s+words/i);
+    await part("Players").click();
+    await expect(open.locator(".chopped-bids > li")).toContainText(/Most likely against you: Manager \d, Manager \d, Manager \d\./);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Another username on this device sees nothing of it.
+    await page.evaluate(() => { loadedUsername = "browser-test"; drawChopped(); });
+    await expect(open).not.toContainText("Most likely against you");
+    await choppedForBeta(page);
+    // A later visit needs no code.
+    await page.evaluate(() => { Object.assign(choppedLock, { file: undefined, numbers: null }); drawChopped(); });
+    await part("Rivals").click();
+    await expect(forecast).toHaveCount(5);
+    await open.getByRole("button", { name: "Lock again" }).click();
+    await expect(code).toHaveValue("");
+    await expect(forecast).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("scc.choppedKey"))).toBe(null);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
 test("CHOPPED.1 a league I am out of starts with its season, and hides behind the filter only", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const { diagnostics, section, row, head } = await openChopped(page, { out: true });

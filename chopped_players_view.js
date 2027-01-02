@@ -59,7 +59,7 @@ const choppedBadge = (host, position) => append(host,"span",position,`exposure-p
 function drawChoppedPlayers(host, row, entry) {
   const found = choppedWeek(row), {week} = found;
   if (week < 2) return append(host,"p","Players show from week 2 on, after the first chop.","status");
-  const {offers} = choppedMarket(row,found), have = row.leftOf(row.mine), state = choppedState, key = `${row.id}-offers`;
+  const market = choppedMarket(row,found), {offers} = market, forecast = found.final ? null : choppedForecast(row,entry,found,market), have = row.leftOf(row.mine), state = choppedState, key = `${row.id}-offers`;
   const list = offers.filter(offer => offer.mine >= 1).sort((a,b) => (found.final ? 0 : (a.advice === "dear") - (b.advice === "dear")) || b.mine - a.mine);
   append(host,"p",`Players without a team who help your lineup, for the next waivers. You have ${choppedMoney(have)}.`,"partner-note");
   if (!list.length) return append(host,"p","Nobody without a team would improve your lineup.","status");
@@ -78,6 +78,8 @@ function drawChoppedPlayers(host, row, entry) {
     }
     const chopped = entry.played?.dropped.get(offer.id) && entry.played.dropped.get(offer.id) === [...entry.played.chops.values()].at(-1);
     append(line,"p",`${chopped ? "From the chopped team. " : ""}${choppedByeWords(offer,week)}${offer.rivals ? `Helps ${plural(offer.rivals,"other team")} too.` : "Helps no other team much."}`,"partner-note");
+    const against = forecast && offer.low >= .08 * row.budget ? forecast.names(offer) : [];
+    if (against.length) append(line,"p",`Most likely against you: ${against.map(id => choppedName(row,entry,id)).join(", ")}.`,"partner-note");
     if (found.danger && offer.now > 0) {
       const risk = choppedDangerWith(row,found,offer);
       if (risk !== null && found.mine.risk - risk >= .01) append(line,"p",`Your danger this week: ${choppedPercent(found.mine.risk)} → ${choppedPercent(risk)}`,"partner-note is-mine");
@@ -88,14 +90,15 @@ function drawChoppedPlayers(host, row, entry) {
 }
 
 function drawChoppedRivals(host, row, entry) {
-  const found = choppedWeek(row), {week} = found, {teams,offers} = choppedMarket(row,found), prices = globalThis.SCCChoppedPrices, mine = Number(row.mine.roster_id), have = row.leftOf(row.mine);
-  const rivals = teams.filter(team => team.id !== mine).map(team => ({...team,money:Math.max(0,row.leftOf(team.team))})).sort((a,b) => b.money - a.money || a.id - b.id), richer = rivals.filter(team => team.money > have).length, even = rivals.filter(team => team.money === have).length;
+  const found = choppedWeek(row), {week} = found, market = choppedMarket(row,found), {teams,offers} = market, forecast = choppedForecast(row,entry,found,market), prices = globalThis.SCCChoppedPrices, mine = Number(row.mine.roster_id), have = row.leftOf(row.mine);
+  const rivals = teams.filter(team => team.id !== mine).map(team => ({...team,money:Math.max(0,row.leftOf(team.team))})).sort((a,b) => (forecast ? forecast.of(b.id).score - forecast.of(a.id).score : 0) || b.money - a.money || a.id - b.id), richer = rivals.filter(team => team.money > have).length, even = rivals.filter(team => team.money === have).length;
   append(host,"p",richer ? `${plural(richer,"team")} can outbid you. You have ${choppedMoney(have)}.` : `Nobody can outbid your ${choppedMoney(have)}${even ? `, but ${plural(even,"team")} can match it` : ""}.`,"partner-note");
   const cards = append(host,"ul","","chopped-bids");
   for (const team of rivals) {
     const line = append(cards,"li"), top = append(line,"div","","chopped-top"), thin = prices.thin(more => team.total(more && {id:"new",eligible:[more.position],points:more.points}));
     append(top,"strong",choppedName(row,entry,team.id));
     append(top,"b",choppedMoney(team.money));
+    if (forecast) append(line,"p",choppedForecastWords(row,forecast.of(team.id)),"partner-note is-mine");
     if (thin.length) {
       const needs = append(line,"p","Thin at ","partner-note chopped-needs");
       for (const position of thin) choppedBadge(needs,position);
@@ -108,4 +111,5 @@ function drawChoppedRivals(host, row, entry) {
     append(line,"p",habit.bids ? `${rate < .95 ? "Bids on a player in some weeks" : `Bids on ${rate.toFixed(1).replace(/\.0$/,"")} players a week`}, highest ${choppedMoney(habit.most)}${habit.round >= .6 ? ", mostly round numbers" : ""}.` : "No real bid yet.","partner-note");
   }
   append(host,"p",entry.status === "failed" ? "Their bids are unavailable right now." : entry.status === "loading" ? "Reading their bids…" : "Bids are those of this league this season, from 1% of the budget on.","partner-note chopped-small");
+  drawChoppedLock(host,week);
 }
