@@ -218,3 +218,78 @@ test("another judge of my side: its gain counts, all other rules stay, and nothi
   const tight = elite => team(2, [...them().pieces.filter(p => p.id !== "oldR"), piece("te", "TE", 200, 16, 0, { elite })]);
   assert.deepEqual([builds(tight(false)), builds(tight(true))], [[], ["kid for te"]]);
 });
+
+// ---- Long injuries (INJURY-TRADES.1) ----
+
+// He is hurt, in his prime next season and worth 200. They win now and lose nothing today
+// without him; I build, and my old receiver of the same value still scores.
+const hurtOne = (position, extra = {}) => piece("him", position, 200, 18, 5, { out: true, keeps: true, hurt: true, ...extra });
+const builder = (rating = 1) => team(1, [piece("q", "QB", 900, 20), piece("r", "RB", 30, 5), piece("w", "WR", 30, 8), piece("vet", "WR", 200, 16, rating)]);
+const contender = him => team(2, [piece("q2", "QB", 3000, 18), piece("r2", "RB", 30, 5), piece("w2", "WR", 30, 9), him]);
+const swap = (him, mine = builder(5), goal = "build", theirGoal = "now") => run(mine, contender(him), goal, theirGoal).filter(idea => idea.sends.some(p => p.id === "vet") && idea.gets.some(p => p.id === "him"));
+
+test("a team that builds takes a hurt player in his prime for equal value, at any position", () => {
+  for (const position of ["QB", "RB", "WR", "TE"]) {
+    const [idea] = swap(hurtOne(position));
+    assert.ok(idea, position);
+    assert.equal(idea.prime, 0);
+    assert.equal(idea.hurt.id, "him");
+    assert.ok(idea.theirLineup >= 1 && idea.lineup < 0);
+    // Healthy, he would have to bring future value, and a back or a tight end is not wanted.
+    assert.deepEqual(swap(hurtOne(position, { hurt: false })), [], position);
+  }
+});
+
+test("about equal: it may cost a building team half the usual gain, not more", () => {
+  const costs = value => swap(hurtOne("WR", { value, points: value }), builder(5)).length;
+  assert.equal(P.PRIME_GAIN * P.HURT_LEAST, -50);
+  assert.equal(P.gain("build", -9, -50, 1, true), 1);
+  assert.equal(P.gain("build", -9, -51, 1, true), null);
+  assert.equal(P.gain("build", -9, 250, 1, true), 2.5);
+  assert.equal(P.gain("build", -9, 0), null);
+  assert.equal(costs(190), 1);
+  // Only a team that builds: on Both and on Win now the usual gain is asked for.
+  assert.equal(P.gain("now", -1, 500, 1, true), null);
+  assert.equal(P.gain("both", -5, 0, 1, true), null);
+  assert.deepEqual(swap(hurtOne("WR"), builder(5), "both"), []);
+});
+
+test("the hurt player has to be what the trade is about", () => {
+  const big = piece("big", "WR", 300, 10), small = hurtOne("WR", { value: 100, points: 100 });
+  assert.equal(P.hurtOf([small]), small);
+  assert.equal(P.hurtOf([big, small]), null);
+  assert.equal(P.hurtOf([big]), null);
+});
+
+test("his points need not be known while both teams go by this season", () => {
+  const him = hurtOne("WR", { average: null });
+  assert.equal(swap(him).length, 1);
+  const later = { ...contender({ ...him, next: null }), next: true };
+  assert.deepEqual(P.between({ slots, mine: builder(5), theirs: later, goal: "build", theirGoal: "now", config }).filter(idea => idea.gets.some(p => p.id === "him")), []);
+  assert.equal(P.played(piece("rookie", "WR", 200, null), true), false);
+});
+
+test("the other way around: I win now and send my hurt starter, ranked by my own points", () => {
+  const mine = team(1, [piece("q", "QB", 900, 20), piece("r", "RB", 30, 5), piece("w", "WR", 30, 8), hurtOne("RB")]);
+  const theirs = team(2, [piece("q2", "QB", 3000, 18), piece("r2", "RB", 30, 5), piece("w2", "WR", 30, 9), piece("good", "WR", 200, 17), piece("better", "WR", 205, 19)]);
+  const found = P.between({ slots, mine, theirs, goal: "now", theirGoal: "build", config, focus: { send: p => p.id === "him" }, rate: idea => idea.lineup });
+  assert.equal(names(found)[0], "him for better");
+  assert.equal(found[0].score, found[0].lineup);
+  assert.equal(found[0].hurt.id, "him");
+  // Who is out adds nothing today, so sending him costs nothing.
+  assert.equal(P.bundles([hurtOne("RB")])[0].average, 0);
+});
+
+test("a general search finds the other trades as before, and one for a hurt player after them", () => {
+  const healthy = [piece("q2", "QB", 3000, 18), piece("r2", "RB", 30, 5), piece("w2", "WR", 30, 9), piece("kid", "WR", 320, 2)];
+  const mine = () => team(1, [piece("q", "QB", 900, 20), piece("r", "RB", 30, 5), piece("w", "WR", 30, 8), piece("vet", "WR", 300, 16, 1), piece("vet2", "WR", 200, 14, 5), piece("vet3", "WR", 150, 13, 5)]);
+  const ill = (id, value) => piece(id, "WR", value, 18, 5, { out: true, keeps: true, hurt: true });
+  const before = names(run(mine(), team(2, healthy), "build", "now"));
+  const found = run(mine(), team(2, [...healthy, ill("h1", 205), ill("h2", 155)]), "build", "now");
+  assert.ok(before.length);
+  assert.deepEqual(names(found.filter(idea => !idea.hurt)), before);
+  assert.deepEqual(found.map(idea => Boolean(idea.hurt)), [...before.map(() => false), true]);
+  // Asked for, he comes with as many trades as anybody.
+  const ranked = P.rank([{ id: "hurt", ideas: [{ score: 9, hurt: {} }] }, { id: "low", ideas: [{ score: 1 }] }, { id: "high", ideas: [{ score: 2 }] }]);
+  assert.deepEqual(ranked.map(partner => partner.id), ["high", "low", "hurt"]);
+});

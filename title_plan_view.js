@@ -220,11 +220,11 @@ function appendTitlePlanResult(host, item, known, {moves,steps,warnings}) {
       for (const {move,i} of list) {
         const row = append(rows,"li","","plan-move");
         append(row,"strong",`${i + 1}. ${tradeTeamName(item,move.them)}`,"plan-manager");
-        append(row,"p",`${globalThis.SCCTeamOutlook.LABELS[move.team.shown.label]}, ${ordinal(move.team.shown.rank)} of ${teams}${move.team.next ? ` for ${NEXT_SEASON}` : ""}`,"partner-note");
+        appendTradeTeam(row,item,move.team.shown,{next:move.team.next,racing:move.team.racing});
         appendPlanChances(row,steps[i],steps[i + 1]);
         for (const line of planWhy(move,mine,teams)) append(row,"p",line,"partner-effect");
         appendTradeIdea(append(row,"ul","","partner-ideas"),item,move.team.shown,move.idea,i,known.next,move.team.next,
-          {name:"Title Profile",prefix:"plan-open",open:focus => openTitlePlan(item,focus)});
+          {name:"Title Profile",prefix:"plan-open",depth:false,open:focus => openTitlePlan(item,focus)});
       }
     }
   }

@@ -11295,6 +11295,16 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   });
 }
 
+// The calculator redraws while it loads. A choice made in that instant goes to the list
+// that was just replaced and is lost, so choose until it is kept.
+async function chooseTeam(page, label, rosterId) {
+  const select = page.getByLabel(label, { exact: true });
+  await expect(async () => {
+    await select.selectOption(String(rosterId));
+    await expect(select).toHaveValue(String(rosterId), { timeout: 500 });
+  }).toPass({ timeout: 15000 });
+}
+
 // A league trade between me and the team of this roster, one piece a side.
 async function openAnswer(page, fixture, { rosterId = 4, send = "Team1 Player2", get = "Team4 Player0" } = {}) {
   const diagnostics = await prepare(page, fixture);
@@ -11302,7 +11312,7 @@ async function openAnswer(page, fixture, { rosterId = 4, send = "Team1 Player2",
   await loadRecommendationDashboard(page);
   await openTradeDesk(page);
   await page.locator("#tradeCalculatorRow").click();
-  await page.getByLabel("Team 2", { exact: true }).selectOption(String(rosterId));
+  await chooseTeam(page, "Team 2", String(rosterId));
   await addToSide(page, 0, send);
   await addToSide(page, 1, get);
   return { diagnostics, answer: page.locator(".trade-answer") };
@@ -11369,7 +11379,7 @@ test("TRADE-ANSWER.1 pass, a price worth taking, an injured player, and the same
   await expect(answer.locator(".answer-checks")).toContainText(/Hurt Runner: listed as \w+, counted as 0 points a week/);
 
   // My team as Team 2: the sides change places, the answer does not.
-  await page.getByLabel("Team 1", { exact: true }).selectOption("4");
+  await chooseTeam(page, "Team 1", "4");
   await addToSide(page, 0, "Team4 Player0");
   await addToSide(page, 1, "Team1 Player2");
   await expect(answer.locator("h3")).toHaveText("Your answerCounter");
@@ -11378,7 +11388,7 @@ test("TRADE-ANSWER.1 pass, a price worth taking, an injured player, and the same
   await expect(tradeSide(page, 1)).toContainText("Team1 Player2");
 
   // Two other teams: nobody to answer for, so the old way to even it out.
-  await page.getByLabel("Team 2", { exact: true }).selectOption("3");
+  await chooseTeam(page, "Team 2", "3");
   await addToSide(page, 0, "Team4 Player0");
   await addToSide(page, 1, "Team3 Player0");
   await expect(page.locator(".trade-verdict h3")).toContainText("toward");
@@ -11584,10 +11594,17 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(league.locator(".suggest-outlook .outlook-facts")).toContainText(/In prime\d of \d now, \d in 2027, \d in 2028/);
     expect(await league.locator(".suggest-body").evaluate(body => body.firstElementChild.className)).toBe("suggest-outlook");
     const team4 = league.locator(".partner").filter({ has: page.locator("h4", { hasText: /^Team 4$/ }) });
-    await expect(team4).toContainText("of 4 in Team Outlook");
+    // How good they are: score, label, place and record, also in words.
+    await expect(team4.locator(".trade-team")).toHaveText(/^\d+(Rebuilding|On the rise)\dth of 4 · 4-8$/);
+    await expect(team4.locator(".trade-team")).toHaveAttribute("aria-label", /^Team Outlook score \d+ of 100, .+, 4th of 4, record 4-8$/);
+    await expect(league.locator(".suggest-outlook .outlook-place")).toHaveText("1st of 4 · 7-5");
+    // Depth starts from the bar in my Team Outlook.
+    const depth = await league.locator(".suggest-outlook .outlook-part").filter({ hasText: "Depth" }).textContent();
+    const mineNow = Number(depth.match(/(\d+)$/)[1]);
+    for (const line of await league.locator(".trade-depth").all()) await expect(line).toHaveText(new RegExp(`^Depth: you ${mineNow}(, no change| → \\d+ \\(\\d.+\\)), they \\d+(, no change| → \\d+ \\(\\d.+\\))$`));
     const idea = team4.locator(".partner-idea").filter({ hasText: "Team4 Player2" });
     await expect(idea.locator(".partner-effect").first()).toHaveText(/^You: \+\d+\.\d points a week, [+−]?\d+ future value$/);
-    await expect(idea.locator(".partner-effect").last()).toHaveText(/^They: /);
+    await expect(idea.locator(".partner-effect").nth(1)).toHaveText(/^They: /);
     expect(await noSideways(page)).toBe(true);
 
     // The calculator agrees: a fair trade with the same change to my lineup.
@@ -11644,6 +11661,8 @@ test("TRADE-PARTNERS.1 a passed deadline turns suggestions and the calculator to
   await expect(league.getByRole("button", { name: "Win now · 2027", exact: true })).toHaveAttribute("aria-pressed", "true");
   const effects = await league.locator(".partner-idea").first().locator(".partner-effect").allTextContents();
   expect(effects[0]).toMatch(/^You: \+\d+\.\d points a week in 2027, /);
+  // Places for next season, the record of the last one played.
+  await expect(league.locator(".partner .trade-team").first()).toHaveText(/\d(st|nd|rd|th) of 4 for 2027 · \d-\d in 2026$/);
   expect(effects[1]).toMatch(/^They: .* points a week in 2027, /);
   expect(await noSideways(page)).toBe(true);
   await league.locator(".partner-idea button").first().click();
@@ -11713,11 +11732,12 @@ for (const failing of ["stats", "picks"]) {
 
 // TRADE-TARGETS.1: the league of partnersFixture. My running back is 27 and
 // fading; team 4's receiver is 29 and still scores.
-async function openTargets(page, id, { goal, trades = [], fixture = partnersFixture() } = {}) {
+async function openTargets(page, id, { goal, trades = [], fixture = partnersFixture(), files } = {}) {
   if (goal) await page.addInitScript(choice => localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: choice })), goal);
   const diagnostics = await prepare(page, fixture);
   await page.route("**/player_market_values.json", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  if (files) await serveInjuryFiles(page, files);
   const served = { trades, requests: 0 };
   await page.route("**/player_market_trades.json", route => {
     served.requests += 1;
@@ -11796,7 +11816,9 @@ test("TRADE-TARGETS.1 Sell Now lists fading starters of a building team, and fol
   await league.locator(".suggest-toggle").click();
   await league.getByRole("button", { name: /^Win now · 20/ }).click();
   await page.locator("#sellNowSection > summary").click();
-  await expect(section).toContainText("None of your teams is building.");
+  // Only the back on injured reserve is left, whose points a win now team misses.
+  await expect(section.locator("[data-target]")).toHaveCount(1);
+  await expect(row("replace:151")).toContainText("Hurt Runner");
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -11833,6 +11855,195 @@ for (const failing of ["stats", "picks"]) {
     await expect(section).toContainText("Buy Now is unavailable right now.");
   });
 }
+
+// INJURY-TRADES.1: partnersFixture in Week 13, with players on injured reserve. letters: the
+// finished weeks of each, all healthy when left out. prices: his value on saved days.
+function injuryFixture(hurt, options) {
+  const fixture = partnersFixture(options);
+  for (const [id, { status = "IR", value, average, age }] of Object.entries(hurt)) {
+    fixture.players[id].injury_status = status;
+    if (age) fixture.players[id].age = age;
+    if (value) fixture.market.periods[0].rows.find(row => row.id === id).value = value;
+    if (average) fixture.seasonStats.find(stat => stat.player_id === id).stats.rec = average * 10;
+  }
+  fixture.market.periods[0].rows.sort((a, b) => b.value - a.value);
+  return fixture;
+}
+// Team 2 wins now with these two, also without its receiver.
+const STRONG = { 200: { status: null, value: 900, average: 26 }, 204: { status: null, value: 800, average: 24 } };
+async function serveInjuryFiles(page, { letters = {}, prices = {} } = {}) {
+  await page.route("**/player_week_status.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+    schemaVersion: 1, season: 2026, through: 12, squad: [], players: { 102: "A".repeat(12), 202: "A".repeat(12), 402: "A".repeat(12), ...letters } }) }));
+  await page.route("**/player_value_history.jsonl", route => route.fulfill({ status: 200, contentType: "application/octet-stream",
+    body: Object.entries(prices).map(([date, values]) => JSON.stringify({ date, values })).join("\n") }));
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`INJURY-TRADES.1 Buy Now: a building team finds players on IR who keep their prime at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const files = { prices: { "2026-11-22": { 202: 510 }, "2026-11-29": { 202: 430 } } };
+    const { diagnostics, section, row } = await openTargets(page, "buyNow", { goal: "build", files, fixture: injuryFixture({ 202: { value: 410, average: 20, age: 23 }, ...STRONG }) });
+    await expect(section.locator(".target-heading").first()).toHaveText("Long injuries, still in their prime (building teams, 2027 and later)");
+    const him = row("hurt:202"), toggle = him.locator(".suggest-toggle");
+    // Listed once, and before everybody else.
+    await expect(row("build:202")).toHaveCount(0);
+    expect(await section.locator("[data-target]").first().getAttribute("data-target")).toBe("hurt:202");
+    await expect(toggle.locator(".injury-new")).toHaveText("New");
+    // The price of the day before his last game, in the points shown everywhere.
+    const before = await page.evaluate(() => Math.round(marketPoints(510)));
+    await expect(toggle.locator("small").first()).toHaveText(`Just went on IR: out at least 4 games. Value before: ${before}.`);
+    await expect(toggle).toHaveAttribute("aria-label", `Team2 Player2, new on IR, Just went on IR: out at least 4 games. Value before: ${before}. Fair trades in 1 of 1 league`);
+    await expect(section.locator("#buyNowNews")).toHaveText("1 new on IR");
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    // My healthy receiver for him at about the same value: no gain in value, and it is offered.
+    const idea = him.locator(".partner-idea").filter({ hasText: "Team1 Player2" }).first();
+    await expect(idea.locator(".partner-hurt")).toHaveText("IR");
+    await expect(idea).toContainText("Team2 Player2 is out for long, but in his prime in 2027: a team that builds takes him for about equal value.");
+    await expect(idea.locator(".partner-effect").first()).toHaveText(/^You: −\d+\.\d points a week, [+−]?\d+ future value$/);
+    await expect(him.locator(".target-idea").first()).toContainText("Scoring less now also helps your own 2027 1st.");
+    expect(await noSideways(page)).toBe(true);
+    // The calculator agrees: fair, and right for a team that builds.
+    await idea.getByRole("button", { name: /^Open in calculator: / }).click();
+    await expect(page.locator(".trade-verdict h3")).toHaveText("Fair trade");
+    await page.evaluate(() => { tradeState.idea = null; tradePainted = null; renderPlayers(); });
+    await expect(page.locator(".trade-answer")).toContainText("Take it");
+    await expect(page.locator(".trade-answer")).toContainText("listed as IR, counted as 0 points a week. In his prime in 2027, so a team that builds takes him for about equal value");
+    expect(await noSideways(page)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+for (const [width, theme] of [[320, "dark"], [1280, "light"]]) {
+  test(`INJURY-TRADES.1 a starter goes on IR: Today says so, and Sell Now replaces his points at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const fixture = injuryFixture({ 102: {} }), diagnostics = await prepare(page, fixture);
+    await serveInjuryFiles(page);
+    await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+    await loadRecommendationDashboard(page);
+    const line = page.locator(".today-shortcut").first();
+    await expect(line).toContainText("Replace an injured starter");
+    await expect(line).toContainText("New on IR: Team1 Player2 in 1 league");
+    expect((await line.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await line.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#tradeDeskNews")).toHaveText("New on IR: Team1 Player2 in 1 league");
+    const section = page.locator("#sellNowSection"), him = section.locator('[data-target="replace:102"]');
+    await expect(section).toHaveJSProperty("open", true);
+    await expect(section.locator("#sellNowNews")).toHaveText("1 new on IR");
+    await expect(section.locator(".target-heading").first()).toHaveText("Your injured starters (win now teams, 2026)");
+    await expect(him.locator(".injury-new")).toBeVisible();
+    await him.locator(".suggest-toggle").click();
+    // My team and theirs, with what the trade does to both benches.
+    await expect(him.locator(".target-league > .trade-team")).toHaveText(/^You\d+Contending1st of 4 · 7-5$/);
+    await expect(him.locator(".target-idea .trade-team").first()).toHaveText(/^\d+Rebuilding\d(rd|th) of 4 · 4-8$/);
+    await expect(him.locator(".trade-depth").first()).toHaveText(/^Depth: you \d+(, no change| → \d+ \(.+\)), they \d+(, no change| → \d+ \(.+\))$/);
+    const points = await him.locator(".target-league > .partner-note").first().textContent();
+    expect(points).toMatch(/^Your lineup scores \d+\.\d points a week less without him\.$/);
+    // The team that builds takes him, and its older receiver helps me now.
+    const idea = him.locator(".partner-idea").first();
+    await expect(idea).toContainText("Team1 Player2");
+    await expect(idea).toContainText("Team4 Player2");
+    await expect(idea.locator(".partner-effect").first()).toHaveText(/^You: \+\d+\.\d points a week/);
+    // He is 25 and a running back: no piece to build with, so he is listed without trades and is no news.
+    await section.locator('[data-target="replace:151"] .suggest-toggle').click();
+    await section.locator('[data-target="replace:151"] .partner-more > summary').click();
+    await expect(section.locator('[data-target="replace:151"]')).toContainText("He is no piece to build with: too old or too little value.");
+    expect(await noSideways(page)).toBe(true);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TRADE-DEPTH.1 the depth after a trade is that of the teams as they would be", async ({ page }) => {
+  const { diagnostics, league } = await openPartners(page, partnersFixture());
+  await league.locator(".suggest-toggle").click();
+  await expect(league.locator(".trade-depth").first()).toContainText("they");
+  const found = await page.evaluate(() => {
+    const [item] = leagueData, { partners } = tradeSuggestion(item), { team, ideas: [idea] } = partners[0], { outlook } = teamOutlook(item);
+    // The same league with both rosters already changed, rated from scratch.
+    const swap = (list, out, into) => list.filter(id => !out.some(piece => piece.id === id)).concat(into.filter(piece => piece.position !== "PICK").map(piece => piece.id));
+    const rosters = item.rosters.map(roster => Number(roster.roster_id) === 1 ? { ...roster, players: swap(roster.players, idea.sends, idea.gets) }
+      : Number(roster.roster_id) === team.rosterId ? { ...roster, players: swap(roster.players, idea.gets, idea.sends) } : roster);
+    const { outlook: after } = teamOutlook({ ...item, rosters }), depth = (teams, id) => Math.round(teams.find(row => row.rosterId === id).parts.depth);
+    return { shown: tradeDepths(item, team.rosterId, idea, [false, false]).map(({ before, after: then }) => [before.score, then.score]),
+      real: [1, team.rosterId].map(id => [depth(outlook.teams, id), depth(after.teams, id)]), picks: [...idea.sends, ...idea.gets].some(piece => piece.position === "PICK") };
+  });
+  expect(found.picks).toBe(false);
+  expect(found.shown).toEqual(found.real);
+  // Before a team's first game there is no record to show.
+  expect(await page.evaluate(() => {
+    const [item] = leagueData, rosters = item.rosters.map(roster => ({ ...roster, settings: { ...roster.settings, wins: 0, losses: 0, ties: 0 } }));
+    return [tradeRecord(item, 1), tradeRecord(item, 1, true), tradeRecord({ ...item, rosters, myRoster: rosters[0] }, 1)];
+  })).toEqual(["7-5", "7-5 in 2026", ""]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("INJURY-TRADES.1 a player who goes on IR while the page is open is found within the hour, without a reload", async ({ page }) => {
+  const fixture = partnersFixture(), diagnostics = await prepare(page, fixture);
+  let asked = 0;
+  page.on("request", request => { if (new URL(request.url()).pathname === "/v1/players/nfl") asked++; });
+  await serveInjuryFiles(page);
+  await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadRecommendationDashboard(page);
+  const line = page.locator(".today-shortcut", { hasText: "Replace an injured starter" }), back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const later = minutes => page.clock.setFixedTime(new Date(Date.parse(fixedDate) + minutes * 60000));
+  expect(asked).toBe(1);
+  fixture.players["102"].injury_status = "IR";
+  // Not before an hour has passed: the directory is a large file.
+  await later(59);
+  await back();
+  await expect(line).toHaveCount(0);
+  expect(asked).toBe(1);
+  await later(61);
+  await back();
+  await expect(line).toContainText("New on IR: Team1 Player2 in 1 league");
+  expect(asked).toBe(2);
+  // Nothing changed an hour later: nothing is drawn again.
+  const drawn = await page.evaluate(() => { const before = playerDatabase; window.sameDirectory = () => before === playerDatabase; return sameDirectory(); });
+  expect(drawn).toBe(true);
+  await later(125);
+  await back();
+  await expect.poll(() => asked).toBe(3);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => sameDirectory())).toBe(true);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("INJURY-TRADES.1 is silent when nothing can come of it: old news, a building team, a closed league, a short injury", async ({ page }) => {
+  const fixture = injuryFixture({ 102: {} }), diagnostics = await prepare(page, fixture);
+  await serveInjuryFiles(page, { letters: { 102: "AAAAAAAAAIII" } });
+  await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadRecommendationDashboard(page);
+  await openTradeDesk(page);
+  await page.locator("#sellNowSection > summary").click();
+  const him = page.locator('[data-target="replace:102"]');
+  // Three games on injured reserve: still listed, no news any more.
+  await expect(him).toContainText("On IR since Week 10: out at least 1 more game.");
+  await expect(him.locator(".injury-new")).toHaveCount(0);
+  for (const id of ["tradeDeskNews", "sellNowNews", "buyNowNews"]) await expect(page.locator(`#${id}`)).toBeHidden();
+  const listed = changes => page.evaluate(async given => {
+    const [item] = leagueData;
+    if (given.goal) localStorage.setItem("scc_trade_goals_v1", JSON.stringify({ 100: given.goal }));
+    else localStorage.removeItem("scc_trade_goals_v1");
+    item.league = { ...item.league, settings: { ...item.league.settings, trade_deadline: given.deadline || 99 } };
+    playerDatabase = { ...playerDatabase, 102: { ...playerDatabase[102], injury_status: given.status || "IR" } };
+    injuryWeeks.file.players[102] = given.letters || "A".repeat(12);
+    await findTargets(item);
+    const known = tradeSuggestion(item, false);
+    return leagueTargets(item, known).found.filter(target => target.id === "102").map(target => `${target.kind}${target.fresh ? " new" : ""}`);
+  }, changes);
+  expect(await listed({})).toEqual(["replace new"]);
+  expect(await listed({ goal: "build" })).toEqual([]);
+  expect(await listed({ deadline: 11 })).toEqual([]);
+  // Listed as out, and he played last week.
+  expect(await listed({ status: "Out" })).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
 
 test("HELP-QUICK-START.1 Start here opens the guide inside the app, and its coin rests after the first time", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -13245,7 +13456,7 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(deal.locator(".deal-gain")).toHaveText("+129 value for you, 15% in your favor");
     await expect(deal).toContainText("Your goal here: Win now (2026).");
     await expect(deal.locator(".deal-pitch li").first()).toHaveText("They seem to like Team1 Player2: 4 of 5 leagues, where 0.7 is usual.");
-    await expect(deal.locator(".partner-effect").last()).toHaveText(/^They: \+\d/);
+    await expect(deal.locator(".partner-effect").nth(1)).toHaveText(/^They: \+\d/);
     expect(await noSideways(page)).toBe(true);
     expect(await page.evaluate(() => [...document.querySelectorAll("#bestDealsSection *")].every(item => item.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
 
@@ -13663,7 +13874,7 @@ for (const [width, theme] of [[320, "light"], [1280, "dark"]]) {
     await section.locator("> summary").click();
     await section.locator(".section-help-link").click();
     const sheet = page.locator(".help-sheet");
-    await expect(sheet.locator("h2")).toHaveText("Trade Record");
+    await expect(sheet.locator("h2")).toHaveText("Trade Grades");
     await expect(sheet.locator(".help-sheet-lead")).toHaveText("An even trade is a B. Each +1 moves it one step up, each −1 one step down.");
     // The same letters as the grades, in order, and the example adds up.
     const {LETTERS, EVEN} = require("./trade_record.js"), scale = sheet.locator(".grade-scale li");
@@ -13676,7 +13887,7 @@ for (const [width, theme] of [[320, "light"], [1280, "dark"]]) {
     expect(await sheet.evaluate(box => box.scrollWidth <= box.clientWidth && [...box.querySelectorAll(".grade-scale *")].every(part => part.scrollWidth <= part.clientWidth + 1))).toBe(true);
     await sheet.getByRole("button", { name: "Show me more" }).click();
     const guide = page.frameLocator(".help-sheet iframe");
-    await expect(guide.locator("#trade-record h2")).toHaveText("Trade Record");
+    await expect(guide.locator("#trade-record h2")).toHaveText("Trade Grades");
     await expect(guide.locator("#trade-record .grade-scale li")).toHaveCount(11);
     expect(asked.filter(path => /transactions/.test(path))).toEqual([]);
     expect(diagnostics.errors).toEqual([]);
@@ -14113,7 +14324,7 @@ for (const season of ["lastweek", "playoffs", "offseason", "renewed", "preseason
 test("TRADE-RECORD.2 needs a dynasty league, and starts again with another account", async ({ page }) => {
   const { diagnostics, section, asked } = await openRecord(page, { type: 0 });
   await section.locator("> summary").click();
-  await expect(section.locator("#tradeRecordBody")).toHaveText("No dynasty leagues here. Trade Record grades trades in dynasty leagues.");
+  await expect(section.locator("#tradeRecordBody")).toHaveText("No dynasty leagues here. Trade Grades is for trades in dynasty leagues.");
   expect(asked.filter(path => /transactions|\/league\/9/.test(path))).toEqual([]);
   await page.evaluate(() => resetDashboard());
   await expect(section).toHaveJSProperty("open", false);

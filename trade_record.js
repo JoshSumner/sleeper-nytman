@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Trade Record (TRADE-RECORD.2): how a trade turned out. Pure.
+ * Trade Grades (TRADE-RECORD.2): how a trade turned out. Pure.
  *
  * Every trade between two teams gets a letter for the day it was made and for later:
  * one year on, and today or two years on, when the grade is final. Today's grade starts WAIT

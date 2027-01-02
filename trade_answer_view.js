@@ -96,8 +96,11 @@ function paintTradeAnswer(box, item, found, side) {
   for (const [list,team] of [[sends,league.me],[gets,them]]) for (const entry of list) {
     const info = entry.position === "PICK" ? null : playerInfo(entry.id);
     if (!info || !globalThis.SCCBestBall.isOut(info)) continue;
-    const zero = tradeInSeason(item) && !next;
-    appendAnswerCheck(checks,null,`${entry.name}:`,`listed as ${info.injury}, ${zero ? "counted as 0 points a week" : `counted as healthy for ${year}`}`);
+    const zero = tradeInSeason(item) && !next, builds = team === them ? league.goal : them.goal;
+    // Who gets him builds: about equal value is enough (INJURY-TRADES.1).
+    const wanted = builds === "build" && team.pieces().pieces.some(piece => piece.key === entry.key && piece.hurt);
+    appendAnswerCheck(checks,null,`${entry.name}:`,`listed as ${info.injury}, ${zero ? "counted as 0 points a week" : `counted as healthy for ${year}`}${
+      wanted ? `. In his prime in ${NEXT_SEASON}, so a team that builds takes him for about equal value` : ""}`);
   }
   if (used) {
     tradeButton(box,"‹ Back to the offer","answer-back","suggest-link",() => {
@@ -126,6 +129,9 @@ function paintTradeAnswer(box, item, found, side) {
           append(name,before.has(piece.key) ? "span" : "strong",piece.entry.where ? `${piece.name}, ${piece.entry.where}` : piece.name);
           name.append(" ");
           append(name,"small",tradeNumber(piece.points));
+          if (!piece.out) return;
+          name.append(" ");
+          append(name,"small",playerInfo(piece.id).injury,"partner-hurt");
         });
       }
       tradeButton(row,"Use",`answer-use-${i}`,"trade-apply",() => useTradeCounter(counter,side))

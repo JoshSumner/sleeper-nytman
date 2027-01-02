@@ -12,6 +12,7 @@ The numbers up to 1.56.0 were given afterwards, on 2026-12-30, by sorting every 
 
 | Version | Date | What changed | Pull request |
 |---|---|---|---|
+| 1.73.0 | 2027-01-01 | Players who go on IR: who to buy for teams that build, how to replace your own, and the news on Today. Every trade shows both teams' rating, record and depth. Trade Record is now called Trade Grades | #274 |
 | 1.72.0 | 2027-01-01 | TRADE-ANSWER.1: a trade with your team in the calculator gets an answer (take it, counter or pass) with the reasons, and up to three fair counters close to the offer | #273 |
 | 1.71.0 | 2027-01-01 | TRADE-SEASON.1: the trade calculator shows what a trade does to both seasons: playoff chance, record, place and next 1st, Team Outlook for the next two seasons, and an estimate of the 1st after next season. TRADE-DESK.2: the calculator is a row of Trade Desk | #272 |
 | 1.70.1 | 2027-01-01 | NO-PROJECTION.1: backups whom Sleeper lists without projected stats no longer count as limited data in lineup suggestions; when a projection is really missing, the player is named | #271 |

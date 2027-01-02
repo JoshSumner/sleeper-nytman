@@ -1,4 +1,4 @@
-/* TRADE-RECORD.2 — Trade Record, a row of the Trade Desk. */
+/* TRADE-RECORD.2 — Trade Grades, a row of the Trade Desk. */
 /* My trades, Seasons and What works (TRADE-RECORD.3): the view switch of the Players tab. */
 .trade-cards .record-views { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; margin-bottom:10px; padding:3px; border-radius:13px; background:var(--bg); }
 .trade-cards .record-views button { min-height:44px; padding:0 2px; border:0; border-radius:10px; background:transparent; color:var(--muted); font-size:14px; font-weight:700; white-space:nowrap; }

@@ -316,6 +316,8 @@
   }
 
   const SHORTCUTS = [
+    // INJURY-TRADES.1: only when a starter of a win now team just went on injured reserve.
+    { section: "sellNowSection", title: "Replace an injured starter", summary: "tradeDeskNews", tab: "teams", tone: "red" },
     { section: "thursdaySuggestionsSection", summary: "thursdaySuggestionsSectionSummary", dots: "thursdaySuggestionsSectionDots", tab: "lineups", tone: "accent" },
     { section: "fridaySuggestionsSection", summary: "fridaySuggestionsSectionSummary", extra: "fridaySuggestionsSectionCountdown", dots: "fridaySuggestionsSectionDots", tab: "lineups", tone: "purple" },
     { section: "saturdaySuggestionsSection", summary: "saturdaySuggestionsSectionSummary", extra: "saturdaySuggestionsSectionCountdown", dots: "saturdaySuggestionsSectionDots", tab: "lineups", tone: "purple" },
@@ -401,7 +403,7 @@
           tab: locked ? "live" : item.tab,
           tone: locked ? "muted" : item.tone,
           locked,
-          title: sectionTitle(byId(item.section)),
+          title: item.title || sectionTitle(byId(item.section)),
           text: locked
             ? "Locked · see them on Live"
             : [textOf(item.summary), item.extra && !byId(item.extra)?.hidden ? textOf(item.extra) : ""].filter(Boolean).join(" · ")

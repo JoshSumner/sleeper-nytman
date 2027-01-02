@@ -41,6 +41,11 @@ function tradeSuggestionLeagues() {
     .sort((a,b) => Number(closed(a)) - Number(closed(b)) || String(a.league.name || "").localeCompare(String(b.league.name || "")));
 }
 
+// While a league can trade this season, a player who is out for long is worth something else
+// to a team that builds than to one that wins now (INJURY-TRADES.1).
+const injuryTrades = item => tradeInSeason(item) && !tradeSeason(item).closed;
+const longOut = player => globalThis.SCCLongInjuries.isLong({injury:player.injury,out:player.out,missed:outlookMissed(player.id)});
+
 // The calculator's own pieces for a team, with what the search needs to know.
 // team: from this season's outlook. nextTeam: the same team in next season's, when
 // it goes by that one. teams: how many the league has.
@@ -51,7 +56,7 @@ function tradePartnerTeam(item, team, teams, market, nextTeam = null) {
     const rating = player.age ? globalThis.SCCPlayerRankings.ageRating(player.position,Number(player.age) + 1) : null;
     return rating !== null && rating <= partners.PAST;
   };
-  const players = new Map(team.players.map(player => [player.id,player])), out = player => inSeason && player.out;
+  const players = new Map(team.players.map(player => [player.id,player])), out = player => inSeason && player.out, trading = injuryTrades(item);
   return {
     rosterId:team.rosterId, next, positions:(nextTeam || team).positions, teams, close:next && nextTeam.ranks.lineup <= partners.CLOSE,
     active:team.players.filter(player => !player.taxi && (next || !out(player)))
@@ -60,7 +65,8 @@ function tradePartnerTeam(item, team, teams, market, nextTeam = null) {
       const {value,points} = priced(entry,market), player = players.get(entry.id);
       return {key:entry.key,id:entry.id,name:entry.name,position:entry.position,entry,value,points,
         average:player?.points ?? null,next:player ? later(player) : null,
-        rating:player?.rating ?? null,keeps:player?.ratings?.[1] >= 4,past:Boolean(player && past(player)),age:Number(player?.age) || null,
+        rating:player?.rating ?? null,keeps:player?.ratings?.[1] >= 4,
+        hurt:Boolean(player && trading && player.ratings?.[1] >= 4 && points >= globalThis.SCCTradeTargets.BUY_WORTH && longOut(player)),past:Boolean(player && past(player)),age:Number(player?.age) || null,
         elite:entry.position === "TE" && market.byId.get(entry.id)?.positionRank <= partners.ELITE_TE,eligible:player?.eligible,out:Boolean(player && out(player))};
     })
   };
@@ -202,6 +208,78 @@ const tradeSigned = (n, digits = 0) => {
   return Number(text.replace(/,/g,"")) ? `${n > 0 ? "+" : "−"}${text}` : text;
 };
 
+// The record of a team in the season on screen, "" before its first game. season: say which.
+function tradeRecord(item, rosterId, season = false) {
+  const record = leagueRecord(item,tradeRoster(item,rosterId))?.record;
+  return record && record !== "0-0" ? `${record}${season ? ` in ${SEASON}` : ""}` : "";
+}
+
+// How good a team is, in one line: "24 Rebuilding · 11th of 12 · 3-11". team: as its label and
+// ranks have it; next: it goes by next season; who: a name in front.
+function appendTradeTeam(host, item, team, {next = false,racing = false,who = ""} = {}) {
+  const teams = teamOutlook(item).outlook.teams.length, label = globalThis.SCCTeamOutlook.LABELS[team.label], record = tradeRecord(item,team.rosterId,next);
+  const line = append(host,"p","","trade-team");
+  if (who) append(line,"span",who,"trade-team-who");
+  append(line,"strong",String(team.score),portfolioRankColor(team.rank));
+  append(line,"span",label,"trade-team-label");
+  const rest = [`${ordinal(team.rank)} of ${teams}${next ? ` for ${NEXT_SEASON}` : ""}`,record,racing && "still playing for the title"].filter(Boolean);
+  append(line,"span",rest.join(" · "),"trade-team-rest");
+  line.setAttribute("role","group");
+  line.setAttribute("aria-label",`${who ? `${who}: ` : ""}Team Outlook score ${team.score} of 100, ${label}, ${rest[0]}${record ? `, record ${record}` : ""}${racing ? ", still playing for the title" : ""}`);
+}
+
+// Depth of both teams before and after a trade, each by the season it goes by:
+// [{before: {score, rank}, after}, the same for them]. Kept per outlook, because every
+// trade means rating the whole league again (about 9 ms on a computer).
+const tradeDepthResults = new WeakMap();   // outlook -> Map of trade -> teams
+const tradeDepthKey = (item, theirId, idea) => JSON.stringify([theirId,...[idea.sends,idea.gets].map(list => list.map(piece => piece.key))]);
+function tradeDepths(item, theirId, idea, nexts, savedOnly = false) {
+  const sides = [Number(item.myRoster.roster_id),theirId], key = tradeDepthKey(item,theirId,idea), found = [];
+  for (const [i,id] of sides.entries()) {
+    const {outlook} = (nexts[i] ? nextTeamOutlook : teamOutlook)(item);
+    if (!outlook) return null;
+    if (!tradeDepthResults.has(outlook)) tradeDepthResults.set(outlook,new Map());
+    const saved = tradeDepthResults.get(outlook);
+    if (!saved.has(key)) {
+      if (savedOnly) return null;
+      const lists = [idea.sends,idea.gets], ids = lists.map(list => list.filter(piece => piece.position !== "PICK").map(piece => piece.id));
+      const picks = lists.map(list => list.filter(piece => piece.position === "PICK").map(piece => piece.key));
+      saved.set(key,globalThis.SCCTeamOutlook.evaluate({league:item.league,wire:outlook.wire,teams:globalThis.SCCTradeSeason.outlookAfter(outlook.teams,sides,ids,picks)}).teams);
+    }
+    const [before,after] = [outlook.teams,saved.get(key)].map(teams => teams.find(team => team.rosterId === id)).map(team => ({score:Math.round(team.parts.depth),rank:team.ranks.depth}));
+    found.push({before,after});
+  }
+  return found;
+}
+
+// "Depth: you 61 → 55 (4th → 5th), they 40, no change"
+function appendTradeDepth(host, item, theirId, idea, nexts) {
+  const line = append(host,"p","Depth: …","partner-effect trade-depth");
+  const paint = found => {
+    line.replaceChildren("Depth: ");
+    found.forEach(({before,after},i) => {
+      if (i) line.append(", ");
+      // One team is never split over two lines.
+      const side = append(line,"span",i ? "they " : "you ","trade-depth-side");
+      const same = before.score === after.score, place = before.rank === after.rank ? ordinal(after.rank) : `${ordinal(before.rank)} → ${ordinal(after.rank)}`;
+      append(side,"span",same ? `${after.score}` : `${before.score} → ${after.score}`,same ? "" : after.score > before.score ? "trade-up" : "trade-down");
+      side.append(same ? ", no change" : ` (${place})`);
+    });
+  };
+  const saved = tradeDepths(item,theirId,idea,nexts,true);
+  if (saved) return paint(saved);
+  // One at a time, so that a tap on a player with many trades answers at once.
+  setTimeout(() => {
+    if (!line.isConnected) return;
+    try {
+      const found = tradeDepths(item,theirId,idea,nexts);
+      if (found) return paint(found);
+    } catch (error) { console.warn("Depth after a trade unavailable",error); }
+    line.remove();
+  },0);
+}
+
+// origin.depth false: this trade comes after others, so today's depth says nothing.
 function appendTradeIdea(host, item, team, idea, index, mineNext, theirNext, origin = null) {
   const box = append(host,"li","","partner-idea");
   for (const [label,pieces] of [["You send",idea.sends],["You get",idea.gets]]) {
@@ -214,11 +292,17 @@ function appendTradeIdea(host, item, team, idea, index, mineNext, theirNext, ori
       append(name,"strong",piece.entry.where ? `${piece.name}, ${piece.entry.where}` : piece.name);
       name.append(" ");
       append(name,"small",tradeNumber(piece.points));
+      if (piece.out) {
+        name.append(" ");
+        append(name,"small",playerInfo(piece.id).injury,"partner-hurt");
+      }
     });
   }
   for (const [label,lineup,prime,next] of [["You",idea.lineup,idea.prime,mineNext],["They",idea.theirLineup,-idea.prime,theirNext]]) {
     append(box,"p",`${label}: ${tradeSigned(lineup,1)} points a week${next ? ` in ${NEXT_SEASON}` : ""}, ${tradeSigned(prime)} future value`,"partner-effect");
   }
+  if (origin?.depth !== false) appendTradeDepth(box,item,team.rosterId,idea,[mineNext,theirNext]);
+  if (idea.hurt) append(box,"p",`${idea.hurt.name} is out for long, but in his prime in ${NEXT_SEASON}: a team that builds takes him for about equal value.`,"partner-effect");
   for (const [pieces,next,whose] of [[idea.gets,mineNext,"you are"],[idea.sends,theirNext,"they are"]]) {
     for (const piece of next ? pieces.filter(entry => entry.past) : []) {
       append(box,"p",`${piece.name} (${Math.floor(Number(playerInfo(piece.id).age))}) is past his prime. Here because ${whose} a player away: a top-${globalThis.SCCTradePartners.CLOSE} lineup for ${NEXT_SEASON}.`,"partner-effect partner-past");
@@ -272,7 +356,7 @@ function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,
     // My team first: it is what the goal goes by.
     const card = append(host,"section","","suggest-outlook");
     append(card,"h3",next ? `${NEXT_SEASON} Outlook` : "Team Outlook","portfolio-detail-title");
-    appendOutlookHead(card,mine,outlook.teams.length);
+    appendOutlookHead(card,mine,outlook.teams.length,tradeRecord(item,mine.rosterId,next));
     appendOutlookParts(card,outlook,mine);
     appendTradeReasons(card,mine,outlook.teams.length);
     appendOutlookFacts(card,outlook,mine,next ? Number(NEXT_SEASON) : Number(SEASON),{brief:true});
@@ -289,7 +373,7 @@ function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,
   for (const {team,ideas,next:theirNext,racing} of partners) {
     const row = append(list,"li","","partner");
     append(row,"h4",tradeTeamName(item,team.rosterId));
-    append(row,"p",`${globalThis.SCCTeamOutlook.LABELS[team.label]}, ${ordinal(team.rank)} of ${teams} ${theirNext ? `for ${NEXT_SEASON}` : "in Team Outlook"}${racing ? ", still playing for the title" : ""}`,"partner-note");
+    appendTradeTeam(row,item,team,{next:theirNext,racing});
     appendTradeReasons(row,team,teams);
     const shown = append(row,"ul","","partner-ideas");
     appendTradeIdea(shown,item,team,ideas[0],0,next,theirNext);
@@ -301,7 +385,7 @@ function drawTradeSuggestion(host, item, {status,why,outlook,mine,goal,partners,
     const rest = append(more,"ul","","partner-ideas");
     ideas.slice(1).forEach((idea,i) => appendTradeIdea(rest,item,team,idea,i + 1,next,theirNext));
   }
-  says("Every trade is fair by market value and helps both teams by their goal. Future value is market points in picks and players in their prime. A manager may still see it differently.");
+  says("Every trade is fair by market value and helps both teams by their goal. Future value is market points in picks and players in their prime. Depth is how well the bench covers a missing starter, from 0 to 100. A manager may still see it differently.");
 }
 
 const tradeSuggestionCount = known => known.status === "ready" ? known.partners.reduce((total,row) => total + row.ideas.length,0) : null;

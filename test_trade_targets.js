@@ -63,6 +63,38 @@ test("buy, win now: fading scorers of teams not set on winning now", () => {
   assert.deepEqual(ids(list("build", teams), "win"), []);
 });
 
+const HURT = { out: true, long: true, hurt: true, injury: "IR" };
+
+test("hurt: a building team is shown players in their prime who are out for long", () => {
+  const him = (extra = {}) => player("him", "RB", 200, 18, PRIME, { ...HURT, ...extra });
+  const teams = (holder, one = him()) => [team(1, "build", []), team(2, holder, [one])];
+  for (const holder of ["now", "both"]) for (const goal of ["build", "both"]) assert.deepEqual(list(goal, teams(holder)).map(row => row.kind), ["hurt"]);
+  assert.deepEqual(list("now", teams("now")), []);
+  // Another building team waits for him itself: the old list, as before.
+  assert.deepEqual(list("build", teams("build")).map(row => row.kind), ["build"]);
+  // Hurt for a week or two only.
+  assert.deepEqual(list("build", teams("now", him({ long: false, hurt: false }))).map(row => row.kind), ["build"]);
+  // A tight end need not be elite.
+  assert.deepEqual(ids(list("build", teams("now", player("te", "TE", 100, null, PRIME, HURT))), "hurt"), ["te"]);
+});
+
+test("replace: my hurt starters while I win now, with the points the lineup misses", () => {
+  const slots = ["WR", "WR"], at = list => list.map(one => ({ ...one, eligible: ["WR"] })), lineup = [player("w1", "WR", 300, 16, PRIME), player("w2", "WR", 100, 10, PRIME), player("w3", "WR", 60, 6, PRIME)];
+  const run = (goal, him, extra = {}) => T.targets({ goal, slots, starts: { ...starts, WR: 2 }, seasons: [], teams: [{ ...team(1, goal, at([...lineup, him])), ...extra }, team(2, "build", [])] });
+  const him = (points, extra = {}) => player("him", "WR", 200, points, PRIME, { ...HURT, ...extra });
+  const [found] = run("now", him(14));
+  assert.deepEqual([found.kind, found.id, found.loss], ["replace", "him", 4]);
+  assert.equal(run("both", him(14)).length, 1);
+  // No starter, a team that builds, one that goes by next season, or only a short injury.
+  for (const none of [run("now", him(10.9)), run("build", him(14)), run("now", him(14), { next: true }), run("now", him(14, { long: false, hurt: false })), run("now", him(14, { taxi: true }))]) assert.deepEqual(none, []);
+  // Too few games: unknown is not zero, but worth asking when a building team wants him.
+  assert.equal(run("now", him(null))[0].loss, null);
+  assert.deepEqual(run("now", him(null, { hurt: false })), []);
+  // Past his prime he is listed too, as a starter who is missing.
+  assert.equal(run("now", player("old", "WR", 60, 14, FADES, { ...HURT, hurt: false }))[0].kind, "replace");
+  assert.deepEqual(run("both", player("old", "WR", 60, 16, FADES, { ...HURT, hurt: false })).map(row => row.kind), ["replace"]);
+});
+
 test("rows: one per player; open leagues with a trade, then closed ones, then none", () => {
   const entry = (id, value, leagueId, closed, scores) => ({ id, name: id, value, league: `L${leagueId}`, leagueId, closed, ideas: scores.map(score => ({ idea: { score } })) });
   const rows = T.rows([entry("none", 900, 1, false, []), entry("closed", 800, 2, true, [3]), entry("open", 100, 2, true, [9]),
@@ -74,6 +106,9 @@ test("rows: one per player; open leagues with a trade, then closed ones, then no
   assert.equal(pick.leagues.length, 1);
   assert.deepEqual(pick.leagues[0].ideas.map(row => row.idea.score), [5, 4, 3]);
   assert.deepEqual(T.rows([]), []);
+  // Who just went on injured reserve comes first among those with a fair trade.
+  const fresh = T.rows([entry("rich", 900, 1, false, [1]), { ...entry("new", 100, 1, false, [1]), fresh: true }, { ...entry("newNone", 950, 1, false, []), fresh: true }]);
+  assert.deepEqual(fresh.map(row => [row.id, row.fresh]), [["new", true], ["rich", false], ["newNone", true]]);
 });
 
 test("the reason says rank and age, never unknown as a number", () => {
@@ -83,6 +118,9 @@ test("the reason says rank and age, never unknown as a number", () => {
   assert.equal(say("sell", [1, 0, 0]), "Scoring RB8. Past his prime.");
   assert.equal(say("build", PRIME, { scoring: 40 }), "Worth RB3, scoring RB40.");
   assert.equal(say("build", PRIME, { scoring: null, out: true, injury: "IR" }), "Worth RB3, under three games this season. Hurt now (IR).");
+  const facts = { reserve: true, missed: 0, left: 4, since: null, fresh: true };
+  assert.equal(T.reason({ kind: "hurt", facts }, 2026), "Just went on IR: out at least 4 games.");
+  assert.equal(T.reason({ kind: "replace", facts }, 2026, 483.6), "Just went on IR: out at least 4 games. Value before: 484.");
 });
 
 test("recent trades: alone for a few priced pieces first, newest first", () => {

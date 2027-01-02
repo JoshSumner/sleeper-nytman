@@ -1,6 +1,6 @@
 "use strict";
 
-// Trade Record (TRADE-RECORD.2 and .3): a row of the Trade Desk, for everyone. My trades:
+// Trade Grades (TRADE-RECORD.2 and .3): a row of the Trade Desk, for everyone. My trades:
 // every trade you made in your dynasty leagues, newest first, with its grade on the trade
 // date and now. Seasons: each year with and without all your trades. What works: the grades
 // by position. trade_record_store.js reads, trade_replay.js replays the weeks,
@@ -230,7 +230,7 @@ async function fillTradeRecord() {
   } catch (error) {
     if (error.resting) state.rests = true;
     else state.status = "failed";
-    console.warn("Trade Record unavailable:",error);
+    console.warn("Trade Grades unavailable:",error);
   } finally {
     recordRunning = false;
     if (state.status === "loading") state.status = "";
@@ -731,9 +731,9 @@ function drawTradeRecord(keep = keepRecordPlace) {
   keep(body,() => {
     body.replaceChildren();
     const says = message => append(body,"p",message,"status");
-    if (!recordItems().length) return says(loadedUsername ? "No dynasty leagues here. Trade Record grades trades in dynasty leagues." : "Load your leagues to see your trades.");
+    if (!recordItems().length) return says(loadedUsername ? "No dynasty leagues here. Trade Grades is for trades in dynasty leagues." : "Load your leagues to see your trades.");
     if (state.status === "failed" && !graded.length) {
-      says("Trade Record is unavailable right now.");
+      says("Trade Grades is unavailable right now.");
       tradeButton(body,"Try again","record-again","rankings-more",readRecordAgain);
       return;
     }
