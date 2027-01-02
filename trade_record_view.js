@@ -11,10 +11,11 @@ const RECORD_VIEWS = [["trades","My trades"],["seasons","Seasons"],["works","Wha
 const RECORD_SHOWN = 10, RECORD_FIRST = 2022, RECORD_OLDER_KEY = "scc_trade_record_older_v1";
 const RECORD_FRESH = 10 * 60000;                    // after that, opening the section looks for new trades
 // The local previews show seasons that did not happen, so nothing of them is kept.
-const recordStore = globalThis.SCCTradeStore.create({
+const pastSeasons = () => globalThis.SCCTradeStore.create({
   read:path => globalThis.SCCSleeperPace.background(`${API}/${path}`,address => getData(address)),
   saved:globalThis.SCCSeasonClock.preview() ? {get:async () => null,put:async () => {}} : globalThis.SCCTradeStore.browser
 });
+const recordStore = pastSeasons();
 // leagues: id -> league of any season; next: id -> the same league a season later; items:
 // id -> loaded league; seasons: id -> promise of a league season for the grades. entries:
 // league season id -> its trades; years: the same id -> that season without them, or null.

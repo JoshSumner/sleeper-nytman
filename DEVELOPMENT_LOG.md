@@ -1,3 +1,20 @@
+### CHOPPED.1 — A section for Chopped leagues (2027-01-02)
+
+- **Objective (owner request):** know what it takes to survive a Chopped league. A study first, then four pull requests; this is the first: the section, past bids and the season's money.
+- **Branch and baseline:** `feature/chopped-section` from `948a7f1` (1.73.0).
+- **Decisions (owner):** all Chopped leagues leave Portfolio Summary for a section right below it; one row per league, most danger first; everyone sees leagues, danger, money and past bids; suggested bids are Beta. Leaguemates' other leagues are left out for now. Next: one part *Week* (danger and money together) with the words Hold, Build, Push and In danger; then players and rivals; three draft lines in August.
+- **Decisions (assistant, changeable):** until the danger is there, fewest teams left come first; a bid belongs to the week it was made for, so bids after the chop of week 5 are those of week 6; "more than needed" is the part above the second highest bid, in yellow only above a quarter of the price and 1% of the budget; only the note "claimed by another owner" makes a failed claim a rival's bid; the typical finalist shows only for leagues of 18 teams.
+- **What the study says:** 427 leagues of 18 teams without trades, 2025 and 2026, rules found in one season and tested on the other. Finalists had spent 36% by week 6. Running backs and receivers of the same quality cost 26% of the budget in weeks 3 and 4, 7% in weeks 9 and 10, 2% in weeks 11 and 12. Winners paid 36% of their money above the second bid. 18% of the finalists' last lineups were drafted. The data is not in the repository.
+- **Root cause found on the way:** Sleeper sometimes files a late chop under the next week (7 of the 427 leagues), which moved bids to the wrong week. The last chop filed under a week now ends it.
+- **Files:** new `chopped.js`, `chopped_view.js`, `chopped.css`, `test_chopped.js`, `help/images/chopped-bid.png`, `help/images/chopped-season.png`; changed `app.js`, `index.html`, `portfolio.css`, `ux_improvements.css`, `trade_record_store.js`, `trade_record_view.js`, `prepare_command_center_pages.js`, `capture_help_images.js`, `help/teams.html`, `test_command_center_browser.js`, `test_trade_record_store.js`, `test_ui_improvements.js`, `version.js` (1.74.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`.
+- **Checked with real leagues:** in ten leagues of two seasons the money left equals Sleeper's own number for the owner's team. All weeks and parts were opened at 320, 390 and 1280 px without overflow or page errors. Against the study, 99.85% of 86,056 auctions were identical before the late-chop fix; the rest are those 7 leagues.
+- **Tests (locally run by the assistant):** Node 1,429 of 1,429. Full browser run: 517 of 523 passed. Five failures were older tests that did not know the section yet (its place on Teams, its one request for last year's leagues, a page without a signed-in user); they were updated and pass. The sixth, the automatic refresh test, went over its time while everything ran at once, as before, and passed 5 of 5 times alone. No app file changed after the full run.
+- **Known limitations:** Chopped leagues exist since 2025, older guillotine leagues are not covered. An opened league needs 18 calls the first time. The danger to be chopped is not shown yet.
+- **Rollback:** revert the commit; saved past weeks in the browser are harmless.
+- **Status:** pull request #275. CI and merge pending.
+
+---
+
 ### INJURY-TRADES.1 — Trades around long injuries, and the name Trade Grades (2027-01-01)
 
 - **Objective (#124 and owner request):** find the trades a long injury opens: a team that builds buys a hurt player who is still in his prime, a team that wins now replaces his points. Trade Record is called Trade Grades.
@@ -11,7 +28,7 @@
 - **Tests (locally run by the assistant):** Node 1,416 of 1,416. Full browser run with the team lines and depth: 515 passed, 3 failed. (1) The automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone. (2, 3) Two tests of *Your answer* (#273) chose Team 2 while the calculator was still loading. When its list is redrawn in that instant, the choice goes to the old list and is lost; a bare page without the app's code does the same (159 of 600). The tests now choose until the choice is kept: 120 of 120 repeats passed. After that and one small change (no "0-0" before the first game) a second full run on the final files had 517 of 518, again all but the refresh test, which passed 5 of 5 times alone.
 - **Known limitations:** nothing of it shows before leagues can trade again and players have three games, so in September 2027; until then only simulated. The app doesn't know return dates, nor who is out for the season. It can't send a message while it is closed. A player counts as past his prime by the owner's table: a running back of 25 is, for the season he turns 26.
 - **Rollback:** revert the commit; nothing is saved differently.
-- **Status:** pull request #274. CI and merge pending.
+- **Status:** merged as `5382397` (#274). CI passed: 1,416 Node and 518 browser tests. Live as 1.73.0 on 2027-01-02 (UTC); all 214 files checked.
 
 ---
 

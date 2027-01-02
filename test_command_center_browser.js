@@ -372,6 +372,9 @@ async function prepare(page, options = {}) {
       // Nothing renewed yet, as Sleeper answers it.
       if (path === "/v1/user/200/leagues/nfl/2027") return json([]);
 
+      // CHOPPED.1 asks for the leagues of past years on Teams.
+      if (path === "/v1/user/200/leagues/nfl/2025") return json([]);
+
       if (path === "/v1/league/100/rosters") {
         if (options.icemanRosterFailure) return route.fulfill({ status: 503, body: "Unavailable" });
         return json(options.rosters || [options.roster || roster]);
@@ -1047,6 +1050,8 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
       makeLeague("104",3,0,false),
       makeLeague("105",2,0,false)
     ];
+    // The Chopped section shows nothing before somebody signed in.
+    loadedUsername = "browser-test";
   });
 
   const indicator = page.locator(
@@ -1063,7 +1068,7 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
     });
   };
 
-  // CHOPPED-ROWS.1: the Chopped league (104) is listed but never a dot.
+  // CHOPPED.1: the Chopped league (104) is in its own section, never here.
   const expectCount = async (count, choppedRows = 1) => {
     await expect(dots).toHaveCount(count);
 
@@ -1077,7 +1082,8 @@ test("portfolio health respects league exclusions and restores filtered ranks", 
       page.locator(
         "#portfolioStandings .portfolio-standing-name"
       )
-    ).toHaveCount(count + choppedRows);
+    ).toHaveCount(count);
+    expect(await page.evaluate(() => choppedRows().rows.length)).toBe(choppedRows);
   };
 
   const chopped = page.locator(
@@ -7450,13 +7456,14 @@ test("trophy case loads on open, lists years newest first and is saved", async (
   const trophyCase = page.locator("#portfolioTrophyCase");
   await expect(trophyCase).toBeVisible();
   await expect(page.locator("#portfolioTrophyTotals .portfolio-trophy-total")).toHaveCount(0);
-  expect(fixture.requests).toEqual([]);
-  // UX.1: its own Teams section, right after Portfolio Summary.
+  // Only what the Chopped section asks for.
+  await expect.poll(() => fixture.requests).toEqual(["/v1/user/200/leagues/nfl/2025"]);
+  // UX.1: its own Teams section, right after Portfolio Summary and Chopped.
   const order = await page.evaluate(() => {
     const box = document.querySelector("#portfolioTrophyCase");
     return [box.classList.contains("dashboard-section"), box.previousElementSibling?.id, !!box.closest("#portfolioSection"), box.closest(".tab-panel")?.id];
   });
-  expect(order).toEqual([true, "portfolioSection", false, "tab-teams"]);
+  expect(order).toEqual([true, "choppedSection", false, "tab-teams"]);
 
   await trophyCase.locator("summary").click();
   const years = trophyCase.locator(".portfolio-trophy-year-toggle");
@@ -7484,8 +7491,8 @@ test("trophy case loads on open, lists years newest first and is saved", async (
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
-  // 10 yearly league lists (2017-2025 here, 2026 from the normal route) + 11 league requests.
-  expect(fixture.requests.filter(p => /leagues\/nfl/.test(p))).toHaveLength(9);
+  // 10 yearly league lists (2017-2025 here, 2026 from the normal route) + 11 league requests, and 2025 once more for Chopped.
+  expect(fixture.requests.filter(p => /leagues\/nfl/.test(p))).toHaveLength(10);
   expect(fixture.requests.filter(p => /\/league\/T/.test(p))).toHaveLength(11);
 
   // A fresh visit: totals show closed, and opening only rechecks the yearly lists.
@@ -7911,9 +7918,12 @@ test("UI-REDESIGN.1 league type icons appear in portfolio, suggestions and the p
   await page.locator("#sleeperUsername").fill("browser-test");
   await page.locator("#loadButton").click();
   await expect(page.locator("#questionableCount")).toHaveText("1");
-  // CHOPPED-ROWS.1: Chopped leagues are listed with their cleaver glyph.
-  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveCount(1);
-  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveClass(/league-type-chopped/);
+  // CHOPPED.1: Chopped leagues are listed in their own section, with their cleaver glyph.
+  await expect(page.locator("#portfolioStandings .league-type-icon")).toHaveCount(0);
+  await expect(page.locator("#portfolioStandings")).toContainText("Your Chopped leagues have their own section below.");
+  await page.evaluate(() => SCCNav.openSection("choppedSection"));
+  await expect(page.locator("#choppedBody .league-type-icon")).toHaveCount(1);
+  await expect(page.locator("#choppedBody .league-type-icon")).toHaveClass(/league-type-chopped/);
   await expect(page.locator("#countType_chopped")).toHaveText("1");
   const suggestionIcon = page.locator("#suggestionsList .league-title .league-type-icon").first();
   await expect(suggestionIcon).toHaveAttribute("aria-label","Chopped league");
@@ -7999,65 +8009,226 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-// CHOPPED-ROWS.1: Chopped leagues in the Portfolio Summary league list.
+// A Chopped league of 6 teams; rosters 2 and 3 were chopped in weeks 1 and 2.
 function choppedRosters(myEliminated) {
   const others = Array.from({ length: 5 }, (_, i) => ({
     roster_id: i + 2, owner_id: `o${i + 2}`, players: [], starters: [],
     settings: { wins: 0, losses: 0, ties: 0, fpts: 900, ppts: 1000, eliminated: i < 2 ? i + 1 : null }
-  })); // rosters 2 and 3 chopped in weeks 1 and 2
+  }));
   const mine = { ...roster, players: myEliminated ? [] : roster.players, starters: myEliminated ? [] : roster.starters,
     settings: { ...roster.settings, eliminated: myEliminated ?? null } };
   return [mine, ...others];
 }
 
-for (const scenario of ["alive", "eliminated"]) {
-  test(`CHOPPED-ROWS.1 ${scenario} Chopped league in the portfolio list at 390px`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 900 });
-    const choppedLeague = { ...league, name: "Sleeper Vikings Chaos Chopped League", total_rosters: 6, settings: { ...league.settings, type: 3 } };
-    const diagnostics = await prepare(page, {
-      league: choppedLeague,
-      rosters: choppedRosters(scenario === "eliminated" ? 3 : undefined)
-    });
-    await page.goto(base + "/?injuryPreview=1");
-    await page.locator("#sleeperUsername").fill("browser-test");
-    await page.locator("#loadButton").click();
-    await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
-    await page.locator("#portfolioSection > summary").click();
+// ---- CHOPPED.1: the Chopped section on Teams ----------------------------------------------------
 
-    const row = page.locator('#portfolioStandings [data-portfolio-league="100"]');
-    await expect(row.locator(".portfolio-standing-name .league-type-icon")).toHaveClass(/league-type-chopped/);
-    await expect(row.locator(".portfolio-standing-name")).toHaveText("Sleeper Vikings Chaos Chopped League");
-    // Chopped leagues stay out of the summary dots.
+// Week 13 of 2026. League 100 has 18 teams: team t was chopped in week 19 - t, so 1 to 6 are alive.
+// out: I was chopped in week 9, together with team 10. League 90 of 2025, where I was the last one.
+function choppedFixture({ out = false, fail = () => false, past = true, name = "Sleeper Vikings Chaos Chopped League" } = {}) {
+  const asked = [], day = 86400000, start = Date.parse("2026-09-09T12:00:00Z"), LOST = "This player was claimed by another owner.", FULL = "Unfortunately, your roster will have too many players after this transaction.";
+  const wednesday = week => start + (week - 1) * 7 * day, used = { 1: 360, 2: 300, 3: 900, 4: 100 };
+  const teams = (mine, weekOf) => Array.from({ length: 18 }, (_, i) => i + 1).map(id => ({ roster_id: id, owner_id: id === 1 ? "200" : `o${id}`, players: id === 1 && mine ? ["123"] : [], starters: id === 1 && mine ? ["123"] : [],
+    settings: { wins: 0, losses: 0, ties: 0, fpts: 900, ppts: 1000, waiver_budget_used: used[id] || 0, eliminated: weekOf(id) } }));
+  const gone = id => id === 1 ? out ? 9 : null : id > 6 ? 19 - id : null;
+  const bid = (week, team, player, amount, note) => ({ type: "waiver", status: note ? "failed" : "complete", leg: week, status_updated: wednesday(week), created: wednesday(week), settings: { waiver_bid: amount }, adds: { [player]: team }, metadata: { notes: note || "ok" } });
+  const chop = (week, team) => ({ type: "chopped", status: "complete", leg: week, status_updated: wednesday(week) + 6 * day, roster_ids: [team], drops: {} });
+  const weeks = { 4: [bid(4, 1, "1", 60), bid(4, 5, "1", 50, LOST)], 9: [bid(9, 1, "2", 300), bid(9, 3, "2", 100, LOST), bid(9, 2, "3", 200), bid(9, 1, "3", 170, LOST), bid(9, 4, "3", 40, LOST), bid(9, 5, "3", 250, FULL), bid(9, 4, "4", 0), ...Array.from({ length: 9 }, (_, i) => bid(9, 3, `1${i}`, 20 - i))] };
+  const choppedLeague = { ...league, name, total_rosters: 18, status: "in_season", season: "2026", settings: { ...league.settings, type: 3, waiver_budget: 1000, disable_trades: 1 } };
+  const before = (league_id, type, title) => ({ ...choppedLeague, league_id, name: title, season: "2025", status: "complete", settings: { ...choppedLeague.settings, type } });
+  const players = { "123": player, ...Object.fromEntries([["1", "Drake", "London", "WR"], ["2", "Brock", "Bowers", "TE"], ["3", "Breece", "Hall", "RB"], ["4", "Joe", "Flacco", "QB"], ...Array.from({ length: 9 }, (_, i) => [`1${i}`, "Depth", `Player${i}`, "WR"])]
+    .map(([id, first_name, last_name, position]) => [id, { player_id: id, first_name, last_name, full_name: `${first_name} ${last_name}`, position, fantasy_positions: [position], team: "ATL", active: true }])) };
+  const sleeperRoute = path => {
+    const [, id, kind, number] = path.match(/^\/v1\/league\/(100|90)\/(transactions|users|rosters)(?:\/(\d+))?$/) || [], year = path.match(/^\/v1\/user\/200\/leagues\/nfl\/(2025)$/);
+    if (year || kind === "transactions" || kind === "users" || id === "90") asked.push(path.replace("/v1/", ""));
+    if ((year || id) && fail(path)) return "FAIL";
+    if (year) return past ? [before("90", 3, "Old Guillotine"), before("91", 2, "Old Dynasty")] : [];
+    if (kind === "users") return [{ user_id: "200", display_name: "browser-test", is_owner: id === "90" }, ...Array.from({ length: 16 }, (_, i) => ({ user_id: `o${i + 2}`, display_name: `Manager ${i + 2}` }))];
+    if (kind === "rosters" && id === "90") return teams(true, team => team === 1 ? null : 19 - team);
+    if (kind === "transactions") return id === "90" ? (number === "5" ? [bid(5, 1, "2", 360)] : []) : [...(weeks[number] || []), ...(number < 13 ? [chop(Number(number), 19 - number)] : [])];
+  };
+  return { asked, options: { league: choppedLeague, rosters: teams(!out, gone), players, sleeperRoute } };
+}
+
+async function openChopped(page, settings = {}) {
+  const fixture = choppedFixture(settings), diagnostics = await prepare(page, fixture.options);
+  await loadRecommendationDashboard(page);
+  await page.locator("#tabbtn-teams").click();
+  const section = page.locator("#choppedSection");
+  return { ...fixture, diagnostics, section, row: id => section.locator(`[data-chopped-league="${id}"]`), head: id => section.locator(`[data-chopped-league="${id}"] > button`) };
+}
+const choppedRead = page => page.waitForFunction(() => [...choppedState.seasons.values()].every(entry => entry.status !== "loading") && [...choppedState.past.values()].flat().every(entry => entry.rosters));
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`CHOPPED.1 a league I am alive in: all bids by week, my money and my roster, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { asked, diagnostics, section, row, head } = await openChopped(page);
+    // Right below Portfolio Summary, which has no Chopped league any more.
+    expect(await section.evaluate(node => node.previousElementSibling.id)).toBe("portfolioSection");
+    await expect(page.locator("#portfolioStandings [data-portfolio-league]")).toHaveCount(0);
     await expect(page.locator("#portfolioHealthIndicator")).toBeHidden();
-    if (scenario === "alive") {
-      await expect(row.locator(".portfolio-chopped-left")).toHaveText("4 teams left");
-      await expect(row.locator(".portfolio-standing-place")).toHaveCount(0);
-      await expect(row).toHaveAttribute("aria-label", /still alive, 4 teams left$/);
-      await row.click();
-      const detail = page.locator("#portfolio-detail-100");
-      await expect(detail.locator(".portfolio-roster")).toBeVisible();
-      await expect(detail.locator(".portfolio-history")).toHaveCount(0);
-    } else {
-      await expect(row.locator(".portfolio-chopped-left")).toHaveCount(0);
-      await expect(row.locator(".portfolio-standing-place")).toHaveText(["4", "—", "—"]);
-      await expect(row.locator(".portfolio-rank-chip")).toHaveText("4");
-      await expect(row).toHaveAttribute("aria-label", /chopped in week 3, finished 4th$/);
-      await row.click();
-      const detail = page.locator("#portfolio-detail-100");
-      await expect(detail.locator(".portfolio-chopped-note")).toHaveText("Chopped in week 3. You finished 4th of 6.");
-      await expect(detail.locator(".portfolio-roster, .portfolio-history")).toHaveCount(0);
-      // Listed although "Hide empty leagues" is on (no players left), but the
-      // Chopped tile still hides it.
-      await expect(page.locator("#excludeEmptyLeagues")).toBeChecked();
-      await setLeagueTile(page, "chopped", false);
-      await expect(row).toHaveCount(0);
-      await setLeagueTile(page, "chopped", true);
-      await expect(row).toHaveCount(1);
-    }
+    await expect(page.locator("#choppedSummary")).toHaveText("1 league alive");
+    expect(asked).toEqual(["user/200/leagues/nfl/2025"]);
+    await section.locator(":scope > summary").click();
+    await expect(row("100").locator(".suggest-name")).toHaveText("Sleeper Vikings Chaos Chopped League");
+    await expect(row("100").locator("small").first()).toHaveText("$640 left, 5th most");
+    await expect(row("100").locator(".chopped-place")).toHaveText("6teams left");
+    await expect(section.locator(".chopped-year > summary")).toHaveText("2025: 1 league, 1 won");
+    // The bids are read when the league is opened, and only then.
+    expect(asked.filter(path => path.includes("transactions"))).toEqual([]);
+    await head("100").click();
+    await expect(head("100")).toHaveAttribute("aria-expanded", "true");
+    await choppedRead(page);
+    expect(asked.filter(path => path.startsWith("league/100/transactions"))).toHaveLength(13);
+
+    const open = row("100").locator(".chopped-body"), parts = open.locator(".chopped-parts button"), cards = open.locator(".chopped-bids > li");
+    await expect(parts).toHaveText(["Bids", "Season", "Roster"]);
+    await expect(parts.first()).toHaveAttribute("aria-pressed", "true");
+    // The latest week with bids. The dearest first, mine always, the rest on request.
+    await expect(open.locator("select")).toHaveValue("9");
+    await expect(open.locator(".partner-note").first()).toHaveText("11 players for $644, $374 more than needed.");
+    await expect(cards).toHaveCount(8);
+    await expect(cards.nth(0)).toContainText("Brock Bowers$300You paid $200 more than needed.");
+    await expect(cards.nth(1)).toContainText("Breece Hall$200Manager 2 paid $30 more than needed. Your $170 was 2nd of 3.");
+    await expect(cards.nth(2)).toContainText("Manager 3 was the only one to bid.");
+    await expect(cards.nth(2).locator("details")).toHaveCount(0);
+    await expect(open.locator(".chopped-free")).toHaveText("For $0: J.\u00a0Flacco.");
+    await cards.nth(1).locator("summary").click();
+    await expect(cards.nth(1).locator(".chopped-list li")).toHaveText(["Manager 2$200", "You$170", "Manager 4$40"]);
+    await expect(cards.nth(1).locator("details p")).toHaveText("Did not count: Manager 5 $250 (no free roster spot).");
+    await open.getByRole("button", { name: "Show all 11" }).click();
+    await expect(cards).toHaveCount(11);
+    await expect(cards.nth(1).locator("details")).toHaveAttribute("open", "");
+
+    // Week by week, with the focus where it was.
+    const earlier = open.getByRole("button", { name: "Week before" }), later = open.getByRole("button", { name: "Week after" });
+    await expect(later).toHaveAttribute("aria-disabled", "true");
+    await later.focus();
+    await page.keyboard.press("Enter");
+    await expect(later).toBeFocused();
+    await expect(open.locator("select")).toHaveValue("9");
+    await earlier.click();
+    await expect(earlier).toBeFocused();
+    await expect(open).toContainText("No player was claimed for week 8.");
+    await open.locator("select").selectOption("4");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("You paid $10 more than needed.");
+
+    await parts.nth(1).click();
+    await expect(parts.nth(1)).toBeFocused();
+    await expect(open.locator(".chopped-numbers p")).toHaveText(["$360paid for 2 players", "$210more than needed", "$640left now"]);
+    const chart = open.locator(".chopped-chart svg"), says = open.locator(".chopped-chart .value-read");
+    await expect(says).toHaveText("Week 13: you had $640, a typical finalist $69");
+    await expect(chart).toHaveAttribute("aria-label", /You: \$1,000 in week 1, \$640 in week 13\. A typical finalist: \$69 in week 13\./);
+    await chart.focus();
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+    await expect(says).toHaveText("Week 8: you had $940, a typical finalist $400");
+    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
+    await expect(says).toHaveText("Week 16: a typical finalist $9");
+    await expect(open).toContainText("1 bid lost, 1 of them by less than a fifth of the price.");
+    await open.locator("summary", { hasText: "Week by week" }).click();
+    await expect(open.locator(".chopped-table tbody tr")).toHaveCount(13);
+    await expect(open.locator(".chopped-table tbody tr").nth(8)).toHaveText("9$640B.\u00a0Bowers\u00a0$300");
+
+    await parts.nth(2).click();
+    await expect(open.locator(".portfolio-player-list li")).toHaveCount(1);
+    await expect(open.locator(".commissioner-tag")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await open.evaluate(node => [...node.querySelectorAll("button, select")].every(button => button.getBoundingClientRect().height >= 43.5))).toBe(true);
     expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
   });
 }
+
+test("CHOPPED.1 a league I am out of starts with its season, and hides behind the filter only", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { diagnostics, section, row, head } = await openChopped(page, { out: true });
+  await expect(page.locator("#choppedSummary")).toHaveText("1 league in 2026, best finish 9th");
+  await section.locator(":scope > summary").click();
+  await expect(head("100")).toContainText("Chopped in week 9");
+  await expect(row("100").locator(".chopped-place")).toHaveText("T9thof 18");
+  await head("100").click();
+  await choppedRead(page);
+  const open = row("100").locator(".chopped-body");
+  await expect(open.locator(".chopped-says")).toHaveText("You share 9th to 10th: 2 teams were chopped that week.");
+  // No roster any more. My season ends in week 9, the typical one goes on.
+  await expect(open.locator(".chopped-parts button")).toHaveText(["Bids", "Season"]);
+  await expect(open.locator(".chopped-numbers p").nth(2)).toHaveText("$640left at the end");
+  await expect(open.locator(".value-read")).toHaveText("Week 9: you had $640, a typical finalist $309");
+  await expect(open.locator(".chopped-chart circle")).toHaveCount(1);
+  // Listed although "Hide empty leagues" is on and no players are left.
+  await expect(page.locator("#excludeEmptyLeagues")).toBeChecked();
+  await setLeagueTile(page, "chopped", false);
+  await expect(row("100")).toHaveCount(0);
+  await expect(page.locator("#choppedSummary")).toHaveText("Hidden by your filter");
+  await expect(section).toContainText("Your filter hides 1 Chopped league.");
+  await expect(section.locator(".chopped-year")).toHaveCount(1);
+  await setLeagueTile(page, "chopped", true);
+  await expect(row("100")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("CHOPPED.1 a past season is read once per browser, a running one again after a while", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { asked, diagnostics, section, row, head } = await openChopped(page);
+  await section.locator(":scope > summary").click();
+  const year = section.locator(".chopped-year");
+  await year.locator(":scope > summary").click();
+  await expect(row("90").locator(".chopped-place")).toHaveText("1stof 18");
+  await head("90").click();
+  await choppedRead(page);
+  // A league that is over starts with its season. I ran this one.
+  await expect(row("90").locator(".chopped-numbers p").first()).toHaveText("$360paid for 1 player");
+  await expect(row("90").locator(".value-read")).toHaveText("Week 17: you had $640");
+  await expect(row("90").locator(".commissioner-tag")).toHaveText("Commissioner");
+  // Only the Chopped league of that year.
+  expect(asked.some(path => path.includes("league/91"))).toBe(false);
+  expect(asked.filter(path => path.startsWith("league/90/"))).toHaveLength(19);
+  await page.waitForTimeout(700);
+  asked.length = 0;
+  await page.reload();
+  await expect(page.locator("#status")).toContainText("Loaded 1 of 1 leagues");
+  await page.locator("#tabbtn-teams").click();
+  await section.locator(":scope > summary").click();
+  await year.locator(":scope > summary").click();
+  await head("90").click();
+  await choppedRead(page);
+  await expect(row("90").locator(".value-read")).toHaveText("Week 17: you had $640");
+  expect(asked).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("CHOPPED.1 says so when Sleeper does not answer, and tries again", async ({ page }) => {
+  let down = true;
+  const { diagnostics, section, row, head } = await openChopped(page, { fail: path => down && /transactions\/7|nfl\/2025/.test(path) });
+  await section.locator(":scope > summary").click();
+  await expect(section).toContainText("Your Chopped leagues of past seasons are unavailable right now.");
+  await head("100").click();
+  await expect(row("100")).toContainText("The bids are unavailable right now.");
+  // My roster needs no bids.
+  await row("100").locator(".chopped-parts button", { hasText: "Roster" }).click();
+  await expect(row("100").locator(".portfolio-player-list li")).toHaveCount(1);
+  await row("100").locator(".chopped-parts button", { hasText: "Bids" }).click();
+  down = false;
+  await row("100").getByRole("button", { name: "Try again" }).click();
+  await expect(row("100").locator(".chopped-bids > li").first()).toContainText("Brock Bowers");
+  await section.getByRole("button", { name: "Try again" }).click();
+  await expect(section.locator(".chopped-year > summary")).toHaveText("2025: 1 league, 1 won");
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("CHOPPED.1 no section without a Chopped league, and only past ones are enough for it", async ({ page }) => {
+  const diagnostics = await prepare(page, { sleeperRoute: path => path === "/v1/user/200/leagues/nfl/2025" ? [] : undefined });
+  await loadDashboard(page, base);
+  await page.locator("#tabbtn-teams").click();
+  await page.waitForFunction(() => choppedState.past.size === 1);
+  await expect(page.locator("#choppedSection")).toBeHidden();
+  // The same account, had it played one last year.
+  await page.evaluate(() => { choppedState.past.set(2025, [{ league: { league_id: "90", name: "Old", season: "2025", settings: { type: 3 } }, rosters: null }]); drawChopped(); });
+  await expect(page.locator("#choppedSection")).toBeVisible();
+  await expect(page.locator("#choppedSummary")).toHaveText("2025: 1 league");
+  expect(diagnostics.errors).toEqual([]);
+});
 
 // ----------------------------------
 // NAV.1: five swipeable tabs, filter sheet, open-section rules, Today
@@ -8257,7 +8428,7 @@ test("UX.1 a coming-soon placeholder sits at the bottom of Players, and none on 
   await expect(page.locator("#titleProfileSection")).toBeHidden();
   // Teams order, and the tools inside the Trade Desk.
   expect(await page.evaluate(() => [...document.querySelectorAll("#tab-teams > .tab-panel-inner > details")].map(d => d.id)))
-    .toEqual(["tradeDeskSection", "portfolioSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection", "betaSection"]);
+    .toEqual(["tradeDeskSection", "portfolioSection", "choppedSection", "portfolioTrophyCase", "portfolioAllPicks", "commissionerSection", "betaSection"]);
   expect(await page.evaluate(() => [...document.querySelectorAll("#tradeDeskSection > .trade-desk-tools > details")].map(d => d.id)))
     .toEqual(["tradeSuggestionsSection", "sellNowSection", "buyNowSection", "tradeRecordSection"]);
   expect(await page.evaluate(() => [...document.querySelectorAll("#betaSection > .trade-desk-tools > details")].map(d => d.id)))
@@ -10755,7 +10926,7 @@ test("TEAM-OUTLOOK.1 closed league rows show the score, loaded only once the lis
   expect(diagnostics.unexpectedRequests).toEqual([]);
 });
 
-test("PORTFOLIO-SORT.1 lists alive Chopped, title races, Dynasty by score, then finished leagues", async ({ page }) => {
+test("PORTFOLIO-SORT.1 lists title races, Dynasty by score, then finished leagues, and no Chopped ones", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const diagnostics = await prepare(page);
   await loadDashboard(page, base);
@@ -10791,7 +10962,7 @@ test("PORTFOLIO-SORT.1 lists alive Chopped, title races, Dynasty by score, then 
     ];
     renderPortfolioStandings(leagueData);
   });
-  const top = ["402", "303", "302", "304"], bottom = ["301", "305", "401"];
+  const top = ["303", "302", "304"], bottom = ["301", "305"];
   // By place while a score is missing.
   expect(await order()).toEqual([...top, "201", "203", "204", "202", ...bottom]);
 
@@ -10818,7 +10989,10 @@ test("PORTFOLIO-SORT.1 lists alive Chopped, title races, Dynasty by score, then 
 
   // During the season every Redraft and Keeper league is sorted by place.
   await page.evaluate(() => { for (const item of leagueData) item.status = { status: "regular", titleAlive: false }; renderPortfolioStandings(leagueData); });
-  expect((await order()).slice(0, 6)).toEqual(["402", "301", "303", "305", "302", "304"]);
+  expect((await order()).slice(0, 5)).toEqual(["301", "303", "305", "302", "304"]);
+  // CHOPPED.1: alive ones first, then the others by place.
+  await page.evaluate(() => SCCNav.openSection("choppedSection"));
+  expect(await page.locator("#choppedBody [data-chopped-league]").evaluateAll(rows => rows.map(row => row.dataset.choppedLeague))).toEqual(["402", "401"]);
   expect(diagnostics.errors).toEqual([]);
 });
 
@@ -12744,18 +12918,21 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await expect(page.locator("#portfolioNoteOffseason")).toContainText("*2027 ranks your team for the next season");
     await expect(page.locator("#portfolioNoteSeason")).toBeHidden();
 
-    // Finished redraft and guillotine leagues, closed, by keyboard, with my final place.
+    // Finished redraft leagues, closed, by keyboard, with my final place. Guillotine leagues are in their own section.
     const finished = table.locator(".portfolio-finished"), summary = finished.locator(":scope > summary");
-    await expect(summary).toHaveText("Finished 2026 leagues (2)");
+    await expect(summary).toHaveText("Finished 2026 leagues (1)");
     await expect(finished.locator("[data-portfolio-league]").first()).toBeHidden();
     await summary.focus();
     await page.keyboard.press("Enter");
-    await expect(finished.locator("[data-portfolio-league]")).toHaveText([/Old Guillotine2nd of 4/, /Old Redraft2nd of 4/]);
+    await expect(finished.locator("[data-portfolio-league]")).toHaveText([/Old Redraft2nd of 4/]);
     await finished.locator('[data-portfolio-league="102"]').click();
     await expect(page.locator("#portfolio-detail-102")).toBeVisible();
     await page.evaluate(() => renderDashboard());
     await expect(finished).toHaveAttribute("open", "");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    await page.locator("#choppedSection > summary").click();
+    await expect(page.locator('#choppedSection [data-chopped-league="103"]')).toContainText(/Old Guillotine.*2nd/);
 
     // Shares: the three dynasty leagues; the finished rosters no longer count.
     expect(await page.evaluate(() => leagueData.filter(rosterExpired).map(item => item.league.league_id))).toEqual(["102", "103"]);
@@ -12784,7 +12961,10 @@ function endedOptions() {
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   test(`LIVE-OFFSEASON.1 Live shows how the season ended at ${width}px`, async ({ page }) => {
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
-    const options = endedOptions(), diagnostics = await openRenewal(page, options, { width }), asked = options.asked.length;
+    const options = endedOptions(), diagnostics = await openRenewal(page, options, { width });
+    // Teams asks for last year's leagues (CHOPPED.1); count from there.
+    await expect.poll(() => options.asked).toContain("/v1/user/200/leagues/nfl/2025");
+    const asked = options.asked.length;
     await page.locator("#tabbtn-live").click();
     const section = page.locator("#seasonResultsSection"), rows = section.locator(".season-result");
     await expect(section.locator(".section-title")).toHaveText("How 2026 ended");
@@ -13792,8 +13972,8 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
     const { diagnostics, section, asked, rows, row } = await openRecord(page);
-    // Nothing is read before the section opens.
-    expect(asked).toEqual([]);
+    // Nothing is read before the section opens, except last year's leagues for the Chopped section.
+    expect(asked.filter(path => path !== "/v1/user/200/leagues/nfl/2025")).toEqual([]);
     await section.locator("> summary").focus();
     await page.keyboard.press("Enter");
     await recordDone(section);

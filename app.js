@@ -235,13 +235,15 @@ function paintCommissionerDots() {
       existing?.remove();
       continue;
     }
-    if (!existing) {
-      const tag = append(head, "span", "", "commissioner-tag");
-      append(tag, "span", "", "commissioner-dot").setAttribute("aria-hidden", "true");
-      append(tag, "span", "Commissioner");
-      tag.title = "You are this league's commissioner";
-    }
+    if (!existing) appendCommissionerTag(head);
   }
+}
+
+function appendCommissionerTag(head) {
+  const tag = append(head, "span", "", "commissioner-tag");
+  append(tag, "span", "", "commissioner-dot").setAttribute("aria-hidden", "true");
+  append(tag, "span", "Commissioner");
+  tag.title = "You are this league's commissioner";
 }
 
 async function loadPortfolioCommissioners() {
@@ -3659,33 +3661,8 @@ function renderPortfolioStandings(items) {
   const container = $("portfolioStandings");
   container.replaceChildren();
 
-  // CHOPPED-ROWS.1: Chopped leagues are not ranked by Place/PF/Max. Leagues
-  // you are still alive in sit at the top (fewest teams left first); leagues
-  // you were chopped from (or won) sit at the bottom by final place.
-  // An eliminated Chopped team has no players, so "Hide empty leagues"
-  // would drop it; the list keeps it so its final place still shows.
-  const eliminatedEmpty = leagueData.filter(item =>
-    item.empty && !items.includes(item) &&
-    isEliminatedChoppedRoster(item) &&
-    leagueFilterIncludes(item) &&
-    playoffFilterIncludes(item));
-  const chopped = [...items, ...eliminatedEmpty]
-    .filter(item => item.myRoster && leagueType(item.league) === "Chopped")
-    .map(item => ({
-      id:String(item.league.league_id),
-      item,
-      name:item.league.name || "Unnamed league",
-      chop:globalThis.SCCPortfolioHistory?.choppedStanding(item.rosters,item.myRoster.roster_id) ?? null
-    }));
-  const choppedFinished = row => row.chop?.status === "out" || row.chop?.status === "won";
+  // CHOPPED.1: Chopped leagues have a section of their own (chopped_view.js).
   const running = seasonRunning(), closed = row => rosterExpired(row.item);
-  const choppedAlive = chopped.filter(row => !choppedFinished(row) && !closed(row))
-    .sort((a,b) =>
-      (a.chop?.teamsLeft ?? Infinity) - (b.chop?.teamsLeft ?? Infinity) ||
-      a.name.localeCompare(b.name));
-  const choppedOut = chopped.filter(row => choppedFinished(row) && !closed(row))
-    .sort((a,b) => a.chop.place - b.chop.place || a.name.localeCompare(b.name));
-
   const ranked = items
     .filter(item =>
       item.myRoster && !rosterExpired(item) &&
@@ -3707,19 +3684,19 @@ function renderPortfolioStandings(items) {
     })
     .sort(comparePortfolioPlace);
 
-  // PORTFOLIO-SORT.1: alive Chopped leagues, then Redraft and Keeper leagues
-  // still in the title race, Dynasty leagues by score, and the finished ones.
+  // PORTFOLIO-SORT.1: Redraft and Keeper leagues still in the title race, then
+  // Dynasty leagues by score, and the finished ones.
   const dynasties = sortPortfolioDynasties(
     ranked.filter(row => leagueType(row.item.league) === "Dynasty"));
   const seasonal = ranked.filter(row => leagueType(row.item.league) !== "Dynasty");
   const titleRace = seasonal.filter(row => !portfolioTitleGone(row.item));
   const titleGone = seasonal.filter(row => portfolioTitleGone(row.item));
 
-  // Finished redraft and Chopped leagues, best finish first, in a closed group.
-  const finished = [...items, ...eliminatedEmpty].filter(item => item.myRoster && rosterExpired(item))
+  // Finished redraft leagues, best finish first, in a closed group.
+  const finished = items.filter(item => item.myRoster && rosterExpired(item) && leagueType(item.league) !== "Chopped")
     .map(item => ({
       id:String(item.league.league_id), item, name:item.league.name || "Unnamed league",
-      chop:chopped.find(row => row.item === item)?.chop, result:portfolioCurrentSeason(item)
+      result:portfolioCurrentSeason(item)
     }))
     .sort((a,b) => (a.result?.place ?? Infinity) - (b.result?.place ?? Infinity) || a.name.localeCompare(b.name));
 
@@ -3773,23 +3750,16 @@ function renderPortfolioStandings(items) {
     if (game) name.insertAdjacentHTML("afterbegin",globalThis.NFL_PlayerExposure.stakeGlyph(game,false));
     else prependLeagueTypeIcon(name,league.id);
     if (shortName !== league.name) name.title = league.name;
-    const isChoppedRow = leagueType(league.item.league) === "Chopped";
-    row.setAttribute("aria-label",`${league.name}. ${game ? `${globalThis.NFL_PlayerExposure.STAKES[game][0]}. ` : ""}${isChoppedRow
-      ? portfolioChoppedSummary(league.chop)
-      : closed(league) ? portfolioFinishText(league.result)
+    row.setAttribute("aria-label",`${league.name}. ${game ? `${globalThis.NFL_PlayerExposure.STAKES[game][0]}. ` : ""}${closed(league) ? portfolioFinishText(league.result)
       : running ? portfolioRankSummary(league) : portfolioOffseasonText(league.item)}`);
 
     if (closed(league)) {
       const place = league.result?.place;
       append(row,"span",portfolioFinishText(league.result),`portfolio-finish ${portfolioRankColor(place)}`);
     } else if (!running) {
-      const alive = isChoppedRow && league.chop?.status === "alive";
-      const cell = append(row,"span","",`portfolio-standing-place${alive ? " portfolio-chopped-left" : ""}`);
+      const cell = append(row,"span","","portfolio-standing-place");
       if (leagueType(league.item.league) === "Dynasty") cell.dataset.outlookRank = "";
-      append(cell,"span",alive ? `${league.chop.teamsLeft} teams` : leagueType(league.item.league) === "Dynasty" ? "…" : "—","portfolio-rank-empty");
-    } else if (isChoppedRow) {
-      row.classList.add("portfolio-standing-chopped");
-      renderPortfolioChoppedCells(row,league.chop);
+      append(cell,"span",leagueType(league.item.league) === "Dynasty" ? "…" : "—","portfolio-rank-empty");
     } else for (const rank of [
       league.place,
       league.pf,
@@ -3804,7 +3774,7 @@ function renderPortfolioStandings(items) {
         Number.isInteger(rank) && rank > 0 ? "portfolio-rank-chip" : "portfolio-rank-empty"
       );
     }
-    if (scores && !closed(league) && !(isChoppedRow && league.chop?.status === "alive")) appendOutlookScore(row,league.item);
+    if (scores && !closed(league)) appendOutlookScore(row,league.item);
 
     if (expanded) {
       const detail = append(container,"div","","portfolio-league-detail");
@@ -3813,8 +3783,7 @@ function renderPortfolioStandings(items) {
     }
   };
   // Outside the season there is no title race: the leagues with a rank come first.
-  for (const league of running ? [...choppedAlive, ...titleRace, ...dynasties, ...titleGone, ...choppedOut]
-    : [...dynasties, ...seasonal, ...choppedAlive, ...choppedOut]) addRow(container,league);
+  for (const league of running ? [...titleRace, ...dynasties, ...titleGone] : [...dynasties, ...seasonal]) addRow(container,league);
   if (finished.length) {
     const group = append(container,"details","","portfolio-finished");
     group.open = portfolioFinishedOpen;
@@ -3831,12 +3800,13 @@ function renderPortfolioStandings(items) {
   globalThis.renderBestDeals?.();
   globalThis.renderTitleProfile?.();
   globalThis.renderTradeRecord?.();
+  globalThis.renderChopped?.();
   renderTrophyCase();
   renderAllPicks();
-  if (!ranked.length && !chopped.length) {
+  if (!ranked.length && !finished.length) {
     append(
       container,"p",
-      "No league standings available.",
+      leagueData.some(item => item.myRoster && leagueType(item.league) === "Chopped") ? "Your Chopped leagues have their own section below." : "No league standings available.",
       "status"
     );
   }
@@ -3864,36 +3834,6 @@ function appendLeagueNameLabel(host, fullName, tag = "span", className = "") {
   const label = append(host,tag,short,`league-name-clip${className ? " " + className : ""}`);
   label.title = full;
   return label;
-}
-
-function portfolioChoppedPlace(chop) {
-  if (!chop?.place) return "—";
-  return chop.tied ? `T${chop.place}` : String(chop.place);
-}
-
-function portfolioChoppedSummary(chop) {
-  if (!chop) return "Chopped league, standing unknown";
-  if (chop.status === "alive") return `Chopped league, still alive, ${chop.teamsLeft} teams left`;
-  if (chop.status === "won") return "Chopped league, finished 1st";
-  return chop.tied
-    ? `Chopped league, chopped in week ${chop.week}, tied ${ordinal(chop.place)} to ${ordinal(chop.placeTo)}`
-    : `Chopped league, chopped in week ${chop.week}, finished ${ordinal(chop.place)}`;
-}
-
-// Alive: "N teams left" across the Place/PF/Max columns (no place yet).
-// Finished: final place chip, then a dash for PF and Max.
-function renderPortfolioChoppedCells(row, chop) {
-  if (chop?.status === "alive") {
-    append(row,"span",`${chop.teamsLeft} teams left`,"portfolio-chopped-left");
-    return;
-  }
-  const finished = chop?.status === "out" || chop?.status === "won";
-  for (let index = 0; index < 3; index++) {
-    const cell = append(row,"span","",
-      `portfolio-standing-place ${index === 0 && finished ? portfolioRankColor(chop.place) : ""}`);
-    if (index === 0 && finished) append(cell,"span",portfolioChoppedPlace(chop),"portfolio-rank-chip");
-    else append(cell,"span","—","portfolio-rank-empty");
-  }
 }
 
 // The dots in the section's header, once the season is over: ranks for the next.
@@ -3980,20 +3920,6 @@ function renderPortfolioLeagueDetail(host, item) {
     append(head,"span",fullName,"portfolio-league-fullname");
   }
   head.dataset.commissionerLeague = id;
-  if (leagueType(item.league) === "Chopped") {
-    // CHOPPED-ROWS.1: no franchise history; an eliminated team has no roster.
-    const chop = globalThis.SCCPortfolioHistory?.choppedStanding(item.rosters,item.myRoster?.roster_id);
-    if (chop?.status === "out") {
-      const place = chop.tied
-        ? `You share ${ordinal(chop.place)} to ${ordinal(chop.placeTo)} of ${chop.total}: ${chop.placeTo - chop.place + 1} teams were chopped that week.`
-        : `You finished ${ordinal(chop.place)} of ${chop.total}.`;
-      append(host,"p",`Chopped in week ${chop.week}. ${place}`,"portfolio-chopped-note");
-      return;
-    }
-    if (chop?.status === "won") append(host,"p",`Last team standing of ${chop.total}.`,"portfolio-chopped-note");
-    renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
-    return;
-  }
   appendTeamOutlook(host, item);
   appendSeasonForecast(host, item);
   renderPortfolioRoster(append(host,"section","","portfolio-roster"), item);
@@ -13124,6 +13050,7 @@ function resetPlayers() {
   globalThis.resetBestDeals?.();
   globalThis.resetTitleProfile?.();
   globalThis.resetTradeRecord?.();
+  globalThis.resetChopped?.();
   $("playersList")?.replaceChildren();
   text("playersStatus","");
   text("exposureSectionSummary","Load leagues to see your players.");

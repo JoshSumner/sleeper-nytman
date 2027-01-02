@@ -109,3 +109,20 @@ test("results are kept per user and league season", async () => {
   await store.keepResults("L", "u1", { sign: "x", list: [] });
   assert.deepEqual([await store.results("L", "u1"), await store.results("L", "u2")], [{ sign: "x", list: [] }, null]);
 });
+
+test("Chopped: teams and people of a past season once per browser, and every move in one list", async () => {
+  const answers = { "league/L/rosters": [{ roster_id: 1, owner_id: "u1", players: ["a"], settings: { eliminated: 3 }, metadata: {} }], "league/L/users": [{ user_id: 7, display_name: "Ann", is_owner: true, avatar: "x" }, { user_id: 8, username: "bob", is_owner: null }],
+    "league/L/transactions/1": [1], "league/L/transactions/2": [2], "league/L/transactions/3": [3], "league/L/transactions/4": [4] };
+  const saved = shelf(), first = sleeper(answers), store = create({ read: first.read, saved }), slim = rows => rows.map(row => row * 10);
+  assert.deepEqual(await store.teams("L"), [{ roster_id: 1, owner_id: "u1", co_owners: null, players: ["a"], settings: { eliminated: 3 } }]);
+  assert.deepEqual(await store.people("L", true), { 7: { name: "Ann", runs: true }, 8: { name: "bob", runs: false } });
+  assert.deepEqual(await store.moves("L", 4, false, slim), [10, 20, 30, 40]);
+  await settle();
+  assert.deepEqual(Object.keys(JSON.parse(saved.box.get("moves/L"))), ["1", "2"], "the last two weeks can still change");
+  const second = sleeper(answers), again = create({ read: second.read, saved });
+  await Promise.all([again.teams("L"), again.people("L", true), again.moves("L", 4, true, slim)]);
+  assert.deepEqual(second.asked, ["league/L/transactions/3", "league/L/transactions/4"]);
+  // The people of a running league can change their names.
+  await again.people("R", false).catch(() => {});
+  assert.equal(saved.box.has("people/R"), false);
+});

@@ -53,6 +53,16 @@ async function openTeam(page) {
   await open(page, "portfolioSection");
   await unfold(page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first());
 }
+async function openChopped(page, part) {
+  await tab(page, "teams");
+  await open(page, "choppedSection");
+  const league = page.locator("#choppedBody [data-chopped-league]").first();
+  await unfold(league.locator(".suggest-toggle"));
+  await ready(league.locator(".chopped-parts"));
+  await league.locator(".chopped-parts button", { hasText: part }).click();
+  await ready(league.locator(".chopped-bids, .chopped-chart").first());
+  return league;
+}
 // A leaguemate with a trade of one player for another that changes depth, without a remark below it.
 async function simpleTrade(page) {
   const toggles = page.locator("#tradeSuggestionsBody .suggest-toggle");
@@ -154,6 +164,8 @@ const PICTURES = {
   "teams-row": async page => { await tab(page, "teams"); await open(page, "portfolioSection"); await ready(page.locator(".outlook-row-score .outlook-row-number").first()); return page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first(); },
   "outlook-positions": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-positions").first()); },
   "outlook-head": async page => { await openTeam(page); return ready(page.locator("#portfolioStandings .outlook-head").first()); },
+  "chopped-bid": async page => { const league = await openChopped(page, "Bids"); return league.locator(".chopped-bids > li:has(details)").first(); },
+  "chopped-season": async page => { const league = await openChopped(page, "Season"); return league.locator(".chopped-chart"); },
   "trophy-year": async page => { await tab(page, "teams"); await open(page, "portfolioTrophyCase"); return ready(page.locator("#portfolioTrophyBody summary, #portfolioTrophyBody button").first(), 60000); },
   "picks-slot": async page => { await tab(page, "teams"); await open(page, "portfolioAllPicks"); const slots = page.locator("#portfolioAllPicksBody summary, #portfolioAllPicksBody button"); await ready(slots.first()); return slots.nth(1); },
   "players-views": async page => { await tab(page, "players"); return page.locator(".players-views"); },
@@ -187,7 +199,7 @@ async function main() {
     await page.waitForFunction(() => /^Loaded \d+ of/.test(document.querySelector("#status").textContent) && !document.querySelector("#loadButton").disabled, null, { timeout: 60000 });
     await page.waitForTimeout(2500);
     // Room around a suggestion, which has none of its own inside its card.
-    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}.partner-list>li{padding:14px 16px!important;border:0!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,.record-flow,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
+    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}.partner-list>li{padding:14px 16px!important;border:0!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,.record-flow,.chopped-bids>li,.chopped-chart,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle,.chopped-bids>li{border:0!important}" });
     for (const [name, find] of Object.entries(PICTURES)) {
       if (only.length && !only.includes(name)) continue;
       const target = await find(page).catch(() => null);
