@@ -6,10 +6,10 @@
 - **Decisions (assistant, changeable):** the numbers behind it are sealed, not weekly results, so nothing has to be run each week; the code has at least four words, because a short one could be guessed from the public file; it sits inside Rivals and Players and has no button of its own.
 - **Files:** new `chopped_lock.js`, `chopped_forecast.js`, `chopped_locked_view.js`, `lock_chopped.js`, `chopped_locked.json` (sealed), `test_chopped_locked.js`; changed `chopped_players_view.js`, `chopped.css`, `index.html`, `prepare_command_center_pages.js`, `test_command_center_browser.js`, `version.js` (1.77.0), `VERSIONS.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`.
 - **Checked:** the module gives the study's results; four rehearsed weeks with real leagues agree with the study for the same teams.
-- **Tests (locally run by the assistant):** Node 1,452 of 1,452 and one skipped until the sealed file exists. Full browser run: 533 of 534 passed; the automatic refresh test failed while everything ran at once, as before, and passed 5 of 5 times alone.
+- **Tests (locally run by the assistant):** Node 1,452 of 1,452, and the test of the sealed file passed once it was there. Full browser run: 533 of 534 passed; the automatic refresh test failed while everything ran at once, as before, and passed 5 of 5 times alone.
 - **Known limitations:** who forgets the code makes a new one. Anybody can see in the public code that a locked part exists. A device that was opened stays open until "Lock again".
 - **Rollback:** revert the commit; the key left in a browser opens nothing then.
-- **Status:** pull request #278; the sealed file follows once the owner has chosen the code. CI and merge pending.
+- **Status:** pull request #278, with the file sealed by the owner. CI passed before that file was added; its run with the file and the merge are pending.
 
 ---
 
