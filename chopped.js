@@ -50,10 +50,13 @@
     return moves.sort((a, b) => a.at - b.at);
   }
 
-  // moves: all weeks in one list. minimum: the lowest bid the league allows.
+  // moves: all weeks in one list. dropped: when a player's team was last chopped. minimum: the lowest bid the league allows.
   function season(moves, { minimum = 0 } = {}) {
-    const all = [...moves].sort((a, b) => a.at - b.at), chops = new Map();
-    for (const move of all) if (move.out) chops.set(move.leg, move.at);
+    const all = [...moves].sort((a, b) => a.at - b.at), chops = new Map(), dropped = new Map();
+    for (const move of all) if (move.out) {
+      chops.set(move.leg, move.at);
+      for (const player of Object.values(move.out).flat()) dropped.set(player, move.at);
+    }
     const weeksOut = [...chops].sort((a, b) => a[0] - b[0]);
     // The week after the last chop before it, and not later than the next one.
     const weekOf = move => {
@@ -83,7 +86,7 @@
         failed: [...failed.values()].filter(bid => !bids.has(bid.team)).sort((a, b) => b.amount - a.amount) });
     }
     auctions.sort((a, b) => a.week - b.week || b.paid - a.paid || b.bids.length - a.bids.length);
-    return { auctions, money, chops };
+    return { auctions, money, chops, dropped };
   }
 
   const ofWeek = (played, week) => played.auctions.filter(auction => auction.week === week);

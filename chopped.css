@@ -86,3 +86,13 @@
 .chopped-teams td > i > i { display:block; height:100%; border-radius:2px; background:var(--muted); }
 .chopped-teams .is-mine td > i > i { background:var(--accent); }
 .trade-cards .chopped-small { font-size:12px; line-height:17px; }
+
+/* CHOPPED.3 — Players and Rivals (Beta): six parts in two rows. */
+.chopped-parts:has(> :nth-child(5)) { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+.chopped-parts .beta-tag { margin-left:5px; padding:1px 5px; font-size:10px; }
+.chopped-bids .partner-note .is-good { color:var(--theme-ink-5dd6a0, #5dd6a0); }
+.chopped-bids .chopped-deal { font-size:14px; line-height:20px; }
+.chopped-bids .partner-note.is-mine { color:var(--text); font-weight:600; }
+.chopped-needs .exposure-position { margin-left:5px; }
+.chopped-top b { white-space:nowrap; }
+@media (max-width:480px) { .chopped-parts .beta-tag { display:table; margin:1px auto 0; } }

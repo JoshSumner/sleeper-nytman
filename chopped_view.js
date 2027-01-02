@@ -7,7 +7,7 @@
 // from Sleeper once and are then kept (trade_record_store.js); the rules are in chopped.js.
 // Loads after trade_record_view.js. Read-only: nothing leaves the browser.
 
-const CHOPPED_PARTS = [["week","Week"],["bids","Bids"],["season","Season"],["roster","Roster"]], CHOPPED_BIDS = 8;
+const CHOPPED_PARTS = [["week","Week"],["players","Players"],["rivals","Rivals"],["bids","Bids"],["season","Season"],["roster","Roster"]], CHOPPED_BIDS = 8;
 const CHOPPED_FRESH = 10 * 60000;                   // after that, opening the section looks for new bids
 const CHOPPED_WHY = {roster:"no free roster spot",budget:"not enough money",other:"not possible"};
 const choppedStore = pastSeasons();
@@ -180,13 +180,20 @@ function drawChoppedRow(list, row) {
   const entry = choppedSeason(row);
   if (entry.people?.[commissionerAccountId]?.runs) appendCommissionerTag(head);
   if (chop?.tied) append(body,"p",`You share ${ordinal(chop.place)} to ${ordinal(chop.placeTo)}: ${chop.placeTo - chop.place + 1} teams were chopped that week.`,"chopped-says");
-  const parts = CHOPPED_PARTS.filter(([key]) => key === "week" ? about : key !== "roster" || row.item && row.mine.players?.length);
-  const wanted = state.part || (chop?.status === "alive" ? about ? "week" : "bids" : "season"), part = parts.some(([key]) => key === wanted) ? wanted : "season";
+  const parts = CHOPPED_PARTS.filter(([key]) => key === "week" ? about : key === "players" || key === "rivals" ? choppedBeta(row,about) : key !== "roster" || row.item && row.mine.players?.length);
+  const usual = chop?.status === "alive" ? about ? "week" : "bids" : "season", part = parts.some(([key]) => key === state.part) ? state.part : usual;
   const views = append(body,"div","","record-views chopped-parts");
   views.setAttribute("role","group");
   views.setAttribute("aria-label",`Parts of ${row.name}`);
-  for (const [key,label] of parts) tradeButton(views,label,`chopped-${row.id}-${key}`,"",() => { state.part = key; drawChopped(); }).setAttribute("aria-pressed",String(key === part));
-  if (part === "week") return void drawChoppedWeek(body,row,entry);
+  for (const [key,label] of parts) {
+    const button = tradeButton(views,label,`chopped-${row.id}-${key}`,"",() => { state.part = key; drawChopped(); });
+    button.setAttribute("aria-pressed",String(key === part));
+    if (key === "players" || key === "rivals") append(button,"span","Beta","beta-tag");
+  }
+  if (["week","players","rivals"].includes(part)) {
+    loadChoppedByes();
+    return void {week:drawChoppedWeek,players:drawChoppedPlayers,rivals:drawChoppedRivals}[part](body,row,entry);
+  }
   if (part === "roster") return void renderPortfolioRoster(append(body,"section","","portfolio-roster"),row.item);
   if (entry.status === "ready") return void (part === "bids" ? drawChoppedBids : drawChoppedSeason)(body,row,entry);
   append(body,"p",entry.status === "loading" ? state.rests ? globalThis.SCCSleeperPace.note() : "Reading every bid of the season…" : "The bids are unavailable right now.","status").setAttribute("role","status");
