@@ -163,6 +163,8 @@ function openTradeIdea(item, rosterId, idea, focus, origin = null) {
   Object.assign(tradeState,{teams:[Number(item.myRoster.roster_id),rosterId],league:[[],[]],picker:null,note:"",fromDesk:false});
   idea.sends.forEach(piece => addTradeEntry(0,piece.entry));
   idea.gets.forEach(piece => addTradeEntry(1,piece.entry));
+  // The app's own idea is an offer of mine, not one to answer (TRADE-ANSWER.1).
+  tradeState.idea = tradeSideKeys(tradeState.league);
   setPlayersPrefs({view:"trade"});
   globalThis.SCCNav.selectTab("players",{smooth:false});
   renderPlayers();

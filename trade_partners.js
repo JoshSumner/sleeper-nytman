@@ -100,6 +100,41 @@
       others.every(rank => rank <= team.teams * (old ? 1 / 2 : 2 / 3));
   }
 
+  const isQB = piece => piece.position === "QB";
+  /*
+   * What a trade does to the lineups of these teams, for every search and for an offer
+   * (TRADE-ANSWER.1). total(team, out, into): points a week. needs(): every player coming
+   * in is of use. full(): see below.
+   */
+  function lineupRules(slots, teams) {
+    const { bestLineup, canFill } = lineups();
+    // A team with more quarterbacks worth trading than spots for them only gets
+    // one when it sends one. Other positions can fill in at flex.
+    const spots = slots.filter(slot => canFill(["QB"], slot)).length;
+    const full = team => team.pieces.filter(piece => isQB(piece) && piece.points >= MIN_PIECE).length > spots;
+    // Only players who could start, even after losing two pieces: the best at
+    // the same positions, as many as the spots they fit plus two.
+    const useful = team => {
+      const seen = new Map();
+      return team.active.filter(player => Number.isFinite(player.points)).sort((a, b) => b.points - a.points).filter(player => {
+        const key = player.eligible.join(), before = seen.get(key) || 0;
+        seen.set(key, before + 1);
+        return before < slots.filter(slot => canFill(player.eligible, slot)).length + 2;
+      });
+    };
+    const could = new Map(teams.map(team => [team, useful(team)]));
+    const total = (team, out, into) => bestLineup(slots, could.get(team).filter(player => !out.some(piece => piece.id === player.id))
+      .concat(into.filter(piece => piece.position !== "PICK" && (team.next || !piece.out))
+        .map(piece => ({ id: piece.id, eligible: piece.eligible, points: team.next ? piece.next : piece.average })))).total;
+    // Nobody is there to even out the values: each player adds to the lineup of
+    // the team getting him, or is in his prime for a team not set on winning now.
+    const idle = (team, wants, out, into, after, least) => into.find(piece => !(piece.position === "PICK" || wants !== "now" && inPrime(piece) ||
+      after - total(team, out, into.filter(other => other !== piece)) >= LINEUP_GAIN * least - 1e-9));
+    const tooOld = (team, into) => team.next && into.filter(piece => piece.past).length > (team.close ? 1 : 0);
+    const needs = (team, wants, out, into, after, least) => !tooOld(team, into) && !idle(team, wants, out, into, after, least);
+    return { total, idle, tooOld, needs, full };
+  }
+
   /*
    * Fair trades between two teams that help both, best first.
    * team: {rosterId, active, pieces}. active: players who can start, as
@@ -132,17 +167,13 @@
    */
   const about = (sets, test) => test ? sets.filter(({ set }) => set.some(piece => test(piece) && set.every(other => other.points <= piece.points))) : sets;
   function between({ slots, mine, theirs, goal, theirGoal, config, focus = {}, edge = null, least = { mine: 1, theirs: 1 }, judge = null }) {
-    const { evaluate, FAIR } = trades(), { bestLineup, canFill } = lineups();
+    const { evaluate, FAIR } = trades();
     const sends = about(bundles(mine.pieces), focus.send).filter(({ set }) => (!focus.get || !set.some(focus.get)) && (!focus.with || set.some(focus.with))),
       gets = about(bundles(theirs.pieces), focus.get).filter(({ set }) => !focus.send || !set.some(focus.send)), found = [];
     const asked = piece => piece.position === "RB" && piece.keeps && Boolean(focus.get?.(piece)) && goal === "build";
     // A first look without lineups: the promising ones, most first.
     const promise = (kind, points, prime) => Math.max(kind === "build" ? -Infinity : points, kind === "now" ? -Infinity : prime / PRIME_GAIN);
-    // A team with more quarterbacks worth trading than spots for them only gets
-    // one when it sends one. Other positions can fill in at flex.
-    const isQB = piece => piece.position === "QB", spots = slots.filter(slot => canFill(["QB"], slot)).length;
-    const full = team => team.pieces.filter(piece => isQB(piece) && piece.points >= MIN_PIECE).length > spots;
-    const mineFull = full(mine), theirsFull = full(theirs);
+    const { total, needs, full } = lineupRules(slots, [mine, theirs]), mineFull = full(mine), theirsFull = full(theirs);
     // The points a trade may bring for what I send. pct counts the waiver level too.
     const floor = points => edge ? points : points * (1 - 2 * FAIR);
     const ceiling = points => edge ? (points + 2 * edge.max * config.level) / (1 - edge.max) : points * (1 + 2 * FAIR);
@@ -166,25 +197,6 @@
     }
     found.sort((a, b) => b.score - a.score);
 
-    // Only players who could start, even after losing two pieces: the best at
-    // the same positions, as many as the spots they fit plus two.
-    const useful = team => {
-      const seen = new Map();
-      return team.active.filter(player => Number.isFinite(player.points)).sort((a, b) => b.points - a.points).filter(player => {
-        const key = player.eligible.join(), before = seen.get(key) || 0;
-        seen.set(key, before + 1);
-        return before < slots.filter(slot => canFill(player.eligible, slot)).length + 2;
-      });
-    };
-    const could = new Map([[mine, useful(mine)], [theirs, useful(theirs)]]);
-    const total = (team, out, into) => bestLineup(slots, could.get(team).filter(player => !out.some(piece => piece.id === player.id))
-      .concat(into.filter(piece => piece.position !== "PICK" && (team.next || !piece.out))
-        .map(piece => ({ id: piece.id, eligible: piece.eligible, points: team.next ? piece.next : piece.average })))).total;
-    // Nobody is there to even out the values: each player adds to the lineup of
-    // the team getting him, or is in his prime for a team not set on winning now.
-    const tooOld = (team, into) => team.next && into.filter(piece => piece.past).length > (team.close ? 1 : 0);
-    const needs = (team, wants, out, into, after, least) => !tooOld(team, into) && into.every(piece => piece.position === "PICK" || wants !== "now" && inPrime(piece) ||
-      after - total(team, out, into.filter(other => other !== piece)) >= LINEUP_GAIN * least - 1e-9);
     const myLineup = total(mine, [], []), theirLineup = total(theirs, [], []), ideas = [];
     let looked = 0;
     for (const { send, get, prime } of found) {
@@ -235,7 +247,7 @@
   const rank = partners => partners.filter(partner => partner.ideas.length)
     .sort((a, b) => b.ideas[0].score - a.ideas[0].score).slice(0, PARTNERS);
 
-  const api = { GOALS, goalYears, goalName, goalText, goalMeaning, CLOSE, PAST, ELITE_TE, welcome, MIN_PIECE, PARTNERS, IDEAS, LINEUP_GAIN, PRIME_GAIN, goalOf, suggest, bundles, gain, between, reasons, rank };
+  const api = { GOALS, goalYears, goalName, goalText, goalMeaning, CLOSE, PAST, ELITE_TE, welcome, inPrime, isQB, lineupRules, POOL, MIN_PIECE, PARTNERS, IDEAS, LINEUP_GAIN, PRIME_GAIN, goalOf, suggest, bundles, gain, between, reasons, rank };
   if (node) module.exports = api;
   else root.SCCTradePartners = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

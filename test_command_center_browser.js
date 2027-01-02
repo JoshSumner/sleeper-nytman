@@ -11295,6 +11295,126 @@ for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   });
 }
 
+// A league trade between me and the team of this roster, one piece a side.
+async function openAnswer(page, fixture, { rosterId = 4, send = "Team1 Player2", get = "Team4 Player0" } = {}) {
+  const diagnostics = await prepare(page, fixture);
+  await page.route("**/player_market_values.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture.market) }));
+  await loadRecommendationDashboard(page);
+  await openTradeDesk(page);
+  await page.locator("#tradeCalculatorRow").click();
+  await page.getByLabel("Team 2", { exact: true }).selectOption(String(rosterId));
+  await addToSide(page, 0, send);
+  await addToSide(page, 1, get);
+  return { diagnostics, answer: page.locator(".trade-answer") };
+}
+
+for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
+  test(`TRADE-ANSWER.1 an offer gets an answer, and a fair counter that can be used and undone, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
+    const { diagnostics, answer } = await openAnswer(page, partnersFixture());
+    await expect(answer.locator("h3")).toHaveText("Your answerCounter");
+    await expect(answer.locator(".answer-checks li").first()).toHaveText(/^✗Price: \d+ points too little for you$/);
+    await expect(answer.locator(".answer-checks li").nth(1)).toContainText("Win now (2026): you already have a quarterback for every spot, so Team4 Player0 would sit");
+    await expect(answer).toContainText("They want Team1 Player2. Fair counters close to their offer:");
+    // Counters take the place of "Even it out".
+    await expect(page.locator(".trade-fixes")).toHaveCount(0);
+    const counters = answer.locator(".answer-counters li"), use = counters.first().getByRole("button");
+    await expect(counters.first().locator(".partner-pieces")).toHaveText([/^You getTeam4 Player2 \d+$/]);
+    await expect(counters.first().locator("strong")).toHaveText("Team4 Player2");
+    await expect(use).toHaveAccessibleName("Use: Team1 Player2 for Team4 Player2");
+    expect((await use.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(await noSideways(page)).toBe(true);
+    expect(await answer.evaluate(host => [...host.querySelectorAll("*")].filter(item => item.getBoundingClientRect().right > innerWidth).length)).toBe(0);
+
+    const asked = [];
+    page.on("request", request => { if (/sleeper\.(app|com)/.test(request.url())) asked.push(request.url()); });
+    await use.focus();
+    await page.keyboard.press("Enter");
+    await expect(answer.locator("h3")).toHaveText("Your counter");
+    await expect(answer.locator(".answer-checks li").first()).toHaveText("✓Price: fair");
+    await expect(answer.locator(".is-good")).not.toHaveCount(1);
+    await expect(tradeSide(page, 1).locator(".trade-asset")).toHaveCount(1);
+    await expect(tradeSide(page, 1)).toContainText("Team4 Player2");
+    const back = answer.getByRole("button", { name: "‹ Back to the offer" });
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(answer.locator("h3")).toHaveText("Your answerCounter");
+    await expect(tradeSide(page, 1)).toContainText("Team4 Player0");
+    await expect(use).toBeFocused();
+    // Filled in by hand, the same trade is an offer.
+    await tradeSide(page, 1).locator(".trade-remove").click();
+    await expect(answer).toHaveCount(0);
+    await addToSide(page, 1, "Team4 Player2");
+    await expect(answer.locator("h3")).toHaveText("Your answerTake it");
+    expect(asked).toEqual([]);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.unexpectedRequests).toEqual([]);
+  });
+}
+
+test("TRADE-ANSWER.1 pass, a price worth taking, an injured player, and the same answer as Team 2", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { diagnostics, answer } = await openAnswer(page, partnersFixture(), { send: "Team1 Player3", get: "Team4 Player1" });
+  await expect(answer.locator("h3")).toHaveText("Your answerPass");
+  await expect(answer).toContainText("No fair counter within 2 changes helps your goal.");
+  await expect(answer.getByRole("button")).toHaveCount(0);
+  await tradeSide(page, 0).locator(".trade-remove").click();
+  await addToSide(page, 0, "Hurt Runner");
+  await tradeSide(page, 1).locator(".trade-remove").click();
+  await addToSide(page, 1, "2027 1st");
+  await expect(answer.locator("h3")).toHaveText("Your answerTake it");
+  await expect(answer.locator(".answer-checks li").first()).toContainText("in your favor");
+  await expect(answer).toContainText("Not for your goal, but you get much more value than you give");
+  await expect(answer.locator(".answer-checks")).toContainText(/Hurt Runner: listed as \w+, counted as 0 points a week/);
+
+  // My team as Team 2: the sides change places, the answer does not.
+  await page.getByLabel("Team 1", { exact: true }).selectOption("4");
+  await addToSide(page, 0, "Team4 Player0");
+  await addToSide(page, 1, "Team1 Player2");
+  await expect(answer.locator("h3")).toHaveText("Your answerCounter");
+  await answer.locator("[data-focus=answer-use-0]").click();
+  await expect(tradeSide(page, 0)).toContainText("Team4 Player2");
+  await expect(tradeSide(page, 1)).toContainText("Team1 Player2");
+
+  // Two other teams: nobody to answer for, so the old way to even it out.
+  await page.getByLabel("Team 2", { exact: true }).selectOption("3");
+  await addToSide(page, 0, "Team4 Player0");
+  await addToSide(page, 1, "Team3 Player0");
+  await expect(page.locator(".trade-verdict h3")).toContainText("toward");
+  await expect(answer).toHaveCount(0);
+  await expect(page.locator(".trade-fixes")).toHaveCount(1);
+  expect(diagnostics.errors).toEqual([]);
+  expect(diagnostics.unexpectedRequests).toEqual([]);
+});
+
+test("TRADE-ANSWER.1 an idea of Trade Suggestions gets no answer until it is changed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { diagnostics, league } = await openPartners(page, partnersFixture()), answer = page.locator(".trade-answer");
+  await league.locator(".suggest-toggle").click();
+  await league.getByRole("button", { name: "Open in calculator" }).first().click();
+  await expect(page.locator(".trade-verdict h3")).toHaveText("Fair trade");
+  await expect(page.locator(".trade-season")).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  const add = tradeSide(page, 1).locator(".trade-asset"), count = await add.count();
+  await addToSide(page, 1, "2027 1st");
+  await expect(add).toHaveCount(count + 1);
+  await expect(answer.locator("h3")).toContainText("Your answer");
+  await add.last().locator(".trade-remove").click();
+  await expect(answer).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
+test("TRADE-ANSWER.1 a league with one quarterback has no answer, but can still even it out", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const fixture = partnersFixture();
+  fixture.league.roster_positions = fixture.league.roster_positions.filter(slot => slot !== "SUPER_FLEX");
+  const { diagnostics, answer } = await openAnswer(page, fixture);
+  await expect(page.locator(".trade-fixes")).toHaveCount(1);
+  await expect(answer).toHaveCount(0);
+  expect(diagnostics.errors).toEqual([]);
+});
+
 test("TRADE-SEASON.1 after the regular season it is about the next one", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const fixture = forecastFixture({ weeksDone: 7 }), { diagnostics, box } = await openSeasonTrade(page, fixture);
