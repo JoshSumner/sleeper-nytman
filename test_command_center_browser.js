@@ -12961,7 +12961,10 @@ function endedOptions() {
 for (const [width, theme] of [[320, "light"], [390, "dark"], [1280, "dark"]]) {
   test(`LIVE-OFFSEASON.1 Live shows how the season ended at ${width}px`, async ({ page }) => {
     await page.addInitScript(choice => localStorage.setItem("scc.theme", choice), theme);
-    const options = endedOptions(), diagnostics = await openRenewal(page, options, { width }), asked = options.asked.length;
+    const options = endedOptions(), diagnostics = await openRenewal(page, options, { width });
+    // Teams asks for last year's leagues (CHOPPED.1); count from there.
+    await expect.poll(() => options.asked).toContain("/v1/user/200/leagues/nfl/2025");
+    const asked = options.asked.length;
     await page.locator("#tabbtn-live").click();
     const section = page.locator("#seasonResultsSection"), rows = section.locator(".season-result");
     await expect(section.locator(".section-title")).toHaveText("How 2026 ended");
