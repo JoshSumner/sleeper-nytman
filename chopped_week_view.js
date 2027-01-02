@@ -68,6 +68,11 @@ function workOutChoppedWeek({item,league,rosters,mine}, week) {
   return {...found,week,left:alive.length,rough,late:last > 0 && last < week - 1 ? week - 1 : 0,phase:odds.phase(alive.length,found.chops,found.danger)};
 }
 
+// Without them nothing is said about byes.
+function loadChoppedByes() {
+  if (!choppedByes) void loadSeasonByes().then(byes => { if (!choppedByes) { choppedByes = byes; drawChopped(); } }).catch(() => {});
+}
+
 // My usual starters, by points a game, whose team is off this week.
 function choppedOnBye({league,mine}, week) {
   if (!choppedByes) return [];
@@ -113,7 +118,6 @@ function drawChoppedWeek(host, row, entry) {
   const found = choppedWeek(row);
   if (found.why) return append(host,"p",found.why,"status");
   const {rows,mine,final,chops,week,left} = found, money = choppedFaab(row), advice = choppedAdvice(row,found);
-  if (!choppedByes) void loadSeasonByes().then(byes => { if (!choppedByes) { choppedByes = byes; drawChopped(); } }).catch(() => {});
   if (advice) {
     const box = append(host,"p","",`chopped-advice is-${found.phase}`);
     append(box,"strong",advice.head);

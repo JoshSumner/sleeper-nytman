@@ -1,3 +1,21 @@
+### CHOPPED.3 — Players and rivals in a Chopped league, Beta (2027-01-02)
+
+- **Objective (owner request):** who to bid on and how much, and who bids against me. Third of the planned steps.
+- **Branch and baseline:** `feature/chopped-players` from `0ce90b6` (1.75.0).
+- **Decisions (owner):** two parts, for the two Beta accounts only; no reading of leaguemates' other leagues.
+- **Decisions (assistant, changeable):** worth is 10% of the budget for 2.5 points a week; no suggested bid ends in 0 or 5; whether a rival pays above the usual price is not shown, because it says almost nothing about his next bids (.16).
+- **Checked against the study:** prices were fitted on one season and tested on the other. A guess is off by 5 to 6% of the budget; the higher price would have won 61 to 86% of the time by part of the season, about 3 of 4 overall. Teams that bought within "worth" reached the final more often than equal ones that paid more, in all six groups. The app's module gives the study's prices for 12,207 auctions, at most 0.01% of the budget apart.
+- **Rehearsal changed:** a rehearsed week now stands before its waivers, when one decides, and uses the points a game up to then.
+- **Checked with real leagues:** four rehearsed weeks of 2025 and 2026, 134 teams: points 0.4 apart on average from the study, 2.4 at most. Money is the same for 120. The other 14 are one league whose first chop Sleeper filed a week late; the app counts its bids for the right week, the study did not. At most 11 of the 427 study leagues have that, and without them prices change by 0.04% of the budget. Of 134 real auctions in those weeks the higher price would have won 82%.
+- **Found while rehearsing real weeks:** the same two players "helped most" nearly every rival; now a player is named only for the three teams he helps most.
+- **Files:** new `chopped_prices.js`, `chopped_players_view.js`, `test_chopped_prices.js`; changed `chopped.js`, `chopped_replay.js`, `chopped_view.js`, `chopped_week_view.js`, `chopped.css`, `index.html`, `test_chopped_replay.js`, `test_command_center_browser.js`, `version.js` (1.76.0), `VERSIONS.md`, `HELP_REFERENCE.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `LOCAL_TESTING.md`.
+- **Tests (locally run by the assistant):** Node 1,448 of 1,448. Full browser run: 530 of 531 passed; the automatic refresh test failed while everything ran at once, as before, and passed 5 of 5 times alone.
+- **Known limitations:** prices come from leagues of 18 teams, other sizes say so; one manager can always go far above a price; each price is for one player alone. Live use starts in September 2027. The picture guide doesn't mention the two parts while they are Beta.
+- **Rollback:** revert the commit; nothing is saved.
+- **Status:** pull request #277. CI and merge pending.
+
+---
+
 ### CHOPPED.2 — This week in a Chopped league (2027-01-02)
 
 - **Objective (owner request):** know each week how likely I am to be chopped, and whether to save or spend. Second of the planned steps.
@@ -11,7 +29,7 @@
 - **Tests (locally run by the assistant):** Node 1,440 of 1,440. Full browser run: 525 of 527 passed. The help page for teams was 13 words over its limit; it was shortened and its test passes. The automatic refresh test went over its time while everything ran at once, as before, and passed 5 of 5 times alone. Only that help text changed after the full run.
 - **Known limitations:** no Chopped league is being played by the owner now, so live use starts in September 2027. The danger doesn't change during games. A chop that Sleeper files late can leave a team too many for a while; the part says so.
 - **Rollback:** revert the commit; nothing is saved.
-- **Status:** pull request #276. CI and merge pending.
+- **Status:** merged as `0ce90b6` (#276). CI: one test hung on GitHub's machine while it loaded a file and passed on the rerun without a change; 1,440 Node and 527 browser tests passed. Live as 1.75.0 on 2027-01-02, 223 files checked.
 
 ---
 
