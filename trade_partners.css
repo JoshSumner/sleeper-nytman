@@ -59,6 +59,14 @@
 .partner-side { color:var(--muted); font-size:12px; }
 .partner-piece { color:var(--text); overflow-wrap:anywhere; }
 .partner-piece small { color:var(--muted); font-size:11px; }
+/* How good a team is: its Team Outlook score, label, place and record. */
+.trade-cards .trade-team { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; margin-top:2px; font-size:13px; line-height:20px; }
+.trade-team > strong { font-size:16px; font-variant-numeric:tabular-nums; }
+.trade-team-label { font-weight:700; }
+.trade-team-rest { color:var(--muted); font-size:12px; }
+.trade-depth-side { white-space:nowrap; }
+.trade-team-who { min-width:26px; color:var(--muted); font-size:12px; }
+.partner-piece .partner-hurt { color:var(--red); font-weight:700; }
 .trade-cards .partner-effect { margin-top:4px; font-size:12px; line-height:17px; }
 .trade-cards .partner-past { color:var(--orange,var(--yellow)); }
 .trade-cards .partner-idea .trade-apply { margin-top:8px; }

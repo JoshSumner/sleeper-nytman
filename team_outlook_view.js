@@ -182,12 +182,13 @@ function appendOutlookPart(host, label, rank, teams, part) {
 }
 
 // The score line and the four bars. Trade Suggestions shows them too.
-function appendOutlookHead(host, team, teams) {
+// record: wins and losses, where no row above has them.
+function appendOutlookHead(host, team, teams, record = "") {
   const label = globalThis.SCCTeamOutlook.LABELS[team.label], head = append(host,"p","","outlook-head");
   append(head,"span",String(team.score),`outlook-score ${portfolioRankColor(team.rank)}`);
   append(head,"span",label,"outlook-label");
-  append(head,"span",`${ordinal(team.rank)} of ${teams}`,"outlook-place");
-  head.setAttribute("aria-label",`Score ${team.score} of 100, ${label}, ${ordinal(team.rank)} of ${teams}`);
+  append(head,"span",`${ordinal(team.rank)} of ${teams}${record && ` · ${record}`}`,"outlook-place");
+  head.setAttribute("aria-label",`Score ${team.score} of 100, ${label}, ${ordinal(team.rank)} of ${teams}${record && `, record ${record}`}`);
   head.setAttribute("role","group");
 }
 

@@ -166,6 +166,7 @@ body.app-shell{
 .today-shortcut-title{font-size:15px;font-weight:700}
 .today-shortcut-text{font-size:13px;color:var(--text);opacity:.9}
 .today-shortcut-tab{flex:none;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--tone)}
+.today-tone-red{--tone:var(--red)}
 .today-tone-purple{--tone:var(--purple)}
 .today-tone-yellow{--tone:var(--yellow)}
 .today-tone-blue{--tone:var(--blue)}

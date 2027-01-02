@@ -117,3 +117,16 @@ test("an offer with four pieces keeps its size", () => {
   assert.ok(found.counters.every(c => c.gets.length <= 4));
   assert.equal(P.lineupRules(slots, [theirs]).full(theirs), false);
 });
+
+test("a team that builds takes a hurt player in his prime for equal value (INJURY-TRADES.1)", () => {
+  const him = extra => piece("him", "RB", 400, 18, 5, { out: true, keeps: true, hurt: true, ...extra });
+  const offer = (extra, goal = "build") => ask(me(), them([him(extra)]), ["kid"], ["him"], goal, "now");
+  const found = offer({});
+  assert.equal(found.answer, "take");
+  assert.deepEqual([found.mine.why, found.mine.prime], [null, 0]);
+  assert.ok(found.mine.lineup < 0);
+  assert.equal(offer({ hurt: false }).mine.why, "unwanted");
+  assert.equal(offer({}, "now").mine.why, "gain");
+  // Under three games he can still be judged, since he adds nothing this season.
+  assert.equal(offer({ average: null, next: null }).answer, "take");
+});

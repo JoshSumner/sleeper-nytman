@@ -9,6 +9,8 @@
  *   has said whom it wants: a counter may cost it a little, or as much as its own offer.
  *   A counter is fair in the calculator, changes at most two pieces, always keeps the
  *   piece they asked for, and never adds another of my top players.
+ *   A team that builds takes a hurt player in his prime for about equal value, as in Trade
+ *   Suggestions (INJURY-TRADES.1).
  *   First the counters that help my goal, fewest changes first. The others help it a
  *   little, and leave today's lineup and the future about where they are.
  */
@@ -26,7 +28,6 @@
 
   const sum = list => list.reduce((total, n) => total + n, 0);
   const top = list => [...list].sort((a, b) => b.points - a.points || String(a.key).localeCompare(String(b.key)))[0];
-  const known = piece => Number.isFinite(piece.value) && (piece.position === "PICK" || Number.isFinite(piece.average));
   const keyOf = sides => sides.map(side => side.map(piece => piece.key).sort().join()).join("|");
 
   // Every trade one piece away: one less, one more or one exchanged, on either side.
@@ -53,7 +54,7 @@
     if (offer.some(side => !side.length || !side.every(piece => piece && Number.isFinite(piece.value)))) return null;
     const { total, idle, tooOld, full } = P.lineupRules(slots, [mine, theirs]), asked = top(offer[0]);
     const before = new Map([mine, theirs].map(team => [team, total(team, [], [])])), crowded = new Map([mine, theirs].map(team => [team, full(team)]));
-    const isPlayed = piece => piece.position === "PICK" || Number.isFinite(piece.average);
+    const now = !mine.next && !theirs.next, isPlayed = piece => P.played(piece, now), known = piece => Number.isFinite(piece.value) && isPlayed(piece);
     const effect = (team, out, into) => ({
       lineup: total(team, out, into.filter(isPlayed)) - before.get(team),
       prime: sum(into.filter(P.inPrime).map(piece => piece.points)) - sum(out.filter(P.inPrime).map(piece => piece.points))
@@ -64,7 +65,7 @@
       const change = effect(team, out, into), fresh = into.filter(piece => piece !== free), no = (why, piece = null) => ({ ...change, why, piece });
       if (crowded.get(team) && fresh.some(P.isQB) && !out.some(P.isQB)) return no("crowded", fresh.find(P.isQB));
       if (!P.welcome(team, wants, out, fresh, slots)) return no("unwanted", fresh.find(piece => !P.welcome(team, wants, out, [piece], slots)) || fresh.find(piece => piece.position === "RB"));
-      if (P.gain(wants, change.lineup, change.prime, least) === null) return no("gain");
+      if (P.gain(wants, change.lineup, change.prime, least, Boolean(P.hurtOf(into))) === null) return no("gain");
       if (tooOld(team, fresh)) return no("past", fresh.find(piece => piece.past));
       if (least > 0) {
         const unknown = fresh.find(piece => !isPlayed(piece) && !(wants !== "now" && P.inPrime(piece)));

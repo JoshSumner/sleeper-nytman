@@ -145,7 +145,7 @@ async function loadDealTrades() {
   await dealWork(jobs,async ({id,own,week,over}) => {
     if (!current()) return;
     try {
-      // Trade Record keeps the same weeks, so neither reads what the other has.
+      // Trade Grades keeps the same weeks, so neither reads what the other has.
       const trades = globalThis.SCCBestDeals.compact(await dealRead(() => recordStore.weekTrades(id,week,over)),
         new Map(Object.entries(own.owners).map(([roster,owner]) => [Number(roster),owner])),own.startup);
       if (!trades) throw new Error("No list of trades");
@@ -441,6 +441,8 @@ function appendDeal(host, deal, index, profile, origin) {
   append(gain,"strong",idea.value ? `${tradeSigned(idea.value)} value` : "Fair trade");
   gain.append(idea.value ? ` for you, ${Math.round(100 * idea.pct)}% in your favor` : ` by market value${idea.little ? ", helps you more than them" : ""}`);
   append(box,"p",`Your goal here: ${tradeGoalName(deal.goal,next)}.${closed ? " Trading closed. A plan for when it opens." : ""}`,"partner-note");
+  appendTradeTeam(box,item,tradeSuggestion(item).mine,{next,who:"You"});
+  appendTradeTeam(box,item,team.shown,{next:team.next,racing:team.racing,who:"They"});
   const list = append(box,"ul","","partner-ideas");
   appendTradeIdea(list,item,team.shown,idea,index,next,team.next,origin);
   const reasons = dealPitch(deal,profile), pitch = document.createElement("ul");

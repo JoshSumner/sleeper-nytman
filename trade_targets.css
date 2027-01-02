@@ -16,3 +16,7 @@
 .target-rest { padding:6px 0; font-size:13px; line-height:18px; }
 .target-rest strong, .target-rest span { display:block; overflow-wrap:anywhere; }
 .target-rest span { color:var(--muted); font-size:12px; }
+/* INJURY-TRADES.1 — who just went on injured reserve, on a row and under a section's name. */
+.injury-new { padding:1px 6px; border-radius:6px; background:var(--red); color:var(--bg); font-size:11px; font-weight:800; vertical-align:1px; }
+.injury-news { display:block; margin-top:2px; color:var(--red); font-size:12px; font-weight:700; line-height:16px; }
+.injury-news[hidden] { display:none; }

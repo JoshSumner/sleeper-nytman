@@ -1501,6 +1501,37 @@ async function loadPlayerDatabase() {
   }
 
   playerDatabase = data;
+  playerDatabaseAt = Date.now();
+}
+
+// INJURY-TRADES.1: a page that stays open asks for the directory again after an hour, because
+// a player can go on injured reserve any day. Everything is drawn again only when something
+// changed for a player on a roster here.
+const PLAYER_STATUS_AGE = 60 * 60 * 1000;
+let playerDatabaseAt = 0, playerStatusLoading = false;
+function playerStatusChanged(next) {
+  const keys = ["injury_status","team","position","status"];
+  return leagueData.some(item => (item.rosters || []).some(roster => (roster.players || []).some(id =>
+    keys.some(key => (playerDatabase[id]?.[key] ?? null) !== (next[id]?.[key] ?? null)))));
+}
+
+async function refreshPlayerStatus() {
+  if (!playerDatabase || !loadedUsername || document.hidden || !seasonRunning() || playerStatusLoading ||
+      Date.now() - playerDatabaseAt < PLAYER_STATUS_AGE) return;
+  playerStatusLoading = true;
+  // Also after a failure: the next try is an hour later, the old status stays.
+  playerDatabaseAt = Date.now();
+  try {
+    const data = await getData(`${API}/players/nfl`,"no-cache");
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Object.keys(data).length) throw new Error("Invalid player directory");
+    if (!playerStatusChanged(data)) return;
+    playerDatabase = data;
+    renderDashboard();
+  } catch (error) {
+    console.warn("Player status could not be refreshed:",error);
+  } finally {
+    playerStatusLoading = false;
+  }
 }
 
 // Calculate player age to one decimal place
@@ -14784,6 +14815,7 @@ async function checkNFLWeekRollover({ skipCooldown = false } = {}) {
 
 
 async function checkNFLWeekAndPracticeReports() {
+  void refreshPlayerStatus();
   await checkNFLWeekRollover();
   await refreshPracticeReports();
 }

@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Trade Record store (TRADE-RECORD.2): past league seasons from Sleeper. What is over
+ * Trade Grades store (TRADE-RECORD.2): past league seasons from Sleeper. What is over
  * never changes, so it is read once per browser and then kept (Cache Storage: about
  * 0.1 MB for each league and season, too much for localStorage). Without that storage,
  * in a private window or on an address without https, it lasts for the visit.

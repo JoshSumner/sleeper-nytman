@@ -53,6 +53,22 @@ async function openTeam(page) {
   await open(page, "portfolioSection");
   await unfold(page.locator("button.portfolio-standing-toggle:has(.league-type-dynasty)").first());
 }
+// A leaguemate with a trade of one player for another that changes depth, without a remark below it.
+async function simpleTrade(page) {
+  const toggles = page.locator("#tradeSuggestionsBody .suggest-toggle");
+  await ready(toggles.first());
+  for (let i = 0; i < await toggles.count(); i += 1) {
+    await unfold(toggles.nth(i));
+    await page.waitForTimeout(1500);
+    const found = await page.evaluate(() => [...document.querySelectorAll("#tradeSuggestionsBody .partner-list > li")].findIndex(row => {
+      const idea = row.querySelector(".partner-idea"), pieces = [...idea?.querySelectorAll(".partner-piece") || []];
+      return pieces.length === 2 && !/\d{4}/.test(pieces.map(piece => piece.textContent).join()) && /→/.test(idea.querySelector(".trade-depth")?.textContent)
+        && idea.querySelectorAll("p").length === 5 && !idea.querySelector(".partner-hurt");
+    }));
+    if (found >= 0) return page.locator("#tradeSuggestionsBody .partner-list > li").nth(found);
+  }
+  return false;
+}
 // A trade of several players that got better, with a top 3 finish. The first reading of all leagues takes minutes.
 async function openRecordTrade(page) {
   await tab(page, "teams");
@@ -90,7 +106,7 @@ const PICTURES = {
   "playoffs-team": async page => { await tab(page, "live"); await open(page, "playoffStandingsSection"); return page.locator("#playoffStandingsList .playoff-row").first(); },
   "miracles-card": async page => { await tab(page, "live"); return await open(page, "mondayMiraclesSection") && page.locator("#mondayMiraclesSection .monday-matchup-card").first(); },
   "trades-league": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); return ready(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); },
-  "trades-idea": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); return ready(page.locator("#tradeSuggestionsBody .partner-idea").first()); },
+  "trades-idea": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); return simpleTrade(page); },
   "calculator-verdict": async page => { await tab(page, "teams"); await open(page, "tradeSuggestionsSection"); await unfold(page.locator("#tradeSuggestionsBody .suggest-toggle").first()); await page.getByRole("button", { name: "Open in calculator" }).first().click(); return ready(page.locator("#tradeView .trade-box").filter({ has: page.locator(".trade-gauge") })); },
   "calculator-answer": async page => {
     const answer = page.locator("#tradeView .trade-answer"), leagues = page.locator("#tradeSuggestionsBody .suggest-toggle");
@@ -127,6 +143,8 @@ const PICTURES = {
   },
   "sell-player": async page => { await tab(page, "teams"); await open(page, "sellNowSection"); return ready(page.locator("#sellNowBody .suggest-toggle").first()); },
   "buy-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator("#buyNowBody .suggest-toggle").first()); },
+  // Only while leagues can trade and somebody is on injured reserve.
+  "injury-player": async page => { await tab(page, "teams"); await open(page, "buyNowSection"); return ready(page.locator('#buyNowBody [data-target^="hurt:"] .suggest-toggle').first()); },
   "record-trade": async page => (await openRecordTrade(page)).locator(".record-head"),
   "record-flow": async page => { await openRecordTrade(page); return page.locator("#tradeRecordBody .record-flow"); },
   "record-grade": async page => { const id = await (await openRecordTrade(page)).getAttribute("data-trade"), trade = page.locator(`[data-trade="${id}"]`); await unfold(trade.locator(".record-head")); return trade.locator(".record-column").first(); },
@@ -169,7 +187,7 @@ async function main() {
     await page.waitForFunction(() => /^Loaded \d+ of/.test(document.querySelector("#status").textContent) && !document.querySelector("#loadButton").disabled, null, { timeout: 60000 });
     await page.waitForTimeout(2500);
     // Room around a suggestion, which has none of its own inside its card.
-    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,.record-flow,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
+    await page.addStyleTag({ content: ".suggestion{padding:14px 16px!important}.partner-list>li{padding:14px 16px!important;border:0!important}#gamedayStrip,#playoffTabs,.players-views,.outlook-positions,.outlook-head,.portfolio-standing-toggle,#leagueTypeFilters,#playoffFilters,.playoff-row,.weekly-data-group .field,.record-body .record-column,.record-flow,#portfolioTrophyBody summary,#portfolioTrophyBody button,#portfolioAllPicksBody summary,#portfolioAllPicksBody button{padding:12px!important}.playoff-row,.portfolio-standing-toggle{border:0!important}" });
     for (const [name, find] of Object.entries(PICTURES)) {
       if (only.length && !only.includes(name)) continue;
       const target = await find(page).catch(() => null);
